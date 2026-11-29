@@ -51,7 +51,6 @@ const JackettSearch = memo(() => {
             }}
             onCancel={cancelSearch}
             loading={loading}
-            showSuggestions={results.length === 0 && !loading}
             value={searchQuery}
             onChange={setSearchQuery}
           />
