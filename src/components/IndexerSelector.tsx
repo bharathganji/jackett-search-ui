@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Check, ChevronDown, Globe, Search } from "lucide-react";
 
@@ -21,6 +21,18 @@ interface IndexerSelectorProps {
   onRefetch: () => void;
 }
 
+const sortGroups = (groups: Iterable<string>): string[] =>
+  Array.from(groups).sort((a, b) => {
+    if (a === "Other") return 1;
+    if (b === "Other") return -1;
+    return a.localeCompare(b);
+  });
+
+const getIndexerGroups = (indexer: Indexer): string[] => {
+  if (!indexer.categories?.length) return [];
+  return sortGroups(new Set(indexer.categories.map((cat) => cat.group)));
+};
+
 export function IndexerSelector({
   indexers,
   loading,
@@ -31,10 +43,37 @@ export function IndexerSelector({
 }: IndexerSelectorProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [searchFilter, setSearchFilter] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
-  const filteredIndexers = indexers.filter((indexer) =>
-    indexer.id.toLowerCase().includes(searchFilter.toLowerCase())
-  );
+  const categoryGroups = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const indexer of indexers) {
+      for (const group of getIndexerGroups(indexer)) {
+        counts.set(group, (counts.get(group) ?? 0) + 1);
+      }
+    }
+    return sortGroups(counts.keys()).map((group) => ({
+      group,
+      count: counts.get(group) ?? 0,
+    }));
+  }, [indexers]);
+
+  const hasCategories = categoryGroups.length > 0;
+  const isFiltered =
+    searchFilter.trim().length > 0 || selectedCategory !== null;
+
+  const filteredIndexers = useMemo(() => {
+    const query = searchFilter.trim().toLowerCase();
+    return indexers.filter((indexer) => {
+      const matchesText = !query || indexer.id.toLowerCase().includes(query);
+      const matchesCategory =
+        !selectedCategory ||
+        Boolean(
+          indexer.categories?.some((cat) => cat.group === selectedCategory)
+        );
+      return matchesText && matchesCategory;
+    });
+  }, [indexers, searchFilter, selectedCategory]);
 
   const handleIndexerToggle = (indexerId: string) => {
     const isSelected = selectionState.selectedIndexers.includes(indexerId);
@@ -49,16 +88,33 @@ export function IndexerSelector({
   };
 
   const handleSelectAll = () => {
+    const newSelected = isFiltered
+      ? Array.from(
+          new Set([
+            ...selectionState.selectedIndexers,
+            ...filteredIndexers.map((i) => i.id),
+          ])
+        )
+      : indexers.map((i) => i.id);
+
     onSelectionChange({
       ...selectionState,
-      selectedIndexers: indexers.map((i) => i.id),
+      selectedIndexers: newSelected,
     });
   };
 
   const handleSelectNone = () => {
+    let newSelected: string[] = [];
+    if (isFiltered) {
+      const filteredIds = new Set(filteredIndexers.map((i) => i.id));
+      newSelected = selectionState.selectedIndexers.filter(
+        (id) => !filteredIds.has(id)
+      );
+    }
+
     onSelectionChange({
       ...selectionState,
-      selectedIndexers: [],
+      selectedIndexers: newSelected,
     });
   };
 
@@ -149,11 +205,11 @@ export function IndexerSelector({
 
       <div
         className={`overflow-hidden transition-all duration-500 ease-in-out ${
-          isExpanded ? "max-h-[600px] opacity-100" : "max-h-0 opacity-0"
+          isExpanded ? "max-h-[1200px] opacity-100" : "max-h-0 opacity-0"
         }`}
       >
         <CardContent className="pt-6">
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Search and Controls */}
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1 group">
@@ -172,7 +228,9 @@ export function IndexerSelector({
                   onClick={handleSelectAll}
                   className="px-4 bg-secondary/50 border border-border/60 hover:border-primary/50 hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm"
                 >
-                  All
+                  {isFiltered
+                    ? `Select Filtered (${filteredIndexers.length})`
+                    : "All"}
                 </Button>
                 <Button
                   variant="outline"
@@ -180,25 +238,72 @@ export function IndexerSelector({
                   onClick={handleSelectNone}
                   className="px-4 bg-secondary/50 border border-border/60 hover:border-primary/50 hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm"
                 >
-                  None
+                  {isFiltered ? "Deselect Filtered" : "None"}
                 </Button>
               </div>
             </div>
 
+            {/* Category Filter Bar */}
+            {hasCategories && (
+              <div className="space-y-2">
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Filter websites by category:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={selectedCategory === null}
+                    onClick={() => setSelectedCategory(null)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      selectedCategory === null
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-secondary/40 text-foreground/80 border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                    }`}
+                  >
+                    All Categories
+                  </button>
+                  {categoryGroups.map(({ group, count }) => {
+                    const isActive = selectedCategory === group;
+                    return (
+                      <button
+                        key={group}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() =>
+                          setSelectedCategory(isActive ? null : group)
+                        }
+                        className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                          isActive
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-secondary/40 text-foreground/80 border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                        }`}
+                      >
+                        {group} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Indexer List */}
-            <div className="max-h-60 overflow-y-auto pr-2 custom-scrollbar">
+            <div className="max-h-80 overflow-y-auto pr-2 custom-scrollbar">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {filteredIndexers.map((indexer) => {
                   const isSelected = selectionState.selectedIndexers.includes(
                     indexer.id
                   );
+                  const groups = getIndexerGroups(indexer);
+                  const fullCategoryTitle = indexer.categories
+                    ?.map((cat) => cat.name)
+                    .join(", ");
                   return (
                     <div
                       key={indexer.id}
                       role="checkbox"
                       aria-checked={isSelected}
                       tabIndex={0}
-                      className={`flex items-center justify-between p-3 min-h-[44px] rounded-xl border transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
+                      className={`flex flex-col gap-1.5 p-3 min-h-[44px] rounded-xl border transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
                         isSelected
                           ? "bg-primary/15 border-primary/50 shadow-sm"
                           : "bg-secondary/30 border-border/40 hover:border-primary/40 hover:bg-primary/5"
@@ -211,34 +316,60 @@ export function IndexerSelector({
                         }
                       }}
                     >
-                      <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <div
-                          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-300 ${
-                            isSelected
-                              ? "bg-primary border-primary"
-                              : "border-muted-foreground/30"
-                          }`}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div
+                            className={`w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center transition-all duration-300 ${
+                              isSelected
+                                ? "bg-primary border-primary"
+                                : "border-muted-foreground/30"
+                            }`}
+                          >
+                            {isSelected && (
+                              <Check className="h-3 w-3 text-primary-foreground stroke-[3px]" />
+                            )}
+                          </div>
+                          <span
+                            className={`text-sm font-semibold truncate ${isSelected ? "text-primary" : "text-foreground/80"}`}
+                          >
+                            {indexer.id}
+                          </span>
+                        </div>
+                        <a
+                          href={getSafeUrl(indexer.site_link)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Visit ${indexer.id} website`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-muted-foreground hover:text-primary hover:bg-primary/10 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-all focus-visible:ring-2 focus-visible:ring-primary shrink-0"
                         >
-                          {isSelected && (
-                            <Check className="h-3 w-3 text-primary-foreground stroke-[3px]" />
+                          <Globe className="h-4 w-4" />
+                        </a>
+                      </div>
+                      {groups.length > 0 && (
+                        <div
+                          className="flex flex-wrap gap-1 pl-8"
+                          title={fullCategoryTitle}
+                        >
+                          {groups.slice(0, 3).map((group) => (
+                            <Badge
+                              key={group}
+                              variant="secondary"
+                              className="px-1.5 py-0 text-[10px] font-medium leading-4 rounded-md"
+                            >
+                              {group}
+                            </Badge>
+                          ))}
+                          {groups.length > 3 && (
+                            <Badge
+                              variant="outline"
+                              className="px-1.5 py-0 text-[10px] font-medium leading-4 rounded-md text-muted-foreground"
+                            >
+                              +{groups.length - 3}
+                            </Badge>
                           )}
                         </div>
-                        <span
-                          className={`text-sm font-semibold truncate ${isSelected ? "text-primary" : "text-foreground/80"}`}
-                        >
-                          {indexer.id}
-                        </span>
-                      </div>
-                      <a
-                        href={getSafeUrl(indexer.site_link)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Visit ${indexer.id} website`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-muted-foreground hover:text-primary hover:bg-primary/10 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-all focus-visible:ring-2 focus-visible:ring-primary"
-                      >
-                        <Globe className="h-4 w-4" />
-                      </a>
+                      )}
                     </div>
                   );
                 })}
