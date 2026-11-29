@@ -30,7 +30,13 @@ const sortGroups = (groups: Iterable<string>): string[] =>
 
 const getIndexerGroups = (indexer: Indexer): string[] => {
   if (!indexer.categories?.length) return [];
-  return sortGroups(new Set(indexer.categories.map((cat) => cat.group)));
+  return sortGroups(
+    new Set(
+      indexer.categories.map((cat) =>
+        typeof cat === "string" ? cat : (cat as { group: string }).group
+      )
+    )
+  );
 };
 
 export function IndexerSelector({
@@ -68,9 +74,7 @@ export function IndexerSelector({
       const matchesText = !query || indexer.id.toLowerCase().includes(query);
       const matchesCategory =
         !selectedCategory ||
-        Boolean(
-          indexer.categories?.some((cat) => cat.group === selectedCategory)
-        );
+        getIndexerGroups(indexer).includes(selectedCategory);
       return matchesText && matchesCategory;
     });
   }, [indexers, searchFilter, selectedCategory]);
@@ -294,9 +298,7 @@ export function IndexerSelector({
                     indexer.id
                   );
                   const groups = getIndexerGroups(indexer);
-                  const fullCategoryTitle = indexer.categories
-                    ?.map((cat) => cat.name)
-                    .join(", ");
+                  const fullCategoryTitle = groups.join(", ");
                   return (
                     <div
                       key={indexer.id}
