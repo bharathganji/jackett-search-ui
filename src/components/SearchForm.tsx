@@ -1,48 +1,22 @@
-import { forwardRef, useState } from "react";
+import { forwardRef } from "react";
 
 import { Loader2, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-import { SearchSuggestions } from "./SearchSuggestions";
-
 interface SearchFormProps {
   onSubmit: (e: React.FormEvent) => void;
   onCancel: () => void;
   loading: boolean;
-  showSuggestions?: boolean;
   value: string;
   onChange: (value: string) => void;
 }
 
 export const SearchForm = forwardRef<HTMLInputElement, SearchFormProps>(
-  (
-    { onSubmit, onCancel, loading, showSuggestions = false, value, onChange },
-    ref
-  ) => {
-    const [showSuggestionsPanel, setShowSuggestionsPanel] = useState(false);
-
-    const handleSuggestionClick = (suggestion: string) => {
-      onChange(suggestion);
-      setShowSuggestionsPanel(false);
-
-      // Trigger submission after state update
-      setTimeout(() => {
-        if (ref && typeof ref !== "function" && ref.current) {
-          const form = ref.current.closest("form");
-          if (form) {
-            form.dispatchEvent(
-              new Event("submit", { bubbles: true, cancelable: true })
-            );
-          }
-        }
-      }, 0);
-    };
-
+  ({ onSubmit, onCancel, loading, value, onChange }, ref) => {
     const handleClear = () => {
       onChange("");
-      setShowSuggestionsPanel(false);
       if (ref && typeof ref !== "function" && ref.current) {
         ref.current.focus();
       }
@@ -60,12 +34,6 @@ export const SearchForm = forwardRef<HTMLInputElement, SearchFormProps>(
                 disabled={loading}
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
-                onFocus={() =>
-                  showSuggestions && !value && setShowSuggestionsPanel(true)
-                }
-                onBlur={() =>
-                  setTimeout(() => setShowSuggestionsPanel(false), 200)
-                }
               />
               {value && !loading && (
                 <Button
@@ -104,12 +72,6 @@ export const SearchForm = forwardRef<HTMLInputElement, SearchFormProps>(
             )}
           </div>
         </form>
-
-        {showSuggestions && showSuggestionsPanel && (
-          <div className="mt-4">
-            <SearchSuggestions onSuggestionClick={handleSuggestionClick} />
-          </div>
-        )}
       </div>
     );
   }
