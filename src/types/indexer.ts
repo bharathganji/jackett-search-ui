@@ -1,13 +1,7 @@
-export interface IndexerCategory {
-  id: string;
-  name: string;
-  group: string;
-}
-
 export interface Indexer {
   id: string;
   site_link: string;
-  categories?: IndexerCategory[];
+  categories?: string[];
 }
 
 export interface IndexersResponse {
