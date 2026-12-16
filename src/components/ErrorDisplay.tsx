@@ -24,9 +24,10 @@ export function ErrorDisplay({
         </div>
         {onRetry && (
           <Button
+            type="button"
             variant="outline"
             size="sm"
-            onClick={onRetry}
+            onClick={() => onRetry()}
             className="flex-shrink-0"
           >
             <RefreshCw className="h-4 w-4 mr-2" />

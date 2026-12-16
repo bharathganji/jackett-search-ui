@@ -3,10 +3,68 @@ import Fuse from "fuse.js";
 import type { JackettSearchResult } from "../types/search";
 
 /**
+ * Normalizes a raw search result from the backend so both `Year` (PascalCase)
+ * and `year` (lowercase) are accepted and coerced to `number | null`.
+ */
+export function normalizeSearchResult(
+  raw: unknown
+): JackettSearchResult | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (typeof record.Title !== "string" || !record.Title.trim()) {
+    return null;
+  }
+
+  const rawYear = record.Year !== undefined ? record.Year : record.year;
+  let normalizedYear: number | null = null;
+  if (typeof rawYear === "number" && Number.isFinite(rawYear)) {
+    normalizedYear = rawYear;
+  } else if (typeof rawYear === "string" && rawYear.trim() !== "") {
+    const parsedYear = Number(rawYear.trim());
+    if (Number.isFinite(parsedYear)) {
+      normalizedYear = parsedYear;
+    }
+  }
+
+  const normalized: JackettSearchResult = {
+    Title: record.Title,
+    Link: typeof record.Link === "string" ? record.Link : "",
+    InfoHash: typeof record.InfoHash === "string" ? record.InfoHash : null,
+    Seeders:
+      typeof record.Seeders === "number"
+        ? record.Seeders
+        : Number(record.Seeders) || 0,
+    Leechers:
+      record.Leechers === null || record.Leechers === undefined
+        ? null
+        : Number.isFinite(Number(record.Leechers))
+          ? Number(record.Leechers)
+          : null,
+    Size:
+      typeof record.Size === "number" || typeof record.Size === "string"
+        ? record.Size
+        : 0,
+    IndexerId: typeof record.IndexerId === "string" ? record.IndexerId : "",
+    Year: normalizedYear,
+    Details: typeof record.Details === "string" ? record.Details : "",
+  };
+
+  if (typeof record.Relevance === "number") {
+    normalized.Relevance = record.Relevance;
+  }
+
+  return normalized;
+}
+
+/**
  * Validates basic structure of a search result
  */
 export function isValidSearchResult(result: JackettSearchResult): boolean {
   return !!(
+    result &&
     result.Title &&
     typeof result.Title === "string" &&
     result.Title.trim()
@@ -41,6 +99,37 @@ type ProcessedTerm = {
   hasYearPattern: boolean;
 };
 
+interface NormalizedResultFields {
+  titleLower: string;
+  detailsLower: string;
+  indexerLower: string;
+  yearLower: string | null;
+}
+
+const normalizedFieldsCache = new WeakMap<
+  JackettSearchResult,
+  NormalizedResultFields
+>();
+
+function getNormalizedFields(
+  result: JackettSearchResult
+): NormalizedResultFields {
+  const cached = normalizedFieldsCache.get(result);
+  if (cached) {
+    return cached;
+  }
+
+  const fields: NormalizedResultFields = {
+    titleLower: result.Title.toLowerCase(),
+    detailsLower: (result.Details || "").toLowerCase(),
+    indexerLower: (result.IndexerId || "").toLowerCase(),
+    yearLower: result.Year != null ? String(result.Year).toLowerCase() : null,
+  };
+
+  normalizedFieldsCache.set(result, fields);
+  return fields;
+}
+
 /**
  * Calculates a relevance boost for media-specific patterns (Season/Episode)
  */
@@ -59,7 +148,8 @@ function calculateRelevance(
   terms: ProcessedTerm[],
   fuseScore: number = 1
 ): number {
-  const titleLower = result.Title.toLowerCase();
+  const { titleLower, detailsLower, indexerLower, yearLower } =
+    getNormalizedFields(result);
   let bonus = 0;
 
   // 1. Exact phrase start bonus
@@ -77,19 +167,14 @@ function calculateRelevance(
     if (term.regex.test(result.Title)) bonus += 0.2;
 
     // Exact match in Year
-    if (
-      result.Year !== null &&
-      String(result.Year).toLowerCase() === term.lower
-    ) {
+    if (yearLower !== null && yearLower === term.lower) {
       bonus += 0.15;
     }
 
     // Exact match in Details
-    const detailsLower = (result.Details || "").toLowerCase();
     if (detailsLower.includes(term.lower)) bonus += 0.1;
 
     // Exact match in IndexerId
-    const indexerLower = (result.IndexerId || "").toLowerCase();
     if (indexerLower.includes(term.lower)) bonus += 0.08;
 
     // Pattern specific boosts (Seasons, Years) - applied to Title
@@ -104,9 +189,52 @@ function calculateRelevance(
   return 1 - fuseScore + bonus + healthBonus;
 }
 
-// Cache for Fuse instance
-let lastFuseResults: JackettSearchResult[] | null = null;
+// Incremental Fuse index cache
+let lastFuseSnapshot: JackettSearchResult[] = [];
 let lastFuseInstance: Fuse<JackettSearchResult> | null = null;
+let fuseBuildCount = 0;
+
+const FUSE_OPTIONS = {
+  keys: ["Title", "Year", "Details", "IndexerId"],
+  threshold: 0.4,
+  includeScore: true,
+  useExtendedSearch: true,
+};
+
+function isAppendOnlyExtension(
+  prev: JackettSearchResult[],
+  next: JackettSearchResult[]
+): boolean {
+  if (prev.length === 0 || next.length < prev.length) {
+    return false;
+  }
+  for (let i = 0; i < prev.length; i++) {
+    if (prev[i] !== next[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Resets the internal Fuse cache (useful for deterministic testing).
+ */
+export function resetFuseCache(): void {
+  lastFuseSnapshot = [];
+  lastFuseInstance = null;
+  fuseBuildCount = 0;
+}
+
+/**
+ * Returns the number of full Fuse rebuilds since last reset (for regression testing).
+ */
+export function getFuseBuildCount(): number {
+  return fuseBuildCount;
+}
+
+export interface FuzzySearchOptions {
+  skipSort?: boolean;
+}
 
 /**
  * Perform high-performance fuzzy search and relevance ranking.
@@ -117,10 +245,12 @@ let lastFuseInstance: Fuse<JackettSearchResult> | null = null;
 export function advancedFuzzySearch(
   results: JackettSearchResult[],
   filter: string,
-  scoringQuery?: string
+  scoringQuery?: string,
+  options?: FuzzySearchOptions
 ): JackettSearchResult[] {
   const cleanFilter = (filter || "").trim();
   const cleanScoring = (scoringQuery || "").trim();
+  const skipSort = options?.skipSort === true;
 
   // 1. If no in-table filter is active, do NOT filter out any results!
   if (!cleanFilter) {
@@ -156,19 +286,22 @@ export function advancedFuzzySearch(
     hasYearPattern: yearPattern.test(t),
   }));
 
-  // Initialize Fuse only if the results array has changed
+  // Reuse or incrementally update Fuse instance on append-only growth
   let fuse: Fuse<JackettSearchResult>;
-  if (lastFuseResults === results && lastFuseInstance) {
+  if (lastFuseInstance && isAppendOnlyExtension(lastFuseSnapshot, results)) {
     fuse = lastFuseInstance;
+    for (let i = lastFuseSnapshot.length; i < results.length; i++) {
+      const item = results[i];
+      if (item) {
+        fuse.add(item);
+        lastFuseSnapshot.push(item);
+      }
+    }
   } else {
-    fuse = new Fuse(results, {
-      keys: ["Title", "Year", "Details", "IndexerId"],
-      threshold: 0.4,
-      includeScore: true,
-      useExtendedSearch: true,
-    });
-    lastFuseResults = results;
+    fuse = new Fuse(results, FUSE_OPTIONS);
     lastFuseInstance = fuse;
+    lastFuseSnapshot = [...results];
+    fuseBuildCount++;
   }
 
   // Search using the filter query
@@ -176,39 +309,40 @@ export function advancedFuzzySearch(
 
   // If we have fuzzy results, process them
   if (fuseResults.length > 0) {
-    return fuseResults
-      .map((fr) => ({
-        ...fr.item,
-        Relevance: calculateRelevance(fr.item, terms, fr.score),
-      }))
-      .sort((a, b) => (b.Relevance || 0) - (a.Relevance || 0));
+    const scored = fuseResults.map((fr) => ({
+      ...fr.item,
+      Relevance: calculateRelevance(fr.item, terms, fr.score),
+    }));
+    return skipSort
+      ? scored
+      : scored.sort((a, b) => (b.Relevance || 0) - (a.Relevance || 0));
   }
 
   // Fallback: If Fuse finds nothing, try basic inclusion for each term
-  return results
+  const fallbackResults = results
     .map((r) => {
-      const titleLower = r.Title.toLowerCase();
-      const detailsLower = (r.Details || "").toLowerCase();
-      const indexerLower = (r.IndexerId || "").toLowerCase();
-      const yearStringLower =
-        r.Year !== null ? String(r.Year).toLowerCase() : null;
+      const { titleLower, detailsLower, indexerLower, yearLower } =
+        getNormalizedFields(r);
 
       const matchedTerms = terms.filter((t) => {
         return (
           titleLower.includes(t.lower) ||
-          (yearStringLower !== null && yearStringLower === t.lower) ||
+          (yearLower !== null && yearLower === t.lower) ||
           detailsLower.includes(t.lower) ||
           indexerLower.includes(t.lower)
         );
       });
-      const score = matchedTerms.length / terms.length;
+      const score = terms.length > 0 ? matchedTerms.length / terms.length : 0;
       return {
         ...r,
         Relevance: score > 0 ? calculateRelevance(r, terms, 1 - score) : 0,
       };
     })
-    .filter((r) => (r.Relevance || 0) > 0.1)
-    .sort((a, b) => (b.Relevance || 0) - (a.Relevance || 0));
+    .filter((r) => (r.Relevance || 0) > 0.1);
+
+  return skipSort
+    ? fallbackResults
+    : fallbackResults.sort((a, b) => (b.Relevance || 0) - (a.Relevance || 0));
 }
 
 /**

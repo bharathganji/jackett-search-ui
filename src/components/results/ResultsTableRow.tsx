@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { Check, ExternalLink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,21 +16,19 @@ export interface CopiedAction {
 
 interface ResultsTableRowProps {
   result: JackettSearchResult;
-  copiedAction: CopiedAction | null;
+  copiedType: "magnet" | "source" | null;
   onCopy: (type: "magnet" | "source", content: string, id: string) => void;
 }
 
-export function ResultsTableRow({
+export const ResultsTableRow = memo(function ResultsTableRow({
   result,
-  copiedAction,
+  copiedType,
   onCopy,
 }: Readonly<ResultsTableRowProps>) {
   const rowId =
     result.InfoHash || result.Link || `${result.Title}-${result.IndexerId}`;
-  const isMagnetCopied =
-    copiedAction?.id === rowId && copiedAction?.type === "magnet";
-  const isSourceCopied =
-    copiedAction?.id === rowId && copiedAction?.type === "source";
+  const isMagnetCopied = copiedType === "magnet";
+  const isSourceCopied = copiedType === "source";
 
   return (
     <div className="grid grid-cols-12 gap-2 p-2.5 border-b border-border/50 hover:bg-muted/50 items-center text-sm min-h-[60px] transition-colors group">
@@ -133,4 +133,4 @@ export function ResultsTableRow({
       </div>
     </div>
   );
-}
+});

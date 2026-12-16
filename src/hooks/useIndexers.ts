@@ -1,40 +1,87 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { getApiBaseUrl, getApiHeaders, parseApiError } from "../lib/api";
 import type { Indexer, IndexersResponse } from "../types/indexer";
+
+const INDEXERS_TIMEOUT_MS = 15_000;
 
 export function useIndexers() {
   const [indexers, setIndexers] = useState<Indexer[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchIndexers = async () => {
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestIdRef = useRef<number>(0);
+
+  const fetchIndexers = useCallback(async (refresh = false) => {
+    // Cancel any in-flight request to avoid overlapping race conditions
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const requestId = ++requestIdRef.current;
+
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, INDEXERS_TIMEOUT_MS);
+
     setLoading(true);
     setError(null);
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_JACKETT_API_URL}/indexers`
-      );
+      const baseUrl = getApiBaseUrl();
+      const url = `${baseUrl}/indexers${refresh ? "?refresh=true" : ""}`;
+      const response = await fetch(url, {
+        headers: getApiHeaders(),
+        signal: controller.signal,
+      });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        const message = await parseApiError(response);
+        throw new Error(message);
       }
 
       const data: IndexersResponse = await response.json();
-      setIndexers(data.indexers || []);
+      if (requestId === requestIdRef.current) {
+        setIndexers(data.indexers || []);
+      }
     } catch (err) {
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
+      if (err instanceof Error && err.name === "AbortError") {
+        if (timedOut) {
+          setError("Request timed out while loading indexers");
+        }
+        return;
+      }
+
       const errorMessage =
         err instanceof Error ? err.message : "Failed to fetch indexers";
       setError(errorMessage);
       console.error("Error fetching indexers:", err);
     } finally {
-      setLoading(false);
+      clearTimeout(timeoutId);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchIndexers();
-  }, []);
+    fetchIndexers(false);
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+    };
+  }, [fetchIndexers]);
 
   return {
     indexers,

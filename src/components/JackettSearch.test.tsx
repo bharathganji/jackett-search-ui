@@ -1,0 +1,174 @@
+import type { ComponentProps } from "react";
+
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { IndexerSelector as IndexerSelectorType } from "./IndexerSelector";
+import JackettSearch from "./JackettSearch";
+
+// Mock react-github-btn to avoid external script network calls in jsdom
+vi.mock("react-github-btn", () => ({
+  default: () => <div data-testid="github-btn" />,
+}));
+
+let indexerSelectorRenderCount = 0;
+
+vi.mock("./IndexerSelector", async (importOriginal) => {
+  const actual = await importOriginal<{
+    IndexerSelector: typeof IndexerSelectorType;
+  }>();
+  return {
+    ...actual,
+    IndexerSelector: (props: ComponentProps<typeof IndexerSelectorType>) => {
+      indexerSelectorRenderCount++;
+      return <actual.IndexerSelector {...props} />;
+    },
+  };
+});
+
+describe("JackettSearch integration", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    indexerSelectorRenderCount = 0;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("does not re-render sibling components while typing 20 characters in SearchForm", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    const user = userEvent.setup();
+    render(<JackettSearch />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Indexers \(1\)/i)).toBeInTheDocument()
+    );
+
+    const rendersBeforeTyping = indexerSelectorRenderCount;
+    const input = screen.getByPlaceholderText(/search for movies/i);
+    await user.type(input, "twentycharactershere");
+
+    expect(input).toHaveValue("twentycharactershere");
+    expect(indexerSelectorRenderCount).toBe(rendersBeforeTyping);
+  });
+
+  it("prunes stale localStorage indexer selections when live /indexers loads", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    localStorage.setItem(
+      "jackett-indexer-selection",
+      JSON.stringify({
+        selectedIndexers: ["removed-tracker"],
+        searchMode: "selected",
+      })
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    render(<JackettSearch />);
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          /Removed unavailable indexer from selection: removed-tracker/i
+        )
+      ).toBeInTheDocument()
+    );
+
+    const persisted = JSON.parse(
+      localStorage.getItem("jackett-indexer-selection") || "{}"
+    );
+    expect(persisted).toEqual({ selectedIndexers: [], searchMode: "all" });
+  });
+
+  it("retries failed search cleanly without throwing TypeError on Retry click", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const fetchMock = vi
+      .fn()
+      // 1. /indexers
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      )
+      // 2. First search fails with HTTP 500
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Temporary upstream failure" }), {
+          status: 500,
+        })
+      )
+      // 3. Retry succeeds
+      .mockResolvedValueOnce(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+                )
+              );
+              controller.close();
+            },
+          }),
+          { status: 200 }
+        )
+      );
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    render(<JackettSearch />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Indexers \(1\)/i)).toBeInTheDocument()
+    );
+
+    const input = screen.getByPlaceholderText(/search for movies/i);
+    await user.type(input, "ubuntu{Enter}");
+
+    await waitFor(() =>
+      expect(screen.getByText("Temporary upstream failure")).toBeInTheDocument()
+    );
+
+    await user.click(screen.getByRole("button", { name: /retry/i }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(
+      screen.queryByText("Temporary upstream failure")
+    ).not.toBeInTheDocument();
+
+    errSpy.mockRestore();
+  });
+});

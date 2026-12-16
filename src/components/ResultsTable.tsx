@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -33,7 +34,14 @@ interface ResultsTableProps {
   onClearIndexerFilters: () => void;
 }
 
-export function ResultsTable({
+const MOBILE_SORT_OPTIONS: SortOption[] = [
+  { key: "Seeders", label: "Seeds" },
+  { key: "Size", label: "Size" },
+  { key: "Title", label: "Title" },
+  { key: "Relevance", label: "Relevance" },
+];
+
+export const ResultsTable = memo(function ResultsTable({
   results,
   onCopy,
   selectedIndexerFilters,
@@ -59,7 +67,7 @@ export function ResultsTable({
 
   // Micro-interaction: Granular copied state
   const [copiedAction, setCopiedAction] = useState<CopiedAction | null>(null);
-  const copyTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleRowCopy = useCallback(
     (type: "magnet" | "source", content: string, id: string) => {
@@ -103,25 +111,62 @@ export function ResultsTable({
     };
   }, []);
 
-  const handleSort = (field: keyof JackettSearchResult) => {
-    if (sortField === field) {
-      setSortDirection(sortDirection === "asc" ? "desc" : "asc");
-    } else {
-      setSortField(field);
+  const handleSort = useCallback((field: keyof JackettSearchResult) => {
+    setSortField((prevField) => {
+      if (prevField === field) {
+        setSortDirection((prevDir) => (prevDir === "asc" ? "desc" : "asc"));
+        return prevField;
+      }
       setSortDirection("desc");
-    }
-  };
+      return field;
+    });
+  }, []);
 
-  const scrollToTop = () => {
+  const scrollToTop = useCallback(() => {
     virtuosoRef.current?.scrollToIndex({ index: 0, behavior: "smooth" });
-  };
+  }, []);
 
-  const mobileSortOptions: SortOption[] = [
-    { key: "Seeders", label: "Seeds" },
-    { key: "Size", label: "Size" },
-    { key: "Title", label: "Title" },
-    { key: "Relevance", label: "Relevance" },
-  ];
+  const handleAtTopStateChange = useCallback((atTop: boolean) => {
+    setShowScrollTop(!atTop);
+  }, []);
+
+  const computeItemKey = useCallback(
+    (index: number, result: JackettSearchResult) =>
+      result.InfoHash ||
+      result.Link ||
+      `${result.Title}-${result.IndexerId}-${index}`,
+    []
+  );
+
+  const renderItemContent = useCallback(
+    (_index: number, result: JackettSearchResult) => {
+      if (!result) return null;
+
+      const rowId =
+        result.InfoHash || result.Link || `${result.Title}-${result.IndexerId}`;
+      const copiedType =
+        copiedAction && copiedAction.id === rowId ? copiedAction.type : null;
+
+      return (
+        <div className="w-full">
+          {!isMobile ? (
+            <ResultsTableRow
+              result={result}
+              copiedType={copiedType}
+              onCopy={handleRowCopy}
+            />
+          ) : (
+            <ResultsMobileCard
+              result={result}
+              copiedType={copiedType}
+              onCopy={handleRowCopy}
+            />
+          )}
+        </div>
+      );
+    },
+    [copiedAction, handleRowCopy, isMobile]
+  );
 
   if (results.length === 0) return null;
 
@@ -222,7 +267,7 @@ export function ResultsTable({
               setSortField(f as keyof JackettSearchResult);
               setSortDirection(d);
             }}
-            options={mobileSortOptions}
+            options={MOBILE_SORT_OPTIONS}
           />
         </div>
 
@@ -233,33 +278,9 @@ export function ResultsTable({
             className="h-full scrollbar-thin scrollbar-thumb-primary/20"
             data={sortedResults}
             overscan={200}
-            atTopStateChange={(atTop) => setShowScrollTop(!atTop)}
-            computeItemKey={(index, result) =>
-              result.InfoHash ||
-              result.Link ||
-              `${result.Title}-${result.IndexerId}-${index}`
-            }
-            itemContent={(_index, result) => {
-              if (!result) return null;
-
-              return (
-                <div className="w-full">
-                  {!isMobile ? (
-                    <ResultsTableRow
-                      result={result}
-                      copiedAction={copiedAction}
-                      onCopy={handleRowCopy}
-                    />
-                  ) : (
-                    <ResultsMobileCard
-                      result={result}
-                      copiedAction={copiedAction}
-                      onCopy={handleRowCopy}
-                    />
-                  )}
-                </div>
-              );
-            }}
+            atTopStateChange={handleAtTopStateChange}
+            computeItemKey={computeItemKey}
+            itemContent={renderItemContent}
           />
 
           {/* Floating Back to Top Button */}
@@ -279,4 +300,4 @@ export function ResultsTable({
       </CardContent>
     </Card>
   );
-}
+});

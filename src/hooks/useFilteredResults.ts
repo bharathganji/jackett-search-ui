@@ -31,10 +31,12 @@ export function useFilteredResults({
       );
     }
 
-    // 2. Fuzzy Filtering & Relevance Scoring
-    processed = advancedFuzzySearch(processed, filter, searchQuery);
+    // 2. Fuzzy Filtering & Relevance Scoring (skip redundant pre-sort)
+    processed = advancedFuzzySearch(processed, filter, searchQuery, {
+      skipSort: true,
+    });
 
-    // 3. Sorting using safe multi-type comparator
+    // 3. Single-pass Sorting using safe multi-type comparator
     const sortedResults = [...processed].sort((a, b) =>
       compareSearchResults(a, b, sortField, sortDirection)
     );
