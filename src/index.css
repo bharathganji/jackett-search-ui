@@ -76,6 +76,18 @@
 }
 
 @layer base {
+  :root {
+    --sticky-bar-height: 0px;
+  }
+
+  html {
+    scroll-padding-bottom: var(--sticky-bar-height, 0px);
+  }
+
+  html.has-sticky-bulk-bar {
+    --sticky-bar-height: 5rem;
+  }
+
   * {
     @apply border-border;
   }

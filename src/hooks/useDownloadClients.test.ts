@@ -344,4 +344,68 @@ describe("useDownloadClients", () => {
 
     expect(result.current.batchSending).toBe(false);
   });
+
+  it("surfaces 503 discovery error, recovers on refreshClients, and preserves last-known-good clients on subsequent 502", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response("Service Unavailable", { status: 503 })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            clients: [
+              {
+                id: "qbit",
+                type: "qbittorrent",
+                name: "qBittorrent",
+                configured: true,
+                reachable: true,
+                categories: [],
+                default_category: null,
+                default_tags: [],
+                default_paused: false,
+                supports_categories: true,
+                supports_tags: true,
+                supports_paused: true,
+              },
+            ],
+            default_client_id: "qbit",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
+
+    const { result } = renderHook(() => useDownloadClients());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.status).toBe("error");
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.hasRemoteClient).toBe(false);
+
+    let recovered = false;
+    await act(async () => {
+      recovered = await result.current.refreshClients();
+    });
+    expect(recovered).toBe(true);
+    expect(result.current.status).toBe("ready");
+    expect(result.current.error).toBeNull();
+    expect(result.current.hasRemoteClient).toBe(true);
+    expect(result.current.clients).toHaveLength(1);
+
+    // Subsequent 502 preserves last-known-good clients and returns false
+    let refreshOk = true;
+    await act(async () => {
+      refreshOk = await result.current.refreshClients();
+    });
+    expect(refreshOk).toBe(false);
+    expect(result.current.status).toBe("error");
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.clients).toHaveLength(1);
+    expect(result.current.hasRemoteClient).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+  });
 });

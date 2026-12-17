@@ -13,7 +13,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
-import { getLiveDownloadStatus } from "@/lib/downloadStatus";
+import {
+  type LiveStatusBadge,
+  getLiveDownloadStatus,
+} from "@/lib/downloadStatus";
 import {
   convertSizeToGB,
   formatRelativeAge,
@@ -55,6 +58,7 @@ interface ResultsTableRowProps {
   activeClientName?: string | undefined;
   isSendingToClient?: boolean | undefined;
   isSentToClient?: boolean | undefined;
+  liveStatus?: LiveStatusBadge | null | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
   rowDensity?: RowDensity | undefined;
   onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
@@ -79,6 +83,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
   activeClientName,
   isSendingToClient = false,
   isSentToClient = false,
+  liveStatus: liveStatusProp,
   liveStatusByHash,
   rowDensity = "comfortable",
   onBadgeClick,
@@ -99,7 +104,10 @@ export const ResultsTableRow = memo(function ResultsTableRow({
   const mirrors = getResultMirrors(result);
   const extraMirrorCount = mirrors.length - 1;
   const canSend = Boolean(onSendToClient && (magnetUri || downloadUrl));
-  const liveStatus = getLiveDownloadStatus(result, liveStatusByHash);
+  const liveStatus =
+    liveStatusProp !== undefined
+      ? liveStatusProp
+      : getLiveDownloadStatus(result, liveStatusByHash);
   const cellPy = rowDensity === "compact" ? "py-1.5" : "py-3";
 
   return (
@@ -372,7 +380,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
 
       {/* Indexer & Multi-Tracker Mirror Badge */}
       <td className={`w-[10%] ${cellPy} pl-2 pr-4 align-middle text-right`}>
-        <div className="flex flex-col items-end gap-0.5">
+        <div className="flex flex-col items-end gap-1.5">
           {onIndexerClick ? (
             <button
               type="button"
@@ -380,10 +388,10 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                 e.stopPropagation();
                 onIndexerClick(result.IndexerId, e.altKey);
               }}
-              className="block truncate text-right text-xs text-muted-foreground/80 font-medium hover:text-primary hover:underline transition-colors max-w-full cursor-pointer"
+              className="target-min-hit inline-flex items-center justify-end min-h-6 min-w-6 max-w-full text-right text-xs text-muted-foreground/80 font-medium hover:text-primary hover:underline transition-colors cursor-pointer"
               title={`Filter by ${result.IndexerId} · Alt+click to exclude`}
             >
-              {result.IndexerId}
+              <span className="truncate">{result.IndexerId}</span>
             </button>
           ) : (
             <span

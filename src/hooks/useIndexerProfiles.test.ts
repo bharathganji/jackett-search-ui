@@ -74,4 +74,64 @@ describe("useIndexerProfiles", () => {
     }
     expect(result.current.profiles).toHaveLength(MAX_INDEXER_PROFILES);
   });
+
+  it("returns exact numeric import counts in merge and replace modes", () => {
+    const { result } = renderHook(() => useIndexerProfiles());
+
+    act(() => {
+      result.current.createProfile("Existing", ["yts"]);
+    });
+
+    const existingId = result.current.profiles[0]!.id;
+    let mergeCount = -1;
+    act(() => {
+      mergeCount = result.current.importProfiles(
+        [
+          {
+            id: existingId,
+            name: "Duplicate",
+            indexerIds: ["yts"],
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          {
+            id: "p-2",
+            name: "Movies",
+            indexerIds: ["1337x"],
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          {
+            id: "p-3",
+            name: "TV",
+            indexerIds: ["eztv"],
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+        "merge"
+      );
+    });
+    expect(mergeCount).toBe(2);
+    expect(result.current.profiles).toHaveLength(3);
+
+    let replaceCount = -1;
+    act(() => {
+      replaceCount = result.current.importProfiles(
+        [
+          {
+            id: "p-99",
+            name: "Fresh",
+            indexerIds: ["nyaa"],
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+        "replace"
+      );
+    });
+    expect(replaceCount).toBe(1);
+    expect(result.current.profiles).toHaveLength(1);
+    expect(result.current.profiles[0]!.name).toBe("Fresh");
+  });
 });

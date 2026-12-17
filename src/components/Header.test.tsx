@@ -18,7 +18,7 @@ describe("Header", () => {
     expect(heading).toBeInTheDocument();
 
     const homeLink = screen.getByRole("link", {
-      name: /jackett search — return to homepage/i,
+      name: /jackett search.*return to homepage/i,
     });
     expect(homeLink).toHaveAttribute("href", "/");
     expect(homeLink).toContainElement(heading);
@@ -32,7 +32,7 @@ describe("Header", () => {
     render(<Header onResetHome={onResetHome} />);
 
     const homeLink = screen.getByRole("link", {
-      name: /jackett search — return to homepage/i,
+      name: /jackett search.*return to homepage/i,
     });
 
     fireEvent.click(homeLink, { ctrlKey: true });
@@ -59,5 +59,24 @@ describe("Header", () => {
 
     await user.click(homeButton);
     expect(onResetHome).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows inline Retry clients button when client discovery fails with no active client", async () => {
+    const onRefreshDownloadClients = vi.fn().mockResolvedValue(true);
+    const user = userEvent.setup();
+
+    render(
+      <Header
+        downloadClients={[]}
+        activeDownloadClient={null}
+        downloadClientsError="Download client lookup failed (HTTP 503)"
+        onRefreshDownloadClients={onRefreshDownloadClients}
+      />
+    );
+
+    const retryBtn = screen.getByRole("button", { name: /retry clients/i });
+    expect(retryBtn).toBeInTheDocument();
+    await user.click(retryBtn);
+    expect(onRefreshDownloadClients).toHaveBeenCalledTimes(1);
   });
 });

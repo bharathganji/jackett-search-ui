@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { type RefObject, Suspense, lazy } from "react";
 
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
@@ -39,7 +39,7 @@ interface JackettDrawersProps {
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
   batchSending: boolean;
-  savedRestoreEl: HTMLElement | null;
+  savedRestoreEl: RefObject<HTMLElement | null> | HTMLElement | null;
   downloadsDrawerOpen: boolean;
   onCloseDownloadsDrawer: () => void;
   queueTorrents: DownloadTorrentItem[];
@@ -52,7 +52,7 @@ interface JackettDrawersProps {
     action: "pause" | "resume" | "remove",
     deleteFiles?: boolean
   ) => Promise<boolean>;
-  downloadsRestoreEl: HTMLElement | null;
+  downloadsRestoreEl: RefObject<HTMLElement | null> | HTMLElement | null;
   backupModalOpen: boolean;
   onCloseBackupModal: () => void;
   indexerProfiles: IndexerProfile[];
@@ -62,7 +62,7 @@ interface JackettDrawersProps {
     payload: JackettBackupPayload,
     mode: "merge" | "replace"
   ) => void;
-  backupRestoreEl: HTMLElement | null;
+  backupRestoreEl: RefObject<HTMLElement | null> | HTMLElement | null;
 }
 
 export function JackettDrawers({

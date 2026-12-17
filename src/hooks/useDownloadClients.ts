@@ -10,12 +10,8 @@ import {
   fetchDownloadClients,
   sendToDownloadClient,
 } from "@/lib/api";
-import {
-  getPrimaryDownloadLink,
-  getPrimaryMagnetUri,
-  getResultKey,
-  getRowId,
-} from "@/lib/resultNormalizer";
+import { toDownloadSendItem } from "@/lib/downloadStatus";
+import { getResultKey } from "@/lib/resultNormalizer";
 import { toast } from "@/lib/toast";
 import type { JackettSearchResult } from "@/types/search";
 
@@ -23,6 +19,9 @@ import { useLocalStorage } from "./usePersistentState";
 
 export const SENT_TORRENT_KEYS_STORAGE_KEY = "jackett-sent-torrent-keys";
 const MAX_PERSISTED_SENT_KEYS = 500;
+
+export type DownloadClientsStatus =
+  "loading" | "ready" | "unconfigured" | "error";
 
 interface DownloadClientPrefs {
   clientId: string;
@@ -40,21 +39,6 @@ const DEFAULT_PREFS: DownloadClientPrefs = {
   savePath: "",
 };
 
-function toDownloadSendItem(result: JackettSearchResult): DownloadSendItem {
-  const magnet = getPrimaryMagnetUri(result);
-  const downloadUrl = getPrimaryDownloadLink(result);
-  const item: DownloadSendItem = {
-    id: getRowId(result),
-    title: result.Title,
-  };
-  if (magnet) item.magnet_uri = magnet;
-  if (downloadUrl) item.download_url = downloadUrl;
-  if (result.InfoHash && result.InfoHash.trim()) {
-    item.info_hash = result.InfoHash.trim().toLowerCase();
-  }
-  return item;
-}
-
 interface UseDownloadClientsOptions {
   liveInfoHashes?: ReadonlySet<string> | undefined;
   onAfterSend?: (() => void) | undefined;
@@ -68,6 +52,8 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
   const [defaultClientId, setDefaultClientId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<DownloadClientsStatus>("loading");
   const [sendingKeys, setSendingKeys] = useState<Set<string>>(new Set());
   const [batchSending, setBatchSending] = useState(false);
 
@@ -101,11 +87,39 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
     try {
       const res = await fetchDownloadClients(controller.signal);
       if (!mountedRef.current || controller.signal.aborted) return false;
-      setClients(res.clients);
-      setDefaultClientId(res.default_client_id ?? null);
+
+      if (res.status === "ok") {
+        setClients(res.clients);
+        setDefaultClientId(res.default_client_id ?? null);
+        setError(null);
+        setStatus(res.clients.length > 0 ? "ready" : "unconfigured");
+        setLoading(false);
+        return true;
+      }
+
+      if (res.status === "unconfigured") {
+        setClients([]);
+        setDefaultClientId(null);
+        setError(null);
+        setStatus("unconfigured");
+        setLoading(false);
+        return true;
+      }
+
+      // Transient error: preserve last-known-good clients & defaultClientId
+      setError(res.error);
+      setStatus("error");
       setLoading(false);
-      return true;
-    } catch {
+      return false;
+    } catch (err) {
+      if (!mountedRef.current || controller.signal.aborted) return false;
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to load download clients";
+      setError(message);
+      setStatus("error");
+      setLoading(false);
       return false;
     } finally {
       if (mountedRef.current && clientsControllerRef.current === controller) {
@@ -401,9 +415,10 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
           results: aggregatedResults,
         };
 
+        const plural = (n: number) => (n === 1 ? "" : "s");
         if (totalQueued > 0 && totalDuplicates === 0 && totalFailed === 0) {
           toast.success(
-            `Queued ${totalQueued} torrent${totalQueued === 1 ? "" : "s"} in ${activeClient.name}`
+            `Queued ${totalQueued} torrent${plural(totalQueued)} in ${activeClient.name}`
           );
         } else if (
           totalQueued === 0 &&
@@ -411,21 +426,22 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
           totalFailed === 0
         ) {
           toast.info(
-            `${totalDuplicates} torrent${totalDuplicates === 1 ? "" : "s"} already in ${activeClient.name}`
+            `${totalDuplicates} torrent${plural(totalDuplicates)} already in ${activeClient.name}`
           );
         } else if (totalQueued > 0 || totalDuplicates > 0) {
-          const parts: string[] = [];
-          if (totalQueued > 0) parts.push(`Queued ${totalQueued}`);
-          if (totalDuplicates > 0)
-            parts.push(`${totalDuplicates} already in client`);
-          if (totalFailed > 0) parts.push(`${totalFailed} failed`);
+          const parts = [
+            totalQueued > 0 ? `Queued ${totalQueued}` : null,
+            totalDuplicates > 0 ? `${totalDuplicates} already in client` : null,
+            totalFailed > 0 ? `${totalFailed} failed` : null,
+          ].filter(Boolean);
           toast.info(`${parts.join(", ")} (${activeClient.name})`);
         } else {
           const firstErr = response.results?.[0]?.error;
-          const msg = firstErr
-            ? `Failed to queue ${totalFailed} item${totalFailed === 1 ? "" : "s"}: ${firstErr}`
-            : `Failed to queue ${totalFailed} item${totalFailed === 1 ? "" : "s"} in ${activeClient.name}`;
-          toast.error(msg);
+          toast.error(
+            firstErr
+              ? `Failed to queue ${totalFailed} item${plural(totalFailed)}: ${firstErr}`
+              : `Failed to queue ${totalFailed} item${plural(totalFailed)} in ${activeClient.name}`
+          );
         }
         return response;
       } catch (err) {
@@ -435,9 +451,7 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
         return null;
       } finally {
         batchSendingRef.current = false;
-        if (mountedRef.current) {
-          setBatchSending(false);
-        }
+        if (mountedRef.current) setBatchSending(false);
       }
     },
     [activeClient, buildSendPayload, recordSentKeys]
@@ -449,6 +463,8 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
     hasRemoteClient: clients.length > 0 && activeClient !== null,
     loading,
     refreshing,
+    error,
+    status,
     refreshClients,
     selectedClientId: activeClient?.id ?? "",
     setSelectedClientId,

@@ -113,7 +113,8 @@ export function useSavedTorrents() {
   }, [setSavedTorrents]);
 
   const importSavedTorrents = useCallback(
-    (incoming: SavedTorrent[], mode: "merge" | "replace") => {
+    (incoming: SavedTorrent[], mode: "merge" | "replace"): number => {
+      let importedCount = 0;
       setSavedTorrents((prev) => {
         const sanitizedIncoming = incoming
           .map(normalizeSavedTorrent)
@@ -122,11 +123,12 @@ export function useSavedTorrents() {
           const seen = new Set<string>();
           const next: SavedTorrent[] = [];
           for (const item of sanitizedIncoming) {
+            if (next.length >= MAX_SAVED_TORRENTS) break;
             if (seen.has(item.savedKey)) continue;
             seen.add(item.savedKey);
             next.push(item);
-            if (next.length >= MAX_SAVED_TORRENTS) break;
           }
+          importedCount = next.length;
           return next;
         }
         const current = Array.isArray(prev)
@@ -136,14 +138,18 @@ export function useSavedTorrents() {
           : [];
         const seen = new Set(current.map((t) => t.savedKey));
         const merged = [...current];
+        let added = 0;
         for (const item of sanitizedIncoming) {
+          if (merged.length >= MAX_SAVED_TORRENTS) break;
           if (seen.has(item.savedKey)) continue;
           seen.add(item.savedKey);
           merged.push(item);
-          if (merged.length >= MAX_SAVED_TORRENTS) break;
+          added += 1;
         }
+        importedCount = added;
         return merged.slice(0, MAX_SAVED_TORRENTS);
       });
+      return importedCount;
     },
     [setSavedTorrents]
   );

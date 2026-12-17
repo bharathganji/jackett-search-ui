@@ -229,6 +229,7 @@ describe("api helpers", () => {
         new Response("Not Found", { status: 404 })
       );
       expect(await fetchDownloadClients()).toEqual({
+        status: "unconfigured",
         clients: [],
         default_client_id: null,
       });
@@ -237,9 +238,42 @@ describe("api helpers", () => {
         new Response("Not Implemented", { status: 501 })
       );
       expect(await fetchDownloadClients()).toEqual({
+        status: "unconfigured",
         clients: [],
         default_client_id: null,
       });
+    });
+
+    it("returns status: error for 5xx, malformed JSON, and network errors, and rethrows AbortError", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response("Bad Gateway", { status: 502 })
+      );
+      const err502 = await fetchDownloadClients();
+      expect(err502.status).toBe("error");
+      if (err502.status === "error") {
+        expect(err502.httpStatus).toBe(502);
+        expect(err502.error).toBe("Bad Gateway");
+      }
+
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response("not-json", {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+      const errJson = await fetchDownloadClients();
+      expect(errJson.status).toBe("error");
+
+      vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(
+        new TypeError("Failed to fetch")
+      );
+      const errNet = await fetchDownloadClients();
+      expect(errNet.status).toBe("error");
+
+      vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(
+        new DOMException("Aborted", "AbortError")
+      );
+      await expect(fetchDownloadClients()).rejects.toThrow("Aborted");
     });
 
     it("posts to /downloads/send and returns typed per-item results", async () => {

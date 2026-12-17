@@ -1,5 +1,6 @@
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import type { DownloadTorrentItem } from "@/lib/api";
+import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import type {
   JackettSearchResult,
   QualityPresetId,
@@ -16,7 +17,7 @@ export interface ResultsTableProps {
   onClearIndexerFilters: () => void;
   isStreaming?: boolean;
   filterInput?: string;
-  onFilterInputChange?: (value: string) => void;
+  onFilterInputChange?: (value: string | ((prev: string) => string)) => void;
   sortField?: SortField;
   sortDirection?: SortDirection;
   onSortChange?: (field: SortField, direction: SortDirection) => void;
@@ -41,6 +42,7 @@ export interface ResultsTableProps {
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   batchSending?: boolean | undefined;
   onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
 }

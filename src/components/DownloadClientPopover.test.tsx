@@ -139,4 +139,32 @@ describe("DownloadClientPopover", () => {
     await user.type(tagInput, "4k{Enter}");
     expect(onTagsChange).toHaveBeenCalledWith(["jackett", "4k"]);
   });
+
+  it("renders inline error alert with Retry button and handles failed onRefresh returning false", async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn().mockResolvedValue(false);
+
+    render(
+      <DownloadClientPopover
+        clients={clients}
+        activeClient={clients[0]!}
+        selectedClientId="qbit"
+        onSelectClient={vi.fn()}
+        category="movies"
+        onCategoryChange={vi.fn()}
+        paused={false}
+        onPausedChange={vi.fn()}
+        error="Backend temporarily unavailable (502)"
+        onRefresh={onRefresh}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /qBittorrent/i }));
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/Backend temporarily unavailable/i);
+
+    await user.click(screen.getByRole("button", { name: /^Retry$/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
 });

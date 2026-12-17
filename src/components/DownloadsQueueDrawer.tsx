@@ -1,22 +1,29 @@
-import { useId, useMemo, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   Activity,
   AlertTriangle,
   HardDriveDownload,
   Loader2,
-  Pause,
-  Play,
   RefreshCw,
-  Trash2,
   X,
 } from "lucide-react";
+import { Virtuoso } from "react-virtuoso";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { DownloadTorrentItem } from "@/lib/api";
-import { convertSizeToGB } from "@/lib/searchUtils";
+
+import { DownloadQueueCard } from "./downloads/DownloadQueueCard";
 
 type QueueFilterTab = "all" | "downloading" | "seeding" | "paused";
 
@@ -34,32 +41,8 @@ interface DownloadsQueueDrawerProps {
     action: "pause" | "resume" | "remove",
     deleteFiles?: boolean
   ) => Promise<boolean>;
-  restoreFocusTo?: HTMLElement | null;
-}
-
-function formatSpeed(bytesPerSec: number): string {
-  if (!bytesPerSec || bytesPerSec <= 0) return "0 B/s";
-  if (bytesPerSec >= 1024 ** 2) {
-    return `${(bytesPerSec / 1024 ** 2).toFixed(1)} MB/s`;
-  }
-  if (bytesPerSec >= 1024) {
-    return `${(bytesPerSec / 1024).toFixed(0)} KB/s`;
-  }
-  return `${Math.round(bytesPerSec)} B/s`;
-}
-
-function formatEta(etaSeconds: number | null): string | null {
-  if (etaSeconds === null || etaSeconds < 0 || etaSeconds >= 8640000) {
-    return null;
-  }
-  if (etaSeconds < 60) return `${etaSeconds}s`;
-  const mins = Math.floor(etaSeconds / 60);
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  const remMins = mins % 60;
-  if (hrs < 24) return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d`;
+  restoreFocusTo?:
+    RefObject<HTMLElement | null> | HTMLElement | null | undefined;
 }
 
 export function DownloadsQueueDrawer({
@@ -79,6 +62,18 @@ export function DownloadsQueueDrawer({
     null
   );
   const titleId = useId();
+  const tabsPrefix = useId();
+  const panelId = `${tabsPrefix}-panel`;
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const tabRefs = useRef<Record<QueueFilterTab, HTMLButtonElement | null>>({
+    all: null,
+    downloading: null,
+    seeding: null,
+    paused: null,
+  });
+  const removeBtnRefsByHash = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const visibleTorrentsRef = useRef<DownloadTorrentItem[]>([]);
+  const { scheduleFocus, scheduleListFocus } = useFocusRestoration();
 
   const counts = useMemo(() => {
     let downloading = 0;
@@ -118,12 +113,136 @@ export function DownloadsQueueDrawer({
     return torrents.filter((t) => t.state === "paused");
   }, [activeTab, torrents]);
 
-  const tabs: Array<{ id: QueueFilterTab; label: string; count: number }> = [
-    { id: "all", label: "All", count: counts.all },
-    { id: "downloading", label: "Downloading", count: counts.downloading },
-    { id: "seeding", label: "Seeding", count: counts.seeding },
-    { id: "paused", label: "Paused", count: counts.paused },
-  ];
+  visibleTorrentsRef.current = visibleTorrents;
+
+  const tabs = useMemo<
+    Array<{ id: QueueFilterTab; label: string; count: number }>
+  >(
+    () => [
+      { id: "all", label: "All", count: counts.all },
+      { id: "downloading", label: "Downloading", count: counts.downloading },
+      { id: "seeding", label: "Seeding", count: counts.seeding },
+      { id: "paused", label: "Paused", count: counts.paused },
+    ],
+    [counts.all, counts.downloading, counts.paused, counts.seeding]
+  );
+
+  const handleTabKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+      let nextIndex: number | null = null;
+      if (e.key === "ArrowRight") {
+        nextIndex = (currentIndex + 1) % tabs.length;
+      } else if (e.key === "ArrowLeft") {
+        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+      } else if (e.key === "Home") {
+        nextIndex = 0;
+      } else if (e.key === "End") {
+        nextIndex = tabs.length - 1;
+      }
+      if (nextIndex === null) return;
+      e.preventDefault();
+      const nextTab = tabs[nextIndex];
+      if (!nextTab) return;
+      setActiveTab(nextTab.id);
+      tabRefs.current[nextTab.id]?.focus();
+    },
+    [tabs]
+  );
+
+  const handleTogglePauseResume = useCallback(
+    (infoHash: string, isPaused: boolean) => {
+      void onAction(infoHash, isPaused ? "resume" : "pause");
+    },
+    [onAction]
+  );
+
+  const handleToggleConfirmRemove = useCallback(
+    (hashKey: string, isConfirming: boolean) => {
+      setConfirmRemoveHash(isConfirming ? null : hashKey);
+    },
+    []
+  );
+
+  const handleCancelRemove = useCallback(
+    (hashKey: string) => {
+      setConfirmRemoveHash(null);
+      scheduleFocus(() => removeBtnRefsByHash.current.get(hashKey) ?? null);
+    },
+    [scheduleFocus]
+  );
+
+  const handleConfirmRemove = useCallback(
+    async (
+      infoHash: string,
+      _hashKey: string,
+      deleteFiles: boolean,
+      index: number
+    ) => {
+      const ok = await onAction(infoHash, "remove", deleteFiles);
+      if (ok) {
+        setConfirmRemoveHash(null);
+        scheduleListFocus(
+          () =>
+            visibleTorrentsRef.current.map(
+              (t) =>
+                removeBtnRefsByHash.current.get(t.info_hash.toLowerCase()) ??
+                null
+            ),
+          index,
+          () => closeBtnRef.current
+        );
+      }
+    },
+    [onAction, scheduleListFocus]
+  );
+
+  const handleRegisterRemoveButton = useCallback(
+    (hashKey: string, el: HTMLButtonElement | null) => {
+      if (el) {
+        removeBtnRefsByHash.current.set(hashKey, el);
+      } else {
+        removeBtnRefsByHash.current.delete(hashKey);
+      }
+    },
+    []
+  );
+
+  const computeItemKey = useCallback(
+    (_index: number, item: DownloadTorrentItem) => item.info_hash,
+    []
+  );
+
+  const renderQueueItem = useCallback(
+    (index: number, item: DownloadTorrentItem) => {
+      const hashKey = item.info_hash.toLowerCase();
+      return (
+        <DownloadQueueCard
+          item={item}
+          index={index}
+          clientName={clientName}
+          isPending={actionPendingHashes.has(hashKey)}
+          isConfirmingRemove={confirmRemoveHash === hashKey}
+          onTogglePauseResume={handleTogglePauseResume}
+          onToggleConfirmRemove={handleToggleConfirmRemove}
+          onConfirmRemove={handleConfirmRemove}
+          onCancelRemove={handleCancelRemove}
+          onRegisterRemoveButton={handleRegisterRemoveButton}
+        />
+      );
+    },
+    [
+      actionPendingHashes,
+      clientName,
+      confirmRemoveHash,
+      handleCancelRemove,
+      handleConfirmRemove,
+      handleRegisterRemoveButton,
+      handleToggleConfirmRemove,
+      handleTogglePauseResume,
+    ]
+  );
+
+  const activeTabId = `${tabsPrefix}-tab-${activeTab}`;
 
   return (
     <ModalDialog
@@ -175,6 +294,7 @@ export function DownloadsQueueDrawer({
               />
             </Button>
             <Button
+              ref={closeBtnRef}
               type="button"
               variant="ghost"
               size="icon"
@@ -193,16 +313,23 @@ export function DownloadsQueueDrawer({
           aria-label="Filter download queue"
           className="flex items-center gap-1.5 px-5 py-2.5 border-b border-border/50 bg-secondary/20 overflow-x-auto"
         >
-          {tabs.map((tab) => {
+          {tabs.map((tab, index) => {
             const selected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                id={`${tabsPrefix}-tab-${tab.id}`}
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                aria-controls={panelId}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   selected
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
@@ -218,11 +345,17 @@ export function DownloadsQueueDrawer({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-labelledby={activeTabId}
+          tabIndex={0}
+          className="flex-1 min-h-0 flex flex-col p-4 gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+        >
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive flex items-start gap-2"
+              className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive flex items-start gap-2 shrink-0"
             >
               <AlertTriangle
                 className="h-4 w-4 shrink-0 mt-0.5"
@@ -236,7 +369,11 @@ export function DownloadsQueueDrawer({
           )}
 
           {loading && torrents.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2"
+            >
               <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
               <p className="text-xs">Loading active torrents...</p>
             </div>
@@ -251,204 +388,13 @@ export function DownloadsQueueDrawer({
               </p>
             </div>
           ) : (
-            visibleTorrents.map((item) => {
-              const hashKey = item.info_hash.toLowerCase();
-              const isPending = actionPendingHashes.has(hashKey);
-              const pct = Math.min(
-                100,
-                Math.max(0, Math.round(item.progress * 100))
-              );
-              const eta = formatEta(item.eta);
-              const isPaused = item.state === "paused";
-              const isConfirmingRemove = confirmRemoveHash === hashKey;
-
-              return (
-                <div
-                  key={item.info_hash}
-                  className="rounded-xl border border-border/70 bg-card/80 p-3.5 space-y-2.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-foreground break-words leading-snug">
-                        {item.name}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-muted-foreground">
-                        <Badge
-                          as="span"
-                          variant={
-                            item.state === "seeding"
-                              ? "successSoft"
-                              : item.state === "error"
-                                ? "warningSoft"
-                                : "info"
-                          }
-                          className="text-[10px] capitalize px-1.5 py-0"
-                        >
-                          {item.state}
-                        </Badge>
-                        {item.size > 0 && (
-                          <span className="font-mono tabular-nums">
-                            {convertSizeToGB(item.size)}
-                          </span>
-                        )}
-                        {item.download_speed > 0 && (
-                          <span className="font-mono tabular-nums text-primary">
-                            ↓ {formatSpeed(item.download_speed)}
-                          </span>
-                        )}
-                        {item.upload_speed > 0 && (
-                          <span className="font-mono tabular-nums text-badge-success">
-                            ↑ {formatSpeed(item.upload_speed)}
-                          </span>
-                        )}
-                        {eta && (
-                          <span className="font-mono tabular-nums">
-                            ETA {eta}
-                          </span>
-                        )}
-                        {item.category && (
-                          <span className="rounded bg-secondary px-1.5 py-0 text-[10px]">
-                            {item.category}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="minIcon"
-                        disabled={isPending}
-                        aria-label={
-                          isPaused
-                            ? `Resume ${item.name}`
-                            : `Pause ${item.name}`
-                        }
-                        onClick={() =>
-                          void onAction(
-                            item.info_hash,
-                            isPaused ? "resume" : "pause"
-                          )
-                        }
-                        className="h-7 w-7 rounded-full"
-                      >
-                        {isPending ? (
-                          <Loader2
-                            className="h-3.5 w-3.5 animate-spin"
-                            aria-hidden="true"
-                          />
-                        ) : isPaused ? (
-                          <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="minIcon"
-                        disabled={isPending}
-                        aria-label={`Remove ${item.name}`}
-                        onClick={() =>
-                          setConfirmRemoveHash(
-                            isConfirmingRemove ? null : hashKey
-                          )
-                        }
-                        className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Progress bar */}
-                  <div className="space-y-1">
-                    <div
-                      role="progressbar"
-                      aria-valuenow={pct}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label={`${item.name} progress`}
-                      className="h-1.5 w-full rounded-full bg-secondary overflow-hidden"
-                    >
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          item.state === "seeding"
-                            ? "bg-badge-success"
-                            : item.state === "paused"
-                              ? "bg-muted-foreground/60"
-                              : "bg-primary"
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] text-muted-foreground font-mono tabular-nums">
-                      <span>{pct}%</span>
-                      {item.tags.length > 0 && (
-                        <span className="truncate max-w-[65%]">
-                          {item.tags.join(", ")}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Explicit remove confirmation */}
-                  {isConfirmingRemove && (
-                    <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 space-y-2">
-                      <p className="text-[11px] font-medium text-foreground">
-                        Remove this torrent from {clientName}?
-                      </p>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={isPending}
-                          onClick={async () => {
-                            const ok = await onAction(
-                              item.info_hash,
-                              "remove",
-                              false
-                            );
-                            if (ok) setConfirmRemoveHash(null);
-                          }}
-                          className="h-7 text-[11px] px-2.5"
-                        >
-                          Remove torrent only
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          disabled={isPending}
-                          onClick={async () => {
-                            const ok = await onAction(
-                              item.info_hash,
-                              "remove",
-                              true
-                            );
-                            if (ok) setConfirmRemoveHash(null);
-                          }}
-                          className="h-7 text-[11px] px-2.5"
-                        >
-                          Delete torrent &amp; files
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setConfirmRemoveHash(null)}
-                          className="h-7 text-[11px] px-2"
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })
+            <Virtuoso
+              className="flex-1 min-h-0"
+              data={visibleTorrents}
+              overscan={200}
+              computeItemKey={computeItemKey}
+              itemContent={renderQueueItem}
+            />
           )}
         </div>
       </div>

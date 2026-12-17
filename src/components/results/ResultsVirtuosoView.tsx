@@ -12,6 +12,10 @@ import {
 import { Button } from "@/components/ui/button";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import type { DownloadTorrentItem } from "@/lib/api";
+import {
+  type LiveStatusBadge,
+  getLiveDownloadStatus,
+} from "@/lib/downloadStatus";
 import { getResultKey, getRowId } from "@/lib/searchUtils";
 import type { JackettSearchResult, RowDensity } from "@/types/search";
 
@@ -101,6 +105,7 @@ interface ResultsVirtuosoViewProps {
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   rowDensity?: RowDensity | undefined;
   onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
   onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
@@ -134,6 +139,7 @@ export function ResultsVirtuosoView({
   sendingKeys,
   sentKeys,
   liveStatusByHash,
+  liveBadgeByHash,
   rowDensity = "comfortable",
   onBadgeClick,
   onReleaseGroupClick,
@@ -191,6 +197,17 @@ export function ResultsVirtuosoView({
     ]
   );
 
+  const resolveLiveStatus = useCallback(
+    (result: JackettSearchResult): LiveStatusBadge | null => {
+      if (liveBadgeByHash) {
+        const hash = result.InfoHash?.trim().toLowerCase();
+        return hash ? (liveBadgeByHash.get(hash) ?? null) : null;
+      }
+      return getLiveDownloadStatus(result, liveStatusByHash);
+    },
+    [liveBadgeByHash, liveStatusByHash]
+  );
+
   const renderDesktopRowContent = useCallback(
     (index: number, result: JackettSearchResult) => {
       if (!result) return null;
@@ -198,6 +215,7 @@ export function ResultsVirtuosoView({
       const resultKey = getResultKey(result);
       const copiedType =
         copiedAction && copiedAction.id === rowId ? copiedAction.type : null;
+      const liveStatus = resolveLiveStatus(result);
       return (
         <ResultsTableRow
           result={result}
@@ -216,7 +234,7 @@ export function ResultsVirtuosoView({
           activeClientName={activeClientName}
           isSendingToClient={sendingKeys?.has(resultKey) ?? false}
           isSentToClient={sentKeys?.has(resultKey) ?? false}
-          liveStatusByHash={liveStatusByHash}
+          liveStatus={liveStatus}
           rowDensity={rowDensity}
           onBadgeClick={onBadgeClick}
           onReleaseGroupClick={onReleaseGroupClick}
@@ -228,7 +246,6 @@ export function ResultsVirtuosoView({
       activeClientName,
       copiedAction,
       deferredFilter,
-      liveStatusByHash,
       onBadgeClick,
       onIndexerClick,
       onInspectDetails,
@@ -237,6 +254,7 @@ export function ResultsVirtuosoView({
       onSendToClient,
       onToggleRowSelect,
       onToggleSave,
+      resolveLiveStatus,
       rowDensity,
       rowKeys,
       savedKeys,
@@ -254,6 +272,7 @@ export function ResultsVirtuosoView({
       const resultKey = getResultKey(result);
       const copiedType =
         copiedAction && copiedAction.id === rowId ? copiedAction.type : null;
+      const liveStatus = resolveLiveStatus(result);
       return (
         <div className="w-full">
           <ResultsMobileCard
@@ -273,7 +292,7 @@ export function ResultsVirtuosoView({
             activeClientName={activeClientName}
             isSendingToClient={sendingKeys?.has(resultKey) ?? false}
             isSentToClient={sentKeys?.has(resultKey) ?? false}
-            liveStatusByHash={liveStatusByHash}
+            liveStatus={liveStatus}
             onBadgeClick={onBadgeClick}
             onReleaseGroupClick={onReleaseGroupClick}
             onIndexerClick={onIndexerClick}
@@ -285,7 +304,6 @@ export function ResultsVirtuosoView({
       activeClientName,
       copiedAction,
       deferredFilter,
-      liveStatusByHash,
       onBadgeClick,
       onIndexerClick,
       onInspectDetails,
@@ -294,6 +312,7 @@ export function ResultsVirtuosoView({
       onSendToClient,
       onToggleRowSelect,
       onToggleSave,
+      resolveLiveStatus,
       rowKeys,
       savedKeys,
       searchQuery,

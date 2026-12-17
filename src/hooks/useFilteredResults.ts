@@ -22,7 +22,7 @@ import {
   TV_PACK_MODE_OPTIONS,
   computeFacetCounts,
 } from "../lib/facetCounts";
-import { compareByQualityPreset } from "../lib/qualityProfiles";
+import { sortByQualityPreset } from "../lib/qualityProfiles";
 import {
   advancedFuzzySearch,
   compareSearchResults,
@@ -34,6 +34,7 @@ import {
   isVideoLikeResult,
   matchesStructuredFacets,
   promoteMatchingMirror,
+  registerRelevanceClone,
 } from "../lib/searchUtils";
 import type { SortField } from "./useUrlSearchState";
 
@@ -200,10 +201,13 @@ export function useFilteredResults({
         );
         if (!promoted) continue;
         if (promoted !== item && item.Relevance !== undefined) {
-          candidate = {
-            ...promoted,
-            Relevance: item.Relevance,
-          };
+          candidate = registerRelevanceClone(
+            {
+              ...promoted,
+              Relevance: item.Relevance,
+            },
+            promoted
+          );
         } else {
           candidate = promoted;
         }
@@ -217,12 +221,10 @@ export function useFilteredResults({
     return filtered;
   }, [baseForFacets, selectedIndexerFilters, facets]);
 
-  // Decoupled sorting using quality preset comparator or safe multi-type comparator
+  // Decoupled sorting using O(N) quality preset sorting or safe multi-type comparator
   const sortedResults = useMemo(() => {
     if (sortField === "BestMatch") {
-      return [...filteredResults].sort((a, b) =>
-        compareByQualityPreset(a, b, qualityPreset, sortDirection)
-      );
+      return sortByQualityPreset(filteredResults, qualityPreset, sortDirection);
     }
     return [...filteredResults].sort((a, b) =>
       compareSearchResults(a, b, sortField, sortDirection)

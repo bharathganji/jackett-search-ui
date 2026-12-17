@@ -1,4 +1,4 @@
-import type { JackettSearchResult } from "../types/search";
+import { type JackettSearchResult, normalizeImdbId } from "../types/search";
 
 function parseFiniteNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === "") {
@@ -145,21 +145,9 @@ export function normalizeSearchResult(
 
   // Additive Jackett metadata fields
   if (record.Imdb !== undefined && record.Imdb !== null) {
-    if (
-      typeof record.Imdb === "number" &&
-      Number.isInteger(record.Imdb) &&
-      record.Imdb > 0
-    ) {
-      normalized.Imdb = record.Imdb;
-    } else if (typeof record.Imdb === "string") {
-      const trimmedImdb = record.Imdb.trim();
-      if (/^tt\d{5,}$/i.test(trimmedImdb)) {
-        normalized.Imdb = trimmedImdb.toLowerCase();
-      } else if (/^\d{5,}$/.test(trimmedImdb)) {
-        normalized.Imdb = Number(trimmedImdb);
-      } else {
-        normalized.Imdb = null;
-      }
+    if (typeof record.Imdb === "number" || typeof record.Imdb === "string") {
+      const canonicalImdb = normalizeImdbId(record.Imdb);
+      normalized.Imdb = canonicalImdb || null;
     } else {
       normalized.Imdb = null;
     }

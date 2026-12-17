@@ -1,5 +1,27 @@
-import type { DownloadTorrentItem } from "@/lib/api";
+import type { DownloadSendItem, DownloadTorrentItem } from "@/lib/api";
+import {
+  getPrimaryDownloadLink,
+  getPrimaryMagnetUri,
+  getRowId,
+} from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
+
+export function toDownloadSendItem(
+  result: JackettSearchResult
+): DownloadSendItem {
+  const magnet = getPrimaryMagnetUri(result);
+  const downloadUrl = getPrimaryDownloadLink(result);
+  const item: DownloadSendItem = {
+    id: getRowId(result),
+    title: result.Title,
+  };
+  if (magnet) item.magnet_uri = magnet;
+  if (downloadUrl) item.download_url = downloadUrl;
+  if (result.InfoHash && result.InfoHash.trim()) {
+    item.info_hash = result.InfoHash.trim().toLowerCase();
+  }
+  return item;
+}
 
 export interface LiveStatusBadge {
   label: string;
@@ -7,15 +29,9 @@ export interface LiveStatusBadge {
   title: string;
 }
 
-export function getLiveDownloadStatus(
-  result: Pick<JackettSearchResult, "InfoHash">,
-  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem>
-): LiveStatusBadge | null {
-  const hash = result.InfoHash?.trim().toLowerCase();
-  if (!hash || !liveStatusByHash) return null;
-  const item = liveStatusByHash.get(hash);
-  if (!item) return null;
-
+export function computeLiveStatusBadge(
+  item: DownloadTorrentItem
+): LiveStatusBadge {
   const pct = Math.round(Math.max(0, Math.min(1, item.progress)) * 100);
   const state = item.state.toLowerCase();
 
@@ -52,4 +68,15 @@ export function getLiveDownloadStatus(
     tone: "muted",
     title: `${item.name} — ${item.state} (${pct}%)`,
   };
+}
+
+export function getLiveDownloadStatus(
+  result: Pick<JackettSearchResult, "InfoHash">,
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem>
+): LiveStatusBadge | null {
+  const hash = result.InfoHash?.trim().toLowerCase();
+  if (!hash || !liveStatusByHash) return null;
+  const item = liveStatusByHash.get(hash);
+  if (!item) return null;
+  return computeLiveStatusBadge(item);
 }

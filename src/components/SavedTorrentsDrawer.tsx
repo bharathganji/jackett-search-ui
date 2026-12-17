@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 
 import {
   Bookmark,
@@ -48,7 +48,8 @@ interface SavedTorrentsDrawerProps {
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
   batchSending?: boolean | undefined;
-  restoreFocusTo?: HTMLElement | null;
+  restoreFocusTo?:
+    RefObject<HTMLElement | null> | HTMLElement | null | undefined;
 }
 
 export function SavedTorrentsDrawer({

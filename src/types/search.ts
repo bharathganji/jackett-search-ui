@@ -71,12 +71,39 @@ export const DEFAULT_STRUCTURED_SEARCH: StructuredSearchParams = {
 
 export const DEFAULT_STRUCTURED_SEARCH_PARAMS = DEFAULT_STRUCTURED_SEARCH;
 
-export function normalizeImdbId(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return "";
-  if (/^tt\d{5,}$/i.test(trimmed)) return trimmed.toLowerCase();
-  if (/^\d{5,}$/.test(trimmed)) return `tt${trimmed}`;
-  return "";
+export function normalizeImdbId(
+  raw: string | number | null | undefined
+): string {
+  if (raw === null || raw === undefined) return "";
+
+  let rawDigits: string;
+  if (typeof raw === "number") {
+    if (!Number.isInteger(raw) || raw <= 0) return "";
+    rawDigits = String(raw);
+  } else {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    const match = /^(?:tt)?(\d+)$/i.exec(trimmed);
+    if (!match?.[1]) return "";
+    rawDigits = match[1];
+  }
+
+  if (rawDigits.length < 5 || rawDigits.length > 10) {
+    return "";
+  }
+
+  const stripped = rawDigits.replace(/^0+/, "");
+  if (!stripped) {
+    return "";
+  }
+
+  const canonicalDigits =
+    stripped.length < 7 ? stripped.padStart(7, "0") : stripped;
+  if (canonicalDigits.length > 10) {
+    return "";
+  }
+
+  return `tt${canonicalDigits}`;
 }
 
 export function normalizePositiveIntString(

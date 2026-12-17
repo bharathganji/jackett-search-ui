@@ -323,7 +323,8 @@ export function useSavedSearches() {
   );
 
   const importSavedSearches = useCallback(
-    (incoming: SavedSearchRecipe[], mode: "merge" | "replace") => {
+    (incoming: SavedSearchRecipe[], mode: "merge" | "replace"): number => {
+      let importedCount = 0;
       setRawSaved((prev) => {
         const sanitizedIncoming = incoming
           .map(normalizeRecipe)
@@ -332,11 +333,12 @@ export function useSavedSearches() {
           const seen = new Set<string>();
           const next: SavedSearchRecipe[] = [];
           for (const item of sanitizedIncoming) {
+            if (next.length >= MAX_SAVED_SEARCHES) break;
             if (seen.has(item.id)) continue;
             seen.add(item.id);
             next.push(item);
-            if (next.length >= MAX_SAVED_SEARCHES) break;
           }
+          importedCount = next.length;
           return next;
         }
         const current = Array.isArray(prev)
@@ -346,14 +348,18 @@ export function useSavedSearches() {
           : [];
         const seen = new Set(current.map((r) => r.id));
         const merged = [...current];
+        let added = 0;
         for (const item of sanitizedIncoming) {
+          if (merged.length >= MAX_SAVED_SEARCHES) break;
           if (seen.has(item.id)) continue;
           seen.add(item.id);
           merged.push(item);
-          if (merged.length >= MAX_SAVED_SEARCHES) break;
+          added += 1;
         }
+        importedCount = added;
         return merged.slice(0, MAX_SAVED_SEARCHES);
       });
+      return importedCount;
     },
     [setRawSaved]
   );

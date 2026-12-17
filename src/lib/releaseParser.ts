@@ -1,5 +1,7 @@
 import type { JackettSearchResult } from "@/types/search";
 
+import { resolveCanonicalResult } from "./resultAliasRegistry";
+
 export interface ParsedReleaseInfo {
   resolution: string | null;
   source: string | null;
@@ -353,12 +355,13 @@ const parsedReleaseCache = new WeakMap<
 export function getParsedRelease(
   result: JackettSearchResult
 ): ParsedReleaseInfo {
-  const cached = parsedReleaseCache.get(result);
+  const canonical = resolveCanonicalResult(result);
+  const cached = parsedReleaseCache.get(canonical);
   if (cached) {
     return cached;
   }
-  const parsed = parseReleaseTitle(result.Title);
-  parsedReleaseCache.set(result, parsed);
+  const parsed = parseReleaseTitle(canonical.Title);
+  parsedReleaseCache.set(canonical, parsed);
   return parsed;
 }
 

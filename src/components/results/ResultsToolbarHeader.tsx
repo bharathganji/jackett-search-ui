@@ -176,18 +176,13 @@ export function ResultsToolbarHeader({
             variant="ghost"
             size="sm"
             aria-pressed={rowDensity === "compact"}
-            aria-label={
-              rowDensity === "compact"
-                ? "Switch to comfortable row density"
-                : "Switch to compact row density"
-            }
             title={
               rowDensity === "compact"
                 ? "Row density: Compact (click for Comfortable)"
                 : "Row density: Comfortable (click for Compact)"
             }
             onClick={onToggleRowDensity}
-            className={`hidden sm:inline-flex h-7 px-2 text-[11px] font-semibold rounded-full border gap-1 ${
+            className={`relative hidden sm:inline-flex h-7 px-2 text-[11px] font-semibold rounded-full border gap-1 ${
               rowDensity === "compact"
                 ? "border-primary/50 bg-primary/10 text-primary"
                 : "border-border/60 text-muted-foreground hover:text-foreground"
@@ -198,9 +193,8 @@ export function ResultsToolbarHeader({
             ) : (
               <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span className="hidden lg:inline">
-              {rowDensity === "compact" ? "Compact" : "Comfortable"}
-            </span>
+            <span className="sr-only lg:not-sr-only lg:inline">Compact</span>{" "}
+            <span className="sr-only">row density</span>
           </Button>
         )}
 

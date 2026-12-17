@@ -182,7 +182,8 @@ export function useIndexerProfiles() {
   );
 
   const importProfiles = useCallback(
-    (incoming: IndexerProfile[], mode: "merge" | "replace") => {
+    (incoming: IndexerProfile[], mode: "merge" | "replace"): number => {
+      let importedCount = 0;
       setRawProfiles((prev) => {
         const sanitizedIncoming = incoming
           .map(normalizeProfile)
@@ -191,11 +192,12 @@ export function useIndexerProfiles() {
           const seen = new Set<string>();
           const next: IndexerProfile[] = [];
           for (const item of sanitizedIncoming) {
+            if (next.length >= MAX_INDEXER_PROFILES) break;
             if (seen.has(item.id)) continue;
             seen.add(item.id);
             next.push(item);
-            if (next.length >= MAX_INDEXER_PROFILES) break;
           }
+          importedCount = next.length;
           return next;
         }
         const current = Array.isArray(prev)
@@ -205,14 +207,18 @@ export function useIndexerProfiles() {
           : [];
         const seen = new Set(current.map((p) => p.id));
         const merged = [...current];
+        let added = 0;
         for (const item of sanitizedIncoming) {
+          if (merged.length >= MAX_INDEXER_PROFILES) break;
           if (seen.has(item.id)) continue;
           seen.add(item.id);
           merged.push(item);
-          if (merged.length >= MAX_INDEXER_PROFILES) break;
+          added += 1;
         }
+        importedCount = added;
         return merged.slice(0, MAX_INDEXER_PROFILES);
       });
+      return importedCount;
     },
     [setRawProfiles]
   );

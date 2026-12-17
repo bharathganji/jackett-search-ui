@@ -163,7 +163,7 @@ describe("IndexerSelector", () => {
     );
 
     expect(
-      screen.getByRole("group", { name: /search mode/i })
+      screen.getByRole("group", { name: /indexer search scope/i })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /all indexers/i })

@@ -90,4 +90,53 @@ describe("useSavedSearches", () => {
     }
     expect(result.current.savedSearches).toHaveLength(MAX_SAVED_SEARCHES);
   });
+
+  it("returns exact numeric import counts in merge and replace modes", () => {
+    const { result } = renderHook(() => useSavedSearches());
+
+    act(() => {
+      result.current.saveSearch("Existing", makeState());
+    });
+
+    const existingId = result.current.savedSearches[0]!.id;
+    let mergeCount = -1;
+    act(() => {
+      mergeCount = result.current.importSavedSearches(
+        [
+          {
+            id: existingId,
+            name: "Dup",
+            createdAt: 1,
+            state: makeState({ q: "dup" }),
+          },
+          {
+            id: "s-2",
+            name: "Sci-Fi",
+            createdAt: 2,
+            state: makeState({ q: "blade runner" }),
+          },
+        ],
+        "merge"
+      );
+    });
+    expect(mergeCount).toBe(1);
+    expect(result.current.savedSearches).toHaveLength(2);
+
+    let replaceCount = -1;
+    act(() => {
+      replaceCount = result.current.importSavedSearches(
+        [
+          {
+            id: "s-99",
+            name: "Replaced",
+            createdAt: 3,
+            state: makeState({ q: "arrival" }),
+          },
+        ],
+        "replace"
+      );
+    });
+    expect(replaceCount).toBe(1);
+    expect(result.current.savedSearches).toHaveLength(1);
+  });
 });

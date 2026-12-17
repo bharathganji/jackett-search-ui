@@ -192,4 +192,42 @@ describe("TorrentDetailsDrawer", () => {
     );
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("normalizes short integer IMDb IDs to canonical 7-digit tt-prefixed URLs and omits invalid 11-digit IMDb IDs", () => {
+    const onPivotMediaSearch = vi.fn();
+    const { rerender } = render(
+      <TorrentDetailsDrawer
+        result={{ ...sampleResult, Imdb: 68646 }}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+        isSaved={false}
+        onToggleSave={vi.fn()}
+        onPivotMediaSearch={onPivotMediaSearch}
+      />
+    );
+
+    const imdbLink = screen.getByRole("link", { name: /IMDb/i });
+    expect(imdbLink).toHaveAttribute(
+      "href",
+      "https://www.imdb.com/title/tt0068646"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Find all releases/i }));
+    expect(onPivotMediaSearch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        imdbId: "tt0068646",
+      })
+    );
+
+    rerender(
+      <TorrentDetailsDrawer
+        result={{ ...sampleResult, Imdb: "tt12345678901" }}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+        isSaved={false}
+        onToggleSave={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole("link", { name: /IMDb/i })).toBeNull();
+  });
 });
