@@ -166,6 +166,46 @@ describe("api helpers", () => {
       });
     });
 
+    it("falls back to legacy default_client and filters enabled === false clients", async () => {
+      vi.stubEnv("VITE_JACKETT_API_URL", "");
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            clients: [
+              {
+                id: "qbit",
+                type: "qbittorrent",
+                name: "qBittorrent",
+                enabled: false,
+              },
+              {
+                id: "trans",
+                type: "transmission",
+                name: "Transmission",
+                configured: true,
+                reachable: false,
+                categories: [],
+                default_category: null,
+                default_tags: [],
+                default_paused: true,
+                supports_categories: false,
+                supports_tags: false,
+                supports_paused: true,
+              },
+            ],
+            default_client: "trans",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+      const res = await fetchDownloadClients();
+      expect(res.default_client_id).toBe("trans");
+      expect(res.clients).toHaveLength(1);
+      expect(res.clients[0]?.id).toBe("trans");
+      expect(res.clients[0]?.reachable).toBe(false);
+    });
+
     it("degrades gracefully when GET /downloads/clients returns 404 or 501", async () => {
       vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
         new Response("Not Found", { status: 404 })

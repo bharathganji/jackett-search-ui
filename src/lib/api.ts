@@ -205,7 +205,7 @@ export async function fetchDownloadClients(
           id: String(c.id),
           type: c.type as DownloadClientType,
           name: String(c.name),
-          configured: c.configured !== false,
+          configured: c.configured !== false && c.enabled !== false,
           reachable: c.reachable !== false,
           categories,
           default_category: defaultCategory,
@@ -221,11 +221,15 @@ export async function fetchDownloadClients(
       })
       .filter((c) => c.configured);
 
-    const defaultClientId =
+    const rawDefaultClientId =
       typeof record.default_client_id === "string" &&
       record.default_client_id.trim()
         ? record.default_client_id.trim()
-        : (clients[0]?.id ?? null);
+        : typeof record.default_client === "string" &&
+            record.default_client.trim()
+          ? record.default_client.trim()
+          : null;
+    const defaultClientId = rawDefaultClientId ?? clients[0]?.id ?? null;
 
     return { clients, default_client_id: defaultClientId };
   } catch {
