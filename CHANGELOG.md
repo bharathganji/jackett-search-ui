@@ -1,3 +1,9 @@
+## [1.15.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.14.1...v1.15.0) (2026-12-17)
+
+### Features
+
+* remove popular terms and ship Wave 8 a11y, reliability, perf, and security fixes ([#61](https://github.com/bharathganji/jackett-search-ui/issues/61)) ([1d6bbe2](https://github.com/bharathganji/jackett-search-ui/commit/1d6bbe28a3bc5915ecb3d14c32115303df78061e))
+
 ## <small>1.14.1 (2026-12-17)</small>
 
 * perf: optimize streaming mirror grouping, facet counts, and fuzzy filtering (#60) ([b81daa3](https://github.com/bharathganji/jackett-search-ui/commit/b81daa3)), closes [#60](https://github.com/bharathganji/jackett-search-ui/issues/60)
