@@ -366,7 +366,7 @@ export function IndexerSelectorPanel({
         )}
 
         {/* Indexer List */}
-        <div className="max-h-80 overflow-y-auto pr-2 custom-scrollbar">
+        <div className="relative max-h-80 overflow-y-auto pr-2 custom-scrollbar">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {filteredIndexers.map((indexer) => {
               const isSelected = selectionState.selectedIndexers.includes(
@@ -428,7 +428,7 @@ export function IndexerSelectorPanel({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <label className="flex items-center gap-3 flex-1 min-w-0 min-h-[44px] cursor-pointer rounded-lg focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
+                    <label className="relative flex items-center gap-3 flex-1 min-w-0 min-h-[44px] cursor-pointer rounded-lg focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
                       <input
                         type="checkbox"
                         className="sr-only"

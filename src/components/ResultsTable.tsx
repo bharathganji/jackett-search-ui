@@ -1320,7 +1320,7 @@ export const ResultsTable = memo(function ResultsTable({
             {/* Structured Facet Toolbar Row with Pinned Active Count Pill */}
             <div className="flex items-center gap-2">
               {activeFacetCount > 0 && (
-                <span className="shrink-0 inline-flex items-center rounded-full bg-primary text-primary-foreground px-2.5 py-1 text-[11px] font-bold font-mono tabular-nums shadow-xs">
+                <span className="relative shrink-0 inline-flex items-center rounded-full bg-primary text-primary-foreground px-2.5 py-1 text-[11px] font-bold font-mono tabular-nums shadow-xs">
                   {activeFacetCount} active
                   <span className="sr-only">
                     {" "}

@@ -244,4 +244,51 @@ describe("IndexerSelector", () => {
     expect(cooldownBadge).toHaveAttribute("title", "Cloudflare 403 challenge");
     expect(screen.getByText("Probing")).toBeInTheDocument();
   });
+
+  it("anchors sr-only indexer checkboxes inside relative labels and overflow containers to prevent document height bloat and scroll jumps", async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+
+    render(
+      <IndexerSelector
+        indexers={sampleIndexers}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={onSelectionChange}
+        onRefetch={vi.fn()}
+      />
+    );
+
+    const toggleButton = screen.getByRole("button", {
+      name: /expand indexer selection/i,
+    });
+    await user.click(toggleButton);
+
+    const panelId = toggleButton.getAttribute("aria-controls");
+    expect(panelId).toBeTruthy();
+    const panel = document.getElementById(panelId!);
+    expect(panel).toHaveClass("relative", "overflow-hidden");
+
+    const checkboxes = screen.getAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(sampleIndexers.length);
+
+    for (const checkbox of checkboxes) {
+      expect(checkbox).toHaveClass("sr-only");
+      const label = checkbox.closest("label");
+      expect(label).not.toBeNull();
+      expect(label).toHaveClass("relative");
+    }
+
+    const scrollContainer = checkboxes[0]!.closest(".overflow-y-auto");
+    expect(scrollContainer).not.toBeNull();
+    expect(scrollContainer).toHaveClass("relative");
+
+    // Clicking the label toggles selection cleanly
+    await user.click(checkboxes[1]!.closest("label")!);
+    expect(onSelectionChange).toHaveBeenCalledWith({
+      searchMode: "all",
+      selectedIndexers: ["yts"],
+    });
+  });
 });

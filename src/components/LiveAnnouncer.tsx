@@ -96,7 +96,10 @@ export function LiveAnnouncerProvider({
   return (
     <LiveAnnouncerContext.Provider value={value}>
       {children}
-      <div data-live-announcer>
+      <div
+        data-live-announcer
+        className="fixed top-0 left-0 w-px h-px overflow-hidden pointer-events-none"
+      >
         <div
           role="status"
           aria-live="polite"

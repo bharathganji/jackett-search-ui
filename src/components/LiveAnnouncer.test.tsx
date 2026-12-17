@@ -46,7 +46,15 @@ describe("LiveAnnouncerProvider and loading semantics", () => {
 
     const politeRegion = screen.getByRole("status");
     const assertiveRegion = screen.getByRole("alert");
+    const announcerWrapper = politeRegion.closest("[data-live-announcer]");
 
+    expect(announcerWrapper).toHaveClass(
+      "fixed",
+      "top-0",
+      "left-0",
+      "overflow-hidden",
+      "pointer-events-none"
+    );
     expect(politeRegion).toHaveAttribute("aria-live", "polite");
     expect(politeRegion).toHaveAttribute("aria-atomic", "true");
     expect(assertiveRegion).toHaveAttribute("aria-live", "assertive");

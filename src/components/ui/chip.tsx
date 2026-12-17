@@ -60,7 +60,7 @@ export function Chip({
         aria-pressed={pressed}
         aria-label={ariaLabel}
         className={cn(
-          "inline-flex items-center gap-2 min-h-6 min-w-6 rounded-full text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1",
+          "relative inline-flex items-center gap-2 min-h-6 min-w-6 rounded-full text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1",
           trailingAction ? "pl-3.5 pr-1.5 py-1.5" : "px-4 py-2",
           disabled && "cursor-not-allowed opacity-60",
           buttonClassName

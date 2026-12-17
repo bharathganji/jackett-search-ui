@@ -441,7 +441,7 @@ export const IndexerSelector = memo(function IndexerSelector({
             id={panelId}
             inert={!isExpanded}
             aria-hidden={!isExpanded}
-            className={`overflow-hidden transition-all duration-500 ease-in-out ${
+            className={`relative overflow-hidden transition-all duration-500 ease-in-out ${
               isExpanded
                 ? "max-h-[1200px] opacity-100 visible"
                 : "max-h-0 opacity-0 invisible"

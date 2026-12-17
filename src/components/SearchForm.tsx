@@ -536,7 +536,7 @@ export const SearchForm = memo(
                         : "border-input"
                     }`}
                   >
-                    <span className="flex items-center gap-2 truncate">
+                    <span className="relative flex items-center gap-2 truncate">
                       <Tag
                         className="h-4 w-4 text-muted-foreground shrink-0"
                         aria-hidden="true"
