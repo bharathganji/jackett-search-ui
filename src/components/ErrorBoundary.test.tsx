@@ -17,6 +17,7 @@ describe("ErrorBoundary", () => {
       </ErrorBoundary>
     );
 
+    expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.getByText("Something went wrong")).toBeInTheDocument();
     expect(screen.getByText("Boom during render")).toBeInTheDocument();
     expect(

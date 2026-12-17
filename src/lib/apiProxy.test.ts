@@ -1,0 +1,143 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { onRequest } from "../../functions/api/[[path]]";
+
+describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("fails closed with HTTP 503 when JACKETT_API_URL or APP_AUTH_TOKEN is missing", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const missingTokenRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env: { JACKETT_API_URL: "https://backend.example.com" },
+      params: { path: ["indexers"] },
+    });
+    expect(missingTokenRes.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const missingUrlRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env: { APP_AUTH_TOKEN: "server-secret" },
+      params: { path: ["indexers"] },
+    });
+    expect(missingUrlRes.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects unknown paths and path traversal with 404 and disallowed methods with 405", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const env = {
+      JACKETT_API_URL: "https://backend.example.com",
+      APP_AUTH_TOKEN: "server-secret",
+    };
+
+    const unknownPath = await onRequest({
+      request: new Request("https://ui.example.com/api/admin/secrets"),
+      env,
+      params: { path: ["admin", "secrets"] },
+    });
+    expect(unknownPath.status).toBe(404);
+
+    const traversal = await onRequest({
+      request: new Request("https://ui.example.com/api/search/.."),
+      env,
+      params: { path: ["search", ".."] },
+    });
+    expect(traversal.status).toBe(404);
+
+    const wrongMethod = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers", {
+        method: "POST",
+      }),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("GET");
+
+    const getMultiple = await onRequest({
+      request: new Request("https://ui.example.com/api/search/multiple", {
+        method: "GET",
+      }),
+      env,
+      params: { path: ["search", "multiple"] },
+    });
+    expect(getMultiple.status).toBe(405);
+    expect(getMultiple.headers.get("Allow")).toBe("POST");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("proxies allowlisted GET /api/indexers with server-side Bearer auth", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ indexers: [], total: 0 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers?refresh=true"),
+      env: {
+        JACKETT_API_URL: "https://backend.example.com/",
+        APP_AUTH_TOKEN: "server-secret-token",
+      },
+      params: { path: ["indexers"] },
+    });
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://backend.example.com/indexers?refresh=true");
+    const headers = init.headers as Headers;
+    expect(headers.get("Authorization")).toBe("Bearer server-secret-token");
+  });
+
+  it("streams SSE responses for POST /api/search/multiple without buffering", async () => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode("event: search_complete\ndata: {}\n\n")
+        );
+        controller.close();
+      },
+    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(body, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/search/multiple?query=ubuntu",
+        {
+          method: "POST",
+          headers: {
+            Accept: "text/event-stream",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ indexer_ids: ["1337x", "yts"] }),
+        }
+      ),
+      env: {
+        JACKETT_API_URL: "https://backend.example.com",
+        APP_AUTH_TOKEN: "server-secret-token",
+      },
+      params: { path: ["search", "multiple"] },
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("text/event-stream");
+    expect(res.headers.get("Cache-Control")).toContain("no-cache");
+    expect(await res.text()).toBe("event: search_complete\ndata: {}\n\n");
+  });
+});

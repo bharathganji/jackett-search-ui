@@ -159,10 +159,18 @@ describe("JackettSearch integration", () => {
     await user.type(input, "ubuntu{Enter}");
 
     await waitFor(() =>
-      expect(screen.getByText("Temporary upstream failure")).toBeInTheDocument()
+      expect(
+        screen.getAllByText("Temporary upstream failure").length
+      ).toBeGreaterThanOrEqual(1)
     );
 
-    await user.click(screen.getByRole("button", { name: /retry/i }));
+    // Interactive Retry failed button must be outside the polite live status region
+    const retryFailedBtn = screen.getByRole("button", {
+      name: /retry failed/i,
+    });
+    expect(retryFailedBtn.closest('[role="status"]')).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /^retry$/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(

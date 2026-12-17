@@ -61,6 +61,7 @@ describe("LiveAnnouncerProvider and loading semantics", () => {
       await user.click(screen.getByRole("button", { name: "Assertive" }));
     });
     expect(assertiveRegion).toHaveTextContent("Network connection failed");
+    expect(politeRegion).toHaveTextContent("");
 
     rafSpy.mockRestore();
   });

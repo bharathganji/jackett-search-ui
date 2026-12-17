@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { shouldFocusSearchOnKeyDown } from "./useJackettSearch";
+import { LiveAnnouncerProvider } from "@/components/LiveAnnouncer";
+
+import {
+  shouldFocusSearchOnKeyDown,
+  useJackettSearch,
+} from "./useJackettSearch";
 
 function makeKeyEvent(
   init: KeyboardEventInit & { target?: EventTarget | null }
@@ -81,5 +87,95 @@ describe("shouldFocusSearchOnKeyDown", () => {
         makeKeyEvent({ key: "k", ctrlKey: true, target: document })
       )
     ).toBe(true);
+  });
+});
+
+describe("useJackettSearch", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("clears the client search cache when refetchIndexers is called", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+
+    const makeSse = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'data: {"Title":"Ubuntu","Link":"magnet:?xt=1","InfoHash":"h1","Seeders":10,"Leechers":1,"Size":100,"IndexerId":"1337x","Year":2024,"Details":"https://e.com"}\n\n' +
+                  'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+              )
+            );
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } }
+      );
+
+    const fetchMock = vi
+      .fn()
+      // 1. Initial /indexers
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      )
+      // 2. First search for "ubuntu"
+      .mockResolvedValueOnce(makeSse())
+      // 3. Refetch /indexers?refresh=true
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      )
+      // 4. Second search for "ubuntu" after refetchIndexers (must hit network, not stale cache)
+      .mockResolvedValueOnce(makeSse());
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useJackettSearch(), {
+      wrapper: LiveAnnouncerProvider,
+    });
+
+    await waitFor(() => expect(result.current.indexers).toHaveLength(1));
+
+    await act(async () => {
+      result.current.fetchDataJackettWrapper("ubuntu");
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Cached before refetch
+    await act(async () => {
+      result.current.fetchDataJackettWrapper("ubuntu");
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Refetch clears cache
+    await act(async () => {
+      await result.current.refetchIndexers(true);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // Searching again now hits the network
+    await act(async () => {
+      result.current.fetchDataJackettWrapper("ubuntu");
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
   });
 });

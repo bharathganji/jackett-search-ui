@@ -142,4 +142,45 @@ describe("IndexerSelector", () => {
       selectedIndexers: ["1337x"],
     });
   });
+
+  it("exposes aria-pressed on search mode buttons, programmatic group roles, and restores focus on filter clear", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <IndexerSelector
+        indexers={sampleIndexers}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: ["1337x"] }}
+        onSelectionChange={vi.fn()}
+        onRefetch={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByRole("group", { name: /search mode/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /all indexers/i })
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: /selected \(1\)/i })
+    ).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(
+      screen.getByRole("button", { name: /expand indexer selection/i })
+    );
+
+    expect(
+      screen.getByRole("group", { name: /filter websites by category:/i })
+    ).toBeInTheDocument();
+
+    const filterInput = screen.getByLabelText(/filter indexers/i);
+    await user.type(filterInput, "1337");
+    await user.click(
+      screen.getByRole("button", { name: /clear indexer filter/i })
+    );
+    expect(filterInput).toHaveValue("");
+    expect(document.activeElement).toBe(filterInput);
+  });
 });

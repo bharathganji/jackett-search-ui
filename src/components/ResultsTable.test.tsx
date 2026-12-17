@@ -201,11 +201,74 @@ describe("ResultsTable", () => {
     );
 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", {
-        name: /^Source details for Ubuntu 24.04 LTS$/i,
-      })
-    ).toBeInTheDocument();
+    const mobileSourceLink = screen.getByRole("link", {
+      name: /^Source details for Ubuntu 24.04 LTS$/i,
+    });
+    expect(mobileSourceLink).toHaveAttribute("href", "https://example.com/1");
+    expect(mobileSourceLink).toHaveAttribute("target", "_blank");
+    expect(mobileSourceLink).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("renders HTTP torrent downloads and details as semantic external links with accurate labels and restores focus on filter clear", async () => {
+    const user = userEvent.setup();
+    const httpResult: JackettSearchResult = {
+      Title: "Arch Linux ISO",
+      Link: "https://tracker.example/download/arch.torrent",
+      InfoHash: "333",
+      Seeders: 50,
+      Leechers: 2,
+      Size: 1_073_741_824,
+      IndexerId: "1337x",
+      Year: 2024,
+      Details: "https://tracker.example/details/333",
+    };
+
+    render(
+      <ResultsTable
+        results={[httpResult]}
+        onCopy={vi.fn()}
+        indexers={[]}
+        selectedIndexerFilters={[]}
+        searchQuery="arch"
+        onClearIndexerFilters={vi.fn()}
+      />
+    );
+
+    const downloadLink = screen.getByRole("link", {
+      name: /download torrent for Arch Linux ISO/i,
+    });
+    expect(downloadLink).toHaveAttribute(
+      "href",
+      "https://tracker.example/download/arch.torrent"
+    );
+    expect(downloadLink).toHaveAttribute("target", "_blank");
+    expect(downloadLink).toHaveAttribute("rel", "noopener noreferrer");
+
+    const detailsLink = screen.getByRole("link", {
+      name: /open source details for Arch Linux ISO/i,
+    });
+    expect(detailsLink).toHaveAttribute(
+      "href",
+      "https://tracker.example/details/333"
+    );
+
+    // Clearing filter text restores focus to the filter input
+    const filterInput = screen.getByLabelText(/fuzzy filter search results/i);
+    await user.type(filterInput, "Arch");
+    const clearTextBtn = screen.getByRole("button", {
+      name: /clear filter text/i,
+    });
+    await user.click(clearTextBtn);
+    expect(filterInput).toHaveValue("");
+    expect(document.activeElement).toBe(filterInput);
+
+    // Clear all filters restores focus to the filter input
+    await user.type(filterInput, "Arch");
+    const clearAllBtn = screen.getByRole("button", {
+      name: /clear all filters/i,
+    });
+    await user.click(clearAllBtn);
+    expect(document.activeElement).toBe(filterInput);
   });
 
   it("suppresses live announcements while streaming and announces final count when streaming completes", () => {

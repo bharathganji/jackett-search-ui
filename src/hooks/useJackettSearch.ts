@@ -6,6 +6,7 @@ import type { SearchFormHandle } from "@/components/SearchForm";
 import type { JackettSearchResult } from "@/types/search";
 
 import type { IndexerSelectionState } from "../types/indexer";
+import { useAnnouncer } from "./useAnnouncer";
 import { useIndexers } from "./useIndexers";
 import { useLocalStorage } from "./usePersistentState";
 import { useRecentSearches } from "./useRecentSearches";
@@ -43,15 +44,24 @@ export const useJackettSearch = () => {
   const [info, setInfo] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
 
-  const { getCachedResults, setCachedResults } = useSearchCache();
+  const { getCachedResults, setCachedResults, clearCache } = useSearchCache();
   const { addToRecentSearches } = useRecentSearches();
+  const { announcePolite } = useAnnouncer();
 
   const {
     indexers,
     loading: indexersLoading,
     error: indexersError,
-    refetch: refetchIndexers,
+    refetch: rawRefetchIndexers,
   } = useIndexers();
+
+  const refetchIndexers = useCallback(
+    (refresh?: boolean) => {
+      clearCache();
+      return rawRefetchIndexers(refresh);
+    },
+    [clearCache, rawRefetchIndexers]
+  );
 
   const [indexerSelection, setIndexerSelection] =
     useLocalStorage<IndexerSelectionState>("jackett-indexer-selection", {
@@ -107,31 +117,33 @@ export const useJackettSearch = () => {
     if (indexers.length === 0) return;
 
     const liveIds = new Set(indexers.map((idx) => idx.id));
-    setIndexerSelection((prev) => {
-      if (prev.selectedIndexers.length === 0) {
-        if (prev.searchMode === "selected") {
-          return { selectedIndexers: [], searchMode: "all" };
-        }
-        return prev;
+
+    if (indexerSelection.selectedIndexers.length === 0) {
+      if (indexerSelection.searchMode === "selected") {
+        setIndexerSelection({ selectedIndexers: [], searchMode: "all" });
       }
+      return;
+    }
 
-      const validIds = prev.selectedIndexers.filter((id) => liveIds.has(id));
-      const removedIds = prev.selectedIndexers.filter((id) => !liveIds.has(id));
+    const validIds = indexerSelection.selectedIndexers.filter((id) =>
+      liveIds.has(id)
+    );
+    const removedIds = indexerSelection.selectedIndexers.filter(
+      (id) => !liveIds.has(id)
+    );
 
-      if (removedIds.length === 0) {
-        return prev;
-      }
+    if (removedIds.length === 0) {
+      return;
+    }
 
-      setInfo(
-        `Removed unavailable indexer${removedIds.length > 1 ? "s" : ""} from selection: ${removedIds.join(", ")}`
-      );
-
-      return {
-        selectedIndexers: validIds,
-        searchMode: validIds.length === 0 ? "all" : prev.searchMode,
-      };
+    const removedNotice = `Removed unavailable indexer${removedIds.length > 1 ? "s" : ""} from selection: ${removedIds.join(", ")}`;
+    setIndexerSelection({
+      selectedIndexers: validIds,
+      searchMode: validIds.length === 0 ? "all" : indexerSelection.searchMode,
     });
-  }, [indexers, setIndexerSelection]);
+    setInfo(removedNotice);
+    announcePolite(removedNotice);
+  }, [announcePolite, indexers, indexerSelection, setIndexerSelection]);
 
   const fetchDataJackettWrapper = useCallback(
     (queryOverride?: string) => {

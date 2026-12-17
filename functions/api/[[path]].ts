@@ -1,0 +1,172 @@
+/**
+ * Cloudflare Pages Function proxying allowlisted Jackett API routes and injecting
+ * the server-side APP_AUTH_TOKEN Bearer credential so secrets never enter client bundles.
+ */
+
+export interface ProxyEnv {
+  JACKETT_API_URL?: string;
+  APP_AUTH_TOKEN?: string;
+}
+
+export interface ProxyContext {
+  request: Request;
+  env: ProxyEnv;
+  params: {
+    path?: string | string[];
+  };
+}
+
+function jsonError(
+  status: number,
+  detail: string,
+  extraHeaders?: Record<string, string>
+): Response {
+  return new Response(JSON.stringify({ detail }), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...extraHeaders,
+    },
+  });
+}
+
+function resolveAllowlistedUpstreamPath(
+  pathParam: string | string[] | undefined,
+  method: string
+):
+  | { upstreamPath: string }
+  | { status: number; detail: string; allow?: string } {
+  const segments = Array.isArray(pathParam)
+    ? pathParam.filter((segment) => segment.length > 0)
+    : typeof pathParam === "string" && pathParam.length > 0
+      ? pathParam.split("/").filter((segment) => segment.length > 0)
+      : [];
+
+  if (segments.some((segment) => segment === "." || segment === "..")) {
+    return { status: 404, detail: "Not found" };
+  }
+
+  // GET /api/indexers -> /indexers
+  if (segments.length === 1 && segments[0] === "indexers") {
+    if (method !== "GET") {
+      return { status: 405, detail: "Method not allowed", allow: "GET" };
+    }
+    return { upstreamPath: "/indexers" };
+  }
+
+  // GET /api/search -> /search
+  if (segments.length === 1 && segments[0] === "search") {
+    if (method !== "GET") {
+      return { status: 405, detail: "Method not allowed", allow: "GET" };
+    }
+    return { upstreamPath: "/search" };
+  }
+
+  // POST /api/search/multiple -> /search/multiple
+  if (
+    segments.length === 2 &&
+    segments[0] === "search" &&
+    segments[1] === "multiple"
+  ) {
+    if (method !== "POST") {
+      return { status: 405, detail: "Method not allowed", allow: "POST" };
+    }
+    return { upstreamPath: "/search/multiple" };
+  }
+
+  // GET /api/search/:indexer_id -> /search/:indexer_id
+  if (segments.length === 2 && segments[0] === "search" && segments[1]) {
+    if (method !== "GET") {
+      return { status: 405, detail: "Method not allowed", allow: "GET" };
+    }
+    return { upstreamPath: `/search/${encodeURIComponent(segments[1])}` };
+  }
+
+  return { status: 404, detail: "Not found" };
+}
+
+export async function onRequest(context: ProxyContext): Promise<Response> {
+  const { request, env, params } = context;
+
+  const upstreamBase = (env.JACKETT_API_URL ?? "").trim().replace(/\/+$/, "");
+  const authToken = (env.APP_AUTH_TOKEN ?? "").trim();
+
+  if (!upstreamBase || !authToken) {
+    return jsonError(
+      503,
+      "API proxy is not configured: JACKETT_API_URL and APP_AUTH_TOKEN must be set on the server"
+    );
+  }
+
+  const route = resolveAllowlistedUpstreamPath(
+    params.path,
+    request.method.toUpperCase()
+  );
+  if ("status" in route) {
+    return jsonError(
+      route.status,
+      route.detail,
+      route.allow ? { Allow: route.allow } : undefined
+    );
+  }
+
+  let upstreamUrl: URL;
+  try {
+    const incomingUrl = new URL(request.url);
+    upstreamUrl = new URL(
+      `${upstreamBase}${route.upstreamPath}${incomingUrl.search}`
+    );
+  } catch {
+    return jsonError(503, "API proxy upstream URL is invalid");
+  }
+
+  const upstreamHeaders = new Headers();
+  upstreamHeaders.set("Authorization", `Bearer ${authToken}`);
+
+  const accept = request.headers.get("Accept");
+  if (accept) {
+    upstreamHeaders.set("Accept", accept);
+  }
+
+  const contentType = request.headers.get("Content-Type");
+  if (contentType && request.method.toUpperCase() === "POST") {
+    upstreamHeaders.set("Content-Type", contentType);
+  }
+
+  const init: RequestInit = {
+    method: request.method.toUpperCase(),
+    headers: upstreamHeaders,
+  };
+
+  if (init.method === "POST") {
+    init.body = request.body;
+  }
+
+  const upstreamResponse = await fetch(upstreamUrl.toString(), init);
+
+  const responseHeaders = new Headers();
+  const upstreamContentType = upstreamResponse.headers.get("Content-Type");
+  if (upstreamContentType) {
+    responseHeaders.set("Content-Type", upstreamContentType);
+  }
+
+  const isEventStream = upstreamContentType
+    ?.toLowerCase()
+    .includes("text/event-stream");
+  if (isEventStream) {
+    responseHeaders.set("Cache-Control", "no-cache, no-transform");
+    responseHeaders.set("X-Accel-Buffering", "no");
+  } else {
+    const cacheControl = upstreamResponse.headers.get("Cache-Control");
+    if (cacheControl) {
+      responseHeaders.set("Cache-Control", cacheControl);
+    }
+  }
+
+  return new Response(upstreamResponse.body, {
+    status: upstreamResponse.status,
+    statusText: upstreamResponse.statusText,
+    headers: responseHeaders,
+  });
+}

@@ -22,6 +22,14 @@ export function LiveAnnouncerProvider({
   const politeRafRef = useRef<number | null>(null);
   const assertiveRafRef = useRef<number | null>(null);
 
+  const clearPolite = useCallback(() => {
+    if (politeRafRef.current !== null) {
+      cancelAnimationFrame(politeRafRef.current);
+      politeRafRef.current = null;
+    }
+    setPoliteMessage("");
+  }, []);
+
   const announcePolite = useCallback((message: string) => {
     const trimmed = message.trim();
     if (!trimmed) return;
@@ -38,21 +46,27 @@ export function LiveAnnouncerProvider({
     });
   }, []);
 
-  const announceAssertive = useCallback((message: string) => {
-    const trimmed = message.trim();
-    if (!trimmed) return;
+  const announceAssertive = useCallback(
+    (message: string) => {
+      const trimmed = message.trim();
+      if (!trimmed) return;
 
-    if (assertiveRafRef.current !== null) {
-      cancelAnimationFrame(assertiveRafRef.current);
-      assertiveRafRef.current = null;
-    }
+      // Clear any stale in-progress polite announcement when an urgent error occurs
+      clearPolite();
 
-    setAssertiveMessage("");
-    assertiveRafRef.current = requestAnimationFrame(() => {
-      setAssertiveMessage(trimmed);
-      assertiveRafRef.current = null;
-    });
-  }, []);
+      if (assertiveRafRef.current !== null) {
+        cancelAnimationFrame(assertiveRafRef.current);
+        assertiveRafRef.current = null;
+      }
+
+      setAssertiveMessage("");
+      assertiveRafRef.current = requestAnimationFrame(() => {
+        setAssertiveMessage(trimmed);
+        assertiveRafRef.current = null;
+      });
+    },
+    [clearPolite]
+  );
 
   useEffect(() => {
     return () => {
@@ -66,8 +80,8 @@ export function LiveAnnouncerProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ announcePolite, announceAssertive }),
-    [announcePolite, announceAssertive]
+    () => ({ announcePolite, announceAssertive, clearPolite }),
+    [announcePolite, announceAssertive, clearPolite]
   );
 
   return (

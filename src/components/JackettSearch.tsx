@@ -1,6 +1,12 @@
 import { memo, useCallback, useMemo } from "react";
 
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  RefreshCw,
+  XCircle,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -60,6 +66,7 @@ const JackettSearch = memo(() => {
     let pending = 0;
     let complete = 0;
     let empty = 0;
+    let cancelled = 0;
     const failed: Array<{ indexerId: string; error?: string }> = [];
 
     for (const entry of entries) {
@@ -69,6 +76,8 @@ const JackettSearch = memo(() => {
         complete++;
       } else if (entry.status === "empty") {
         empty++;
+      } else if (entry.status === "cancelled") {
+        cancelled++;
       } else if (entry.status === "failed") {
         failed.push(
           entry.error !== undefined
@@ -83,6 +92,7 @@ const JackettSearch = memo(() => {
       pending,
       complete,
       empty,
+      cancelled,
       succeeded: complete + empty,
       failed,
     };
@@ -128,20 +138,25 @@ const JackettSearch = memo(() => {
 
             {/* Live Per-Indexer Search Status Bar (visible even when total results = 0) */}
             {statusSummary && (loading || hasSearched) && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="w-full rounded-xl border border-border/60 bg-secondary/20 px-4 py-3 text-xs space-y-2"
-              >
+              <div className="w-full rounded-xl border border-border/60 bg-secondary/20 px-4 py-3 text-xs space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-3">
-                    {statusSummary.pending > 0 ? (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex flex-wrap items-center gap-3"
+                  >
+                    {loading && statusSummary.pending > 0 ? (
                       <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
                         <Loader2
                           className="h-3.5 w-3.5 animate-spin"
                           aria-hidden="true"
                         />
                         Searching: {statusSummary.pending} in progress
+                      </span>
+                    ) : statusSummary.cancelled > 0 ? (
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-muted-foreground">
+                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        Search cancelled
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 font-semibold text-foreground/90">
@@ -158,6 +173,11 @@ const JackettSearch = memo(() => {
                     {statusSummary.empty > 0 && (
                       <span className="text-muted-foreground">
                         Zero matches: {statusSummary.empty}
+                      </span>
+                    )}
+                    {statusSummary.cancelled > 0 && (
+                      <span className="text-muted-foreground">
+                        Cancelled: {statusSummary.cancelled}
                       </span>
                     )}
                     {statusSummary.failed.length > 0 && (
@@ -247,6 +267,7 @@ const JackettSearch = memo(() => {
                   onClearFilters={handleClearIndexerFilters}
                   indexerStatuses={indexerStatuses}
                   onRetryFailed={handleRetryFailedIndexers}
+                  loading={loading}
                 />
               </div>
             </div>

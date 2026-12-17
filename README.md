@@ -43,15 +43,19 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
    cp .env.example .env
    ```
 
-   Edit `.env` and add your Jackett API URL (and optional Bearer auth token if your backend requires authentication):
+   Edit `.env` to configure your local development API URL (optional — when omitted, the UI calls same-origin `/api/*`):
 
    ```env
-   VITE_JACKETT_API_URL=https://your-jackett-python-endpoint.com
-   # Optional:
-   # VITE_API_AUTH_TOKEN=your-bearer-token
+   # Optional for local development against an unauthenticated backend:
+   VITE_JACKETT_API_URL=http://localhost:8000
    ```
 
-   Replace `https://your-jackett-python-endpoint.com` with your actual Jackett Python API URL.
+   For authenticated production deployments on **Cloudflare Pages**, never expose `APP_AUTH_TOKEN` as a `VITE_*` build variable. Instead, configure the server-side Pages Function (`functions/api/[[path]].ts`) with these encrypted environment secrets in your Cloudflare Pages project settings:
+   - `JACKETT_API_URL`: Upstream `jackett-python` base URL (e.g., `https://your-jackett-python-endpoint.com`)
+   - `APP_AUTH_TOKEN`: Server-side Bearer token injected by the Pages Function on `/api/*` requests
+
+   > **Security note:** Pair the Cloudflare Pages deployment with edge authentication (such as **Cloudflare Access**) on the site and `/api/*` routes so the proxy endpoint cannot be used as an anonymous public relay to your `jackett-python` backend.
+
    For more information about the Python endpoint, see: https://github.com/bharathganji/jackett-python/
 
 4. **Start the development server:**

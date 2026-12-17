@@ -27,10 +27,10 @@ const sampleIndexers: Indexer[] = [
 ];
 
 describe("IndexerChips", () => {
-  it("renders native button filter chips with aria-pressed and sibling 24x24px external site button", async () => {
+  it("renders grouped filter chips with aria-pressed and semantic sibling external site links", async () => {
     const user = userEvent.setup();
     const onToggleFilter = vi.fn();
-    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const onClearFilters = vi.fn();
 
     const { rerender } = render(
       <IndexerChips
@@ -38,42 +38,40 @@ describe("IndexerChips", () => {
         indexers={sampleIndexers}
         selectedIndexerFilters={[]}
         onToggleFilter={onToggleFilter}
-        onClearFilters={vi.fn()}
+        onClearFilters={onClearFilters}
       />
     );
 
+    const group = screen.getByRole("group", { name: /filter by:/i });
+    expect(group).toBeInTheDocument();
+
     const chipButton = screen.getByRole("button", { name: /^1337x/i });
-    const siteButton = screen.getByRole("button", {
+    const siteLink = screen.getByRole("link", {
       name: /visit 1337x site/i,
     });
 
     expect(chipButton.tagName).toBe("BUTTON");
     expect(chipButton).toHaveAttribute("aria-pressed", "false");
-    expect(chipButton.contains(siteButton)).toBe(false);
-    expect(siteButton).toHaveClass("min-h-6", "min-w-6");
+    expect(siteLink.tagName).toBe("A");
+    expect(siteLink).toHaveAttribute("href", "https://1337x.to");
+    expect(siteLink).toHaveAttribute("target", "_blank");
+    expect(siteLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(chipButton.contains(siteLink)).toBe(false);
+    expect(siteLink).toHaveClass("min-h-6", "min-w-6");
 
     // Keyboard activation toggles filter
     chipButton.focus();
     await user.keyboard(" ");
     expect(onToggleFilter).toHaveBeenCalledWith("1337x");
 
-    // External site button opens URL without toggling filter
-    await user.click(siteButton);
-    expect(openSpy).toHaveBeenCalledWith(
-      "https://1337x.to",
-      "_blank",
-      "noopener,noreferrer"
-    );
-    expect(onToggleFilter).toHaveBeenCalledTimes(1);
-
-    // Filtered state exposes aria-pressed="true"
+    // Filtered state exposes aria-pressed="true" and Reset Filters restores focus to first chip
     rerender(
       <IndexerChips
         results={sampleResults}
         indexers={sampleIndexers}
         selectedIndexerFilters={["1337x"]}
         onToggleFilter={onToggleFilter}
-        onClearFilters={vi.fn()}
+        onClearFilters={onClearFilters}
       />
     );
     expect(screen.getByRole("button", { name: /^1337x/i })).toHaveAttribute(
@@ -81,10 +79,15 @@ describe("IndexerChips", () => {
       "true"
     );
 
-    openSpy.mockRestore();
+    const resetBtn = screen.getByRole("button", { name: /reset filters/i });
+    await user.click(resetBtn);
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /^1337x/i })
+    );
   });
 
-  it("preserves per-indexer health badges and Retry failed button", async () => {
+  it("hides Retry failed while loading is true, shows it when loading is false, and renders cancelled chips neutrally", async () => {
     const user = userEvent.setup();
     const onRetryFailed = vi.fn();
     const statuses: Record<string, IndexerSearchStatus> = {
@@ -95,9 +98,14 @@ describe("IndexerChips", () => {
         resultCount: 0,
         error: "Timeout",
       },
+      nyaa: {
+        indexerId: "nyaa",
+        status: "cancelled",
+        resultCount: 0,
+      },
     };
 
-    render(
+    const { rerender } = render(
       <IndexerChips
         results={sampleResults}
         indexers={sampleIndexers}
@@ -106,6 +114,29 @@ describe("IndexerChips", () => {
         onClearFilters={vi.fn()}
         indexerStatuses={statuses}
         onRetryFailed={onRetryFailed}
+        loading={true}
+      />
+    );
+
+    // Hidden mid-stream
+    expect(
+      screen.queryByRole("button", { name: /retry failed/i })
+    ).not.toBeInTheDocument();
+
+    // Cancelled chip has no ERR badge and neutral tooltip
+    expect(screen.getByTitle("nyaa: cancelled")).toBeInTheDocument();
+
+    // Visible once stream stops
+    rerender(
+      <IndexerChips
+        results={sampleResults}
+        indexers={sampleIndexers}
+        selectedIndexerFilters={[]}
+        onToggleFilter={vi.fn()}
+        onClearFilters={vi.fn()}
+        indexerStatuses={statuses}
+        onRetryFailed={onRetryFailed}
+        loading={false}
       />
     );
 
@@ -114,6 +145,7 @@ describe("IndexerChips", () => {
       name: /retry failed \(1\)/i,
     });
     await user.click(retryBtn);
+    // Cancelled indexer must NOT be included in Retry failed
     expect(onRetryFailed).toHaveBeenCalledWith(["yts"]);
   });
 });

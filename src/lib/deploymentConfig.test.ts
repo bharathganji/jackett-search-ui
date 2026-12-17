@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import indexHtml from "../../index.html?raw";
 import headersContent from "../../public/_headers?raw";
+import routesContent from "../../public/_routes.json?raw";
 
 describe("deployment configuration (CSP & Cloudflare Pages _headers)", () => {
   describe("index.html", () => {
@@ -61,9 +62,22 @@ describe("deployment configuration (CSP & Cloudflare Pages _headers)", () => {
         .find((line) => line.startsWith("Content-Security-Policy:"));
 
       expect(cspLine).toBeDefined();
-      expect(cspLine).toContain("script-src 'self'");
+      expect(cspLine).toContain("script-src 'self';");
+      expect(cspLine).not.toMatch(/script-src[^;]*buttons\.github\.io/);
       expect(cspLine).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+      expect(cspLine).toContain("form-action 'self'");
       expect(cspLine).toMatch(/connect-src\s+[^;\n]+/);
+    });
+  });
+
+  describe("public/_routes.json", () => {
+    it("routes /api/* to the Cloudflare Pages Function", () => {
+      const parsed = JSON.parse(routesContent) as {
+        version: number;
+        include: string[];
+      };
+      expect(parsed.version).toBe(1);
+      expect(parsed.include).toContain("/api/*");
     });
   });
 });

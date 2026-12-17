@@ -143,6 +143,37 @@ export function useSearch({
     }
   }, []);
 
+  const reconcilePendingStatuses = useCallback(
+    (targetStatus: "failed" | "cancelled", errorReason?: string) => {
+      setIndexerStatuses((prev) => {
+        let changed = false;
+        const next: Record<string, IndexerSearchStatus> = {};
+        for (const [id, entry] of Object.entries(prev)) {
+          if (entry.status === "pending") {
+            changed = true;
+            next[id] =
+              targetStatus === "failed" && errorReason
+                ? {
+                    indexerId: id,
+                    status: targetStatus,
+                    resultCount: entry.resultCount,
+                    error: errorReason,
+                  }
+                : {
+                    indexerId: id,
+                    status: targetStatus,
+                    resultCount: entry.resultCount,
+                  };
+          } else {
+            next[id] = entry;
+          }
+        }
+        return changed ? next : prev;
+      });
+    },
+    []
+  );
+
   const executeStream = useCallback(
     async ({
       query,
@@ -173,8 +204,12 @@ export function useSearch({
       setError(null);
 
       // Initialize per-indexer status entries
-      const initialIds =
+      const scopedTargetIds =
         targetMode === "selected" && targetIndexers.length > 0
+          ? new Set(targetIndexers)
+          : null;
+      const initialIds =
+        scopedTargetIds !== null
           ? targetIndexers
           : indexers.map((idx) => idx.id);
 
@@ -296,6 +331,7 @@ export function useSearch({
         if (eventName === "error") {
           streamErrored = true;
           const message = rawData.trim() || "An error occurred during search";
+          reconcilePendingStatuses("failed", message);
           processBatch();
           setError(message);
           setLoading(false);
@@ -377,9 +413,12 @@ export function useSearch({
               }
             }
 
-            // Reconcile any still-pending indexers as finished
+            // Reconcile any still-pending indexers within this stream's scope as finished
             for (const [id, entry] of Object.entries(next)) {
-              if (entry.status === "pending") {
+              if (
+                entry.status === "pending" &&
+                (scopedTargetIds === null || scopedTargetIds.has(id))
+              ) {
                 next[id] = {
                   indexerId: id,
                   status: entry.resultCount > 0 ? "complete" : "empty",
@@ -435,6 +474,7 @@ export function useSearch({
         ) {
           const interruptedMessage =
             "Search connection interrupted before completion. Please retry.";
+          reconcilePendingStatuses("failed", interruptedMessage);
           processBatch();
           setLoading(false);
           setError(interruptedMessage);
@@ -450,10 +490,11 @@ export function useSearch({
         }
 
         if (err instanceof SSETimeoutError) {
+          reconcilePendingStatuses("failed", err.message);
           processBatch();
           setLoading(false);
-          setInfo(err.message);
-          announcePolite(err.message);
+          setError(err.message);
+          announceAssertive(err.message);
           return;
         }
 
@@ -464,6 +505,7 @@ export function useSearch({
         const errorMessage =
           err instanceof Error ? err.message : "Error fetching search results";
         console.error("Search stream error:", err);
+        reconcilePendingStatuses("failed", errorMessage);
         processBatch();
         setError(errorMessage);
         setLoading(false);
@@ -483,6 +525,7 @@ export function useSearch({
       inactivityTimeoutMs,
       indexers,
       processBatch,
+      reconcilePendingStatuses,
       setCachedResults,
       setError,
       setInfo,
@@ -505,10 +548,13 @@ export function useSearch({
         indexerSelection.searchMode === "selected" &&
         indexerSelection.selectedIndexers.length > 0;
 
-      // Sort a shallow copy so React state is never mutated in place
-      const cacheKey = useSelected
-        ? `${trimmedQuery}-${[...indexerSelection.selectedIndexers].sort().join(",")}`
-        : trimmedQuery;
+      // Build structured cache key so "all" and "selected" modes can never collide
+      const mode = useSelected ? "selected" : "all";
+      const normalizedQuery = trimmedQuery.toLowerCase();
+      const sortedIndexers = useSelected
+        ? [...indexerSelection.selectedIndexers].sort()
+        : [];
+      const cacheKey = JSON.stringify([mode, normalizedQuery, sortedIndexers]);
 
       setError(null);
       setInfo(null);
@@ -516,6 +562,8 @@ export function useSearch({
       // Check 5-minute client cache
       const cachedResults = getCachedResults(cacheKey);
       if (cachedResults && cachedResults.length > 0) {
+        // Invalidate any queued microtasks from a previously aborted stream
+        searchIdRef.current++;
         accumulatedResultsRef.current = [...cachedResults];
         setResults(cachedResults);
         const cachedStatuses: Record<string, IndexerSearchStatus> = {};
@@ -529,6 +577,9 @@ export function useSearch({
         }
         setIndexerStatuses(cachedStatuses);
         setLoading(false);
+        announcePolite(
+          `Showing ${cachedResults.length} cached result${cachedResults.length === 1 ? "" : "s"} for ${trimmedQuery}`
+        );
         return;
       }
 
@@ -589,12 +640,20 @@ export function useSearch({
     searchIdRef.current++;
     abortActiveStream();
     cleanupBatches();
+    reconcilePendingStatuses("cancelled");
     accumulatedResultsRef.current = [];
     setLoading(false);
     const cancelMsg = "Search cancelled by user";
     setInfo(cancelMsg);
     announcePolite(cancelMsg);
-  }, [abortActiveStream, announcePolite, cleanupBatches, setInfo, setLoading]);
+  }, [
+    abortActiveStream,
+    announcePolite,
+    cleanupBatches,
+    reconcilePendingStatuses,
+    setInfo,
+    setLoading,
+  ]);
 
   // Cleanup effect for unmount
   const cleanupSearch = useCallback((): void => {

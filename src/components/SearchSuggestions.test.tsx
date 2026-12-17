@@ -63,5 +63,19 @@ describe("SearchSuggestions", () => {
     expect(
       screen.queryByRole("button", { name: "Debian ISO" })
     ).not.toBeInTheDocument();
+    // Focus moves to the next remaining recent search chip
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Arch Linux" })
+    );
+
+    // Removing the last recent chip moves focus to the first trending chip
+    await user.click(
+      screen.getByRole("button", {
+        name: /remove arch linux from recent searches/i,
+      })
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Batman" })
+    );
   });
 });

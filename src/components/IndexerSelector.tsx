@@ -61,6 +61,8 @@ export const IndexerSelector = memo(function IndexerSelector({
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const headingId = useId();
   const panelId = useId();
+  const categoryFilterLabelId = useId();
+  const filterInputRef = useRef<HTMLInputElement | null>(null);
   const { announcePolite, announceAssertive } = useAnnouncer();
   const prevLoadingRef = useRef(false);
   const prevErrorRef = useRef<string | null>(null);
@@ -244,13 +246,14 @@ export const IndexerSelector = memo(function IndexerSelector({
           )}
 
           {/* Search Mode Toggle */}
-          <div className="flex gap-2">
+          <div role="group" aria-label="Search mode" className="flex gap-2">
             <Button
               type="button"
               variant={
                 selectionState.searchMode === "all" ? "default" : "outline"
               }
               size="sm"
+              aria-pressed={selectionState.searchMode === "all"}
               onClick={() => handleModeChange("all")}
               className={`flex-1 flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
                 selectionState.searchMode === "all"
@@ -267,6 +270,7 @@ export const IndexerSelector = memo(function IndexerSelector({
                 selectionState.searchMode === "selected" ? "default" : "outline"
               }
               size="sm"
+              aria-pressed={selectionState.searchMode === "selected"}
               onClick={() => handleModeChange("selected")}
               className={`flex-1 flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
                 selectionState.searchMode === "selected"
@@ -298,15 +302,19 @@ export const IndexerSelector = memo(function IndexerSelector({
               {/* Search and Controls */}
               <div className="flex flex-col sm:flex-row gap-3">
                 <SearchInput
+                  ref={filterInputRef}
                   label="Filter indexers"
                   placeholder="Filter indexers..."
                   value={searchFilter}
                   onChange={(e) => setSearchFilter(e.target.value)}
-                  onClear={() => setSearchFilter("")}
+                  onClear={() => {
+                    setSearchFilter("");
+                    filterInputRef.current?.focus();
+                  }}
                   clearLabel="Clear indexer filter"
                   className="flex-1"
                   leadingIcon={<Search className="h-4 w-4" />}
-                  inputClassName="h-10 pl-10 pr-10 bg-secondary/30 border border-border/60 focus:border-ring focus:ring-4 focus:ring-ring/20 transition-all rounded-full shadow-sm"
+                  inputClassName="h-10 pl-10 pr-10 bg-secondary/30 border border-input focus:border-ring focus:ring-4 focus:ring-ring/20 transition-all rounded-full shadow-sm"
                 />
                 <div className="flex gap-2">
                   <Button
@@ -335,10 +343,17 @@ export const IndexerSelector = memo(function IndexerSelector({
               {/* Category Filter Bar */}
               {hasCategories && (
                 <div className="space-y-2">
-                  <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <span
+                    id={categoryFilterLabelId}
+                    className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                  >
                     Filter websites by category:
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div
+                    role="group"
+                    aria-labelledby={categoryFilterLabelId}
+                    className="flex flex-wrap gap-1.5"
+                  >
                     <button
                       type="button"
                       aria-pressed={selectedCategory === null}
@@ -406,7 +421,7 @@ export const IndexerSelector = memo(function IndexerSelector({
                               className={`w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center transition-all duration-300 ${
                                 isSelected
                                   ? "bg-primary border-primary"
-                                  : "border-muted-foreground/30"
+                                  : "border-muted-foreground/80"
                               }`}
                             >
                               {isSelected && (

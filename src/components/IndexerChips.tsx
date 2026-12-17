@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useId, useMemo, useRef } from "react";
 
 import { AlertTriangle, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 
@@ -16,6 +16,7 @@ interface IndexerChipsProps {
   onClearFilters: () => void;
   indexerStatuses?: Record<string, IndexerSearchStatus>;
   onRetryFailed?: (failedIds: string[]) => void;
+  loading?: boolean;
 }
 
 export const IndexerChips = memo(function IndexerChips({
@@ -26,7 +27,11 @@ export const IndexerChips = memo(function IndexerChips({
   onClearFilters,
   indexerStatuses,
   onRetryFailed,
+  loading = false,
 }: IndexerChipsProps) {
+  const filterLabelId = useId();
+  const chipButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
   const { indexerStats, failedIds } = useMemo(() => {
     const stats = new Map<string, number>();
     for (const result of results) {
@@ -70,19 +75,35 @@ export const IndexerChips = memo(function IndexerChips({
     return null;
   }
 
+  const handleResetFilters = () => {
+    onClearFilters();
+    const firstId = indexerStats[0]?.indexerId;
+    if (firstId) {
+      chipButtonRefs.current[firstId]?.focus();
+    }
+  };
+
   return (
     <div className="flex flex-wrap items-center gap-3 p-4 bg-secondary/30 rounded-xl border border-border/60 shadow-sm">
       <div className="flex items-center gap-2 mr-2">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/80">
+        <span
+          id={filterLabelId}
+          className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground"
+        >
           Filter by:
         </span>
       </div>
-      <div className="flex flex-wrap gap-2.5">
+      <div
+        role="group"
+        aria-labelledby={filterLabelId}
+        className="flex flex-wrap gap-2.5"
+      >
         {indexerStats.map(({ indexerId, count, siteLink, status, error }) => {
           const isFiltered = selectedIndexerFilters.includes(indexerId);
           const isActive = selectedIndexerFilters.length === 0 || isFiltered;
           const isFailed = status === "failed";
           const isPending = status === "pending";
+          const isCancelled = status === "cancelled";
           const isEmpty = status === "empty" && count === 0;
 
           const variant = isFailed
@@ -91,7 +112,7 @@ export const IndexerChips = memo(function IndexerChips({
               ? "filterActive"
               : selectedIndexerFilters.length > 0 && !isFiltered
                 ? "filterDimmed"
-                : isEmpty
+                : isEmpty || isCancelled
                   ? "filterEmpty"
                   : "filter";
 
@@ -99,13 +120,20 @@ export const IndexerChips = memo(function IndexerChips({
             ? `${indexerId}: ${error || "Failed"}`
             : isPending
               ? `${indexerId}: searching...`
-              : isEmpty
-                ? `${indexerId}: 0 results`
-                : `${indexerId}: ${count} results`;
+              : isCancelled
+                ? `${indexerId}: cancelled`
+                : isEmpty
+                  ? `${indexerId}: 0 results`
+                  : `${indexerId}: ${count} results`;
+
+          const safeSiteUrl = siteLink ? getSafeUrl(siteLink) : "#";
 
           return (
             <Chip
               key={indexerId}
+              buttonRef={(el) => {
+                chipButtonRefs.current[indexerId] = el;
+              }}
               variant={variant}
               pressed={isFiltered}
               ariaDisabled={count === 0}
@@ -117,21 +145,16 @@ export const IndexerChips = memo(function IndexerChips({
                 }
               }}
               trailingAction={
-                siteLink
+                safeSiteUrl !== "#"
                   ? {
                       label: `Visit ${indexerId} site`,
                       title: `Visit ${indexerId} site`,
+                      href: safeSiteUrl,
                       icon: (
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       ),
-                      onClick: () => {
-                        const safeUrl = getSafeUrl(siteLink);
-                        if (safeUrl !== "#") {
-                          window.open(safeUrl, "_blank", "noopener,noreferrer");
-                        }
-                      },
                       className: isFiltered
-                        ? "hover:bg-primary-foreground/20 text-primary-foreground/80 hover:text-primary-foreground"
+                        ? "hover:bg-primary-foreground/20 text-primary-foreground/90 hover:text-primary-foreground"
                         : "hover:bg-primary/10 hover:text-primary text-muted-foreground",
                     }
                   : undefined
@@ -155,15 +178,18 @@ export const IndexerChips = memo(function IndexerChips({
                   <span className="sr-only">Failed</span>
                 </>
               )}
+              {isCancelled && <span className="sr-only">Cancelled</span>}
               <span
                 className={`text-xs font-bold tracking-tight ${
                   isFailed
                     ? "text-destructive"
                     : isFiltered
                       ? "text-primary-foreground"
-                      : isActive
-                        ? "text-primary"
-                        : "text-muted-foreground"
+                      : isCancelled
+                        ? "text-muted-foreground"
+                        : isActive
+                          ? "text-primary"
+                          : "text-muted-foreground"
                 }`}
               >
                 {indexerId}
@@ -174,7 +200,9 @@ export const IndexerChips = memo(function IndexerChips({
                     ? "bg-destructive/20 text-destructive"
                     : isFiltered
                       ? "bg-primary-foreground/20 text-primary-foreground"
-                      : "bg-primary/10 text-primary"
+                      : isCancelled || !isActive
+                        ? "bg-secondary text-muted-foreground"
+                        : "bg-primary/10 text-primary"
                 }`}
               >
                 {isFailed ? "ERR" : count}
@@ -185,7 +213,7 @@ export const IndexerChips = memo(function IndexerChips({
       </div>
 
       <div className="flex items-center gap-2 ml-auto">
-        {failedIds.length > 0 && onRetryFailed && (
+        {failedIds.length > 0 && onRetryFailed && !loading && (
           <Button
             type="button"
             variant="outline"
@@ -204,7 +232,7 @@ export const IndexerChips = memo(function IndexerChips({
             variant="ghost"
             size="sm"
             className="text-[10px] h-8 px-4 font-bold uppercase tracking-widest text-destructive hover:bg-destructive/10 rounded-full transition-all"
-            onClick={onClearFilters}
+            onClick={handleResetFilters}
           >
             Reset Filters
           </Button>

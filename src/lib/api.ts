@@ -1,25 +1,19 @@
 /**
- * Shared API configuration, optional Bearer authentication, and FastAPI error parsing.
+ * Shared API configuration and FastAPI error parsing.
  */
 
 export function getApiBaseUrl(): string {
-  const raw = import.meta.env.VITE_JACKETT_API_URL ?? "";
+  const raw = (import.meta.env.VITE_JACKETT_API_URL ?? "").trim();
+  if (!raw) {
+    return "/api";
+  }
   return raw.replace(/\/+$/, "");
-}
-
-export function getApiAuthToken(): string {
-  return (import.meta.env.VITE_API_AUTH_TOKEN ?? "").trim();
 }
 
 export function getApiHeaders(
   extraHeaders?: Record<string, string>
 ): Record<string, string> {
-  const headers: Record<string, string> = { ...extraHeaders };
-  const token = getApiAuthToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  return headers;
+  return { ...extraHeaders };
 }
 
 function extractDetailFromJson(payload: unknown): string | null {
