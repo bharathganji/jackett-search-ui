@@ -18,7 +18,8 @@ export type IndexerSearchStatusState =
   | "pending"
   | "complete"
   | "empty"
-  | "failed";
+  | "failed"
+  | "cancelled";
 
 export interface IndexerSearchStatus {
   indexerId: string;

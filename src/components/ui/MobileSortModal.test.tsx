@@ -41,12 +41,13 @@ describe("MobileSortModal", () => {
     const trigger = screen.getByRole("button", { name: /seeds/i });
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    const menuId = trigger.getAttribute("aria-controls");
-    expect(menuId).toBeTruthy();
+    expect(trigger).not.toHaveAttribute("aria-controls");
 
     // Open menu via click
     await user.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const menuId = trigger.getAttribute("aria-controls");
+    expect(menuId).toBeTruthy();
 
     const menu = screen.getByRole("menu", { name: /sort by/i });
     expect(menu).toHaveAttribute("id", menuId!);
@@ -110,5 +111,28 @@ describe("MobileSortModal", () => {
 
     await user.keyboard("{Tab}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("restores focus to trigger when dismissed via backdrop click", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <MobileSortModal
+        currentSort="Seeders"
+        currentDirection="desc"
+        onSort={vi.fn()}
+        options={OPTIONS}
+      />
+    );
+
+    const trigger = screen.getByRole("button", { name: /seeds/i });
+    await user.click(trigger);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    const backdrop = container.querySelector(".fixed.inset-0");
+    expect(backdrop).not.toBeNull();
+    await user.click(backdrop!);
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
   });
 });

@@ -12,7 +12,7 @@ export const chipContainerVariants = cva(
         filterActive:
           "bg-primary text-primary-foreground border-primary scale-[1.02] shadow-sm",
         filterDimmed:
-          "bg-secondary/10 border-transparent opacity-40 hover:opacity-100 hover:bg-secondary/30",
+          "bg-secondary/25 border-border/60 text-muted-foreground hover:border-primary/40 hover:bg-secondary/40",
         filterEmpty: "bg-background/60 border-border/40 text-muted-foreground",
         filterFailed:
           "bg-destructive/10 border-destructive/40 text-destructive",

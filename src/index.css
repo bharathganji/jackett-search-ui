@@ -18,10 +18,10 @@
     --muted-foreground: 220 20% 30%;
     --accent: 220 20% 85%;
     --accent-foreground: 222 47% 11%;
-    --destructive: 0 70% 50%;
+    --destructive: 0 72% 45%;
     --destructive-foreground: 210 40% 98%;
-    --border: 220 15% 85%;
-    --input: 220 15% 85%;
+    --border: 220 15% 54%;
+    --input: 220 15% 54%;
     --ring: 250 65% 42%;
     --radius: 1rem;
   }
@@ -41,10 +41,10 @@
     --muted-foreground: 217 15% 70%;
     --accent: 224 15% 22%;
     --accent-foreground: 210 20% 98%;
-    --destructive: 0 62% 50%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 224 15% 20%;
-    --input: 224 15% 20%;
+    --destructive: 0 84% 72%;
+    --destructive-foreground: 224 25% 8%;
+    --border: 224 15% 48%;
+    --input: 224 15% 48%;
     --ring: 250 85% 72%;
   }
 }

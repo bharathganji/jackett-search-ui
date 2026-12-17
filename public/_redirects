@@ -1,2 +1,3 @@
 # Cloudflare Pages redirects
+# /api/* routes are handled by functions/api/[[path]].ts (configured in _routes.json)
 /*    /index.html   200

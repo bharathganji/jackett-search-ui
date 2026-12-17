@@ -10,9 +10,8 @@ describe("useIndexers", () => {
     vi.useRealTimers();
   });
 
-  it("loads indexers on mount and supports refresh=true", async () => {
+  it("loads indexers on mount without client-side Authorization headers and supports refresh=true", async () => {
     vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
-    vi.stubEnv("VITE_API_AUTH_TOKEN", "my-token");
 
     const fetchMock = vi
       .fn()
@@ -47,7 +46,7 @@ describe("useIndexers", () => {
     );
     const firstHeaders = (fetchMock.mock.calls[0]?.[1] as RequestInit)
       .headers as Record<string, string>;
-    expect(firstHeaders.Authorization).toBe("Bearer my-token");
+    expect(firstHeaders.Authorization).toBeUndefined();
 
     await act(async () => {
       await result.current.refetch(true);
@@ -57,6 +56,21 @@ describe("useIndexers", () => {
       "https://api.example.com/indexers?refresh=true"
     );
     expect(result.current.indexers).toHaveLength(2);
+  });
+
+  it("defaults to same-origin /api/indexers when VITE_JACKETT_API_URL is unset", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "");
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ indexers: [], total: 0 }), {
+        status: 200,
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderHook(() => useIndexers());
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/indexers");
   });
 
   it("preserves previously loaded indexers and surfaces FastAPI detail on refresh error", async () => {

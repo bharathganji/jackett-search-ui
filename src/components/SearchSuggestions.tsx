@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import { Clock, Info, Search, X } from "lucide-react";
 
@@ -22,6 +22,23 @@ export function SearchSuggestions({
   const recentHeadingId = useId();
   const trendingHeadingId = useId();
 
+  const recentChipRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const firstTrendingChipRef = useRef<HTMLButtonElement | null>(null);
+  const pendingFocusIndexRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (pendingFocusIndexRef.current === null) return;
+    const targetIndex = pendingFocusIndexRef.current;
+    pendingFocusIndexRef.current = null;
+
+    if (recentSearches.length > 0) {
+      const clampedIndex = Math.min(targetIndex, recentSearches.length - 1);
+      recentChipRefs.current[clampedIndex]?.focus();
+    } else {
+      firstTrendingChipRef.current?.focus();
+    }
+  }, [recentSearches]);
+
   // Popular search suggestions
   const popularSuggestions = [
     "Batman",
@@ -38,6 +55,11 @@ export function SearchSuggestions({
 
   const handleSuggestionClick = (suggestion: string) => {
     onSuggestionClick(suggestion);
+  };
+
+  const handleRemoveRecent = (search: string, index: number) => {
+    pendingFocusIndexRef.current = index;
+    removeFromRecentSearches(search);
   };
 
   return (
@@ -98,13 +120,16 @@ export function SearchSuggestions({
                 {recentSearches.map((search, index) => (
                   <Chip
                     key={`${search}-${index}`}
+                    buttonRef={(el) => {
+                      recentChipRefs.current[index] = el;
+                    }}
                     variant="suggestion"
                     onClick={() => handleSuggestionClick(search)}
                     buttonClassName="pl-4 pr-1.5 py-2"
                     trailingAction={{
                       label: `Remove ${search} from recent searches`,
                       icon: <X className="h-3 w-3" aria-hidden="true" />,
-                      onClick: () => removeFromRecentSearches(search),
+                      onClick: () => handleRemoveRecent(search, index),
                       className:
                         "hover:bg-destructive/20 hover:text-destructive opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 lg:focus-visible:opacity-100 focus-visible:opacity-100",
                     }}
@@ -131,9 +156,10 @@ export function SearchSuggestions({
               Trending Topics
             </SectionHeading>
             <div className="flex flex-wrap gap-2.5">
-              {popularSuggestions.map((suggestion) => (
+              {popularSuggestions.map((suggestion, index) => (
                 <Chip
                   key={suggestion}
+                  buttonRef={index === 0 ? firstTrendingChipRef : undefined}
                   variant="trending"
                   onClick={() => handleSuggestionClick(suggestion)}
                   buttonClassName="text-sm font-medium text-foreground"

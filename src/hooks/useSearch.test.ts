@@ -235,4 +235,387 @@ describe("useSearch", () => {
     );
     expect(setCachedResults).not.toHaveBeenCalled();
   });
+
+  it("reconciles pending indexers to failed on event: error, unexpected EOF, timeout, and network error while preserving completed ones", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const indexers = [
+      { id: "done-idx", site_link: "https://done.example" },
+      { id: "slow-idx", site_link: "https://slow.example" },
+    ];
+
+    // 1. Unexpected EOF
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          sseResponse(
+            'data: {"Title":"R1","Link":"magnet:?xt=1","InfoHash":"h1","Seeders":10,"Leechers":1,"Size":100,"IndexerId":"done-idx","Year":2024,"Details":"https://e.com"}\n\n' +
+              "event: indexer_complete\ndata: done-idx\n\n"
+          )
+        )
+        // 2. Network error
+        .mockRejectedValueOnce(new Error("Network down"))
+    );
+
+    const setError = vi.fn();
+    const setLoading = vi.fn();
+
+    const { result } = renderHook(() =>
+      useSearch({
+        indexerSelection: { searchMode: "all", selectedIndexers: [] },
+        indexers,
+        setResults: vi.fn(),
+        setLoading,
+        setError,
+        setInfo: vi.fn(),
+        getCachedResults: () => null,
+        setCachedResults: vi.fn(),
+        processBatch: vi.fn(),
+        addResultToBatch: vi.fn(),
+        cleanupBatches: vi.fn(),
+      })
+    );
+
+    await act(async () => {
+      result.current.fetchDataJackett("eof-test");
+    });
+
+    await waitFor(() =>
+      expect(setError).toHaveBeenCalledWith(
+        expect.stringContaining("interrupted")
+      )
+    );
+    expect(result.current.indexerStatuses["done-idx"]?.status).toBe("complete");
+    expect(result.current.indexerStatuses["slow-idx"]?.status).toBe("failed");
+
+    await act(async () => {
+      result.current.fetchDataJackett("network-test");
+    });
+
+    await waitFor(() => expect(setError).toHaveBeenCalledWith("Network down"));
+    expect(result.current.indexerStatuses["done-idx"]?.status).toBe("failed");
+    expect(result.current.indexerStatuses["slow-idx"]?.status).toBe("failed");
+
+    errSpy.mockRestore();
+  });
+
+  it("reconciles pending indexers to failed and routes SSETimeoutError to setError", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    vi.useFakeTimers();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(
+        (_url: string, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              const err = new Error("Aborted");
+              err.name = "AbortError";
+              reject(err);
+            });
+          })
+      )
+    );
+
+    const setError = vi.fn();
+    const setInfo = vi.fn();
+    const setLoading = vi.fn();
+
+    const { result } = renderHook(() =>
+      useSearch({
+        indexerSelection: { searchMode: "all", selectedIndexers: [] },
+        indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+        setResults: vi.fn(),
+        setLoading,
+        setError,
+        setInfo,
+        getCachedResults: () => null,
+        setCachedResults: vi.fn(),
+        processBatch: vi.fn(),
+        addResultToBatch: vi.fn(),
+        cleanupBatches: vi.fn(),
+        inactivityTimeoutMs: 5_000,
+      })
+    );
+
+    act(() => {
+      result.current.fetchDataJackett("slow-query");
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_100);
+    });
+
+    expect(setLoading).toHaveBeenLastCalledWith(false);
+    expect(setError).toHaveBeenCalledWith(expect.stringContaining("timed out"));
+    expect(result.current.indexerStatuses["1337x"]?.status).toBe("failed");
+    expect(result.current.indexerStatuses["1337x"]?.error).toContain(
+      "timed out"
+    );
+
+    vi.useRealTimers();
+  });
+
+  it("reconciles pending indexers to cancelled on cancelSearch without overwriting completed indexers", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+
+    const encoder = new TextEncoder();
+    let controllerRef: ReadableStreamDefaultController<Uint8Array> | null =
+      null;
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        controllerRef = c;
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+
+    const setLoading = vi.fn();
+    const setInfo = vi.fn();
+
+    const { result } = renderHook(() =>
+      useSearch({
+        indexerSelection: { searchMode: "all", selectedIndexers: [] },
+        indexers: [
+          { id: "fast-idx", site_link: "https://fast.example" },
+          { id: "slow-idx", site_link: "https://slow.example" },
+        ],
+        setResults: vi.fn(),
+        setLoading,
+        setError: vi.fn(),
+        setInfo,
+        getCachedResults: () => null,
+        setCachedResults: vi.fn(),
+        processBatch: vi.fn(),
+        addResultToBatch: vi.fn(),
+        cleanupBatches: vi.fn(),
+      })
+    );
+
+    act(() => {
+      result.current.fetchDataJackett("cancel-me");
+    });
+
+    await waitFor(() => expect(controllerRef).not.toBeNull());
+    act(() => {
+      controllerRef!.enqueue(
+        encoder.encode(
+          'data: {"Title":"Fast","Link":"magnet:?xt=1","InfoHash":"h1","Seeders":10,"Leechers":1,"Size":100,"IndexerId":"fast-idx","Year":2024,"Details":"https://e.com"}\n\n' +
+            "event: indexer_complete\ndata: fast-idx\n\n"
+        )
+      );
+    });
+
+    await waitFor(() =>
+      expect(result.current.indexerStatuses["fast-idx"]?.status).toBe(
+        "complete"
+      )
+    );
+
+    act(() => {
+      result.current.cancelSearch();
+    });
+
+    expect(setLoading).toHaveBeenLastCalledWith(false);
+    expect(setInfo).toHaveBeenLastCalledWith("Search cancelled by user");
+    expect(result.current.indexerStatuses["fast-idx"]?.status).toBe("complete");
+    expect(result.current.indexerStatuses["slow-idx"]?.status).toBe(
+      "cancelled"
+    );
+  });
+
+  it("scopes search_complete pending reconciliation to retried failedIds during retryFailedIndexers", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+
+    const encoder = new TextEncoder();
+    let firstStreamController: ReadableStreamDefaultController<Uint8Array> | null =
+      null;
+    const firstStream = new ReadableStream<Uint8Array>({
+      start(c) {
+        firstStreamController = c;
+      },
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(firstStream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+      .mockResolvedValueOnce(
+        sseResponse(
+          'event: search_complete\ndata: {"completed":["bad-idx"],"failed":[]}\n\n'
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const setLoading = vi.fn();
+    const { result } = renderHook(() =>
+      useSearch({
+        indexerSelection: { searchMode: "all", selectedIndexers: [] },
+        indexers: [
+          { id: "active-idx", site_link: "https://active.example" },
+          { id: "bad-idx", site_link: "https://bad.example" },
+        ],
+        setResults: vi.fn(),
+        setLoading,
+        setError: vi.fn(),
+        setInfo: vi.fn(),
+        getCachedResults: () => null,
+        setCachedResults: vi.fn(),
+        processBatch: vi.fn(),
+        addResultToBatch: vi.fn(),
+        cleanupBatches: vi.fn(),
+      })
+    );
+
+    act(() => {
+      result.current.fetchDataJackett("ubuntu");
+    });
+
+    await waitFor(() => expect(firstStreamController).not.toBeNull());
+    act(() => {
+      firstStreamController!.enqueue(
+        encoder.encode("event: indexer_error\ndata: bad-idx: timeout\n\n")
+      );
+    });
+
+    await waitFor(() =>
+      expect(result.current.indexerStatuses["bad-idx"]?.status).toBe("failed")
+    );
+    expect(result.current.indexerStatuses["active-idx"]?.status).toBe(
+      "pending"
+    );
+
+    await act(async () => {
+      result.current.retryFailedIndexers("ubuntu", ["bad-idx"]);
+    });
+
+    await waitFor(() => expect(setLoading).toHaveBeenLastCalledWith(false));
+    expect(result.current.indexerStatuses["bad-idx"]?.status).toBe("empty");
+    // Unrelated pending indexer must NOT be flipped to empty
+    expect(result.current.indexerStatuses["active-idx"]?.status).toBe(
+      "pending"
+    );
+  });
+
+  it("prevents hyphenated all-mode vs selected-mode cache key collisions and invalidates prior streams on cache hit", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+
+    const encoder = new TextEncoder();
+    let slowController: ReadableStreamDefaultController<Uint8Array> | null =
+      null;
+    const slowStream = new ReadableStream<Uint8Array>({
+      start(c) {
+        slowController = c;
+      },
+    });
+
+    const fetchMock = vi
+      .fn()
+      // 1. "foo-bar" in all mode
+      .mockResolvedValueOnce(
+        sseResponse(
+          'data: {"Title":"All Mode Result","Link":"magnet:?xt=1","InfoHash":"h1","Seeders":10,"Leechers":1,"Size":100,"IndexerId":"1337x","Year":2024,"Details":"https://e.com"}\n\n' +
+            'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+        )
+      )
+      // 2. "foo" in selected mode with ["bar"] (must NOT collide with "foo-bar"!)
+      .mockResolvedValueOnce(
+        sseResponse(
+          'data: {"Title":"Selected Mode Result","Link":"magnet:?xt=2","InfoHash":"h2","Seeders":20,"Leechers":2,"Size":200,"IndexerId":"bar","Year":2024,"Details":"https://e.com"}\n\n' +
+            'event: search_complete\ndata: {"completed":["bar"],"failed":[]}\n\n'
+        )
+      )
+      // 3. Slow stream for "other" that gets aborted by a cache hit on "foo"
+      .mockResolvedValueOnce(
+        new Response(slowStream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const setResults = vi.fn();
+    const setLoading = vi.fn();
+    const addResultToBatch = vi.fn();
+
+    const { result, rerender } = renderHook(
+      ({ selection }: { selection: IndexerSelectionState }) => {
+        const cache = useSearchCache();
+        return useSearch({
+          indexerSelection: selection,
+          setResults,
+          setLoading,
+          setError: vi.fn(),
+          setInfo: vi.fn(),
+          getCachedResults: cache.getCachedResults,
+          setCachedResults: cache.setCachedResults,
+          processBatch: vi.fn(),
+          addResultToBatch,
+          cleanupBatches: vi.fn(),
+        });
+      },
+      {
+        initialProps: {
+          selection: {
+            searchMode: "all",
+            selectedIndexers: [],
+          } as IndexerSelectionState,
+        },
+      }
+    );
+
+    await act(async () => {
+      result.current.fetchDataJackett("foo-bar");
+    });
+    await waitFor(() => expect(setLoading).toHaveBeenLastCalledWith(false));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Switch to selected mode with ["bar"] and search "foo"
+    rerender({
+      selection: { searchMode: "selected", selectedIndexers: ["bar"] },
+    });
+
+    await act(async () => {
+      result.current.fetchDataJackett("foo");
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(setLoading).toHaveBeenLastCalledWith(false));
+
+    // Start a slow search, then immediately hit cache for "foo"
+    act(() => {
+      result.current.fetchDataJackett("other");
+    });
+    await waitFor(() => expect(slowController).not.toBeNull());
+
+    const batchCountBeforeCacheHit = addResultToBatch.mock.calls.length;
+    act(() => {
+      result.current.fetchDataJackett("foo");
+    });
+
+    // Late frame from aborted slow stream must be ignored because searchIdRef incremented
+    act(() => {
+      slowController!.enqueue(
+        encoder.encode(
+          'data: {"Title":"Stale Frame","Link":"magnet:?xt=9","InfoHash":"h9","Seeders":1,"Leechers":0,"Size":10,"IndexerId":"bar","Year":2024,"Details":"https://e.com"}\n\n'
+        )
+      );
+      slowController!.close();
+    });
+
+    expect(addResultToBatch.mock.calls.length).toBe(batchCountBeforeCacheHit);
+  });
 });

@@ -9,7 +9,8 @@ import { chipContainerVariants } from "./chip-variants";
 export interface ChipTrailingAction {
   label: string;
   icon: React.ReactNode;
-  onClick: () => void;
+  onClick?: () => void;
+  href?: string;
   title?: string;
   className?: string;
 }
@@ -17,6 +18,7 @@ export interface ChipTrailingAction {
 export interface ChipProps extends VariantProps<typeof chipContainerVariants> {
   children: React.ReactNode;
   onClick?: () => void;
+  buttonRef?: React.Ref<HTMLButtonElement> | undefined;
   pressed?: boolean;
   disabled?: boolean;
   ariaDisabled?: boolean;
@@ -31,6 +33,7 @@ export function Chip({
   children,
   variant,
   onClick,
+  buttonRef,
   pressed,
   disabled = false,
   ariaDisabled = false,
@@ -40,12 +43,16 @@ export function Chip({
   buttonClassName,
   trailingAction,
 }: ChipProps) {
+  const trailingBaseClasses =
+    "inline-flex items-center justify-center min-h-6 min-w-6 h-6 w-6 mr-1 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1";
+
   return (
     <div
       className={cn(chipContainerVariants({ variant }), "group", className)}
       title={title}
     >
       <button
+        ref={buttonRef}
         type="button"
         onClick={onClick}
         disabled={disabled}
@@ -61,20 +68,29 @@ export function Chip({
       >
         {children}
       </button>
-      {trailingAction && (
-        <button
-          type="button"
-          onClick={trailingAction.onClick}
-          aria-label={trailingAction.label}
-          title={trailingAction.title ?? trailingAction.label}
-          className={cn(
-            "inline-flex items-center justify-center min-h-6 min-w-6 h-6 w-6 mr-1 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1",
-            trailingAction.className
-          )}
-        >
-          {trailingAction.icon}
-        </button>
-      )}
+      {trailingAction &&
+        (trailingAction.href ? (
+          <a
+            href={trailingAction.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={trailingAction.label}
+            title={trailingAction.title ?? trailingAction.label}
+            className={cn(trailingBaseClasses, trailingAction.className)}
+          >
+            {trailingAction.icon}
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={trailingAction.onClick}
+            aria-label={trailingAction.label}
+            title={trailingAction.title ?? trailingAction.label}
+            className={cn(trailingBaseClasses, trailingAction.className)}
+          >
+            {trailingAction.icon}
+          </button>
+        ))}
     </div>
   );
 }

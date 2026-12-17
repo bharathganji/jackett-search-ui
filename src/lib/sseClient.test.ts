@@ -113,7 +113,7 @@ describe("streamSSE", () => {
     expect(frames).toHaveLength(1);
   });
 
-  it("attaches Authorization Bearer header when VITE_API_AUTH_TOKEN is configured", async () => {
+  it("never attaches client-side Authorization header even if VITE_API_AUTH_TOKEN is set", async () => {
     vi.stubEnv("VITE_API_AUTH_TOKEN", "secret-token-123");
 
     const fetchMock = vi.fn().mockResolvedValue(
@@ -133,7 +133,7 @@ describe("streamSSE", () => {
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const headers = init.headers as Record<string, string>;
-    expect(headers.Authorization).toBe("Bearer secret-token-123");
+    expect(headers.Authorization).toBeUndefined();
     expect(headers["Content-Type"]).toBe("application/json");
   });
 

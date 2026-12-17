@@ -99,6 +99,7 @@ export const ResultsTable = memo(function ResultsTable({
   const [showScrollTop, setShowScrollTop] = useState(false);
   const tableVirtuosoRef = useRef<TableVirtuosoHandle>(null);
   const mobileVirtuosoRef = useRef<VirtuosoHandle>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
 
   // Micro-interaction: Granular copied state
   const [copiedAction, setCopiedAction] = useState<CopiedAction | null>(null);
@@ -322,11 +323,12 @@ export const ResultsTable = memo(function ResultsTable({
             <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 items-center">
               <div className="relative w-full group">
                 <Input
+                  ref={filterInputRef}
                   placeholder="Fuzzy filter (e.g. '720p', 'hevc', 'repack')..."
                   value={filterInput}
                   onChange={(e) => setFilterInput(e.target.value)}
                   aria-label="Fuzzy filter search results"
-                  className="h-10 pl-10 pr-10 text-sm bg-secondary/30 border-border/60 rounded-full transition-all duration-200 focus:ring-2 focus:ring-primary/40 focus:border-primary shadow-sm"
+                  className="h-10 pl-10 pr-10 text-sm bg-secondary/30 border-input rounded-full transition-all duration-200 focus:ring-2 focus:ring-primary/40 focus:border-primary shadow-sm"
                 />
                 <div
                   aria-hidden="true"
@@ -345,7 +347,10 @@ export const ResultsTable = memo(function ResultsTable({
                     size="sm"
                     aria-label="Clear filter text"
                     className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 p-0 rounded-full hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => setFilterInput("")}
+                    onClick={() => {
+                      setFilterInput("");
+                      filterInputRef.current?.focus();
+                    }}
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
@@ -361,6 +366,7 @@ export const ResultsTable = memo(function ResultsTable({
                   onClick={() => {
                     setFilterInput("");
                     onClearIndexerFilters();
+                    filterInputRef.current?.focus();
                   }}
                 >
                   Clear all filters

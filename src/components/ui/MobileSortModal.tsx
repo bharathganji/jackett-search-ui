@@ -122,7 +122,7 @@ export function MobileSortModal({
         variant="outline"
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        aria-controls={menuId}
+        aria-controls={isOpen ? menuId : undefined}
         onClick={() => setIsOpen((prev) => !prev)}
         onKeyDown={handleTriggerKeyDown}
         className="flex items-center gap-2 min-w-[120px] justify-between"
@@ -142,7 +142,10 @@ export function MobileSortModal({
           <div
             aria-hidden="true"
             className="fixed inset-0 bg-black/20 z-40"
-            onClick={() => setIsOpen(false)}
+            onClick={() => {
+              setIsOpen(false);
+              triggerRef.current?.focus();
+            }}
           />
 
           {/* Menu */}
