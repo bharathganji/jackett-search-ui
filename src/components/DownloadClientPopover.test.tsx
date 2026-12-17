@@ -14,12 +14,16 @@ const clients: DownloadClientInfo[] = [
     configured: true,
     reachable: true,
     categories: ["movies", "tv"],
+    category_save_paths: { movies: "/downloads/movies", tv: "/downloads/tv" },
+    available_tags: ["jackett", "4k"],
     default_category: "movies",
     default_tags: ["jackett"],
+    default_save_path: "/downloads",
     default_paused: false,
     supports_categories: true,
     supports_tags: true,
     supports_paused: true,
+    supports_save_path: true,
   },
   {
     id: "trans",
@@ -28,12 +32,16 @@ const clients: DownloadClientInfo[] = [
     configured: true,
     reachable: false,
     categories: [],
+    category_save_paths: {},
+    available_tags: [],
     default_category: null,
     default_tags: [],
+    default_save_path: null,
     default_paused: true,
     supports_categories: false,
     supports_tags: false,
     supports_paused: true,
+    supports_save_path: true,
   },
 ];
 
@@ -90,5 +98,45 @@ describe("DownloadClientPopover", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(trigger).not.toHaveAttribute("aria-controls");
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it("renders category save path caption, TagChipsInput, save path input, and refresh action", async () => {
+    const user = userEvent.setup();
+    const onTagsChange = vi.fn();
+    const onSavePathChange = vi.fn();
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <DownloadClientPopover
+        clients={clients}
+        activeClient={clients[0]!}
+        selectedClientId="qbit"
+        onSelectClient={vi.fn()}
+        category="movies"
+        onCategoryChange={vi.fn()}
+        tags={["jackett"]}
+        onTagsChange={onTagsChange}
+        savePath="/custom/path"
+        onSavePathChange={onSavePathChange}
+        paused={false}
+        onPausedChange={vi.fn()}
+        onRefresh={onRefresh}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /qBittorrent/i }));
+
+    expect(screen.getByText("/downloads/movies")).toBeInTheDocument();
+    expect(screen.getByLabelText(/save path/i)).toHaveValue("/custom/path");
+
+    await user.click(
+      screen.getByRole("button", { name: /refresh download clients/i })
+    );
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+
+    // Add a tag via TagChipsInput input + Enter
+    const tagInput = screen.getByLabelText(/^tags$/i);
+    await user.type(tagInput, "4k{Enter}");
+    expect(onTagsChange).toHaveBeenCalledWith(["jackett", "4k"]);
   });
 });

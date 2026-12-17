@@ -7,6 +7,7 @@ import {
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 
 const MOBILE_SORT_OPTIONS: SortOption[] = [
+  { key: "BestMatch", label: "Best Match" },
   { key: "Seeders", label: "Seeds" },
   { key: "Size", label: "Size" },
   { key: "Title", label: "Title" },

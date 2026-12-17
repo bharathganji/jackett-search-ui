@@ -16,7 +16,13 @@ import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import { useRecentSearches } from "@/hooks/useRecentSearches";
-import { MAX_TORZNAB_CATEGORIES } from "@/types/search";
+import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import {
+  DEFAULT_STRUCTURED_SEARCH_PARAMS,
+  MAX_TORZNAB_CATEGORIES,
+  type StructuredSearchParams,
+  hasStructuredMediaId,
+} from "@/types/search";
 
 import {
   ActiveCategoryChips,
@@ -26,6 +32,7 @@ import {
   SearchSuggestionsGrid,
   type SuggestionItem,
 } from "./search/SearchSuggestionsGrid";
+import { StructuredSearchControls } from "./search/StructuredSearchControls";
 
 export interface SearchFormHandle {
   focus: () => void;
@@ -39,9 +46,15 @@ interface SearchFormProps {
   initialValue?: string;
   selectedCategories?: number[];
   onCategoriesChange?: (categories: number[]) => void;
+  structuredParams?: StructuredSearchParams | undefined;
+  onStructuredParamsChange?:
+    ((next: StructuredSearchParams) => void) | undefined;
+  savedSearches?: SavedSearchRecipe[] | undefined;
+  onApplySavedSearch?: ((recipe: SavedSearchRecipe) => void) | undefined;
+  onDeleteSavedSearch?: ((id: string) => void) | undefined;
 }
 
-const MAX_SUGGESTIONS = 8;
+const MAX_SUGGESTIONS = 10;
 
 export const SearchForm = memo(
   forwardRef<SearchFormHandle, SearchFormProps>(
@@ -53,6 +66,11 @@ export const SearchForm = memo(
         initialValue = "",
         selectedCategories = [],
         onCategoriesChange,
+        structuredParams = DEFAULT_STRUCTURED_SEARCH_PARAMS,
+        onStructuredParamsChange,
+        savedSearches = [],
+        onApplySavedSearch,
+        onDeleteSavedSearch,
       },
       ref
     ) => {
@@ -89,21 +107,36 @@ export const SearchForm = memo(
       const suggestions = useMemo<SuggestionItem[]>(() => {
         const needle = query.trim().toLowerCase();
         const items: SuggestionItem[] = [];
-        const seen = new Set<string>();
+        const seenRecent = new Set<string>();
+
+        if (onApplySavedSearch && savedSearches.length > 0) {
+          for (const recipe of savedSearches) {
+            const nameMatch = recipe.name.toLowerCase().includes(needle);
+            const qMatch = recipe.state.q.toLowerCase().includes(needle);
+            if (!needle || nameMatch || qMatch) {
+              items.push({
+                kind: "saved",
+                text: recipe.name,
+                recipe,
+              });
+            }
+            if (items.length >= 5) break;
+          }
+        }
 
         for (const recent of recentSearches) {
           if (!needle || recent.toLowerCase().includes(needle)) {
             const key = recent.toLowerCase();
-            if (!seen.has(key)) {
-              seen.add(key);
-              items.push({ text: recent });
+            if (!seenRecent.has(key)) {
+              seenRecent.add(key);
+              items.push({ kind: "recent", text: recent });
             }
           }
           if (items.length >= MAX_SUGGESTIONS) return items;
         }
 
         return items;
-      }, [query, recentSearches]);
+      }, [onApplySavedSearch, query, recentSearches, savedSearches]);
 
       useEffect(() => {
         if (activeRow >= suggestions.length) {
@@ -139,6 +172,8 @@ export const SearchForm = memo(
         inputRef.current?.focus();
       };
 
+      const canSubmitStructured = hasStructuredMediaId(structuredParams);
+
       const submitQuery = useCallback(
         (value: string) => {
           const trimmed = value.trim();
@@ -146,10 +181,10 @@ export const SearchForm = memo(
           setActiveRow(-1);
           setActiveCol(0);
           setCatPopoverOpen(false);
-          if (!trimmed) return;
+          if (!trimmed && !canSubmitStructured) return;
           onSubmit(trimmed);
         },
-        [onSubmit]
+        [canSubmitStructured, onSubmit]
       );
 
       const handleSubmit = (e: React.FormEvent) => {
@@ -157,12 +192,31 @@ export const SearchForm = memo(
         submitQuery(query);
       };
 
-      const handleRemoveRecent = useCallback(
-        (text: string) => {
-          removeFromRecentSearches(text);
+      const handleSelectSuggestion = useCallback(
+        (item: SuggestionItem) => {
+          setDropdownOpen(false);
+          setActiveRow(-1);
+          setActiveCol(0);
+          if (item.kind === "saved" && item.recipe && onApplySavedSearch) {
+            onApplySavedSearch(item.recipe);
+            return;
+          }
+          setQuery(item.text);
+          submitQuery(item.text);
+        },
+        [onApplySavedSearch, submitQuery]
+      );
+
+      const handleRemoveSuggestion = useCallback(
+        (item: SuggestionItem) => {
+          if (item.kind === "saved" && item.recipe && onDeleteSavedSearch) {
+            onDeleteSavedSearch(item.recipe.id);
+          } else {
+            removeFromRecentSearches(item.text);
+          }
           restoreFocus(() => inputRef.current);
         },
-        [removeFromRecentSearches, restoreFocus]
+        [onDeleteSavedSearch, removeFromRecentSearches, restoreFocus]
       );
 
       const handleClearHistory = useCallback(() => {
@@ -240,10 +294,9 @@ export const SearchForm = memo(
           if (selected) {
             e.preventDefault();
             if (activeCol === 1) {
-              handleRemoveRecent(selected.text);
+              handleRemoveSuggestion(selected);
             } else {
-              setQuery(selected.text);
-              submitQuery(selected.text);
+              handleSelectSuggestion(selected);
             }
           }
         }
@@ -367,11 +420,8 @@ export const SearchForm = memo(
                       setActiveRow(row);
                       setActiveCol(col);
                     }}
-                    onSelectSuggestion={(text) => {
-                      setQuery(text);
-                      submitQuery(text);
-                    }}
-                    onRemoveRecent={handleRemoveRecent}
+                    onSelectSuggestion={handleSelectSuggestion}
+                    onRemoveSuggestion={handleRemoveSuggestion}
                     onClearHistory={handleClearHistory}
                   />
                 )}
@@ -417,6 +467,13 @@ export const SearchForm = memo(
               )}
             </div>
           </form>
+
+          {onStructuredParamsChange && (
+            <StructuredSearchControls
+              value={structuredParams}
+              onChange={onStructuredParamsChange}
+            />
+          )}
 
           {onCategoriesChange && (
             <ActiveCategoryChips

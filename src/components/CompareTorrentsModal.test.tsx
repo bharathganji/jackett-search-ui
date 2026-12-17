@@ -108,4 +108,36 @@ describe("CompareTorrentsModal", () => {
     );
     expect(container.firstChild).toBeNull();
   });
+
+  it("renders Best winner badges and Minimum Ratio, Min Seed Time, Files, and Release Group rows", () => {
+    const a: JackettSearchResult = {
+      ...makeItem(1),
+      MinimumRatio: 0.5,
+      MinimumSeedTime: 86400,
+      Files: 14,
+    };
+    const b: JackettSearchResult = {
+      ...makeItem(2),
+      MinimumRatio: 1.5,
+      MinimumSeedTime: 172800,
+      Files: 3,
+    };
+
+    render(
+      <CompareTorrentsModal
+        open={true}
+        items={[a, b]}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Minimum Ratio")).toBeInTheDocument();
+    expect(screen.getByText("Min Seed Time")).toBeInTheDocument();
+    expect(screen.getByText("Files")).toBeInTheDocument();
+    expect(screen.getByText("Release Group")).toBeInTheDocument();
+    expect(screen.getByText("GRP1")).toBeInTheDocument();
+    expect(screen.getByText("GRP2")).toBeInTheDocument();
+    expect(screen.getAllByText("Best").length).toBeGreaterThanOrEqual(4);
+  });
 });

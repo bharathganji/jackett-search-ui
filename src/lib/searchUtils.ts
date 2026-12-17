@@ -2,8 +2,10 @@ import Fuse from "fuse.js";
 
 import type {
   JackettSearchResult,
+  PublishAgePreset,
   SizePreset,
   StructuredFacetFilters,
+  TrackerTypeFilter,
 } from "../types/search";
 import { getResultMirrors } from "./mirrorGrouping";
 import { getParsedRelease } from "./releaseParser";
@@ -29,6 +31,7 @@ export {
 } from "./mirrorGrouping";
 export {
   getParsedRelease,
+  isTvResult,
   isVideoLikeResult,
   parseReleaseTitle,
   type ParsedReleaseInfo,
@@ -664,17 +667,21 @@ export function parseSizeBytes(size: number | string): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
 
-const QUALITY_PATTERNS: Record<string, RegExp> = {
-  "2160p": /(?:^|[\s._\-([/])(2160p|4k|uhd)(?:$|[\s._\-)\]/])/i,
-  "1080p": /(?:^|[\s._\-([/])1080p(?:$|[\s._\-)\]/])/i,
-  "720p": /(?:^|[\s._\-([/])720p(?:$|[\s._\-)\]/])/i,
+const PUBLISH_AGE_MS: Record<PublishAgePreset, number> = {
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+  "30d": 30 * 24 * 60 * 60 * 1000,
+  "1y": 365 * 24 * 60 * 60 * 1000,
 };
 
-const CODEC_PATTERNS: Record<string, RegExp> = {
-  HEVC: /(?:^|[\s._\-([/])(hevc|x265|h\.?265)(?:$|[\s._\-)\]/])/i,
-  x264: /(?:^|[\s._\-([/])(x264|h\.?264|avc)(?:$|[\s._\-)\]/])/i,
-  REMUX: /(?:^|[\s._\-([/])(bd)?remux(?:$|[\s._\-)\]/])/i,
-};
+export function matchesPublishAge(
+  publishTimestamp: number | null,
+  preset: PublishAgePreset,
+  nowMs: number = Date.now()
+): boolean {
+  if (publishTimestamp === null) return false;
+  return nowMs - publishTimestamp <= PUBLISH_AGE_MS[preset];
+}
 
 /**
  * Extracts release year from normalized result.Year or from Title as fallback
@@ -695,9 +702,6 @@ export function getEffectiveResultYear(
   return null;
 }
 
-const QUALITY_KEYS = ["2160p", "1080p", "720p"] as const;
-const CODEC_KEYS = ["HEVC", "x264", "REMUX"] as const;
-
 export interface CachedFacetMetadata {
   seeders: number;
   bytes: number;
@@ -707,6 +711,14 @@ export interface CachedFacetMetadata {
   codecs: ReadonlySet<string>;
   source: string | null;
   hdr: readonly string[];
+  audio: string | null;
+  releaseGroup: string | null;
+  releaseGroupLower: string | null;
+  seasonNumber: number | null;
+  isSeasonPack: boolean;
+  isEpisode: boolean;
+  publishTimestamp: number | null;
+  trackerType: TrackerTypeFilter | null;
   hasFreeleech: boolean;
 }
 
@@ -717,8 +729,8 @@ const facetMetadataCache = new WeakMap<
 
 /**
  * Computes and caches per-result structured facet attributes in a WeakMap keyed by
- * result object identity. Preserves exact QUALITY_PATTERNS and CODEC_PATTERNS rules
- * (including REMUX in codecs and 1080p without 1080i drift).
+ * result object identity, deriving resolution/codec/source/HDR/audio/TV/group from
+ * releaseParser.ts so facets and displayed release badges never drift.
  */
 export function getResultFacetMetadata(
   result: JackettSearchResult
@@ -737,25 +749,20 @@ export function getResultFacetMetadata(
         ? "2to10"
         : "gt10";
 
+  const parsed = getParsedRelease(result);
   const qualities = new Set<string>();
-  for (let i = 0; i < QUALITY_KEYS.length; i++) {
-    const key = QUALITY_KEYS[i]!;
-    const pattern = QUALITY_PATTERNS[key];
-    if (pattern && pattern.test(result.Title)) {
-      qualities.add(key);
-    }
+  if (parsed.resolution) {
+    qualities.add(parsed.resolution);
   }
 
   const codecs = new Set<string>();
-  for (let i = 0; i < CODEC_KEYS.length; i++) {
-    const key = CODEC_KEYS[i]!;
-    const pattern = CODEC_PATTERNS[key];
-    if (pattern && pattern.test(result.Title)) {
-      codecs.add(key);
-    }
+  if (parsed.videoCodec) {
+    codecs.add(parsed.videoCodec);
+  }
+  if (parsed.source === "REMUX") {
+    codecs.add("REMUX");
   }
 
-  const parsed = getParsedRelease(result);
   const year = getEffectiveResultYear(result);
   const mirrors = getResultMirrors(result);
   let hasFreeleech = false;
@@ -766,6 +773,22 @@ export function getResultFacetMetadata(
     }
   }
 
+  let publishTimestamp: number | null = null;
+  if (result.PublishDate) {
+    const parsedTs = Date.parse(result.PublishDate);
+    if (!Number.isNaN(parsedTs)) {
+      publishTimestamp = parsedTs;
+    }
+  }
+
+  const rawTrackerType = result.TrackerType?.trim().toLowerCase();
+  const trackerType: TrackerTypeFilter | null =
+    rawTrackerType === "public"
+      ? "public"
+      : rawTrackerType === "private" || rawTrackerType === "semi-private"
+        ? "private"
+        : null;
+
   const metadata: CachedFacetMetadata = {
     seeders,
     bytes,
@@ -775,6 +798,16 @@ export function getResultFacetMetadata(
     codecs,
     source: parsed.source,
     hdr: parsed.hdr,
+    audio: parsed.audio,
+    releaseGroup: parsed.releaseGroup,
+    releaseGroupLower: parsed.releaseGroup
+      ? parsed.releaseGroup.toLowerCase()
+      : null,
+    seasonNumber: parsed.seasonNumber,
+    isSeasonPack: parsed.isSeasonPack,
+    isEpisode: parsed.isEpisode,
+    publishTimestamp,
+    trackerType,
     hasFreeleech,
   };
 
@@ -787,7 +820,8 @@ export function getResultFacetMetadata(
  */
 export function matchesStructuredFacets(
   result: JackettSearchResult,
-  facets: StructuredFacetFilters
+  facets: StructuredFacetFilters,
+  nowMs: number = Date.now()
 ): boolean {
   const meta = getResultFacetMetadata(result);
 
@@ -856,6 +890,51 @@ export function matchesStructuredFacets(
     return false;
   }
 
+  if (facets.seasons && facets.seasons.length > 0) {
+    if (
+      meta.seasonNumber === null ||
+      !facets.seasons.includes(meta.seasonNumber)
+    ) {
+      return false;
+    }
+  }
+
+  if (facets.tvMode === "pack" && !meta.isSeasonPack) {
+    return false;
+  }
+  if (facets.tvMode === "episode" && !meta.isEpisode) {
+    return false;
+  }
+
+  if (facets.audio && facets.audio.length > 0) {
+    if (!meta.audio || !facets.audio.includes(meta.audio)) {
+      return false;
+    }
+  }
+
+  if (facets.releaseGroups && facets.releaseGroups.length > 0) {
+    const allowed = facets.releaseGroups.map((g) => g.trim().toLowerCase());
+    if (!meta.releaseGroupLower || !allowed.includes(meta.releaseGroupLower)) {
+      return false;
+    }
+  }
+
+  if (
+    facets.publishAge !== null &&
+    facets.publishAge !== undefined &&
+    !matchesPublishAge(meta.publishTimestamp, facets.publishAge, nowMs)
+  ) {
+    return false;
+  }
+
+  if (
+    facets.trackerType !== null &&
+    facets.trackerType !== undefined &&
+    meta.trackerType !== facets.trackerType
+  ) {
+    return false;
+  }
+
   return true;
 }
 
@@ -871,7 +950,13 @@ export function countActiveFacetFilters(
     (facets.sources?.length ?? 0) +
     (facets.hdr?.length ?? 0) +
     (facets.year !== null ? 1 : 0) +
-    (facets.freeleechOnly ? 1 : 0)
+    (facets.freeleechOnly ? 1 : 0) +
+    (facets.seasons?.length ?? 0) +
+    (facets.tvMode ? 1 : 0) +
+    (facets.audio?.length ?? 0) +
+    (facets.releaseGroups?.length ?? 0) +
+    (facets.publishAge ? 1 : 0) +
+    (facets.trackerType ? 1 : 0)
   );
 }
 

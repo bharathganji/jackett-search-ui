@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+
+import type { JackettSearchResult } from "@/types/search";
+
+import {
+  compareByQualityPreset,
+  isValidQualityPreset,
+  scoreResultForQualityPreset,
+} from "./qualityProfiles";
+
+function makeResult(
+  overrides: Partial<JackettSearchResult>
+): JackettSearchResult {
+  return {
+    Title: "Movie.2024.1080p.WEB-DL.x264-GRP",
+    IndexerId: "idx1",
+    Size: 4 * 1024 ** 3,
+    Seeders: 50,
+    Leechers: 5,
+    Year: 2024,
+    InfoHash: "aaa",
+    Link: "",
+    Details: "",
+    ...overrides,
+  };
+}
+
+describe("qualityProfiles", () => {
+  it("validates quality preset IDs", () => {
+    expect(isValidQualityPreset("balanced_1080p")).toBe(true);
+    expect(isValidQualityPreset("4k_hdr")).toBe(true);
+    expect(isValidQualityPreset("small_hevc")).toBe(true);
+    expect(isValidQualityPreset("freeleech_first")).toBe(true);
+    expect(isValidQualityPreset("unknown")).toBe(false);
+    expect(isValidQualityPreset(123)).toBe(false);
+  });
+
+  it("ranks 4K DV REMUX Atmos highest under 4k_hdr preset", () => {
+    const remux4k = makeResult({
+      Title: "Dune.2024.2160p.BluRay.REMUX.DV.HEVC.Atmos-FGT",
+      Size: 60 * 1024 ** 3,
+      Seeders: 40,
+    });
+    const encode1080 = makeResult({
+      Title: "Dune.2024.1080p.WEB-DL.x264-GRP",
+      Size: 5 * 1024 ** 3,
+      Seeders: 80,
+    });
+
+    expect(scoreResultForQualityPreset(remux4k, "4k_hdr")).toBeGreaterThan(
+      scoreResultForQualityPreset(encode1080, "4k_hdr")
+    );
+    expect(
+      compareByQualityPreset(remux4k, encode1080, "4k_hdr", "desc")
+    ).toBeLessThan(0);
+  });
+
+  it("ranks compact HEVC releases highest under small_hevc preset", () => {
+    const smallHevc = makeResult({
+      Title: "Dune.2024.1080p.WEB-DL.HEVC-PSA",
+      Size: 1.8 * 1024 ** 3,
+      Seeders: 60,
+    });
+    const hugeRemux = makeResult({
+      Title: "Dune.2024.2160p.BluRay.REMUX.HEVC-FGT",
+      Size: 55 * 1024 ** 3,
+      Seeders: 60,
+    });
+
+    expect(
+      scoreResultForQualityPreset(smallHevc, "small_hevc")
+    ).toBeGreaterThan(scoreResultForQualityPreset(hugeRemux, "small_hevc"));
+  });
+
+  it("ranks Freeleech releases ahead of standard ratio releases under freeleech_first", () => {
+    const fl = makeResult({
+      Title: "Dune.2024.1080p.BluRay.x264-GRP",
+      DownloadVolumeFactor: 0,
+      UploadVolumeFactor: 2,
+      Seeders: 25,
+    });
+    const standard = makeResult({
+      Title: "Dune.2024.1080p.BluRay.x264-GRP",
+      DownloadVolumeFactor: 1,
+      Seeders: 100,
+    });
+
+    expect(scoreResultForQualityPreset(fl, "freeleech_first")).toBeGreaterThan(
+      scoreResultForQualityPreset(standard, "freeleech_first")
+    );
+  });
+
+  it("penalizes CAM and dead torrents under balanced_1080p", () => {
+    const good1080 = makeResult({
+      Title: "Dune.2024.1080p.WEB-DL.x264-GRP",
+      Size: 4 * 1024 ** 3,
+      Seeders: 50,
+    });
+    const cam = makeResult({
+      Title: "Dune.2024.HDCAM.x264-BAD",
+      Size: 2 * 1024 ** 3,
+      Seeders: 50,
+    });
+    const dead = makeResult({
+      Title: "Dune.2024.1080p.WEB-DL.x264-GRP",
+      Size: 4 * 1024 ** 3,
+      Seeders: 0,
+    });
+
+    expect(
+      scoreResultForQualityPreset(good1080, "balanced_1080p")
+    ).toBeGreaterThan(scoreResultForQualityPreset(cam, "balanced_1080p"));
+    expect(
+      scoreResultForQualityPreset(good1080, "balanced_1080p")
+    ).toBeGreaterThan(scoreResultForQualityPreset(dead, "balanced_1080p"));
+  });
+});

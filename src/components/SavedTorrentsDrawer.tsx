@@ -19,12 +19,13 @@ import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
-import { buildProxiedTorrentUrl } from "@/lib/api";
+import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
+import { getLiveDownloadStatus } from "@/lib/downloadStatus";
 import {
   convertSizeToGB,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
-  getRowId,
+  getResultKey,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult } from "@/types/search";
@@ -45,6 +46,7 @@ interface SavedTorrentsDrawerProps {
   activeClientName?: string | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
   batchSending?: boolean | undefined;
   restoreFocusTo?: HTMLElement | null;
 }
@@ -63,6 +65,7 @@ export function SavedTorrentsDrawer({
   activeClientName,
   sendingKeys,
   sentKeys,
+  liveStatusByHash,
   batchSending = false,
   restoreFocusTo,
 }: SavedTorrentsDrawerProps) {
@@ -241,9 +244,10 @@ export function SavedTorrentsDrawer({
                 ? buildProxiedTorrentUrl(downloadUrl, item.Title)
                 : null;
               const detailsUrl = getSafeUrl(item.Details);
-              const rowKey = getRowId(item);
-              const isSending = sendingKeys?.has(rowKey) ?? false;
-              const isSent = sentKeys?.has(rowKey) ?? false;
+              const resultKey = getResultKey(item);
+              const isSending = sendingKeys?.has(resultKey) ?? false;
+              const isSent = sentKeys?.has(resultKey) ?? false;
+              const liveStatus = getLiveDownloadStatus(item, liveStatusByHash);
 
               return (
                 <div
@@ -285,6 +289,22 @@ export function SavedTorrentsDrawer({
                     <span className="px-2 py-0.5 rounded-full bg-secondary/60 text-foreground/80">
                       {convertSizeToGB(item.Size)}
                     </span>
+                    {liveStatus && (
+                      <Badge
+                        as="span"
+                        variant={
+                          liveStatus.tone === "success"
+                            ? "successSoft"
+                            : liveStatus.tone === "info"
+                              ? "info"
+                              : "secondary"
+                        }
+                        className="rounded-full px-2 py-0.5 text-[10px] font-mono"
+                        title={liveStatus.title}
+                      >
+                        {liveStatus.label}
+                      </Badge>
+                    )}
                     <span className="ml-auto font-sans font-semibold text-muted-foreground truncate max-w-[120px]">
                       {item.IndexerId}
                     </span>
@@ -413,6 +433,9 @@ export function SavedTorrentsDrawer({
           onCopy={onCopySingle}
           onSendToClient={onSendToClient}
           activeClientName={activeClientName}
+          sendingKeys={sendingKeys}
+          sentKeys={sentKeys}
+          liveStatusByHash={liveStatusByHash}
           restoreFocusTo={compareBtnRef.current}
         />
       )}

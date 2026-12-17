@@ -9,12 +9,15 @@ import {
   useState,
 } from "react";
 
+import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import type { JackettBackupPayload } from "@/lib/backupUtils";
 import { summarizeIndexerStatuses } from "@/lib/indexerStatusSummary";
 
 import { useJackettSearch } from "../hooks/useJackettSearch";
 import { ErrorDisplay } from "./ErrorDisplay";
 import { Header } from "./Header";
 import { IndexerSelector } from "./IndexerSelector";
+import { JackettDrawers } from "./JackettDrawers";
 import { SearchForm } from "./SearchForm";
 import { SearchSuggestions } from "./SearchSuggestions";
 import { SkeletonLoader } from "./SkeletonLoader";
@@ -28,10 +31,6 @@ const loadIndexerChips = () =>
   import("./IndexerChips").then((m) => ({ default: m.IndexerChips }));
 const loadResultsTable = () =>
   import("./ResultsTable").then((m) => ({ default: m.ResultsTable }));
-const loadSavedTorrentsDrawer = () =>
-  import("./SavedTorrentsDrawer").then((m) => ({
-    default: m.SavedTorrentsDrawer,
-  }));
 const loadZeroResultsState = () =>
   import("./ZeroResultsState").then((m) => ({
     default: m.ZeroResultsState,
@@ -39,7 +38,6 @@ const loadZeroResultsState = () =>
 
 const IndexerChips = lazy(loadIndexerChips);
 const ResultsTable = lazy(loadResultsTable);
-const SavedTorrentsDrawer = lazy(loadSavedTorrentsDrawer);
 const ZeroResultsState = lazy(loadZeroResultsState);
 
 function preloadResultsChunks() {
@@ -74,6 +72,11 @@ const JackettSearch = memo(() => {
     sortField,
     sortDirection,
     handleSortChange,
+    qualityPreset,
+    handleQualityPresetChange,
+    structuredParams,
+    setStructuredParams,
+    handlePivotMediaSearch,
     facetFilters,
     setFacetFilters,
     fetchDataJackettWrapper,
@@ -92,11 +95,17 @@ const JackettSearch = memo(() => {
     indexerProfilesState,
     savedSearchesState,
     downloadClientsState,
+    downloadQueueState,
+    isDownloadsDrawerOpen,
+    setIsDownloadsDrawerOpen,
     searchFormRef,
   } = useJackettSearch();
 
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
   const savedButtonRef = useRef<HTMLButtonElement | null>(null);
+  const downloadsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const backupButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (loading || initialQuery.trim()) {
@@ -148,6 +157,44 @@ const JackettSearch = memo(() => {
     [buildUrlState, notifyInfo, savedSearchesState]
   );
 
+  const handleApplySavedSearch = useCallback(
+    (recipe: SavedSearchRecipe) => {
+      preloadResultsChunks();
+      applySearchState(recipe.state);
+    },
+    [applySearchState]
+  );
+
+  const handleImportBackup = useCallback(
+    (payload: JackettBackupPayload, mode: "merge" | "replace") => {
+      const profilesAdded = indexerProfilesState.importProfiles(
+        payload.indexerProfiles,
+        mode
+      );
+      const searchesAdded = savedSearchesState.importSavedSearches(
+        payload.savedSearches,
+        mode
+      );
+      const torrentsAdded = savedTorrentsState.importSavedTorrents(
+        payload.savedTorrents,
+        mode
+      );
+      if (payload.qualityPreset) {
+        handleQualityPresetChange(payload.qualityPreset);
+      }
+      notifyInfo(
+        `Imported ${profilesAdded} profiles, ${searchesAdded} saved searches, and ${torrentsAdded} saved torrents`
+      );
+    },
+    [
+      handleQualityPresetChange,
+      indexerProfilesState,
+      notifyInfo,
+      savedSearchesState,
+      savedTorrentsState,
+    ]
+  );
+
   const statusSummary = useMemo(
     () => summarizeIndexerStatuses(indexerStatuses),
     [indexerStatuses]
@@ -167,21 +214,38 @@ const JackettSearch = memo(() => {
         Skip to main content
       </a>
       <div className="flex flex-col w-full max-w-7xl mx-auto gap-5 sm:gap-7 p-3 sm:p-6 animate-fadeIn">
-        <div className="w-full max-w-4xl mx-auto">
+        <div className="w-full max-w-5xl mx-auto">
           <Header
             onResetHome={handleClearSearch}
             showHomeAction={isSearchActive}
             savedCount={savedTorrentsState.savedTorrents.length}
             onOpenSaved={handleOpenSaved}
             savedButtonRef={savedButtonRef}
+            savedSearches={savedSearchesState.savedSearches}
+            onApplySavedSearch={handleApplySavedSearch}
+            onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
+            onOpenDownloadsQueue={
+              downloadClientsState.hasRemoteClient
+                ? () => setIsDownloadsDrawerOpen(true)
+                : undefined
+            }
+            downloadsActiveCount={downloadQueueState.downloadingCount}
+            downloadsTotalCount={downloadQueueState.torrents.length}
+            onOpenBackup={() => setBackupModalOpen(true)}
             downloadClients={downloadClientsState.clients}
             activeDownloadClient={downloadClientsState.activeClient}
             selectedDownloadClientId={downloadClientsState.selectedClientId}
             onSelectDownloadClient={downloadClientsState.setSelectedClientId}
             downloadCategory={downloadClientsState.category}
             onDownloadCategoryChange={downloadClientsState.setCategory}
+            downloadTags={downloadClientsState.tags}
+            onDownloadTagsChange={downloadClientsState.setTags}
+            downloadSavePath={downloadClientsState.savePath}
+            onDownloadSavePathChange={downloadClientsState.setSavePath}
             downloadPaused={downloadClientsState.paused}
             onDownloadPausedChange={downloadClientsState.setPaused}
+            onRefreshDownloadClients={downloadClientsState.refreshClients}
+            downloadClientsRefreshing={downloadClientsState.refreshing}
           />
         </div>
 
@@ -200,6 +264,11 @@ const JackettSearch = memo(() => {
               loading={loading}
               selectedCategories={selectedCategories}
               onCategoriesChange={setSelectedCategories}
+              structuredParams={structuredParams}
+              onStructuredParamsChange={setStructuredParams}
+              savedSearches={savedSearchesState.savedSearches}
+              onApplySavedSearch={handleApplySavedSearch}
+              onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
             />
 
             {error && (
@@ -273,6 +342,7 @@ const JackettSearch = memo(() => {
                   results={results}
                   onCopy={handleCopy}
                   selectedIndexerFilters={selectedIndexerFilters}
+                  onToggleIndexerFilter={handleIndexerFilterToggle}
                   searchQuery={activeSearchQuery}
                   onClearIndexerFilters={handleClearIndexerFilters}
                   isStreaming={loading}
@@ -281,6 +351,8 @@ const JackettSearch = memo(() => {
                   sortField={sortField}
                   sortDirection={sortDirection}
                   onSortChange={handleSortChange}
+                  qualityPreset={qualityPreset}
+                  onQualityPresetChange={handleQualityPresetChange}
                   facetFilters={facetFilters}
                   onFacetFiltersChange={setFacetFilters}
                   savedKeys={savedTorrentsState.savedKeys}
@@ -303,7 +375,9 @@ const JackettSearch = memo(() => {
                   activeClientName={downloadClientsState.activeClient?.name}
                   sendingKeys={downloadClientsState.sendingKeys}
                   sentKeys={downloadClientsState.sentKeys}
+                  liveStatusByHash={downloadQueueState.liveStatusByHash}
                   batchSending={downloadClientsState.batchSending}
+                  onPivotMediaSearch={handlePivotMediaSearch}
                 />
               </div>
             </Suspense>
@@ -344,36 +418,48 @@ const JackettSearch = memo(() => {
         </main>
       </div>
 
-      {/* Persistent Saved Torrents Drawer */}
-      {savedDrawerOpen && (
-        <Suspense fallback={null}>
-          <SavedTorrentsDrawer
-            open={savedDrawerOpen}
-            onClose={() => setSavedDrawerOpen(false)}
-            savedTorrents={savedTorrentsState.savedTorrents}
-            onRemove={savedTorrentsState.removeSaved}
-            onClearAll={savedTorrentsState.clearSaved}
-            onCopySingle={handleCopy}
-            onCopyAllMagnets={handleBulkCopyMagnets}
-            onExportTxt={handleExportMagnetsTxt}
-            onSendToClient={
-              downloadClientsState.hasRemoteClient
-                ? downloadClientsState.sendSingle
-                : undefined
-            }
-            onBulkSendToClient={
-              downloadClientsState.hasRemoteClient
-                ? downloadClientsState.sendBatch
-                : undefined
-            }
-            activeClientName={downloadClientsState.activeClient?.name}
-            sendingKeys={downloadClientsState.sendingKeys}
-            sentKeys={downloadClientsState.sentKeys}
-            batchSending={downloadClientsState.batchSending}
-            restoreFocusTo={savedButtonRef.current}
-          />
-        </Suspense>
-      )}
+      <JackettDrawers
+        savedDrawerOpen={savedDrawerOpen}
+        onCloseSavedDrawer={() => setSavedDrawerOpen(false)}
+        savedTorrents={savedTorrentsState.savedTorrents}
+        onRemoveSaved={savedTorrentsState.removeSaved}
+        onClearSaved={savedTorrentsState.clearSaved}
+        onCopy={handleCopy}
+        onBulkCopyMagnets={handleBulkCopyMagnets}
+        onExportMagnetsTxt={handleExportMagnetsTxt}
+        onSendToClient={
+          downloadClientsState.hasRemoteClient
+            ? downloadClientsState.sendSingle
+            : undefined
+        }
+        onBulkSendToClient={
+          downloadClientsState.hasRemoteClient
+            ? downloadClientsState.sendBatch
+            : undefined
+        }
+        activeClientName={downloadClientsState.activeClient?.name}
+        sendingKeys={downloadClientsState.sendingKeys}
+        sentKeys={downloadClientsState.sentKeys}
+        liveStatusByHash={downloadQueueState.liveStatusByHash}
+        batchSending={downloadClientsState.batchSending}
+        savedRestoreEl={savedButtonRef.current}
+        downloadsDrawerOpen={isDownloadsDrawerOpen}
+        onCloseDownloadsDrawer={() => setIsDownloadsDrawerOpen(false)}
+        queueTorrents={downloadQueueState.torrents}
+        queueLoading={downloadQueueState.loading}
+        queueError={downloadQueueState.error}
+        queueActionPendingHashes={downloadQueueState.actionPendingHashes}
+        onRefreshQueue={downloadQueueState.refresh}
+        onQueueAction={downloadQueueState.performAction}
+        downloadsRestoreEl={downloadsButtonRef.current}
+        backupModalOpen={backupModalOpen}
+        onCloseBackupModal={() => setBackupModalOpen(false)}
+        indexerProfiles={indexerProfilesState.profiles}
+        savedSearches={savedSearchesState.savedSearches}
+        qualityPreset={qualityPreset}
+        onImportBackup={handleImportBackup}
+        backupRestoreEl={backupButtonRef.current}
+      />
     </div>
   );
 });

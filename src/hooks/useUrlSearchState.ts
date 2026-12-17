@@ -2,13 +2,22 @@ import { useCallback, useEffect, useRef } from "react";
 
 import {
   DEFAULT_FACET_FILTERS,
+  DEFAULT_QUALITY_PRESET,
   type JackettSearchResult,
   MAX_TORZNAB_CATEGORIES,
+  type PublishAgePreset,
+  type QualityPresetId,
   type SizePreset,
   type StructuredFacetFilters,
+  type StructuredSearchParams,
+  type TrackerTypeFilter,
+  type TvPackMode,
+  normalizeStructuredSearchParams,
 } from "@/types/search";
 
-export type SortField = keyof JackettSearchResult;
+import { isValidQualityPreset } from "../lib/qualityProfiles";
+
+export type SortField = keyof JackettSearchResult | "BestMatch";
 export type SortDirection = "asc" | "desc";
 
 export interface UrlSearchState {
@@ -20,6 +29,8 @@ export interface UrlSearchState {
   sort: SortField;
   dir: SortDirection;
   facets: StructuredFacetFilters;
+  qualityPreset?: QualityPresetId | undefined;
+  structured?: StructuredSearchParams | undefined;
 }
 
 const VALID_SORT_FIELDS = new Set<SortField>([
@@ -32,13 +43,39 @@ const VALID_SORT_FIELDS = new Set<SortField>([
   "Year",
   "PublishDate",
   "Grabs",
+  "BestMatch",
 ]);
 
 const VALID_SIZE_PRESETS = new Set<SizePreset>(["lt2", "2to10", "gt10"]);
-const VALID_QUALITIES = new Set(["2160p", "1080p", "720p"]);
-const VALID_CODECS = new Set(["HEVC", "x264", "REMUX"]);
-const VALID_SOURCES = new Set(["BluRay", "WEB-DL", "WEBRip", "HDTV"]);
+const VALID_QUALITIES = new Set(["2160p", "1080p", "720p", "480p"]);
+const VALID_CODECS = new Set(["HEVC", "x264", "AV1", "REMUX"]);
+const VALID_SOURCES = new Set([
+  "BluRay",
+  "WEB-DL",
+  "WEBRip",
+  "HDTV",
+  "DVDRip",
+  "CAM",
+]);
 const VALID_HDR = new Set(["DV", "HDR10+", "HDR"]);
+const VALID_TV_PACK_MODES = new Set<TvPackMode>(["pack", "episode"]);
+const VALID_AUDIO = new Set([
+  "Atmos",
+  "TrueHD",
+  "DTS-HD MA",
+  "DTS",
+  "DDP",
+  "DD5.1",
+  "FLAC",
+  "AAC",
+]);
+const VALID_PUBLISH_AGES = new Set<PublishAgePreset>([
+  "24h",
+  "7d",
+  "30d",
+  "1y",
+]);
+const VALID_TRACKER_TYPES = new Set<TrackerTypeFilter>(["public", "private"]);
 
 export const DEFAULT_SORT_FIELD: SortField = "Seeders";
 export const DEFAULT_SORT_DIR: SortDirection = "desc";
@@ -79,6 +116,22 @@ export function parseUrlSearchState(search: string): UrlSearchState {
   const dir: SortDirection =
     rawDir === "asc" || rawDir === "desc" ? rawDir : DEFAULT_SORT_DIR;
 
+  const rawPreset = params.get("qp");
+  const qualityPreset: QualityPresetId = isValidQualityPreset(rawPreset)
+    ? rawPreset
+    : DEFAULT_QUALITY_PRESET;
+
+  const structured = normalizeStructuredSearchParams({
+    searchType:
+      (params.get("type") as StructuredSearchParams["searchType"]) ?? "search",
+    imdbId: params.get("imdb") ?? "",
+    tmdbId: params.get("tmdb") ?? "",
+    tvdbId: params.get("tvdb") ?? "",
+    season: params.get("season") ?? "",
+    ep: params.get("ep") ?? "",
+    year: params.get("syear") ?? "",
+  });
+
   const hideDead = params.get("dead") === "1";
 
   const rawMinSeeds = params.get("minSeeds");
@@ -112,6 +165,30 @@ export function parseUrlSearchState(search: string): UrlSearchState {
 
   const freeleechOnly = params.get("fl") === "1";
 
+  const seasons = Array.from(
+    new Set(
+      splitCsv(params.get("seasons"))
+        .map((v) => Number(v))
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 99)
+    )
+  ).sort((a, b) => a - b);
+
+  const rawTvMode = params.get("tv") as TvPackMode | null;
+  const tvMode: TvPackMode | null =
+    rawTvMode && VALID_TV_PACK_MODES.has(rawTvMode) ? rawTvMode : null;
+
+  const audio = splitCsv(params.get("audio")).filter((a) => VALID_AUDIO.has(a));
+
+  const releaseGroups = splitCsv(params.get("grp")).map((g) => g.slice(0, 40));
+
+  const rawAge = params.get("age") as PublishAgePreset | null;
+  const publishAge: PublishAgePreset | null =
+    rawAge && VALID_PUBLISH_AGES.has(rawAge) ? rawAge : null;
+
+  const rawTracker = params.get("tracker") as TrackerTypeFilter | null;
+  const trackerType: TrackerTypeFilter | null =
+    rawTracker && VALID_TRACKER_TYPES.has(rawTracker) ? rawTracker : null;
+
   return {
     q,
     indexers,
@@ -120,6 +197,8 @@ export function parseUrlSearchState(search: string): UrlSearchState {
     f,
     sort,
     dir,
+    qualityPreset,
+    structured,
     facets: {
       ...DEFAULT_FACET_FILTERS,
       hideDead,
@@ -131,6 +210,12 @@ export function parseUrlSearchState(search: string): UrlSearchState {
       hdr,
       year,
       freeleechOnly,
+      seasons,
+      tvMode,
+      audio,
+      releaseGroups,
+      publishAge,
+      trackerType,
     },
   };
 }
@@ -141,6 +226,29 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
   const trimmedQ = state.q.trim();
   if (trimmedQ) {
     params.set("q", trimmedQ);
+  }
+
+  const structured = normalizeStructuredSearchParams(state.structured);
+  if (structured.searchType !== "search") {
+    params.set("type", structured.searchType);
+  }
+  if (structured.imdbId) {
+    params.set("imdb", structured.imdbId);
+  }
+  if (structured.tmdbId) {
+    params.set("tmdb", structured.tmdbId);
+  }
+  if (structured.tvdbId) {
+    params.set("tvdb", structured.tvdbId);
+  }
+  if (structured.season) {
+    params.set("season", structured.season);
+  }
+  if (structured.ep) {
+    params.set("ep", structured.ep);
+  }
+  if (structured.year) {
+    params.set("syear", structured.year);
   }
 
   if (state.indexers.length > 0) {
@@ -172,6 +280,14 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
     params.set("dir", state.dir);
   }
 
+  if (
+    state.qualityPreset &&
+    isValidQualityPreset(state.qualityPreset) &&
+    state.qualityPreset !== DEFAULT_QUALITY_PRESET
+  ) {
+    params.set("qp", state.qualityPreset);
+  }
+
   if (state.facets.hideDead) {
     params.set("dead", "1");
   }
@@ -198,6 +314,24 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
   }
   if (state.facets.freeleechOnly) {
     params.set("fl", "1");
+  }
+  if (state.facets.seasons && state.facets.seasons.length > 0) {
+    params.set("seasons", state.facets.seasons.join(","));
+  }
+  if (state.facets.tvMode) {
+    params.set("tv", state.facets.tvMode);
+  }
+  if (state.facets.audio && state.facets.audio.length > 0) {
+    params.set("audio", state.facets.audio.join(","));
+  }
+  if (state.facets.releaseGroups && state.facets.releaseGroups.length > 0) {
+    params.set("grp", state.facets.releaseGroups.join(","));
+  }
+  if (state.facets.publishAge) {
+    params.set("age", state.facets.publishAge);
+  }
+  if (state.facets.trackerType) {
+    params.set("tracker", state.facets.trackerType);
   }
 
   const qs = params.toString();

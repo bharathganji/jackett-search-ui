@@ -10,6 +10,7 @@ import {
 } from "@/types/search";
 
 import {
+  AUDIO_FACET_OPTIONS,
   CODEC_FACET_OPTIONS,
   type FacetMatchCounts,
   HDR_FACET_OPTIONS,
@@ -340,6 +341,23 @@ describe("useFilteredResults", () => {
       for (const h of HDR_FACET_OPTIONS) {
         hdr[h] = countWith({ hdr: [h] });
       }
+      const audio: Record<string, number> = {};
+      for (const a of AUDIO_FACET_OPTIONS) {
+        audio[a] = countWith({ audio: [a] });
+      }
+      const seasons: Record<number, number> = {};
+      const releaseGroups: Record<string, number> = {};
+      for (const item of base) {
+        const meta = searchUtils.getResultFacetMetadata(item);
+        if (meta.seasonNumber !== null && !(meta.seasonNumber in seasons)) {
+          const c = countWith({ seasons: [meta.seasonNumber] });
+          if (c > 0) seasons[meta.seasonNumber] = c;
+        }
+        if (meta.releaseGroup && !(meta.releaseGroup in releaseGroups)) {
+          const c = countWith({ releaseGroups: [meta.releaseGroup] });
+          if (c > 0) releaseGroups[meta.releaseGroup] = c;
+        }
+      }
 
       return {
         hideDead: countWith({ hideDead: true }),
@@ -350,6 +368,23 @@ describe("useFilteredResults", () => {
         sources,
         hdr,
         freeleech: countWith({ freeleechOnly: true }),
+        seasons,
+        tvMode: {
+          pack: countWith({ tvMode: "pack" }),
+          episode: countWith({ tvMode: "episode" }),
+        },
+        audio,
+        releaseGroups,
+        publishAge: {
+          "24h": countWith({ publishAge: "24h" }),
+          "7d": countWith({ publishAge: "7d" }),
+          "30d": countWith({ publishAge: "30d" }),
+          "1y": countWith({ publishAge: "1y" }),
+        },
+        trackerType: {
+          public: countWith({ trackerType: "public" }),
+          private: countWith({ trackerType: "private" }),
+        },
       };
     };
 

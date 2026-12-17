@@ -114,4 +114,23 @@ describe("releaseParser", () => {
     expect(isVideoLikeResult(ebook)).toBe(false);
     expect(isVideoLikeResult(audio)).toBe(false);
   });
+
+  it("parses TV season packs, episodes, 480p, AV1, DVDRip, CAM, and DDP audio", () => {
+    const pack = parseReleaseTitle(
+      "The.Wire.S01.Complete.1080p.BluRay.AV1.DDP5.1-NTb"
+    );
+    expect(pack.seasonNumber).toBe(1);
+    expect(pack.isEpisode).toBe(false);
+    expect(pack.isSeasonPack).toBe(true);
+    expect(pack.videoCodec).toBe("AV1");
+    expect(pack.audio).toBe("DDP");
+    expect(pack.releaseGroup).toBe("NTb");
+
+    const dvd = parseReleaseTitle("Classic.Film.1995.480p.DVDRip.x264-OLD");
+    expect(dvd.resolution).toBe("480p");
+    expect(dvd.source).toBe("DVDRip");
+
+    const cam = parseReleaseTitle("New.Movie.2025.HDCAM.x264-CAMGRP");
+    expect(cam.source).toBe("CAM");
+  });
 });

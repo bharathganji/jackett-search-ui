@@ -3,6 +3,8 @@ import { useCallback, useDeferredValue, useState } from "react";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import {
   DEFAULT_FACET_FILTERS,
+  DEFAULT_QUALITY_PRESET,
+  type QualityPresetId,
   type StructuredFacetFilters,
 } from "@/types/search";
 
@@ -13,6 +15,8 @@ interface UseControlledResultsFiltersOptions {
   sortDirection?: SortDirection | undefined;
   onSortChange?:
     ((field: SortField, direction: SortDirection) => void) | undefined;
+  qualityPreset?: QualityPresetId | undefined;
+  onQualityPresetChange?: ((preset: QualityPresetId) => void) | undefined;
   facetFilters?: StructuredFacetFilters | undefined;
   onFacetFiltersChange?:
     | ((
@@ -29,6 +33,8 @@ export function useControlledResultsFilters({
   sortField: controlledSortField,
   sortDirection: controlledSortDirection,
   onSortChange,
+  qualityPreset: controlledQualityPreset,
+  onQualityPresetChange,
   facetFilters: controlledFacets,
   onFacetFiltersChange,
 }: UseControlledResultsFiltersOptions) {
@@ -54,6 +60,18 @@ export function useControlledResultsFilters({
   }>({ field: "Seeders", direction: "desc" });
   const sortField = controlledSortField ?? localSort.field;
   const sortDirection = controlledSortDirection ?? localSort.direction;
+
+  const [localQualityPreset, setLocalQualityPreset] = useState<QualityPresetId>(
+    DEFAULT_QUALITY_PRESET
+  );
+  const qualityPreset = controlledQualityPreset ?? localQualityPreset;
+  const setQualityPreset = useCallback(
+    (next: QualityPresetId) => {
+      if (onQualityPresetChange) onQualityPresetChange(next);
+      else setLocalQualityPreset(next);
+    },
+    [onQualityPresetChange]
+  );
 
   const [localFacets, setLocalFacets] = useState<StructuredFacetFilters>(
     DEFAULT_FACET_FILTERS
@@ -100,6 +118,8 @@ export function useControlledResultsFilters({
     isFiltering,
     sortField,
     sortDirection,
+    qualityPreset,
+    setQualityPreset,
     handleSort,
     handleSortSelect,
     facets,

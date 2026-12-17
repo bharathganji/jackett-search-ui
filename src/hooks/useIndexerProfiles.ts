@@ -13,7 +13,7 @@ export interface IndexerProfile {
   updatedAt: number;
 }
 
-function normalizeProfile(raw: unknown): IndexerProfile | null {
+export function normalizeIndexerProfile(raw: unknown): IndexerProfile | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
   if (
@@ -53,6 +53,8 @@ function normalizeProfile(raw: unknown): IndexerProfile | null {
         : now,
   };
 }
+
+const normalizeProfile = normalizeIndexerProfile;
 
 function generateId(): string {
   if (
@@ -179,11 +181,48 @@ export function useIndexerProfiles() {
     [setRawProfiles]
   );
 
+  const importProfiles = useCallback(
+    (incoming: IndexerProfile[], mode: "merge" | "replace") => {
+      setRawProfiles((prev) => {
+        const sanitizedIncoming = incoming
+          .map(normalizeProfile)
+          .filter((p): p is IndexerProfile => p !== null);
+        if (mode === "replace") {
+          const seen = new Set<string>();
+          const next: IndexerProfile[] = [];
+          for (const item of sanitizedIncoming) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            next.push(item);
+            if (next.length >= MAX_INDEXER_PROFILES) break;
+          }
+          return next;
+        }
+        const current = Array.isArray(prev)
+          ? prev
+              .map(normalizeProfile)
+              .filter((p): p is IndexerProfile => p !== null)
+          : [];
+        const seen = new Set(current.map((p) => p.id));
+        const merged = [...current];
+        for (const item of sanitizedIncoming) {
+          if (seen.has(item.id)) continue;
+          seen.add(item.id);
+          merged.push(item);
+          if (merged.length >= MAX_INDEXER_PROFILES) break;
+        }
+        return merged.slice(0, MAX_INDEXER_PROFILES);
+      });
+    },
+    [setRawProfiles]
+  );
+
   return {
     profiles,
     createProfile,
     renameProfile,
     updateProfile,
     deleteProfile,
+    importProfiles,
   };
 }

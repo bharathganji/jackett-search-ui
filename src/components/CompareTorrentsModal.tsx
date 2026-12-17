@@ -1,30 +1,22 @@
 import { useId, useRef } from "react";
 
-import {
-  Copy,
-  Download,
-  ExternalLink,
-  HardDriveDownload,
-  Magnet,
-  Scale,
-  X,
-} from "lucide-react";
+import { Scale, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
-import { buildProxiedTorrentUrl } from "@/lib/api";
+import type { DownloadTorrentItem } from "@/lib/api";
+import { computeCompareWinners, formatSeedTimeShort } from "@/lib/compareUtils";
 import {
   convertSizeToGB,
   formatRelativeAge,
   getParsedRelease,
-  getPrimaryDownloadLink,
-  getPrimaryMagnetUri,
   getResultMirrors,
   getRowId,
 } from "@/lib/searchUtils";
-import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult } from "@/types/search";
+
+import { CompareActionsRow } from "./compare/CompareActionsRow";
 
 const MAX_COMPARE_ITEMS = 4;
 
@@ -35,7 +27,18 @@ interface CompareTorrentsModalProps {
   onCopy: (type: "magnet" | "source", content: string) => void;
   onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
   activeClientName?: string | undefined;
+  sendingKeys?: Set<string> | undefined;
+  sentKeys?: Set<string> | undefined;
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
   restoreFocusTo?: HTMLElement | null;
+}
+
+function BestCue() {
+  return (
+    <span className="ml-1.5 inline-flex items-center rounded px-1 py-0.5 text-[10px] font-bold bg-badge-success-soft text-badge-success-soft-foreground border border-badge-success-soft-border">
+      Best
+    </span>
+  );
 }
 
 function formatVolumeFactor(result: JackettSearchResult): string {
@@ -58,6 +61,9 @@ export function CompareTorrentsModal({
   onCopy,
   onSendToClient,
   activeClientName,
+  sendingKeys,
+  sentKeys,
+  liveStatusByHash,
   restoreFocusTo,
 }: CompareTorrentsModalProps) {
   const titleId = useId();
@@ -68,6 +74,7 @@ export function CompareTorrentsModal({
 
   const displayedItems = items.slice(0, MAX_COMPARE_ITEMS);
   const wasCapped = items.length > MAX_COMPARE_ITEMS;
+  const winners = computeCompareWinners(displayedItems);
 
   return (
     <ModalDialog
@@ -153,18 +160,24 @@ export function CompareTorrentsModal({
               >
                 Seeds / Leechers
               </th>
-              {displayedItems.map((item, idx) => (
-                <td
-                  key={`seeds-${idx}`}
-                  className="py-2.5 px-3 font-mono tabular-nums"
-                >
-                  <span className="font-bold text-primary">{item.Seeders}</span>
-                  <span className="mx-1 text-muted-foreground">/</span>
-                  <span className="text-muted-foreground">
-                    {item.Leechers ?? "--"}
-                  </span>
-                </td>
-              ))}
+              {displayedItems.map((item, idx) => {
+                const isBest = winners.seeds.has(idx);
+                return (
+                  <td
+                    key={`seeds-${idx}`}
+                    className={`py-2.5 px-3 font-mono tabular-nums ${isBest ? "bg-badge-success-soft/35" : ""}`}
+                  >
+                    <span className="font-bold text-primary">
+                      {item.Seeders}
+                    </span>
+                    <span className="mx-1 text-muted-foreground">/</span>
+                    <span className="text-muted-foreground">
+                      {item.Leechers ?? "--"}
+                    </span>
+                    {isBest && <BestCue />}
+                  </td>
+                );
+              })}
             </tr>
             <tr>
               <th
@@ -173,14 +186,18 @@ export function CompareTorrentsModal({
               >
                 Size
               </th>
-              {displayedItems.map((item, idx) => (
-                <td
-                  key={`size-${idx}`}
-                  className="py-2.5 px-3 font-mono tabular-nums font-semibold text-foreground"
-                >
-                  {convertSizeToGB(item.Size)}
-                </td>
-              ))}
+              {displayedItems.map((item, idx) => {
+                const isBest = winners.size.has(idx);
+                return (
+                  <td
+                    key={`size-${idx}`}
+                    className={`py-2.5 px-3 font-mono tabular-nums font-semibold text-foreground ${isBest ? "bg-badge-success-soft/35" : ""}`}
+                  >
+                    {convertSizeToGB(item.Size)}
+                    {isBest && <BestCue />}
+                  </td>
+                );
+              })}
             </tr>
             <tr>
               <th
@@ -189,14 +206,18 @@ export function CompareTorrentsModal({
               >
                 Age
               </th>
-              {displayedItems.map((item, idx) => (
-                <td
-                  key={`age-${idx}`}
-                  className="py-2.5 px-3 font-mono tabular-nums text-muted-foreground"
-                >
-                  {formatRelativeAge(item.PublishDate) ?? "--"}
-                </td>
-              ))}
+              {displayedItems.map((item, idx) => {
+                const isBest = winners.age.has(idx);
+                return (
+                  <td
+                    key={`age-${idx}`}
+                    className={`py-2.5 px-3 font-mono tabular-nums text-muted-foreground ${isBest ? "bg-badge-success-soft/35" : ""}`}
+                  >
+                    {formatRelativeAge(item.PublishDate) ?? "--"}
+                    {isBest && <BestCue />}
+                  </td>
+                );
+              })}
             </tr>
             <tr>
               <th
@@ -205,13 +226,106 @@ export function CompareTorrentsModal({
               >
                 Grabs
               </th>
+              {displayedItems.map((item, idx) => {
+                const isBest = winners.grabs.has(idx);
+                return (
+                  <td
+                    key={`grabs-${idx}`}
+                    className={`py-2.5 px-3 font-mono tabular-nums text-muted-foreground ${isBest ? "bg-badge-success-soft/35" : ""}`}
+                  >
+                    {item.Grabs !== null && item.Grabs !== undefined
+                      ? item.Grabs.toLocaleString()
+                      : "--"}
+                    {isBest && <BestCue />}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                className="py-2.5 pr-3 text-left font-semibold text-muted-foreground"
+              >
+                Volume Factors
+              </th>
+              {displayedItems.map((item, idx) => {
+                const isBest = winners.volume.has(idx);
+                return (
+                  <td
+                    key={`vol-${idx}`}
+                    className={`py-2.5 px-3 ${isBest ? "bg-badge-success-soft/35" : ""}`}
+                  >
+                    {item.DownloadVolumeFactor === 0 ? (
+                      <Badge variant="success" className="text-[11px]">
+                        {formatVolumeFactor(item)}
+                      </Badge>
+                    ) : (
+                      <span className="text-muted-foreground font-mono">
+                        {formatVolumeFactor(item)}
+                      </span>
+                    )}
+                    {isBest && <BestCue />}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                className="py-2.5 pr-3 text-left font-semibold text-muted-foreground"
+              >
+                Minimum Ratio
+              </th>
+              {displayedItems.map((item, idx) => {
+                const isBest = winners.minRatio.has(idx);
+                return (
+                  <td
+                    key={`ratio-${idx}`}
+                    className={`py-2.5 px-3 font-mono tabular-nums text-muted-foreground ${isBest ? "bg-badge-success-soft/35" : ""}`}
+                  >
+                    {item.MinimumRatio !== null &&
+                    item.MinimumRatio !== undefined
+                      ? item.MinimumRatio
+                      : "--"}
+                    {isBest && <BestCue />}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                className="py-2.5 pr-3 text-left font-semibold text-muted-foreground"
+              >
+                Min Seed Time
+              </th>
+              {displayedItems.map((item, idx) => {
+                const isBest = winners.minSeedTime.has(idx);
+                return (
+                  <td
+                    key={`seedtime-${idx}`}
+                    className={`py-2.5 px-3 font-mono tabular-nums text-muted-foreground ${isBest ? "bg-badge-success-soft/35" : ""}`}
+                  >
+                    {formatSeedTimeShort(item.MinimumSeedTime)}
+                    {isBest && <BestCue />}
+                  </td>
+                );
+              })}
+            </tr>
+            <tr>
+              <th
+                scope="row"
+                className="py-2.5 pr-3 text-left font-semibold text-muted-foreground"
+              >
+                Files
+              </th>
               {displayedItems.map((item, idx) => (
                 <td
-                  key={`grabs-${idx}`}
+                  key={`files-${idx}`}
                   className="py-2.5 px-3 font-mono tabular-nums text-muted-foreground"
                 >
-                  {item.Grabs !== null && item.Grabs !== undefined
-                    ? item.Grabs.toLocaleString()
+                  {item.Files !== null && item.Files !== undefined
+                    ? item.Files.toLocaleString()
                     : "--"}
                 </td>
               ))}
@@ -221,21 +335,19 @@ export function CompareTorrentsModal({
                 scope="row"
                 className="py-2.5 pr-3 text-left font-semibold text-muted-foreground"
               >
-                Volume Factors
+                Release Group
               </th>
-              {displayedItems.map((item, idx) => (
-                <td key={`vol-${idx}`} className="py-2.5 px-3">
-                  {item.DownloadVolumeFactor === 0 ? (
-                    <Badge variant="success" className="text-[11px]">
-                      {formatVolumeFactor(item)}
-                    </Badge>
-                  ) : (
-                    <span className="text-muted-foreground font-mono">
-                      {formatVolumeFactor(item)}
-                    </span>
-                  )}
-                </td>
-              ))}
+              {displayedItems.map((item, idx) => {
+                const parsed = getParsedRelease(item);
+                return (
+                  <td
+                    key={`group-${idx}`}
+                    className="py-2.5 px-3 font-mono text-foreground/90"
+                  >
+                    {parsed.releaseGroup ?? "--"}
+                  </td>
+                );
+              })}
             </tr>
             <tr>
               <th
@@ -289,120 +401,15 @@ export function CompareTorrentsModal({
                 );
               })}
             </tr>
-            <tr>
-              <th
-                scope="row"
-                className="py-3 pr-3 text-left font-semibold text-muted-foreground align-top"
-              >
-                Actions
-              </th>
-              {displayedItems.map((item, idx) => {
-                const magnet = getPrimaryMagnetUri(item);
-                const downloadUrl = getPrimaryDownloadLink(item);
-                const proxiedUrl = downloadUrl
-                  ? buildProxiedTorrentUrl(downloadUrl, item.Title)
-                  : null;
-                const safeDetails = getSafeUrl(item.Details);
-                const sendLabel = activeClientName
-                  ? `Send to ${activeClientName}`
-                  : "Send to client";
-
-                return (
-                  <td key={`actions-${idx}`} className="py-3 px-3 align-top">
-                    <div className="flex flex-col gap-1.5">
-                      {onSendToClient && (magnet || downloadUrl) && (
-                        <Button
-                          type="button"
-                          variant="default"
-                          size="sm"
-                          aria-label={`${sendLabel}: ${item.Title}`}
-                          className="h-8 px-3 rounded-full text-xs font-semibold justify-start"
-                          onClick={() => onSendToClient(item)}
-                        >
-                          <HardDriveDownload
-                            className="h-3.5 w-3.5 mr-1.5"
-                            aria-hidden="true"
-                          />
-                          {sendLabel}
-                        </Button>
-                      )}
-                      {magnet && (
-                        <div className="flex gap-1.5">
-                          <Button
-                            type="button"
-                            variant={onSendToClient ? "outline" : "default"}
-                            size="sm"
-                            aria-label={`Copy magnet for ${item.Title}`}
-                            className="h-8 px-2.5 rounded-full text-xs font-semibold flex-1"
-                            onClick={() => onCopy("magnet", magnet)}
-                          >
-                            <Copy className="h-3 w-3 mr-1" aria-hidden="true" />
-                            Copy
-                          </Button>
-                          <Button
-                            asChild
-                            variant="outline"
-                            size="sm"
-                            className="h-8 px-2.5 rounded-full text-xs font-semibold"
-                          >
-                            <a
-                              href={magnet}
-                              aria-label={`Open magnet link for ${item.Title}`}
-                            >
-                              <Magnet
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                            </a>
-                          </Button>
-                        </div>
-                      )}
-                      {proxiedUrl && (
-                        <Button
-                          asChild
-                          variant="outline"
-                          size="sm"
-                          className="h-8 px-3 rounded-full text-xs font-semibold justify-start"
-                        >
-                          <a
-                            href={proxiedUrl}
-                            download
-                            aria-label={`Download .torrent for ${item.Title}`}
-                          >
-                            <Download
-                              className="h-3.5 w-3.5 mr-1.5"
-                              aria-hidden="true"
-                            />
-                            .torrent
-                          </a>
-                        </Button>
-                      )}
-                      {safeDetails !== "#" && (
-                        <Button
-                          asChild
-                          variant="ghost"
-                          size="sm"
-                          className="h-8 px-3 rounded-full text-xs font-semibold justify-start"
-                        >
-                          <a
-                            href={safeDetails}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`Source page for ${item.Title}`}
-                          >
-                            <ExternalLink
-                              className="h-3.5 w-3.5 mr-1.5"
-                              aria-hidden="true"
-                            />
-                            Source
-                          </a>
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                );
-              })}
-            </tr>
+            <CompareActionsRow
+              items={displayedItems}
+              onCopy={onCopy}
+              onSendToClient={onSendToClient}
+              activeClientName={activeClientName}
+              sendingKeys={sendingKeys}
+              sentKeys={sentKeys}
+              liveStatusByHash={liveStatusByHash}
+            />
           </tbody>
         </table>
       </div>

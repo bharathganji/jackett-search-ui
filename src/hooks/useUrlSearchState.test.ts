@@ -41,7 +41,18 @@ describe("useUrlSearchState serialization and parsing", () => {
       f: "2160p",
       sort: "PublishDate",
       dir: "asc",
+      qualityPreset: "balanced_1080p",
+      structured: {
+        searchType: "search",
+        imdbId: "",
+        tmdbId: "",
+        tvdbId: "",
+        season: "",
+        ep: "",
+        year: "",
+      },
       facets: {
+        ...DEFAULT_FACET_FILTERS,
         hideDead: true,
         minSeeders: 20,
         sizePreset: "gt10",

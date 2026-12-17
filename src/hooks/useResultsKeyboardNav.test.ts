@@ -41,6 +41,7 @@ describe("useResultsKeyboardNav", () => {
     const onOpenShortcuts = vi.fn();
     const onInspectResult = vi.fn();
     const onToggleSave = vi.fn();
+    const onSendToClient = vi.fn();
     const announcePolite = vi.fn();
     const restoreFocus = vi.fn();
     const filterInputRef = createRef<HTMLInputElement>();
@@ -65,6 +66,7 @@ describe("useResultsKeyboardNav", () => {
         onOpenShortcuts,
         onInspectResult,
         onToggleSave,
+        onSendToClient,
       })
     );
 
@@ -103,6 +105,12 @@ describe("useResultsKeyboardNav", () => {
       fireEvent.keyDown(document, { key: "s" });
     });
     expect(onToggleSave).toHaveBeenCalledWith(items[1]);
+
+    // Send active row to download client with q
+    act(() => {
+      fireEvent.keyDown(document, { key: "q" });
+    });
+    expect(onSendToClient).toHaveBeenCalledWith(items[1]);
 
     // Open shortcuts with ?
     act(() => {

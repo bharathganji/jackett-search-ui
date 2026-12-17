@@ -210,6 +210,38 @@ export function normalizeSearchResult(
     normalized.Description = record.Description.trim();
   }
 
+  if (Array.isArray(record.Genres)) {
+    const genres = Array.from(
+      new Set(
+        record.Genres.filter(
+          (g): g is string => typeof g === "string" && g.trim().length > 0
+        ).map((g) => g.trim())
+      )
+    );
+    if (genres.length > 0) {
+      normalized.Genres = genres;
+    }
+  }
+
+  if (Array.isArray(record.Tags)) {
+    const tags = Array.from(
+      new Set(
+        record.Tags.filter(
+          (t): t is string => typeof t === "string" && t.trim().length > 0
+        ).map((t) => t.trim())
+      )
+    );
+    if (tags.length > 0) {
+      normalized.Tags = tags;
+    }
+  }
+
+  if (record.Comments !== undefined && record.Comments !== null) {
+    normalized.Comments = isValidHttpUrl(record.Comments)
+      ? record.Comments.trim()
+      : null;
+  }
+
   return normalized;
 }
 

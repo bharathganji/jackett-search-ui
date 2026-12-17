@@ -140,4 +140,56 @@ describe("TorrentDetailsDrawer", () => {
       vi.advanceTimersByTime(5000);
     });
   });
+
+  it("links TMDb to /tv/ for TV categories, renders Genres/Tags/Comments, and triggers Find all releases pivot", () => {
+    const onPivotMediaSearch = vi.fn();
+    const onClose = vi.fn();
+    const tvResult: JackettSearchResult = {
+      ...sampleResult,
+      Title: "Severance.S02E01.2160p.WEB-DL.HEVC-NTb",
+      Category: [5040],
+      CategoryDesc: "TV/HD",
+      TMDb: 95396,
+      Imdb: "11280740",
+      Genres: ["Sci-Fi", "Thriller"],
+      Tags: ["internal", "exclusive"],
+      Comments: "https://tracker.example/comments/99",
+    };
+
+    render(
+      <TorrentDetailsDrawer
+        result={tvResult}
+        onClose={onClose}
+        onCopy={vi.fn()}
+        isSaved={false}
+        onToggleSave={vi.fn()}
+        onPivotMediaSearch={onPivotMediaSearch}
+      />
+    );
+
+    const tmdbLink = screen.getByRole("link", { name: /TMDb/i });
+    expect(tmdbLink).toHaveAttribute(
+      "href",
+      "https://www.themoviedb.org/tv/95396"
+    );
+
+    expect(screen.getByText("Sci-Fi")).toBeInTheDocument();
+    expect(screen.getByText("Thriller")).toBeInTheDocument();
+    expect(screen.getByText("internal")).toBeInTheDocument();
+    const commentsLink = screen.getByRole("link", { name: /Comments/i });
+    expect(commentsLink).toHaveAttribute(
+      "href",
+      "https://tracker.example/comments/99"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Find all releases/i }));
+    expect(onPivotMediaSearch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        searchType: "tvsearch",
+        imdbId: "tt11280740",
+        tmdbId: "95396",
+      })
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

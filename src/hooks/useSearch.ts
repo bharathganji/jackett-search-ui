@@ -3,7 +3,11 @@ import { useCallback } from "react";
 import { DEFAULT_SSE_INACTIVITY_TIMEOUT_MS } from "../lib/sseClient";
 import { buildSearchCacheKey } from "../lib/sseSearchHelpers";
 import type { Indexer, IndexerSelectionState } from "../types/indexer";
-import type { JackettSearchResult } from "../types/search";
+import {
+  type JackettSearchResult,
+  type StructuredSearchParams,
+  hasStructuredMediaId,
+} from "../types/search";
 import { useAnnouncer } from "./useAnnouncer";
 import { useIndexerStatusTracker } from "./useIndexerStatusTracker";
 import { useSearchStream } from "./useSearchStream";
@@ -85,10 +89,12 @@ export function useSearch({
       options?: {
         categories?: number[];
         indexerSelectionOverride?: IndexerSelectionState;
+        structured?: StructuredSearchParams | undefined;
       }
     ): void => {
       const trimmedQuery = query.trim();
-      if (!trimmedQuery) return;
+      const hasMediaId = hasStructuredMediaId(options?.structured);
+      if (!trimmedQuery && !hasMediaId) return;
 
       // Always close any active stream and clear pending batches first
       abortActiveStream();
@@ -99,11 +105,21 @@ export function useSearch({
       const { cacheKey, useSelected, sortedCategories } = buildSearchCacheKey(
         trimmedQuery,
         effectiveSelection,
-        options?.categories
+        options?.categories,
+        options?.structured
       );
 
       setError(null);
       setInfo(null);
+
+      const displayQuery =
+        trimmedQuery ||
+        options?.structured?.imdbId ||
+        (options?.structured?.tmdbId
+          ? `TMDb ${options.structured.tmdbId}`
+          : options?.structured?.tvdbId
+            ? `TVDB ${options.structured.tvdbId}`
+            : "media search");
 
       // Check 5-minute client cache
       const cachedResults = getCachedResults(cacheKey);
@@ -114,7 +130,7 @@ export function useSearch({
         seedCachedStatuses(cachedResults);
         setLoading(false);
         announcePolite(
-          `Showing ${cachedResults.length} cached result${cachedResults.length === 1 ? "" : "s"} for ${trimmedQuery}`
+          `Showing ${cachedResults.length} cached result${cachedResults.length === 1 ? "" : "s"} for ${displayQuery}`
         );
         return;
       }
@@ -124,7 +140,7 @@ export function useSearch({
         setInfo(multiMsg);
         announcePolite(multiMsg);
       } else {
-        announcePolite(`Searching for ${trimmedQuery}...`);
+        announcePolite(`Searching for ${displayQuery}...`);
       }
 
       void executeStream({
@@ -134,6 +150,7 @@ export function useSearch({
           ? [...effectiveSelection.selectedIndexers]
           : [],
         categories: sortedCategories,
+        structured: options?.structured,
         force: false,
         cacheKey,
         mergeWithExisting: false,
@@ -160,10 +177,19 @@ export function useSearch({
     (
       query: string,
       failedIds: string[],
-      options?: { categories?: number[]; force?: boolean }
+      options?: {
+        categories?: number[];
+        structured?: StructuredSearchParams | undefined;
+        force?: boolean;
+      }
     ): void => {
       const trimmedQuery = query.trim();
-      if (!trimmedQuery || failedIds.length === 0) return;
+      if (
+        (!trimmedQuery && !hasStructuredMediaId(options?.structured)) ||
+        failedIds.length === 0
+      ) {
+        return;
+      }
 
       const retryMsg = `Retrying ${failedIds.length} failed indexer${failedIds.length > 1 ? "s" : ""}: ${failedIds.join(", ")}...`;
       setInfo(retryMsg);
@@ -178,6 +204,7 @@ export function useSearch({
         targetMode: "selected",
         targetIndexers: [...failedIds],
         categories: sortedCategories,
+        structured: options?.structured,
         force: options?.force ?? true,
         cacheKey: null,
         mergeWithExisting: true,

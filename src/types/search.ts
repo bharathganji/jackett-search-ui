@@ -30,11 +30,114 @@ export interface JackettSearchResult {
   MinimumSeedTime?: number | null;
   TrackerType?: string | null;
   Description?: string | null;
+  Genres?: string[] | null;
+  Tags?: string[] | null;
+  Comments?: string | null;
   // Grouped tracker mirrors (Feature 1)
   mirrors?: JackettSearchResult[];
 }
 
 export type SizePreset = "lt2" | "2to10" | "gt10";
+export type TvPackMode = "pack" | "episode";
+export type PublishAgePreset = "24h" | "7d" | "30d" | "1y";
+export type TrackerTypeFilter = "public" | "private";
+export type RowDensity = "comfortable" | "compact";
+export type QualityPresetId =
+  "balanced_1080p" | "4k_hdr" | "small_hevc" | "freeleech_first";
+
+export const DEFAULT_QUALITY_PRESET: QualityPresetId = "balanced_1080p";
+
+export type SearchType = "search" | "movie" | "tvsearch";
+
+export interface StructuredSearchParams {
+  searchType: SearchType;
+  imdbId: string;
+  tmdbId: string;
+  tvdbId: string;
+  season: string;
+  ep: string;
+  year: string;
+}
+
+export const DEFAULT_STRUCTURED_SEARCH: StructuredSearchParams = {
+  searchType: "search",
+  imdbId: "",
+  tmdbId: "",
+  tvdbId: "",
+  season: "",
+  ep: "",
+  year: "",
+};
+
+export const DEFAULT_STRUCTURED_SEARCH_PARAMS = DEFAULT_STRUCTURED_SEARCH;
+
+export function normalizeImdbId(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (/^tt\d{5,}$/i.test(trimmed)) return trimmed.toLowerCase();
+  if (/^\d{5,}$/.test(trimmed)) return `tt${trimmed}`;
+  return "";
+}
+
+export function normalizePositiveIntString(
+  raw: string,
+  min: number,
+  max: number
+): string {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return "";
+  const num = Number(trimmed);
+  if (!Number.isInteger(num) || num < min || num > max) return "";
+  return String(num);
+}
+
+export function normalizeStructuredSearchParams(
+  params?: Partial<StructuredSearchParams> | null
+): StructuredSearchParams {
+  if (!params) return { ...DEFAULT_STRUCTURED_SEARCH };
+  const searchType: SearchType =
+    params.searchType === "movie" || params.searchType === "tvsearch"
+      ? params.searchType
+      : "search";
+  const imdbId = normalizeImdbId(params.imdbId ?? "");
+  const tmdbId = normalizePositiveIntString(params.tmdbId ?? "", 1, 999999999);
+  const tvdbId = normalizePositiveIntString(params.tvdbId ?? "", 1, 999999999);
+  const season = normalizePositiveIntString(params.season ?? "", 0, 9999);
+  const ep = normalizePositiveIntString(params.ep ?? "", 0, 99999);
+  const year = normalizePositiveIntString(params.year ?? "", 1870, 2100);
+  return { searchType, imdbId, tmdbId, tvdbId, season, ep, year };
+}
+
+export function hasStructuredMediaId(
+  params?: Partial<StructuredSearchParams> | null
+): boolean {
+  const norm = normalizeStructuredSearchParams(params);
+  return Boolean(norm.imdbId || norm.tmdbId || norm.tvdbId);
+}
+
+export function hasAnyStructuredParam(
+  params?: Partial<StructuredSearchParams> | null
+): boolean {
+  const norm = normalizeStructuredSearchParams(params);
+  return Boolean(
+    norm.searchType !== "search" ||
+    norm.imdbId ||
+    norm.tmdbId ||
+    norm.tvdbId ||
+    norm.season ||
+    norm.ep ||
+    norm.year
+  );
+}
+
+export const hasStructuredSearchParams = hasAnyStructuredParam;
+
+export function isStructuredSearchSubmittable(
+  query: string,
+  params?: Partial<StructuredSearchParams> | null
+): boolean {
+  return Boolean(query.trim()) || hasStructuredMediaId(params);
+}
 
 export interface StructuredFacetFilters {
   hideDead: boolean;
@@ -46,6 +149,12 @@ export interface StructuredFacetFilters {
   hdr: string[];
   year: number | null;
   freeleechOnly: boolean;
+  seasons: number[];
+  tvMode: TvPackMode | null;
+  audio: string[];
+  releaseGroups: string[];
+  publishAge: PublishAgePreset | null;
+  trackerType: TrackerTypeFilter | null;
 }
 
 export const DEFAULT_FACET_FILTERS: StructuredFacetFilters = {
@@ -58,6 +167,12 @@ export const DEFAULT_FACET_FILTERS: StructuredFacetFilters = {
   hdr: [],
   year: null,
   freeleechOnly: false,
+  seasons: [],
+  tvMode: null,
+  audio: [],
+  releaseGroups: [],
+  publishAge: null,
+  trackerType: null,
 };
 
 export interface TorznabCategoryOption {

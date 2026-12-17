@@ -13,6 +13,7 @@ import type { Indexer } from "../types/indexer";
 import type {
   JackettSearchResult,
   SearchCompleteSummary,
+  StructuredSearchParams,
 } from "../types/search";
 
 export interface ExecuteStreamParams {
@@ -20,6 +21,7 @@ export interface ExecuteStreamParams {
   targetMode: "all" | "selected";
   targetIndexers: string[];
   categories?: number[];
+  structured?: StructuredSearchParams | undefined;
   force?: boolean;
   cacheKey: string | null;
   mergeWithExisting: boolean;
@@ -104,6 +106,7 @@ export function useSearchStream({
       targetMode,
       targetIndexers,
       categories = [],
+      structured,
       force = false,
       cacheKey,
       mergeWithExisting,
@@ -148,6 +151,7 @@ export function useSearchStream({
         targetMode,
         targetIndexers,
         categories,
+        structured: structured ?? null,
         force,
       });
 

@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { ExternalLink, Info, X } from "lucide-react";
+import { ExternalLink, Info, MessageSquare, Search, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { useSafeTimers } from "@/hooks/useSafeTimers";
-import { buildProxiedTorrentUrl } from "@/lib/api";
+import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
+import { getLiveDownloadStatus } from "@/lib/downloadStatus";
 import {
   getParsedRelease,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
+  getResultKey,
   getResultMirrors,
-  getRowId,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
-import type { JackettSearchResult } from "@/types/search";
+import type {
+  JackettSearchResult,
+  StructuredSearchParams,
+} from "@/types/search";
 
 import { DetailsFooterActions } from "./details/DetailsFooterActions";
 import { InfoHashCard } from "./details/InfoHashCard";
@@ -32,6 +36,9 @@ interface TorrentDetailsDrawerProps {
   activeClientName?: string | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
+  onFilterReleaseGroup?: ((group: string) => void) | undefined;
   restoreFocusTo?: HTMLElement | null;
 }
 
@@ -39,6 +46,11 @@ function buildImdbUrl(imdb: string | number): string {
   const cleaned = String(imdb).trim();
   const id = cleaned.toLowerCase().startsWith("tt") ? cleaned : `tt${cleaned}`;
   return `https://www.imdb.com/title/${encodeURIComponent(id)}`;
+}
+
+function normalizeImdbId(imdb: string | number): string {
+  const cleaned = String(imdb).trim();
+  return cleaned.toLowerCase().startsWith("tt") ? cleaned : `tt${cleaned}`;
 }
 
 export function TorrentDetailsDrawer({
@@ -51,6 +63,9 @@ export function TorrentDetailsDrawer({
   activeClientName,
   sendingKeys,
   sentKeys,
+  liveStatusByHash,
+  onPivotMediaSearch,
+  onFilterReleaseGroup,
   restoreFocusTo,
 }: TorrentDetailsDrawerProps) {
   const titleId = useId();
@@ -91,7 +106,7 @@ export function TorrentDetailsDrawer({
 
   const mirrors = getResultMirrors(result);
   const activeMirror = mirrors[selectedMirrorIndex] ?? result;
-  const activeRowId = getRowId(activeMirror);
+  const activeResultKey = getResultKey(activeMirror);
 
   const magnetUri = getPrimaryMagnetUri(activeMirror);
   const downloadLink = getPrimaryDownloadLink(activeMirror);
@@ -107,8 +122,9 @@ export function TorrentDetailsDrawer({
     activeMirror.DownloadVolumeFactor < 1;
 
   const parsed = getParsedRelease(activeMirror);
-  const isSending = sendingKeys?.has(activeRowId) ?? false;
-  const isSent = sentKeys?.has(activeRowId) ?? false;
+  const isSending = sendingKeys?.has(activeResultKey) ?? false;
+  const isSent = sentKeys?.has(activeResultKey) ?? false;
+  const liveStatus = getLiveDownloadStatus(activeMirror, liveStatusByHash);
   const canSend = Boolean(onSendToClient && (magnetUri || downloadLink));
 
   const posterUrl = activeMirror.Poster ?? result.Poster ?? null;
@@ -121,6 +137,35 @@ export function TorrentDetailsDrawer({
   const minSeedTime =
     activeMirror.MinimumSeedTime ?? result.MinimumSeedTime ?? null;
   const description = activeMirror.Description ?? result.Description ?? null;
+  const genres = activeMirror.Genres ?? result.Genres ?? [];
+  const tags = activeMirror.Tags ?? result.Tags ?? [];
+  const commentsUrl = getSafeUrl(
+    activeMirror.Comments ?? result.Comments ?? null
+  );
+
+  const isTv = Boolean(
+    tvdb !== null ||
+    (activeMirror.Category ?? []).some((c) => c >= 5000 && c < 6000) ||
+    (activeMirror.CategoryDesc ?? "").toLowerCase().includes("tv") ||
+    parsed.seasonNumber !== null ||
+    parsed.isEpisode ||
+    parsed.isSeasonPack
+  );
+
+  const handlePivotSearch = () => {
+    if (!onPivotMediaSearch) return;
+    const pivotParams: StructuredSearchParams = {
+      searchType: isTv ? "tvsearch" : "movie",
+      imdbId: imdb ? normalizeImdbId(imdb) : "",
+      tmdbId: tmdb !== null ? String(tmdb) : "",
+      tvdbId: tvdb !== null ? String(tvdb) : "",
+      season: parsed.seasonNumber !== null ? String(parsed.seasonNumber) : "",
+      ep: "",
+      year: activeMirror.Year ? String(activeMirror.Year) : "",
+    };
+    onClose();
+    onPivotMediaSearch(pivotParams);
+  };
 
   return (
     <ModalDialog
@@ -205,6 +250,39 @@ export function TorrentDetailsDrawer({
                   {badge}
                 </Badge>
               ))}
+              {parsed.releaseGroup &&
+                (onFilterReleaseGroup ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onFilterReleaseGroup(parsed.releaseGroup!);
+                      onClose();
+                    }}
+                    title={`Filter results by group ${parsed.releaseGroup}`}
+                    className="inline-flex items-center rounded-md border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
+                  >
+                    -{parsed.releaseGroup}
+                  </button>
+                ) : (
+                  <Badge variant="outline" className="text-[10px] font-mono">
+                    -{parsed.releaseGroup}
+                  </Badge>
+                ))}
+              {liveStatus && (
+                <Badge
+                  variant={
+                    liveStatus.tone === "success"
+                      ? "successSoft"
+                      : liveStatus.tone === "info"
+                        ? "info"
+                        : "secondary"
+                  }
+                  className="text-[10px] font-mono"
+                  title={liveStatus.title}
+                >
+                  {liveStatus.label}
+                </Badge>
+              )}
               {isFreeleech && (
                 <Badge variant="success" className="text-xs">
                   Freeleech
@@ -229,8 +307,8 @@ export function TorrentDetailsDrawer({
           </div>
         </div>
 
-        {/* External Media Database Links */}
-        {(imdb || tmdb !== null || tvdb !== null) && (
+        {/* External Media Database Links & Structured Pivot */}
+        {(imdb || tmdb !== null || tvdb !== null || commentsUrl !== "#") && (
           <div className="flex flex-wrap items-center gap-2">
             {imdb && (
               <a
@@ -245,7 +323,7 @@ export function TorrentDetailsDrawer({
             )}
             {tmdb !== null && (
               <a
-                href={`https://www.themoviedb.org/movie/${tmdb}`}
+                href={`https://www.themoviedb.org/${isTv ? "tv" : "movie"}/${tmdb}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/30 hover:bg-secondary/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors"
@@ -264,6 +342,58 @@ export function TorrentDetailsDrawer({
                 TVDB
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
+            )}
+            {commentsUrl !== "#" && (
+              <a
+                href={commentsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/30 hover:bg-secondary/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors"
+              >
+                <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                Comments
+              </a>
+            )}
+            {onPivotMediaSearch && (imdb || tmdb !== null || tvdb !== null) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handlePivotSearch}
+                className="h-7 rounded-full px-2.5 text-xs font-semibold border-primary/40 text-primary hover:bg-primary/10"
+              >
+                <Search className="h-3 w-3 mr-1" aria-hidden="true" />
+                Find all releases
+              </Button>
+            )}
+          </div>
+        )}
+
+        {(genres.length > 0 || tags.length > 0) && (
+          <div className="space-y-2 rounded-xl border border-border/60 bg-secondary/20 p-3">
+            {genres.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+                  Genres:
+                </span>
+                {genres.map((g) => (
+                  <Badge key={g} variant="secondary" className="text-[10px]">
+                    {g}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            {tags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-muted-foreground mr-1">
+                  Tags:
+                </span>
+                {tags.map((t) => (
+                  <Badge key={t} variant="outline" className="text-[10px]">
+                    {t}
+                  </Badge>
+                ))}
+              </div>
             )}
           </div>
         )}

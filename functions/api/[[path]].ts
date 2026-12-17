@@ -127,6 +127,31 @@ function resolveAllowlistedUpstreamPath(
     return { upstreamPath: "/downloads/torrent" };
   }
 
+  // GET /api/downloads/torrents -> /downloads/torrents
+  if (
+    segments.length === 2 &&
+    segments[0] === "downloads" &&
+    segments[1] === "torrents"
+  ) {
+    if (method !== "GET") {
+      return { status: 405, detail: "Method not allowed", allow: "GET" };
+    }
+    return { upstreamPath: "/downloads/torrents" };
+  }
+
+  // POST /api/downloads/torrents/action -> /downloads/torrents/action
+  if (
+    segments.length === 3 &&
+    segments[0] === "downloads" &&
+    segments[1] === "torrents" &&
+    segments[2] === "action"
+  ) {
+    if (method !== "POST") {
+      return { status: 405, detail: "Method not allowed", allow: "POST" };
+    }
+    return { upstreamPath: "/downloads/torrents/action" };
+  }
+
   // GET /api/search/:indexer_id -> /search/:indexer_id
   if (segments.length === 2 && segments[0] === "search" && segments[1]) {
     if (method !== "GET") {

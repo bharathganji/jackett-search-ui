@@ -1,10 +1,10 @@
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
-import type { JackettSearchResult } from "@/types/search";
+import type { SortField } from "@/hooks/useUrlSearchState";
 
 interface ResultsTableHeaderProps {
-  sortField: keyof JackettSearchResult;
+  sortField: SortField;
   sortDirection: "asc" | "desc";
-  onSort: (field: keyof JackettSearchResult) => void;
+  onSort: (field: SortField) => void;
   allSelected?: boolean;
   someSelected?: boolean;
   onToggleSelectAll?: () => void;
@@ -19,7 +19,7 @@ export function ResultsTableHeader({
   onToggleSelectAll,
 }: ResultsTableHeaderProps) {
   const getAriaSort = (
-    field: keyof JackettSearchResult
+    field: SortField
   ): "ascending" | "descending" | "none" => {
     if (sortField !== field) return "none";
     return sortDirection === "asc" ? "ascending" : "descending";

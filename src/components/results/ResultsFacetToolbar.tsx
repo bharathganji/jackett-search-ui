@@ -4,13 +4,13 @@ import { Loader2, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  type FacetMatchCounts,
-  HDR_FACET_OPTIONS,
-  SOURCE_FACET_OPTIONS,
-} from "@/hooks/useFilteredResults";
+import type { FacetMatchCounts } from "@/hooks/useFilteredResults";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
+import { toggleExclusionTerm } from "@/lib/badgeFilterActions";
 import type { SizePreset, StructuredFacetFilters } from "@/types/search";
+
+import { TvReleaseFacetStrip } from "./TvReleaseFacetStrip";
+import { VideoFacetChips } from "./VideoFacetChips";
 
 const MIN_SEEDER_PRESETS = [5, 20, 50] as const;
 const SIZE_PRESETS: Array<{ key: SizePreset; label: string }> = [
@@ -18,8 +18,6 @@ const SIZE_PRESETS: Array<{ key: SizePreset; label: string }> = [
   { key: "2to10", label: "2-10 GB" },
   { key: "gt10", label: "10+ GB" },
 ];
-const QUALITY_CHIPS = ["2160p", "1080p", "720p"] as const;
-const CODEC_CHIPS = ["HEVC", "x264", "REMUX"] as const;
 
 interface ResultsFacetToolbarProps {
   filterInput: string;
@@ -38,6 +36,11 @@ interface ResultsFacetToolbarProps {
   activeFacetCount: number;
   facetCounts: FacetMatchCounts;
   showVideoFacetGroups: boolean;
+  showTvFacets?: boolean | undefined;
+  availableSeasons?: number[] | undefined;
+  availableAudio?: string[] | undefined;
+  availableReleaseGroups?: string[] | undefined;
+  hasTrackerTypes?: boolean | undefined;
   hasFreeleech: boolean;
   availableYears: number[];
 }
@@ -55,6 +58,11 @@ export function ResultsFacetToolbar({
   activeFacetCount,
   facetCounts,
   showVideoFacetGroups,
+  showTvFacets = false,
+  availableSeasons = [],
+  availableAudio = [],
+  availableReleaseGroups = [],
+  hasTrackerTypes = false,
   hasFreeleech,
   availableYears,
 }: ResultsFacetToolbarProps) {
@@ -102,10 +110,23 @@ export function ResultsFacetToolbar({
     });
   };
 
+  const handleAltExclude = useCallback(
+    (term: string) => {
+      onFilterInputChange(toggleExclusionTerm(filterInput, term));
+    },
+    [filterInput, onFilterInputChange]
+  );
+
   const handleToggleTag = (
+    e: React.MouseEvent<HTMLButtonElement>,
     field: "qualities" | "codecs" | "sources" | "hdr",
     tag: string
   ) => {
+    if (e.altKey) {
+      e.preventDefault();
+      handleAltExclude(tag);
+      return;
+    }
     onFacetsChange((prev) => {
       const current = prev[field];
       const next = current.includes(tag)
@@ -296,96 +317,11 @@ export function ResultsFacetToolbar({
 
           {/* Video Facet Groups (hidden for non-video results unless active) */}
           {showVideoFacetGroups && (
-            <>
-              <span
-                aria-hidden="true"
-                className="mx-1 h-4 w-px bg-border/60 shrink-0"
-              />
-
-              {QUALITY_CHIPS.map((q) => {
-                const active = facets.qualities.includes(q);
-                const count = facetCounts.qualities[q] ?? 0;
-                return (
-                  <button
-                    key={q}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={count === 0 && !active}
-                    onClick={() => handleToggleTag("qualities", q)}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                    }`}
-                  >
-                    {q} ({count})
-                  </button>
-                );
-              })}
-
-              {CODEC_CHIPS.map((c) => {
-                const active = facets.codecs.includes(c);
-                const count = facetCounts.codecs[c] ?? 0;
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={count === 0 && !active}
-                    onClick={() => handleToggleTag("codecs", c)}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                    }`}
-                  >
-                    {c} ({count})
-                  </button>
-                );
-              })}
-
-              {SOURCE_FACET_OPTIONS.map((s) => {
-                const active = facets.sources.includes(s);
-                const count = facetCounts.sources[s] ?? 0;
-                if (count === 0 && !active) return null;
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleToggleTag("sources", s)}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                    }`}
-                  >
-                    {s} ({count})
-                  </button>
-                );
-              })}
-
-              {HDR_FACET_OPTIONS.map((h) => {
-                const active = facets.hdr.includes(h);
-                const count = facetCounts.hdr[h] ?? 0;
-                if (count === 0 && !active) return null;
-                return (
-                  <button
-                    key={h}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleToggleTag("hdr", h)}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                    }`}
-                  >
-                    {h} ({count})
-                  </button>
-                );
-              })}
-            </>
+            <VideoFacetChips
+              facets={facets}
+              facetCounts={facetCounts}
+              onToggleTag={handleToggleTag}
+            />
           )}
 
           {(hasFreeleech || facets.freeleechOnly) && (
@@ -444,6 +380,18 @@ export function ResultsFacetToolbar({
           )}
         </div>
       </div>
+
+      <TvReleaseFacetStrip
+        facets={facets}
+        onFacetsChange={onFacetsChange}
+        facetCounts={facetCounts}
+        showTvFacets={showTvFacets}
+        availableSeasons={availableSeasons}
+        availableAudio={availableAudio}
+        availableReleaseGroups={availableReleaseGroups}
+        hasTrackerTypes={hasTrackerTypes}
+        onAltExclude={handleAltExclude}
+      />
     </>
   );
 }

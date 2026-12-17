@@ -1,0 +1,93 @@
+import { Badge } from "@/components/ui/badge";
+import type { LiveStatusBadge } from "@/lib/downloadStatus";
+
+interface ResultMetadataBadgesProps {
+  badges: string[];
+  releaseGroup: string | null;
+  isFreeleech: boolean;
+  liveStatus: LiveStatusBadge | null;
+  onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
+  onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
+}
+
+export function ResultMetadataBadges({
+  badges,
+  releaseGroup,
+  isFreeleech,
+  liveStatus,
+  onBadgeClick,
+  onReleaseGroupClick,
+}: ResultMetadataBadgesProps) {
+  return (
+    <>
+      {badges.map((badge) =>
+        onBadgeClick ? (
+          <button
+            key={badge}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onBadgeClick(badge, e.altKey);
+            }}
+            title={`Filter by ${badge} · Alt+click to exclude`}
+            className="inline-flex items-center rounded-md border border-badge-info-border bg-badge-info px-1.5 py-0 font-mono text-[10px] font-semibold text-badge-info-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer"
+          >
+            {badge}
+          </button>
+        ) : (
+          <Badge
+            key={badge}
+            as="span"
+            variant="info"
+            className="px-1.5 py-0 font-mono text-[10px]"
+          >
+            {badge}
+          </Badge>
+        )
+      )}
+      {releaseGroup &&
+        (onReleaseGroupClick ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onReleaseGroupClick(releaseGroup, e.altKey);
+            }}
+            title={`Filter by group ${releaseGroup} · Alt+click to exclude`}
+            className="inline-flex items-center rounded-md border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer"
+          >
+            -{releaseGroup}
+          </button>
+        ) : (
+          <span className="inline-flex items-center rounded-md border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85">
+            -{releaseGroup}
+          </span>
+        ))}
+      {isFreeleech && (
+        <Badge
+          as="span"
+          variant="successSoft"
+          className="px-1.5 py-0 text-[10px]"
+        >
+          Freeleech
+        </Badge>
+      )}
+      {liveStatus && (
+        <Badge
+          as="span"
+          variant={
+            liveStatus.tone === "success"
+              ? "successSoft"
+              : liveStatus.tone === "info"
+                ? "info"
+                : "secondary"
+          }
+          className="px-1.5 py-0 font-mono text-[10px]"
+          title={liveStatus.title}
+        >
+          {liveStatus.label}
+        </Badge>
+      )}
+    </>
+  );
+}
