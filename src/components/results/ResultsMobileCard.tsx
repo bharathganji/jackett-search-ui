@@ -9,7 +9,9 @@ import {
   Magnet,
 } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import { buildProxiedTorrentUrl } from "@/lib/api";
 import {
   convertSizeToGB,
@@ -90,19 +92,18 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
       {/* Top Row: Checkbox + Title + Bookmark */}
       <div className="flex items-start gap-2.5">
         {onToggleSelect && (
-          <label className="flex items-center justify-center min-h-[44px] min-w-[32px] -my-2 cursor-pointer shrink-0">
-            <input
-              type="checkbox"
-              checked={isSelected}
-              onChange={() => {}}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleSelect(rowId, rowIndex, e.shiftKey);
-              }}
-              aria-label={`Select ${result.Title}`}
-              className="h-4 w-4 rounded border-2 border-muted-foreground/80 accent-primary cursor-pointer"
-            />
-          </label>
+          <SelectionCheckbox
+            size="mobile"
+            checked={isSelected}
+            onChange={() => {}}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSelect(rowId, rowIndex, e.shiftKey);
+            }}
+            ariaLabel={`Select ${result.Title}`}
+            className="-my-2 shrink-0"
+            inputClassName="border-2 border-muted-foreground/80"
+          />
         )}
 
         <button
@@ -145,9 +146,13 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
       {/* Metadata Pill Row */}
       <div className="flex justify-between text-xs text-muted-foreground gap-2 flex-wrap items-center">
         <div className="flex gap-1.5 items-center flex-wrap">
-          <span className="flex-shrink-0 bg-primary/15 px-2 py-0.5 rounded-full text-primary font-bold font-mono tabular-nums">
+          <Badge
+            as="span"
+            variant="info"
+            className="flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-bold font-mono tabular-nums border-0"
+          >
             {result.Seeders} seeds
-          </span>
+          </Badge>
           <span className="flex-shrink-0 bg-secondary/50 px-2 py-0.5 rounded-full text-foreground/80 font-mono tabular-nums">
             {convertSizeToGB(result.Size)}
           </span>
@@ -167,17 +172,23 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
             </span>
           )}
           {parsed.badges.map((badge) => (
-            <span
+            <Badge
               key={badge}
-              className="flex-shrink-0 bg-primary/10 px-2 py-0.5 rounded-full text-primary/90 font-mono text-[10px] font-semibold"
+              as="span"
+              variant="info"
+              className="flex-shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px]"
             >
               {badge}
-            </span>
+            </Badge>
           ))}
           {isFreeleech && (
-            <span className="flex-shrink-0 bg-emerald-500/15 px-2 py-0.5 rounded-full text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-500/30">
+            <Badge
+              as="span"
+              variant="successSoft"
+              className="flex-shrink-0 rounded-full px-2 py-0.5 text-xs"
+            >
               Freeleech
-            </span>
+            </Badge>
           )}
         </div>
         <div className="flex items-center gap-1.5 ml-auto">
@@ -188,7 +199,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
             <button
               type="button"
               onClick={(e) => onInspectDetails?.(result, e.currentTarget)}
-              className="inline-flex items-center rounded-full bg-primary/10 text-primary border border-primary/25 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap"
+              className="target-min-hit inline-flex items-center justify-center min-h-6 rounded-full bg-badge-info text-badge-info-foreground border border-badge-info-border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap"
             >
               +{extraMirrorCount}{" "}
               {extraMirrorCount === 1 ? "tracker" : "trackers"}
@@ -202,7 +213,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
         {canSend && onSendToClient && (
           <Button
             type="button"
-            variant={isSentToClient ? "secondary" : "default"}
+            variant={isSentToClient ? "success" : "default"}
             size="sm"
             disabled={isSendingToClient}
             aria-label={
@@ -210,11 +221,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
                 ? `Sent ${result.Title} to ${activeClientName ?? "download client"}`
                 : `Send ${result.Title} to ${activeClientName ?? "download client"}`
             }
-            className={`min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm flex-1 min-w-[110px] ${
-              isSentToClient
-                ? "bg-emerald-600 hover:bg-emerald-600 text-white"
-                : ""
-            }`}
+            className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm flex-1 min-w-[110px]"
             onClick={() => onSendToClient(result)}
           >
             {isSendingToClient ? (
@@ -269,7 +276,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
           <>
             <Button
               type="button"
-              variant={isMagnetCopied ? "default" : "secondary"}
+              variant={isMagnetCopied ? "success" : "secondary"}
               size="sm"
               aria-label={
                 isMagnetCopied
@@ -278,7 +285,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
               }
               className={`min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 ${
                 isMagnetCopied
-                  ? "bg-emerald-600 hover:bg-emerald-600 text-white"
+                  ? ""
                   : "hover:bg-primary hover:text-primary-foreground border border-border/60"
               }`}
               onClick={() => onCopy("magnet", magnetUri, rowId)}
@@ -343,12 +350,6 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
           </Button>
         )}
       </div>
-
-      {magnetUri && (
-        <span className="sr-only" aria-live="polite">
-          {isMagnetCopied ? "Magnet link copied to clipboard" : ""}
-        </span>
-      )}
     </div>
   );
 });

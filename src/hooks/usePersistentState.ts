@@ -62,15 +62,16 @@ function notifyStoreListeners<T>(store: StorageStore<T>): void {
 }
 
 function getStoreSnapshot<T>(store: StorageStore<T>, defaultValue: T): T {
+  if (store.initialized) {
+    return store.value;
+  }
+
   const currentRaw = readRawFromStorage(store.storage, store.key);
 
-  if (store.initialized) {
-    if (store.hasInMemoryFallback && currentRaw === store.raw) {
-      return store.value;
-    }
-    if (currentRaw === store.raw) {
-      return store.value;
-    }
+  if (currentRaw !== null && currentRaw === store.raw) {
+    store.initialized = true;
+    store.hasInMemoryFallback = false;
+    return store.value;
   }
 
   store.initialized = true;
@@ -166,21 +167,25 @@ function subscribeToStore<T>(
 
   return () => {
     store.listeners.delete(listener);
-    if (store.listeners.size === 0 && store.storageListenerAttached) {
-      const handler = (
-        store as StorageStore<T> & {
-          _storageHandler?: (event: StorageEvent) => void;
+    if (store.listeners.size === 0) {
+      store.initialized = false;
+      store.hasInMemoryFallback = false;
+      if (store.storageListenerAttached) {
+        const handler = (
+          store as StorageStore<T> & {
+            _storageHandler?: (event: StorageEvent) => void;
+          }
+        )._storageHandler;
+        if (typeof window !== "undefined" && handler) {
+          window.removeEventListener("storage", handler);
         }
-      )._storageHandler;
-      if (typeof window !== "undefined" && handler) {
-        window.removeEventListener("storage", handler);
+        store.storageListenerAttached = false;
+        delete (
+          store as StorageStore<T> & {
+            _storageHandler?: (event: StorageEvent) => void;
+          }
+        )._storageHandler;
       }
-      store.storageListenerAttached = false;
-      delete (
-        store as StorageStore<T> & {
-          _storageHandler?: (event: StorageEvent) => void;
-        }
-      )._storageHandler;
     }
   };
 }

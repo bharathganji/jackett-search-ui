@@ -44,14 +44,24 @@ describe("CompareTorrentsModal", () => {
     expect(screen.getByText("Compare Torrents (2)")).toBeInTheDocument();
     expect(screen.getByText("Freeleech")).toBeInTheDocument();
 
+    const table = screen.getByRole("table", {
+      name: /comparison of 2 selected torrents/i,
+    });
+    expect(table.querySelector("caption")).toBeInTheDocument();
+    expect(table.querySelectorAll('th[scope="col"]').length).toBe(3);
+    expect(table.querySelectorAll('th[scope="row"]').length).toBeGreaterThan(5);
+
     const sendButtons = screen.getAllByRole("button", {
-      name: /Send to qBittorrent/i,
+      name: /Send to qBittorrent: Release\.\d+/i,
     });
     expect(sendButtons).toHaveLength(2);
     fireEvent.click(sendButtons[0]!);
     expect(onSendToClient).toHaveBeenCalledWith(items[0]);
 
-    const copyButtons = screen.getAllByRole("button", { name: /^Copy$/i });
+    const copyButtons = screen.getAllByRole("button", {
+      name: /Copy magnet for Release\.\d+/i,
+    });
+    expect(copyButtons).toHaveLength(2);
     fireEvent.click(copyButtons[1]!);
     expect(onCopy).toHaveBeenCalledWith("magnet", items[1]!.MagnetUri);
 

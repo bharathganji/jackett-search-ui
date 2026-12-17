@@ -18,7 +18,6 @@ import {
 import { toast } from "@/lib/toast";
 import type { JackettSearchResult } from "@/types/search";
 
-import { useAnnouncer } from "./useAnnouncer";
 import { useLocalStorage } from "./usePersistentState";
 
 interface DownloadClientPrefs {
@@ -46,7 +45,6 @@ function toDownloadSendItem(result: JackettSearchResult): DownloadSendItem {
 }
 
 export function useDownloadClients() {
-  const { announcePolite } = useAnnouncer();
   const [clients, setClients] = useState<DownloadClientInfo[]>([]);
   const [defaultClientId, setDefaultClientId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,6 +58,7 @@ export function useDownloadClients() {
   );
 
   const mountedRef = useRef(true);
+  const batchSendingRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -172,7 +171,6 @@ export function useDownloadClients() {
           });
           const msg = `Queued "${result.Title}" in ${activeClient.name}`;
           toast.success(msg);
-          announcePolite(msg);
           return true;
         }
 
@@ -195,13 +193,14 @@ export function useDownloadClients() {
         }
       }
     },
-    [activeClient, announcePolite, buildSendPayload]
+    [activeClient, buildSendPayload]
   );
 
   const sendBatch = useCallback(
     async (
       results: JackettSearchResult[]
     ): Promise<DownloadSendResponse | null> => {
+      if (batchSendingRef.current) return null;
       if (!activeClient) {
         toast.error("No download client is configured");
         return null;
@@ -217,6 +216,7 @@ export function useDownloadClients() {
         return null;
       }
 
+      batchSendingRef.current = true;
       setBatchSending(true);
       try {
         let totalQueued = 0;
@@ -253,18 +253,15 @@ export function useDownloadClients() {
         if (response.queued > 0 && response.failed === 0) {
           const msg = `Queued ${response.queued} torrent${response.queued === 1 ? "" : "s"} in ${activeClient.name}`;
           toast.success(msg);
-          announcePolite(msg);
         } else if (response.queued > 0 && response.failed > 0) {
           const msg = `Queued ${response.queued}, failed ${response.failed} in ${activeClient.name}`;
           toast.info(msg);
-          announcePolite(msg);
         } else {
           const firstErr = response.results?.[0]?.error;
           const msg = firstErr
             ? `Failed to queue ${response.failed} item${response.failed === 1 ? "" : "s"}: ${firstErr}`
             : `Failed to queue ${response.failed} item${response.failed === 1 ? "" : "s"} in ${activeClient.name}`;
           toast.error(msg);
-          announcePolite(msg);
         }
         return response;
       } catch (err) {
@@ -273,12 +270,13 @@ export function useDownloadClients() {
         toast.error(message);
         return null;
       } finally {
+        batchSendingRef.current = false;
         if (mountedRef.current) {
           setBatchSending(false);
         }
       }
     },
-    [activeClient, announcePolite, buildSendPayload]
+    [activeClient, buildSendPayload]
   );
 
   return {

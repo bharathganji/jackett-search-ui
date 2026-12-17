@@ -254,4 +254,94 @@ describe("useDownloadClients", () => {
     expect(JSON.parse(String(sendCalls[0]?.[1]?.body)).items).toHaveLength(50);
     expect(JSON.parse(String(sendCalls[1]?.[1]?.body)).items).toHaveLength(15);
   });
+
+  it("prevents concurrent sendBatch calls and exposes batchSending state", async () => {
+    let resolveSend: ((res: Response) => void) | null = null;
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.includes("/downloads/clients")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                clients: [
+                  {
+                    id: "qbit",
+                    type: "qbittorrent",
+                    name: "qBittorrent",
+                    configured: true,
+                    reachable: true,
+                    categories: [],
+                    default_category: null,
+                    default_tags: [],
+                    default_paused: false,
+                    supports_categories: true,
+                    supports_tags: true,
+                    supports_paused: true,
+                  },
+                ],
+                default_client_id: "qbit",
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (url.includes("/downloads/send")) {
+          return new Promise<Response>((resolve) => {
+            resolveSend = resolve;
+          });
+        }
+        return Promise.resolve(new Response("{}", { status: 404 }));
+      });
+
+    const { result } = renderHook(() => useDownloadClients());
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.batchSending).toBe(false);
+
+    let firstPromise!: Promise<unknown>;
+    let secondResult: unknown = "unset";
+    act(() => {
+      firstPromise = result.current.sendBatch([sampleResult]);
+    });
+    expect(result.current.batchSending).toBe(true);
+
+    // Second concurrent call is synchronously ignored
+    await act(async () => {
+      secondResult = await result.current.sendBatch([sampleResult]);
+    });
+    expect(secondResult).toBeNull();
+
+    const sendCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes("/downloads/send")
+    );
+    expect(sendCalls).toHaveLength(1);
+
+    await act(async () => {
+      resolveSend?.(
+        new Response(
+          JSON.stringify({
+            client_id: "qbit",
+            queued: 1,
+            failed: 0,
+            results: [
+              {
+                index: 0,
+                id: sampleResult.InfoHash,
+                title: sampleResult.Title,
+                status: "queued",
+                error: null,
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+      await firstPromise;
+    });
+
+    expect(result.current.batchSending).toBe(false);
+  });
 });

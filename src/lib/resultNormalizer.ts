@@ -53,7 +53,10 @@ export function normalizeSearchResult(
     return null;
   }
 
-  const rawYear = record.Year !== undefined ? record.Year : record.year;
+  const rawYear =
+    record.Year !== undefined && record.Year !== null
+      ? record.Year
+      : record.year;
   let normalizedYear: number | null = null;
   if (typeof rawYear === "number" && Number.isFinite(rawYear)) {
     normalizedYear = rawYear;
@@ -96,50 +99,52 @@ export function normalizeSearchResult(
     normalized.PublishDate = Number.isNaN(parsedDate)
       ? null
       : record.PublishDate.trim();
-  } else if (record.PublishDate === null) {
-    normalized.PublishDate = null;
   }
 
-  if (record.Category !== undefined) {
+  if (record.Category !== undefined && record.Category !== null) {
     normalized.Category = parseCategoryIds(record.Category);
   }
 
   if (typeof record.CategoryDesc === "string" && record.CategoryDesc.trim()) {
     normalized.CategoryDesc = record.CategoryDesc.trim();
-  } else if (record.CategoryDesc === null) {
-    normalized.CategoryDesc = null;
   }
 
-  if (record.Grabs !== undefined) {
+  if (record.Grabs !== undefined && record.Grabs !== null) {
     normalized.Grabs = parseFiniteNumber(record.Grabs);
   }
 
-  if (record.DownloadVolumeFactor !== undefined) {
+  if (
+    record.DownloadVolumeFactor !== undefined &&
+    record.DownloadVolumeFactor !== null
+  ) {
     normalized.DownloadVolumeFactor = parseFiniteNumber(
       record.DownloadVolumeFactor
     );
   }
 
-  if (record.UploadVolumeFactor !== undefined) {
+  if (
+    record.UploadVolumeFactor !== undefined &&
+    record.UploadVolumeFactor !== null
+  ) {
     normalized.UploadVolumeFactor = parseFiniteNumber(
       record.UploadVolumeFactor
     );
   }
 
-  if (record.MagnetUri !== undefined) {
+  if (record.MagnetUri !== undefined && record.MagnetUri !== null) {
     normalized.MagnetUri = isValidMagnetUri(record.MagnetUri)
       ? record.MagnetUri.trim()
       : null;
   }
 
-  if (record.DownloadLink !== undefined) {
+  if (record.DownloadLink !== undefined && record.DownloadLink !== null) {
     normalized.DownloadLink = isValidHttpUrl(record.DownloadLink)
       ? record.DownloadLink.trim()
       : null;
   }
 
   // Additive Jackett metadata fields
-  if (record.Imdb !== undefined) {
+  if (record.Imdb !== undefined && record.Imdb !== null) {
     if (
       typeof record.Imdb === "number" &&
       Number.isInteger(record.Imdb) &&
@@ -160,25 +165,25 @@ export function normalizeSearchResult(
     }
   }
 
-  if (record.TMDb !== undefined) {
+  if (record.TMDb !== undefined && record.TMDb !== null) {
     const parsed = parseFiniteNumber(record.TMDb);
     normalized.TMDb =
       parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
   }
 
-  if (record.TVDBId !== undefined) {
+  if (record.TVDBId !== undefined && record.TVDBId !== null) {
     const parsed = parseFiniteNumber(record.TVDBId);
     normalized.TVDBId =
       parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
   }
 
-  if (record.Poster !== undefined) {
+  if (record.Poster !== undefined && record.Poster !== null) {
     normalized.Poster = isValidHttpUrl(record.Poster)
       ? record.Poster.trim()
       : null;
   }
 
-  if (record.Files !== undefined) {
+  if (record.Files !== undefined && record.Files !== null) {
     const parsed = parseFiniteNumber(record.Files);
     normalized.Files =
       parsed !== null && Number.isInteger(parsed) && parsed >= 0
@@ -186,12 +191,12 @@ export function normalizeSearchResult(
         : null;
   }
 
-  if (record.MinimumRatio !== undefined) {
+  if (record.MinimumRatio !== undefined && record.MinimumRatio !== null) {
     const parsed = parseFiniteNumber(record.MinimumRatio);
     normalized.MinimumRatio = parsed !== null && parsed >= 0 ? parsed : null;
   }
 
-  if (record.MinimumSeedTime !== undefined) {
+  if (record.MinimumSeedTime !== undefined && record.MinimumSeedTime !== null) {
     const parsed = parseFiniteNumber(record.MinimumSeedTime);
     normalized.MinimumSeedTime =
       parsed !== null && parsed >= 0 ? Math.floor(parsed) : null;
@@ -199,14 +204,10 @@ export function normalizeSearchResult(
 
   if (typeof record.TrackerType === "string" && record.TrackerType.trim()) {
     normalized.TrackerType = record.TrackerType.trim();
-  } else if (record.TrackerType === null) {
-    normalized.TrackerType = null;
   }
 
   if (typeof record.Description === "string" && record.Description.trim()) {
     normalized.Description = record.Description.trim();
-  } else if (record.Description === null) {
-    normalized.Description = null;
   }
 
   return normalized;

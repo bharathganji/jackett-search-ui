@@ -28,7 +28,7 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Security audit
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --audit-level=high
 
       - name: Verify code quality and tests
         run: |
@@ -57,12 +57,19 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.x"
-          cache: "npm"
 
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
+      - name: Install semantic-release in isolated directory
+        run: |
+          mkdir -p /tmp/semantic-release
+          npm --prefix /tmp/semantic-release install --no-save --ignore-scripts \
+            semantic-release@25.0.3 \
+            @semantic-release/changelog@6.0.3 \
+            @semantic-release/exec@7.1.0 \
+            @semantic-release/git@10.0.1 \
+            @semantic-release/github@12.0.8 \
+            conventional-changelog-conventionalcommits@9.1.0
 
       - name: Semantic Release
-        run: npx semantic-release
+        run: NODE_PATH=/tmp/semantic-release/node_modules /tmp/semantic-release/node_modules/.bin/semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

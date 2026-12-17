@@ -16,6 +16,21 @@ export interface ProxyContext {
   };
 }
 
+const BASELINE_SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
+}
+
 function jsonError(
   status: number,
   detail: string,
@@ -26,6 +41,7 @@ function jsonError(
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      ...BASELINE_SECURITY_HEADERS,
       ...extraHeaders,
     },
   });
@@ -173,13 +189,52 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
   const init: RequestInit = {
     method: request.method.toUpperCase(),
     headers: upstreamHeaders,
+    redirect: "manual",
+    signal: request.signal,
   };
 
   if (init.method === "POST") {
     init.body = request.body;
   }
 
-  const upstreamResponse = await fetch(upstreamUrl.toString(), init);
+  let upstreamResponse: Response;
+  try {
+    upstreamResponse = await fetch(upstreamUrl.toString(), init);
+  } catch (error) {
+    if (request.signal?.aborted || isAbortError(error)) {
+      return jsonError(499, "Request cancelled");
+    }
+    return jsonError(502, "API proxy could not reach upstream service");
+  }
+
+  if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
+    const location = upstreamResponse.headers.get("Location")?.trim();
+    if (
+      route.upstreamPath === "/downloads/torrent" &&
+      upstreamResponse.status === 302 &&
+      location &&
+      location.toLowerCase().startsWith("magnet:")
+    ) {
+      const redirectHeaders = new Headers();
+      redirectHeaders.set("Location", location);
+      for (const [headerName, defaultValue] of Object.entries(
+        BASELINE_SECURITY_HEADERS
+      )) {
+        redirectHeaders.set(
+          headerName,
+          upstreamResponse.headers.get(headerName) ?? defaultValue
+        );
+      }
+      const cacheControl = upstreamResponse.headers.get("Cache-Control");
+      redirectHeaders.set("Cache-Control", cacheControl ?? "no-store");
+      return new Response(null, {
+        status: 302,
+        statusText: upstreamResponse.statusText,
+        headers: redirectHeaders,
+      });
+    }
+    return jsonError(502, "Upstream API returned an unexpected redirect");
+  }
 
   const responseHeaders = new Headers();
   const upstreamContentType = upstreamResponse.headers.get("Content-Type");
@@ -199,11 +254,18 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
     responseHeaders.set("Content-Length", contentLength);
   }
 
-  const xContentTypeOptions = upstreamResponse.headers.get(
-    "X-Content-Type-Options"
-  );
-  if (xContentTypeOptions) {
-    responseHeaders.set("X-Content-Type-Options", xContentTypeOptions);
+  const retryAfter = upstreamResponse.headers.get("Retry-After");
+  if (retryAfter) {
+    responseHeaders.set("Retry-After", retryAfter);
+  }
+
+  for (const [headerName, defaultValue] of Object.entries(
+    BASELINE_SECURITY_HEADERS
+  )) {
+    responseHeaders.set(
+      headerName,
+      upstreamResponse.headers.get(headerName) ?? defaultValue
+    );
   }
 
   const isEventStream = upstreamContentType
@@ -214,9 +276,7 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
     responseHeaders.set("X-Accel-Buffering", "no");
   } else {
     const cacheControl = upstreamResponse.headers.get("Cache-Control");
-    if (cacheControl) {
-      responseHeaders.set("Cache-Control", cacheControl);
-    }
+    responseHeaders.set("Cache-Control", cacheControl ?? "no-store");
   }
 
   return new Response(upstreamResponse.body, {

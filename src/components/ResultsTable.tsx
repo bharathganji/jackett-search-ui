@@ -44,7 +44,10 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
+import { useLocalStorage } from "@/hooks/usePersistentState";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
+import { buildProxiedTorrentUrl } from "@/lib/api";
 import {
   countActiveFacetFilters,
   getPrimaryDownloadLink,
@@ -122,6 +125,7 @@ interface ResultsTableProps {
   activeClientName?: string | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
+  batchSending?: boolean | undefined;
 }
 
 const MOBILE_SORT_OPTIONS: SortOption[] = [
@@ -184,13 +188,14 @@ const TABLE_COMPONENTS: TableComponents<JackettSearchResult, TableContext> = {
     return (
       <tr
         {...props}
-        aria-selected={isActive ? "true" : undefined}
+        data-result-row-index={rowIdx >= 0 ? rowIdx : undefined}
+        tabIndex={isActive ? 0 : -1}
         onMouseDown={() => {
           if (rowIdx >= 0) {
             context?.onRowActivate(rowIdx);
           }
         }}
-        className={`border-b border-border/50 text-sm transition-colors group ${
+        className={`border-b border-border/50 text-sm transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
           isActive
             ? "bg-primary/10 border-l-4 border-l-primary"
             : isSelected
@@ -228,9 +233,13 @@ export const ResultsTable = memo(function ResultsTable({
   activeClientName,
   sendingKeys,
   sentKeys,
+  batchSending = false,
 }: ResultsTableProps) {
   const headingId = useId();
   const { announcePolite } = useAnnouncer();
+  const { restoreFocus } = useFocusRestoration();
+  const [singleKeyShortcutsEnabled, setSingleKeyShortcutsEnabled] =
+    useLocalStorage<boolean>("jackett-single-key-shortcuts-enabled", true);
 
   // --- UI & Filter State (controlled or local fallback) ---
   const [localFilterInput, setLocalFilterInput] = useState("");
@@ -308,6 +317,8 @@ export const ResultsTable = memo(function ResultsTable({
   const filterInputRef = useRef<HTMLInputElement>(null);
   const shortcutsBtnRef = useRef<HTMLButtonElement>(null);
   const compareBtnRef = useRef<HTMLButtonElement>(null);
+  const saveSearchBtnRef = useRef<HTMLButtonElement>(null);
+  const exclusionRemoveRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const mobileSelectAllRef = useRef<HTMLInputElement>(null);
 
   // Micro-interaction: Granular copied state
@@ -386,7 +397,7 @@ export const ResultsTable = memo(function ResultsTable({
     sortField;
 
   const handleRemoveExcludedTerm = useCallback(
-    (termToRemove: string) => {
+    (termToRemove: string, index: number) => {
       const lower = termToRemove.toLowerCase();
       const tokens = filterInput.trim().split(/\s+/);
       const next = tokens
@@ -398,8 +409,17 @@ export const ResultsTable = memo(function ResultsTable({
         })
         .join(" ");
       setFilterInput(next);
+      restoreFocus(() => {
+        const remaining = exclusionRemoveRefs.current.filter(
+          (el): el is HTMLButtonElement => Boolean(el && el.isConnected)
+        );
+        if (remaining.length > 0) {
+          return remaining[Math.min(index, remaining.length - 1)] ?? null;
+        }
+        return filterInputRef.current;
+      });
     },
-    [filterInput, setFilterInput]
+    [filterInput, restoreFocus, setFilterInput]
   );
 
   // Keep activeRowIndex valid when sortedResults shrinks
@@ -503,7 +523,8 @@ export const ResultsTable = memo(function ResultsTable({
     setSelectedKeys(new Set());
     lastSelectedIndexRef.current = null;
     announcePolite("Selection cleared");
-  }, [announcePolite]);
+    restoreFocus(() => filterInputRef.current);
+  }, [announcePolite, restoreFocus]);
 
   // Debounced polite live announcements for result/filter count changes,
   // suppressed while SSE streaming is active and announced once streaming completes.
@@ -607,8 +628,8 @@ export const ResultsTable = memo(function ResultsTable({
     setFilterInput("");
     setFacets(DEFAULT_FACET_FILTERS);
     onClearIndexerFilters();
-    filterInputRef.current?.focus();
-  }, [onClearIndexerFilters, setFacets, setFilterInput]);
+    restoreFocus(() => filterInputRef.current);
+  }, [onClearIndexerFilters, restoreFocus, setFacets, setFilterInput]);
 
   // Keyboard navigation & single-key shortcuts for results table
   useEffect(() => {
@@ -636,8 +657,9 @@ export const ResultsTable = memo(function ResultsTable({
       // Ignore when Ctrl/Meta/Alt held
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-      // `?` opens shortcuts help modal (Shift+/ produces '?')
+      // `?` opens shortcuts help modal (Shift+/ produces '?') — single-key gated
       if (e.key === "?") {
+        if (!singleKeyShortcutsEnabled) return;
         e.preventDefault();
         setShortcutsRestoreEl(
           document.activeElement instanceof HTMLElement
@@ -652,6 +674,7 @@ export const ResultsTable = memo(function ResultsTable({
       if (e.shiftKey) return;
 
       if (e.key === "/") {
+        if (!singleKeyShortcutsEnabled) return;
         e.preventDefault();
         filterInputRef.current?.focus();
         return;
@@ -680,16 +703,30 @@ export const ResultsTable = memo(function ResultsTable({
           } else {
             virtuoso?.scrollToIndex({ index: clamped, behavior: "auto" });
           }
+          restoreFocus(() =>
+            document.querySelector<HTMLElement>(
+              `tr[data-result-row-index="${clamped}"]`
+            )
+          );
+        }
+        const targetResult = sortedResults[clamped];
+        if (targetResult) {
+          announcePolite(
+            `Row ${clamped + 1} of ${sortedResults.length}: ${targetResult.Title}`
+          );
         }
       };
 
-      if (e.key === "ArrowDown" || e.key === "j") {
+      if (
+        e.key === "ArrowDown" ||
+        (e.key === "j" && singleKeyShortcutsEnabled)
+      ) {
         e.preventDefault();
         moveActiveRow(activeRowIndex === null ? 0 : activeRowIndex + 1);
         return;
       }
 
-      if (e.key === "ArrowUp" || e.key === "k") {
+      if (e.key === "ArrowUp" || (e.key === "k" && singleKeyShortcutsEnabled)) {
         e.preventDefault();
         moveActiveRow(
           activeRowIndex === null
@@ -715,9 +752,9 @@ export const ResultsTable = memo(function ResultsTable({
       const activeResult = sortedResults[activeRowIndex];
       if (!activeResult) return;
 
-      // Primary action: c or Enter (only Enter when body/non-button focused so buttons still activate normally)
+      // Primary action: c (single-key gated) or Enter (always enabled when non-button/link focused)
       if (
-        e.key === "c" ||
+        (e.key === "c" && singleKeyShortcutsEnabled) ||
         (e.key === "Enter" &&
           !(
             document.activeElement instanceof HTMLButtonElement ||
@@ -735,13 +772,18 @@ export const ResultsTable = memo(function ResultsTable({
         } else {
           const downloadUrl = getPrimaryDownloadLink(activeResult);
           if (downloadUrl) {
-            window.open(downloadUrl, "_blank", "noopener,noreferrer");
+            const proxiedUrl = buildProxiedTorrentUrl(
+              downloadUrl,
+              activeResult.Title
+            );
+            window.open(proxiedUrl, "_blank", "noopener,noreferrer");
           }
         }
         return;
       }
 
       if (e.key === "o") {
+        if (!singleKeyShortcutsEnabled) return;
         const safeDetails = getSafeUrl(activeResult.Details);
         if (safeDetails !== "#") {
           e.preventDefault();
@@ -751,6 +793,7 @@ export const ResultsTable = memo(function ResultsTable({
       }
 
       if (e.key === "d") {
+        if (!singleKeyShortcutsEnabled) return;
         e.preventDefault();
         setDrawerRestoreEl(
           document.activeElement instanceof HTMLElement
@@ -762,6 +805,7 @@ export const ResultsTable = memo(function ResultsTable({
       }
 
       if (e.key === "s" && onToggleSave) {
+        if (!singleKeyShortcutsEnabled) return;
         e.preventDefault();
         onToggleSave(activeResult);
       }
@@ -771,14 +815,17 @@ export const ResultsTable = memo(function ResultsTable({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [
     activeRowIndex,
+    announcePolite,
     handleRowCopy,
     inspectedResult,
     isMobile,
     onToggleSave,
+    restoreFocus,
     results.length,
     rowKeys,
     showCompareModal,
     showShortcutsModal,
+    singleKeyShortcutsEnabled,
     sortedResults,
   ]);
 
@@ -1057,6 +1104,7 @@ export const ResultsTable = memo(function ResultsTable({
 
                 {onSaveSearch && (
                   <Button
+                    ref={saveSearchBtnRef}
                     type="button"
                     variant="outline"
                     size="sm"
@@ -1141,6 +1189,7 @@ export const ResultsTable = memo(function ResultsTable({
                   onSaveSearch(trimmed);
                   setSavingSearch(false);
                   setSearchSaved(true);
+                  restoreFocus(() => saveSearchBtnRef.current);
                   setTimeout(() => setSearchSaved(false), 1600);
                 }}
               >
@@ -1166,7 +1215,10 @@ export const ResultsTable = memo(function ResultsTable({
                   variant="ghost"
                   size="sm"
                   className="h-8 px-2.5 text-xs rounded-full"
-                  onClick={() => setSavingSearch(false)}
+                  onClick={() => {
+                    setSavingSearch(false);
+                    restoreFocus(() => saveSearchBtnRef.current);
+                  }}
                 >
                   Cancel
                 </Button>
@@ -1234,26 +1286,32 @@ export const ResultsTable = memo(function ResultsTable({
             {/* Removable -term Exclusion Pills */}
             {parsedFilter.exclusions.length > 0 && (
               <div
+                role="group"
                 aria-label="Excluded filter terms"
                 className="flex flex-wrap items-center gap-1.5"
               >
                 <span className="text-[11px] font-semibold text-muted-foreground">
                   Excluding:
                 </span>
-                {parsedFilter.exclusions.map((term) => (
+                {parsedFilter.exclusions.map((term, index) => (
                   <span
                     key={term}
-                    className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 text-destructive px-2 py-0.5 text-[11px] font-semibold font-mono"
+                    className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 text-destructive pl-2.5 pr-1 py-0.5 text-[11px] font-semibold font-mono"
                   >
                     -{term}
-                    <button
+                    <Button
+                      ref={(el) => {
+                        exclusionRemoveRefs.current[index] = el;
+                      }}
                       type="button"
-                      onClick={() => handleRemoveExcludedTerm(term)}
+                      variant="ghost"
+                      size="minIcon"
+                      onClick={() => handleRemoveExcludedTerm(term, index)}
                       aria-label={`Remove exclusion -${term}`}
-                      className="rounded-full p-0.5 hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive"
+                      className="rounded-full text-destructive hover:bg-destructive/20 hover:text-destructive"
                     >
                       <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
+                    </Button>
                   </span>
                 ))}
               </div>
@@ -1262,11 +1320,12 @@ export const ResultsTable = memo(function ResultsTable({
             {/* Structured Facet Toolbar Row with Pinned Active Count Pill */}
             <div className="flex items-center gap-2">
               {activeFacetCount > 0 && (
-                <span
-                  aria-label={`${activeFacetCount} active facet ${activeFacetCount === 1 ? "filter" : "filters"}`}
-                  className="shrink-0 inline-flex items-center rounded-full bg-primary text-primary-foreground px-2.5 py-1 text-[11px] font-bold font-mono tabular-nums shadow-xs"
-                >
+                <span className="relative shrink-0 inline-flex items-center rounded-full bg-primary text-primary-foreground px-2.5 py-1 text-[11px] font-bold font-mono tabular-nums shadow-xs">
                   {activeFacetCount} active
+                  <span className="sr-only">
+                    {" "}
+                    facet {activeFacetCount === 1 ? "filter" : "filters"}
+                  </span>
                 </span>
               )}
 
@@ -1289,7 +1348,7 @@ export const ResultsTable = memo(function ResultsTable({
                     facets.hideDead
                       ? "bg-primary text-primary-foreground border-primary shadow-xs"
                       : facetCounts.hideDead === 0
-                        ? "bg-background text-foreground/50 border-border/50 hover:bg-secondary/60"
+                        ? "bg-background text-muted-foreground border-border/50 hover:bg-secondary/60"
                         : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
                   }`}
                 >
@@ -1457,8 +1516,8 @@ export const ResultsTable = memo(function ResultsTable({
                       }
                       className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                         facets.freeleechOnly
-                          ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                          : "bg-background text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/10"
+                          ? "bg-badge-success text-badge-success-foreground border-badge-success shadow-xs"
+                          : "bg-background text-badge-success-soft-foreground border-badge-success-soft-border hover:bg-badge-success-soft/50"
                       }`}
                     >
                       Freeleech ({facetCounts.freeleech})
@@ -1545,10 +1604,16 @@ export const ResultsTable = memo(function ResultsTable({
               hasFacetFilters={hasFacets}
               onClearTextFilter={() => {
                 setFilterInput("");
-                filterInputRef.current?.focus();
+                restoreFocus(() => filterInputRef.current);
               }}
-              onClearFacetFilters={() => setFacets(DEFAULT_FACET_FILTERS)}
-              onClearIndexerFilters={onClearIndexerFilters}
+              onClearFacetFilters={() => {
+                setFacets(DEFAULT_FACET_FILTERS);
+                restoreFocus(() => filterInputRef.current);
+              }}
+              onClearIndexerFilters={() => {
+                onClearIndexerFilters();
+                restoreFocus(() => filterInputRef.current);
+              }}
               onClearAllFilters={handleClearAllFilters}
             />
           ) : (
@@ -1611,15 +1676,25 @@ export const ResultsTable = memo(function ResultsTable({
                     type="button"
                     variant="default"
                     size="sm"
+                    disabled={batchSending}
+                    aria-busy={batchSending || undefined}
                     className="rounded-full h-8 px-3.5 text-xs font-semibold"
                     onClick={() => onBulkSendToClient(selectedVisibleResults)}
                   >
-                    <HardDriveDownload
-                      className="h-3.5 w-3.5 mr-1.5"
-                      aria-hidden="true"
-                    />
-                    Send {selectedVisibleCount} to{" "}
-                    {activeClientName ?? "client"}
+                    {batchSending ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 mr-1.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <HardDriveDownload
+                        className="h-3.5 w-3.5 mr-1.5"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {batchSending
+                      ? `Sending ${selectedVisibleCount} to ${activeClientName ?? "client"}...`
+                      : `Send ${selectedVisibleCount} to ${activeClientName ?? "client"}`}
                   </Button>
                 )}
                 {selectedVisibleCount >= 2 && (
@@ -1737,6 +1812,10 @@ export const ResultsTable = memo(function ResultsTable({
             open={showShortcutsModal}
             onClose={() => setShowShortcutsModal(false)}
             restoreFocusTo={shortcutsRestoreEl}
+            singleKeyShortcutsEnabled={singleKeyShortcutsEnabled}
+            onToggleSingleKeyShortcuts={() =>
+              setSingleKeyShortcutsEnabled((prev) => !prev)
+            }
           />
         </Suspense>
       )}

@@ -27,7 +27,7 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Security audit
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --audit-level=high
 
       - name: Lint
         run: npm run lint

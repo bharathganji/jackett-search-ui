@@ -236,4 +236,157 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     expect(torrentRes.headers.get("Cache-Control")).toBe("no-store");
     expect(torrentRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
+
+  it("enforces manual redirects (502 on 3xx), handles upstream fetch errors (502) and aborts (499), forwards Retry-After, and sets security headers", async () => {
+    const env = {
+      JACKETT_API_URL: "https://backend.example.com",
+      APP_AUTH_TOKEN: "server-secret-token",
+    };
+
+    // 1. Upstream 302 redirect -> 502 without leaking Location
+    const redirectFetch = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: "https://internal.local/secret" },
+      })
+    );
+    vi.stubGlobal("fetch", redirectFetch);
+
+    const redirectRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(redirectRes.status).toBe(502);
+    expect(redirectRes.headers.get("Location")).toBeNull();
+    expect(redirectRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(redirectRes.headers.get("Cache-Control")).toBe("no-store");
+    const [, init] = redirectFetch.mock.calls[0] as [string, RequestInit];
+    expect(init.redirect).toBe("manual");
+
+    // 2. Upstream network error -> 502 JSON
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValueOnce(new TypeError("Connection refused"))
+    );
+    const networkErrRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(networkErrRes.status).toBe(502);
+    expect(networkErrRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(await networkErrRes.json()).toEqual({
+      detail: "API proxy could not reach upstream service",
+    });
+
+    // 3. Client abort -> 499 JSON
+    const abortErr = new DOMException(
+      "The operation was aborted",
+      "AbortError"
+    );
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(abortErr));
+    const abortRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(abortRes.status).toBe(499);
+    expect(await abortRes.json()).toEqual({ detail: "Request cancelled" });
+
+    // 4. Upstream 429 with Retry-After -> forwarded
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Rate limited" }), {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "Retry-After": "30",
+          },
+        })
+      )
+    );
+    const rateLimitRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(rateLimitRes.status).toBe(429);
+    expect(rateLimitRes.headers.get("Retry-After")).toBe("30");
+    expect(rateLimitRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("forwards 302 magnet: redirects on /api/downloads/torrent and rejects non-magnet 302 redirects", async () => {
+    const env = {
+      JACKETT_API_URL: "https://backend.example.com",
+      APP_AUTH_TOKEN: "server-secret-token",
+    };
+
+    const magnetLocation =
+      "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Ubuntu";
+    const magnetFetch = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: magnetLocation },
+      })
+    );
+    vi.stubGlobal("fetch", magnetFetch);
+
+    const magnetRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2F1.torrent"
+      ),
+      env,
+      params: { path: ["downloads", "torrent"] },
+    });
+    expect(magnetRes.status).toBe(302);
+    expect(magnetRes.headers.get("Location")).toBe(magnetLocation);
+    expect(magnetRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(magnetRes.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(magnetRes.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(magnetRes.headers.get("Cache-Control")).toBe("no-store");
+
+    // Non-magnet http(s):// 302 on /api/downloads/torrent must still be rejected with 502
+    const httpRedirectFetch = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: "https://evil.example.com/phish.torrent" },
+      })
+    );
+    vi.stubGlobal("fetch", httpRedirectFetch);
+
+    const httpRedirectRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2F1.torrent"
+      ),
+      env,
+      params: { path: ["downloads", "torrent"] },
+    });
+    expect(httpRedirectRes.status).toBe(502);
+    expect(httpRedirectRes.headers.get("Location")).toBeNull();
+    expect(httpRedirectRes.headers.get("X-Content-Type-Options")).toBe(
+      "nosniff"
+    );
+    expect(await httpRedirectRes.json()).toEqual({
+      detail: "Upstream API returned an unexpected redirect",
+    });
+
+    // Magnet 302 on non-torrent routes must also still be rejected with 502
+    const otherRouteFetch = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: magnetLocation },
+      })
+    );
+    vi.stubGlobal("fetch", otherRouteFetch);
+
+    const otherRouteRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(otherRouteRes.status).toBe(502);
+    expect(otherRouteRes.headers.get("Location")).toBeNull();
+  });
 });

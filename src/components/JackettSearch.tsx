@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Loader2,
   RefreshCw,
+  RotateCcw,
   XCircle,
 } from "lucide-react";
 
@@ -141,6 +142,20 @@ const JackettSearch = memo(() => {
     }
   }, [activeSearchQuery, fetchDataJackettWrapper, setSelectedCategories]);
 
+  const handleOpenSaved = useCallback(() => {
+    setSavedDrawerOpen(true);
+  }, []);
+
+  const handleSaveSearch = useCallback(
+    (name: string) => {
+      const saved = savedSearchesState.saveSearch(name, buildUrlState());
+      if (saved) {
+        notifyInfo(`Saved search "${saved.name}"`);
+      }
+    },
+    [buildUrlState, notifyInfo, savedSearchesState]
+  );
+
   const statusSummary = useMemo(() => {
     const entries = Object.values(indexerStatuses);
     if (entries.length === 0) return null;
@@ -182,20 +197,24 @@ const JackettSearch = memo(() => {
 
   const showZeroResults =
     hasSearched && !loading && !error && results.length === 0;
+  const isSearchActive =
+    hasSearched || loading || results.length > 0 || Boolean(error);
 
   return (
-    <div className="min-h-screen bg-background selection:bg-primary/20">
+    <div className="relative min-h-[100dvh] bg-background selection:bg-primary/20">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-md focus:bg-primary focus:text-primary-foreground focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
       >
         Skip to main content
       </a>
-      <div className="flex flex-col w-full max-w-7xl mx-auto gap-6 sm:gap-10 p-3 sm:p-8 animate-fadeIn">
+      <div className="flex flex-col w-full max-w-7xl mx-auto gap-5 sm:gap-7 p-3 sm:p-6 animate-fadeIn">
         <div className="w-full max-w-4xl mx-auto">
           <Header
+            onResetHome={handleClearSearch}
+            showHomeAction={isSearchActive}
             savedCount={savedTorrentsState.savedTorrents.length}
-            onOpenSaved={() => setSavedDrawerOpen(true)}
+            onOpenSaved={handleOpenSaved}
             savedButtonRef={savedButtonRef}
             downloadClients={downloadClientsState.clients}
             activeDownloadClient={downloadClientsState.activeClient}
@@ -211,7 +230,7 @@ const JackettSearch = memo(() => {
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex flex-col w-full gap-6 sm:gap-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
+          className="flex flex-col w-full gap-5 sm:gap-7 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
         >
           {/* Unified Search Console */}
           <div className="flex flex-col w-full max-w-4xl mx-auto gap-4 sm:gap-6">
@@ -293,25 +312,40 @@ const JackettSearch = memo(() => {
                     )}
                   </div>
 
-                  {statusSummary.failed.length > 0 && !loading && (
+                  <div className="flex items-center gap-2">
+                    {statusSummary.failed.length > 0 && !loading && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
+                        onClick={() =>
+                          handleRetryFailedIndexers(
+                            statusSummary.failed.map((f) => f.indexerId)
+                          )
+                        }
+                      >
+                        <RefreshCw
+                          className="h-3 w-3 mr-1.5"
+                          aria-hidden="true"
+                        />
+                        Retry failed
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
-                      onClick={() =>
-                        handleRetryFailedIndexers(
-                          statusSummary.failed.map((f) => f.indexerId)
-                        )
-                      }
+                      className="h-7 px-2.5 text-xs"
+                      onClick={handleClearSearch}
                     >
-                      <RefreshCw
+                      <RotateCcw
                         className="h-3 w-3 mr-1.5"
                         aria-hidden="true"
                       />
-                      Retry failed
+                      New search
                     </Button>
-                  )}
+                  </div>
                 </div>
 
                 {statusSummary.failed.length > 0 && (
@@ -397,15 +431,7 @@ const JackettSearch = memo(() => {
                   onBulkCopyMagnets={handleBulkCopyMagnets}
                   onExportMagnetsTxt={handleExportMagnetsTxt}
                   onCopySearchLink={handleCopySearchLink}
-                  onSaveSearch={(name) => {
-                    const saved = savedSearchesState.saveSearch(
-                      name,
-                      buildUrlState()
-                    );
-                    if (saved) {
-                      notifyInfo(`Saved search "${saved.name}"`);
-                    }
-                  }}
+                  onSaveSearch={handleSaveSearch}
                   onSendToClient={
                     downloadClientsState.hasRemoteClient
                       ? downloadClientsState.sendSingle
@@ -419,6 +445,7 @@ const JackettSearch = memo(() => {
                   activeClientName={downloadClientsState.activeClient?.name}
                   sendingKeys={downloadClientsState.sendingKeys}
                   sentKeys={downloadClientsState.sentKeys}
+                  batchSending={downloadClientsState.batchSending}
                 />
               </div>
             </Suspense>
@@ -484,6 +511,7 @@ const JackettSearch = memo(() => {
             activeClientName={downloadClientsState.activeClient?.name}
             sendingKeys={downloadClientsState.sendingKeys}
             sentKeys={downloadClientsState.sentKeys}
+            batchSending={downloadClientsState.batchSending}
             restoreFocusTo={savedButtonRef.current}
           />
         </Suspense>

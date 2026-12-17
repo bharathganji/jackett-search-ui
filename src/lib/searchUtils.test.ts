@@ -870,4 +870,52 @@ describe("Wave 6 negative exclusions and additive metadata normalization", () =>
     });
     expect(unsafePoster?.Poster).toBeNull();
   });
+
+  it("normalizes omitted optional keys identically to explicit null values", () => {
+    const withExplicitNulls = normalizeSearchResult({
+      Title: "Omitted vs Null Release",
+      Link: "https://example.com/release.torrent",
+      InfoHash: null,
+      Seeders: 18,
+      Leechers: null,
+      Size: 4096,
+      IndexerId: "1337x",
+      Year: null,
+      Details: "https://example.com/details/1",
+      Relevance: null,
+      PublishDate: null,
+      Category: null,
+      CategoryDesc: null,
+      Grabs: null,
+      DownloadVolumeFactor: null,
+      UploadVolumeFactor: null,
+      MagnetUri: null,
+      DownloadLink: null,
+      Imdb: null,
+      TMDb: null,
+      TVDBId: null,
+      Poster: null,
+      Files: null,
+      MinimumRatio: null,
+      MinimumSeedTime: null,
+      TrackerType: null,
+      Description: null,
+    });
+
+    const withOmittedKeys = normalizeSearchResult({
+      Title: "Omitted vs Null Release",
+      Link: "https://example.com/release.torrent",
+      Seeders: 18,
+      Size: 4096,
+      IndexerId: "1337x",
+      Details: "https://example.com/details/1",
+    });
+
+    expect(withExplicitNulls).not.toBeNull();
+    expect(withOmittedKeys).not.toBeNull();
+    expect(withOmittedKeys).toEqual(withExplicitNulls);
+    expect(withOmittedKeys?.InfoHash).toBeNull();
+    expect(withOmittedKeys?.Leechers).toBeNull();
+    expect(withOmittedKeys?.Year).toBeNull();
+  });
 });

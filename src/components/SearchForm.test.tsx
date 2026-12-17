@@ -79,7 +79,7 @@ describe("SearchForm", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("opens combobox suggestions on focus and supports keyboard ArrowDown + Enter", async () => {
+  it("opens grid combobox suggestions on focus with no popular terms and supports ArrowDown, ArrowRight, and Enter", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     window.localStorage.setItem(
@@ -99,14 +99,38 @@ describe("SearchForm", () => {
     );
 
     const input = screen.getByRole("combobox");
+    // No dangling aria-controls when closed
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
+
     await user.click(input);
 
-    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(input).toHaveAttribute("aria-controls");
+    expect(screen.getByRole("grid")).toBeInTheDocument();
     expect(screen.getByText("Dune Part Two")).toBeInTheDocument();
+    // Popular terms are completely removed
+    expect(screen.queryByText("Popular")).not.toBeInTheDocument();
+    expect(screen.queryByText("Batman")).not.toBeInTheDocument();
 
-    await user.keyboard("{ArrowDown}{Enter}");
+    // ArrowDown enters row 0 col 0 ("Dune Part Two"), ArrowRight moves to Remove cell, ArrowLeft back
+    await user.keyboard("{ArrowDown}{ArrowRight}{ArrowLeft}{Enter}");
     expect(onSubmit).toHaveBeenCalledWith("Dune Part Two");
     window.localStorage.clear();
+  });
+
+  it("does not open empty suggestion popup when there are no recent or saved searches", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <SearchForm onSubmit={vi.fn()} onCancel={vi.fn()} loading={false} />
+    );
+
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
+    expect(screen.queryByRole("grid")).not.toBeInTheDocument();
   });
 
   it("supports multi-select Torznab subcategories via popover with removable chips", async () => {

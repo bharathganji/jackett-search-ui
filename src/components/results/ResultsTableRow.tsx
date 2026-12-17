@@ -9,7 +9,9 @@ import {
   Magnet,
 } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import { buildProxiedTorrentUrl } from "@/lib/api";
 import {
   convertSizeToGB,
@@ -90,16 +92,15 @@ export const ResultsTableRow = memo(function ResultsTableRow({
     <>
       {/* Selection Checkbox */}
       <td className="w-[44px] py-3 pl-4 pr-1 align-middle text-center">
-        <input
-          type="checkbox"
+        <SelectionCheckbox
           checked={isSelected}
           onChange={() => {}}
           onClick={(e) => {
             e.stopPropagation();
             onToggleSelect?.(rowId, rowIndex, e.shiftKey);
           }}
-          aria-label={`Select ${result.Title}`}
-          className="h-4 w-4 rounded border-2 border-muted-foreground/80 accent-primary cursor-pointer align-middle"
+          ariaLabel={`Select ${result.Title}`}
+          inputClassName="border-2 border-muted-foreground/80 align-middle"
         />
       </td>
 
@@ -144,17 +145,23 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                 </span>
               )}
               {parsed.badges.map((badge) => (
-                <span
+                <Badge
                   key={badge}
-                  className="px-1.5 py-0 rounded bg-primary/10 text-primary/90 font-mono text-[10px] font-semibold"
+                  as="span"
+                  variant="info"
+                  className="px-1.5 py-0 font-mono text-[10px]"
                 >
                   {badge}
-                </span>
+                </Badge>
               ))}
               {isFreeleech && (
-                <span className="px-1.5 py-0 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-500/30">
+                <Badge
+                  as="span"
+                  variant="successSoft"
+                  className="px-1.5 py-0 text-[10px]"
+                >
                   Freeleech
-                </span>
+                </Badge>
               )}
             </div>
           )}
@@ -163,9 +170,13 @@ export const ResultsTableRow = memo(function ResultsTableRow({
 
       {/* Seeders */}
       <td className="w-[7.5%] py-3 px-1 align-middle text-center">
-        <span className="inline-block w-full font-bold text-primary bg-primary/10 rounded-full py-1 font-mono tabular-nums">
+        <Badge
+          as="span"
+          variant="info"
+          className="inline-block w-full justify-center rounded-full py-1 font-mono tabular-nums border-0"
+        >
           {result.Seeders}
-        </span>
+        </Badge>
       </td>
 
       {/* Leechers */}
@@ -201,7 +212,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
               }
               className={`h-8 w-8 rounded-full transition-all duration-200 shadow-sm border ${
                 isSentToClient
-                  ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-600 dark:text-emerald-400"
+                  ? "bg-badge-success-soft border-badge-success-soft-border text-badge-success-soft-foreground"
                   : "bg-primary/10 border-primary/30 text-primary hover:scale-110 hover:bg-primary hover:text-primary-foreground"
               }`}
               onClick={() => onSendToClient(result)}
@@ -233,7 +244,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                 title="Copy magnet link"
                 className={`h-8 w-8 rounded-full transition-all duration-200 shadow-sm border ${
                   isMagnetCopied
-                    ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-600 dark:text-emerald-400 scale-105"
+                    ? "bg-badge-success-soft border-badge-success-soft-border text-badge-success-soft-foreground scale-105"
                     : "bg-background border-border hover:scale-110 hover:bg-primary hover:text-primary-foreground"
                 }`}
                 onClick={() => onCopy("magnet", magnetUri, rowId)}
@@ -261,9 +272,6 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                   <Magnet className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               </Button>
-              <span className="sr-only" aria-live="polite">
-                {isMagnetCopied ? "Magnet link copied to clipboard" : ""}
-              </span>
             </>
           ) : proxiedDownloadUrl && downloadUrl ? (
             <Button
@@ -368,7 +376,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
             <button
               type="button"
               onClick={(e) => onInspectDetails?.(result, e.currentTarget)}
-              className="inline-flex items-center rounded-full bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 px-1.5 py-0 text-[10px] font-semibold transition-colors whitespace-nowrap"
+              className="target-min-hit inline-flex items-center justify-center min-h-6 rounded-full bg-badge-info hover:bg-badge-info/80 text-badge-info-foreground border border-badge-info-border px-2 py-0.5 text-[10px] font-semibold transition-colors whitespace-nowrap"
               title={`Available on ${mirrors.length} trackers — click to compare`}
             >
               +{extraMirrorCount}{" "}

@@ -22,6 +22,8 @@ import { useSavedTorrents } from "./useSavedTorrents";
 import { useSearch } from "./useSearch";
 import { useSearchCache } from "./useSearchCache";
 import {
+  DEFAULT_SORT_DIR,
+  DEFAULT_SORT_FIELD,
   type SortDirection,
   type SortField,
   type UrlSearchState,
@@ -178,6 +180,7 @@ export const useJackettSearch = () => {
     fetchDataJackett,
     retryFailedIndexers,
     cancelSearch,
+    resetSearch,
     cleanupSearch,
     indexerStatuses,
   } = useSearch({
@@ -219,7 +222,7 @@ export const useJackettSearch = () => {
 
   const handlePopState = useCallback(
     (restored: UrlSearchState) => {
-      cancelSearch();
+      resetSearch();
       setActiveSearchQuery(restored.q);
       searchFormRef.current?.setQuery(restored.q);
       setSelectedCategories(restored.categories);
@@ -251,7 +254,7 @@ export const useJackettSearch = () => {
         setInfo(null);
       }
     },
-    [cancelSearch, fetchDataJackett]
+    [fetchDataJackett, resetSearch]
   );
 
   const { writeUrlState } = useUrlSearchState({ onPopState: handlePopState });
@@ -555,15 +558,19 @@ export const useJackettSearch = () => {
   }, [fetchDataJackettWrapper, setIndexerSelection]);
 
   const handleClearSearch = useCallback(() => {
-    cancelSearch();
+    resetSearch();
     setActiveSearchQuery("");
     searchFormRef.current?.setQuery("");
     setHasSearched(false);
     setResults([]);
     setError(null);
     setInfo(null);
+    setUrlIndexerOverride(null);
+    setSelectedCategories([]);
     setSelectedIndexerFilters([]);
     setFilterInputState("");
+    setSortFieldState(DEFAULT_SORT_FIELD);
+    setSortDirectionState(DEFAULT_SORT_DIR);
     setFacetFiltersState(DEFAULT_FACET_FILTERS);
     writeUrlState(
       {
@@ -572,14 +579,15 @@ export const useJackettSearch = () => {
         categories: [],
         fi: [],
         f: "",
-        sort: "Seeders",
-        dir: "desc",
+        sort: DEFAULT_SORT_FIELD,
+        dir: DEFAULT_SORT_DIR,
         facets: DEFAULT_FACET_FILTERS,
       },
       "push"
     );
+    announcePolite("Returned to homepage");
     searchFormRef.current?.focus();
-  }, [cancelSearch, writeUrlState]);
+  }, [announcePolite, resetSearch, writeUrlState]);
 
   const handleRetryFailedIndexers = useCallback(
     (failedIds: string[]) => {
@@ -609,41 +617,37 @@ export const useJackettSearch = () => {
     []
   );
 
-  const handleBulkCopyMagnets = useCallback(
-    (items: JackettSearchResult[]) => {
-      const magnets: string[] = [];
-      let skipped = 0;
-      for (const item of items) {
-        const magnet = getPrimaryMagnetUri(item);
-        if (magnet) {
-          magnets.push(magnet);
-        } else {
-          skipped++;
-        }
+  const handleBulkCopyMagnets = useCallback((items: JackettSearchResult[]) => {
+    const magnets: string[] = [];
+    let skipped = 0;
+    for (const item of items) {
+      const magnet = getPrimaryMagnetUri(item);
+      if (magnet) {
+        magnets.push(magnet);
+      } else {
+        skipped++;
       }
+    }
 
-      if (magnets.length === 0) {
-        toast.error("No magnet links available in selected items");
-        return;
+    if (magnets.length === 0) {
+      toast.error("No magnet links available in selected items");
+      return;
+    }
+
+    navigator.clipboard.writeText(magnets.join("\n")).then(
+      () => {
+        const skippedSuffix =
+          skipped > 0
+            ? ` (${skipped} non-magnet item${skipped === 1 ? "" : "s"} skipped)`
+            : "";
+        const msg = `Copied ${magnets.length} magnet link${magnets.length === 1 ? "" : "s"}${skippedSuffix}`;
+        toast.success(msg);
+      },
+      () => {
+        toast.error("Failed to copy magnet links to clipboard");
       }
-
-      navigator.clipboard.writeText(magnets.join("\n")).then(
-        () => {
-          const skippedSuffix =
-            skipped > 0
-              ? ` (${skipped} non-magnet item${skipped === 1 ? "" : "s"} skipped)`
-              : "";
-          const msg = `Copied ${magnets.length} magnet link${magnets.length === 1 ? "" : "s"}${skippedSuffix}`;
-          toast.success(msg);
-          announcePolite(msg);
-        },
-        () => {
-          toast.error("Failed to copy magnet links to clipboard");
-        }
-      );
-    },
-    [announcePolite]
-  );
+    );
+  }, []);
 
   const handleExportMagnetsTxt = useCallback(
     (items: JackettSearchResult[], filename = "jackett-magnets.txt") => {
@@ -701,6 +705,7 @@ export const useJackettSearch = () => {
   // Only clean up the active search stream and batches on component unmount
   useEffect(() => {
     return () => {
+      initialMountRanRef.current = false;
       cleanupSearch();
     };
   }, [cleanupSearch]);

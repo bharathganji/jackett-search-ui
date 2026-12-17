@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { LiveAnnouncerContext } from "@/lib/liveAnnouncerContext";
+import { subscribeToastCreated } from "@/lib/toast";
 
 interface LiveAnnouncerProviderProps {
   children: ReactNode;
@@ -69,7 +70,15 @@ export function LiveAnnouncerProvider({
   );
 
   useEffect(() => {
+    const unsubscribe = subscribeToastCreated((item) => {
+      if (item.type === "error") {
+        announceAssertive(item.message);
+      } else {
+        announcePolite(item.message);
+      }
+    });
     return () => {
+      unsubscribe();
       if (politeRafRef.current !== null) {
         cancelAnimationFrame(politeRafRef.current);
       }
@@ -77,7 +86,7 @@ export function LiveAnnouncerProvider({
         cancelAnimationFrame(assertiveRafRef.current);
       }
     };
-  }, []);
+  }, [announceAssertive, announcePolite]);
 
   const value = useMemo(
     () => ({ announcePolite, announceAssertive, clearPolite }),
@@ -88,20 +97,25 @@ export function LiveAnnouncerProvider({
     <LiveAnnouncerContext.Provider value={value}>
       {children}
       <div
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        className="sr-only"
+        data-live-announcer
+        className="fixed top-0 left-0 w-px h-px overflow-hidden pointer-events-none"
       >
-        {politeMessage}
-      </div>
-      <div
-        role="alert"
-        aria-live="assertive"
-        aria-atomic="true"
-        className="sr-only"
-      >
-        {assertiveMessage}
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+        >
+          {politeMessage}
+        </div>
+        <div
+          role="alert"
+          aria-live="assertive"
+          aria-atomic="true"
+          className="sr-only"
+        >
+          {assertiveMessage}
+        </div>
       </div>
     </LiveAnnouncerContext.Provider>
   );

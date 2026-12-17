@@ -12,6 +12,15 @@ export const badgeVariants = cva(
         destructive:
           "border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80",
         outline: "text-foreground",
+        info: "border-badge-info-border bg-badge-info text-badge-info-foreground",
+        success:
+          "border-transparent bg-badge-success text-badge-success-foreground",
+        successSoft:
+          "border-badge-success-soft-border bg-badge-success-soft text-badge-success-soft-foreground",
+        warning:
+          "border-transparent bg-badge-warning text-badge-warning-foreground",
+        warningSoft:
+          "border-badge-warning-soft-border bg-badge-warning-soft text-badge-warning-soft-foreground",
       },
     },
     defaultVariants: {

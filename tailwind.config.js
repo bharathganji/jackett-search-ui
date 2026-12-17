@@ -46,6 +46,31 @@ module.exports = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        badge: {
+          info: {
+            DEFAULT: "hsl(var(--badge-info))",
+            foreground: "hsl(var(--badge-info-foreground))",
+            border: "hsl(var(--badge-info-border))",
+          },
+          success: {
+            DEFAULT: "hsl(var(--badge-success))",
+            foreground: "hsl(var(--badge-success-foreground))",
+          },
+          "success-soft": {
+            DEFAULT: "hsl(var(--badge-success-soft))",
+            foreground: "hsl(var(--badge-success-soft-foreground))",
+            border: "hsl(var(--badge-success-soft-border))",
+          },
+          warning: {
+            DEFAULT: "hsl(var(--badge-warning))",
+            foreground: "hsl(var(--badge-warning-foreground))",
+          },
+          "warning-soft": {
+            DEFAULT: "hsl(var(--badge-warning-soft))",
+            foreground: "hsl(var(--badge-warning-soft-foreground))",
+            border: "hsl(var(--badge-warning-soft-border))",
+          },
+        },
         chart: {
           1: "hsl(var(--chart-1))",
           2: "hsl(var(--chart-2))",

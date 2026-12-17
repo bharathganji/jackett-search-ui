@@ -6,7 +6,7 @@ function App() {
   return (
     <ErrorBoundary>
       <LiveAnnouncerProvider>
-        <div className="App">
+        <div className="App" data-modal-app-root>
           <JackettSearch />
         </div>
       </LiveAnnouncerProvider>

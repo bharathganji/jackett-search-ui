@@ -34,7 +34,7 @@ describe("IndexerSelector", () => {
     await user.click(
       screen.getByRole("button", { name: /expand indexer selection/i })
     );
-    await user.click(screen.getByRole("button", { name: /^none$/i }));
+    await user.click(await screen.findByRole("button", { name: /^none$/i }));
 
     expect(onSelectionChange).toHaveBeenCalledWith({
       searchMode: "all",
@@ -67,7 +67,7 @@ describe("IndexerSelector", () => {
     expect(onRefetch).toHaveBeenCalledWith(true);
   });
 
-  it("marks collapsed panel inert, aria-hidden, and invisible and links toggle via aria-controls", async () => {
+  it("lazily mounts panel on first expand, omits dangling aria-controls before mount, and marks re-collapsed panel inert", async () => {
     const user = userEvent.setup();
 
     render(
@@ -85,21 +85,26 @@ describe("IndexerSelector", () => {
       name: /expand indexer selection/i,
     });
     expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+    expect(toggleButton).not.toHaveAttribute("aria-controls");
+
+    await user.click(toggleButton);
+
+    expect(toggleButton).toHaveAttribute("aria-expanded", "true");
     const panelId = toggleButton.getAttribute("aria-controls");
     expect(panelId).toBeTruthy();
 
     const panel = document.getElementById(panelId!);
     expect(panel).not.toBeNull();
-    expect(panel).toHaveAttribute("inert");
-    expect(panel).toHaveAttribute("aria-hidden", "true");
-    expect(panel).toHaveClass("invisible");
-
-    await user.click(toggleButton);
-
-    expect(toggleButton).toHaveAttribute("aria-expanded", "true");
     expect(panel).not.toHaveAttribute("inert");
     expect(panel).toHaveAttribute("aria-hidden", "false");
     expect(panel).toHaveClass("visible");
+
+    // Re-collapsing keeps the loaded panel mounted but marks it inert & hidden
+    await user.click(toggleButton);
+    expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+    expect(panel).toHaveAttribute("inert");
+    expect(panel).toHaveAttribute("aria-hidden", "true");
+    expect(panel).toHaveClass("invisible");
   });
 
   it("renders sibling native checkboxes and external website links without nested interactive controls", async () => {
@@ -238,5 +243,52 @@ describe("IndexerSelector", () => {
     expect(cooldownBadge).toBeInTheDocument();
     expect(cooldownBadge).toHaveAttribute("title", "Cloudflare 403 challenge");
     expect(screen.getByText("Probing")).toBeInTheDocument();
+  });
+
+  it("anchors sr-only indexer checkboxes inside relative labels and overflow containers to prevent document height bloat and scroll jumps", async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+
+    render(
+      <IndexerSelector
+        indexers={sampleIndexers}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={onSelectionChange}
+        onRefetch={vi.fn()}
+      />
+    );
+
+    const toggleButton = screen.getByRole("button", {
+      name: /expand indexer selection/i,
+    });
+    await user.click(toggleButton);
+
+    const panelId = toggleButton.getAttribute("aria-controls");
+    expect(panelId).toBeTruthy();
+    const panel = document.getElementById(panelId!);
+    expect(panel).toHaveClass("relative", "overflow-hidden");
+
+    const checkboxes = screen.getAllByRole("checkbox");
+    expect(checkboxes).toHaveLength(sampleIndexers.length);
+
+    for (const checkbox of checkboxes) {
+      expect(checkbox).toHaveClass("sr-only");
+      const label = checkbox.closest("label");
+      expect(label).not.toBeNull();
+      expect(label).toHaveClass("relative");
+    }
+
+    const scrollContainer = checkboxes[0]!.closest(".overflow-y-auto");
+    expect(scrollContainer).not.toBeNull();
+    expect(scrollContainer).toHaveClass("relative");
+
+    // Clicking the label toggles selection cleanly
+    await user.click(checkboxes[1]!.closest("label")!);
+    expect(onSelectionChange).toHaveBeenCalledWith({
+      searchMode: "all",
+      selectedIndexers: ["yts"],
+    });
   });
 });
