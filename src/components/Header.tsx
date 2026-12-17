@@ -4,20 +4,38 @@ import { Bookmark } from "lucide-react";
 import GitHubButton from "react-github-btn";
 
 import { Button } from "@/components/ui/button";
+import type { DownloadClientInfo } from "@/lib/api";
 
 import jackettLogo from "../assets/jackett-icon.png";
+import { DownloadClientPopover } from "./DownloadClientPopover";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface HeaderProps {
   savedCount?: number;
   onOpenSaved?: () => void;
   savedButtonRef?: RefObject<HTMLButtonElement | null>;
+  downloadClients?: DownloadClientInfo[];
+  activeDownloadClient?: DownloadClientInfo | null;
+  selectedDownloadClientId?: string;
+  onSelectDownloadClient?: (clientId: string) => void;
+  downloadCategory?: string;
+  onDownloadCategoryChange?: (category: string) => void;
+  downloadPaused?: boolean;
+  onDownloadPausedChange?: (paused: boolean) => void;
 }
 
 export const Header = memo(function Header({
   savedCount = 0,
   onOpenSaved,
   savedButtonRef,
+  downloadClients = [],
+  activeDownloadClient = null,
+  selectedDownloadClientId = "",
+  onSelectDownloadClient,
+  downloadCategory = "",
+  onDownloadCategoryChange,
+  downloadPaused = false,
+  onDownloadPausedChange,
 }: HeaderProps) {
   return (
     <header className="flex flex-col gap-6 sm:gap-8">
@@ -47,6 +65,21 @@ export const Header = memo(function Header({
 
         {/* Secondary info row */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {activeDownloadClient &&
+            onSelectDownloadClient &&
+            onDownloadCategoryChange &&
+            onDownloadPausedChange && (
+              <DownloadClientPopover
+                clients={downloadClients}
+                activeClient={activeDownloadClient}
+                selectedClientId={selectedDownloadClientId}
+                onSelectClient={onSelectDownloadClient}
+                category={downloadCategory}
+                onCategoryChange={onDownloadCategoryChange}
+                paused={downloadPaused}
+                onPausedChange={onDownloadPausedChange}
+              />
+            )}
           {onOpenSaved && (
             <Button
               ref={savedButtonRef}

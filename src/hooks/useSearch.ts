@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import { getApiBaseUrl } from "../lib/api";
+import { getResultMirrors, mergeGroupedResults } from "../lib/mirrorGrouping";
 import { normalizeSearchResult } from "../lib/resultNormalizer";
 import {
   DEFAULT_SSE_INACTIVITY_TIMEOUT_MS,
@@ -254,12 +255,18 @@ export function useSearch({
         params.set("force", "true");
       }
 
+      const isSingleIndexer =
+        targetMode === "selected" && targetIndexers.length === 1;
+      if (!isSingleIndexer) {
+        params.set("include_mirrors", "true");
+      }
+
       let searchUrl = `${baseUrl}/search?${params.toString()}`;
       let method: "GET" | "POST" = "GET";
       let body: unknown = undefined;
 
       if (targetMode === "selected" && targetIndexers.length > 0) {
-        if (targetIndexers.length === 1) {
+        if (isSingleIndexer) {
           const singleId = targetIndexers[0];
           searchUrl = `${baseUrl}/search/${encodeURIComponent(singleId!)}?${params.toString()}`;
         } else {
@@ -497,7 +504,10 @@ export function useSearch({
               cacheKey &&
               accumulatedResultsRef.current.length > 0
             ) {
-              setCachedResults(cacheKey, accumulatedResultsRef.current);
+              setCachedResults(
+                cacheKey,
+                mergeGroupedResults([], accumulatedResultsRef.current)
+              );
             }
             if (accumulatedResultsRef.current.length === 0) {
               announcePolite("Search finished with 0 results.");
@@ -638,15 +648,17 @@ export function useSearch({
         indexerResultCountsRef.current.clear();
         trackedIndexerIdsRef.current.clear();
         for (const item of cachedResults) {
-          const existing = cachedStatuses[item.IndexerId];
-          const count = (existing?.resultCount ?? 0) + 1;
-          cachedStatuses[item.IndexerId] = {
-            indexerId: item.IndexerId,
-            status: "complete",
-            resultCount: count,
-          };
-          indexerResultCountsRef.current.set(item.IndexerId, count);
-          trackedIndexerIdsRef.current.add(item.IndexerId);
+          for (const mirror of getResultMirrors(item)) {
+            const existing = cachedStatuses[mirror.IndexerId];
+            const count = (existing?.resultCount ?? 0) + 1;
+            cachedStatuses[mirror.IndexerId] = {
+              indexerId: mirror.IndexerId,
+              status: "complete",
+              resultCount: count,
+            };
+            indexerResultCountsRef.current.set(mirror.IndexerId, count);
+            trackedIndexerIdsRef.current.add(mirror.IndexerId);
+          }
         }
         setIndexerStatuses(cachedStatuses);
         setLoading(false);

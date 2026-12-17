@@ -161,4 +161,110 @@ describe("useFilteredResults", () => {
 
     fuzzySpy.mockRestore();
   });
+
+  it("computes live cross-filtered facetCounts and hides video facets on non-video results", () => {
+    const bookResults: JackettSearchResult[] = [
+      {
+        Title: "Clean Architecture (EPUB)",
+        Link: "magnet:?xt=book1",
+        InfoHash: "book1",
+        Seeders: 30,
+        Leechers: 2,
+        Size: 12_000_000,
+        IndexerId: "mam",
+        Year: 2017,
+        Details: "",
+        Category: [7020],
+        CategoryDesc: "Books/EBook",
+      },
+    ];
+
+    const { result: bookHook } = renderHook(() =>
+      useFilteredResults({
+        results: bookResults,
+        filter: "",
+        searchQuery: "clean architecture",
+        selectedIndexerFilters: [],
+        sortField: "Seeders",
+        sortDirection: "desc",
+      })
+    );
+
+    expect(bookHook.current.hasVideoFacets).toBe(false);
+    expect(bookHook.current.facetCounts.sizePreset.lt2).toBe(1);
+
+    const { result: videoHook } = renderHook(() =>
+      useFilteredResults({
+        results: sampleResults,
+        filter: "",
+        searchQuery: "linux",
+        selectedIndexerFilters: [],
+        sortField: "Seeders",
+        sortDirection: "desc",
+      })
+    );
+
+    expect(videoHook.current.hasVideoFacets).toBe(true);
+    expect(videoHook.current.facetCounts.qualities["2160p"]).toBe(1);
+    expect(videoHook.current.facetCounts.qualities["1080p"]).toBe(1);
+    expect(videoHook.current.facetCounts.codecs["HEVC"]).toBe(1);
+    expect(videoHook.current.facetCounts.freeleech).toBe(1);
+  });
+
+  it("promotes matching mirrors when filtering by indexer on grouped results", () => {
+    const grouped: JackettSearchResult = {
+      Title: "Dune.Part.Two.2024.2160p.REMUX.HEVC",
+      Link: "https://tracker-fl.example/1.torrent",
+      InfoHash: "sharedhash",
+      Seeders: 40,
+      Leechers: 3,
+      Size: 50_000_000_000,
+      IndexerId: "tracker-fl",
+      Year: 2024,
+      Details: "",
+      DownloadVolumeFactor: 0,
+      mirrors: [
+        {
+          Title: "Dune.Part.Two.2024.2160p.REMUX.HEVC",
+          Link: "https://tracker-fl.example/1.torrent",
+          InfoHash: "sharedhash",
+          Seeders: 40,
+          Leechers: 3,
+          Size: 50_000_000_000,
+          IndexerId: "tracker-fl",
+          Year: 2024,
+          Details: "",
+          DownloadVolumeFactor: 0,
+        },
+        {
+          Title: "Dune.Part.Two.2024.2160p.REMUX.HEVC",
+          Link: "https://tracker-fast.example/1.torrent",
+          InfoHash: "sharedhash",
+          Seeders: 300,
+          Leechers: 15,
+          Size: 50_000_000_000,
+          IndexerId: "tracker-fast",
+          Year: 2024,
+          Details: "",
+          DownloadVolumeFactor: 1,
+        },
+      ],
+    };
+
+    const { result } = renderHook(() =>
+      useFilteredResults({
+        results: [grouped],
+        filter: "",
+        searchQuery: "dune",
+        selectedIndexerFilters: ["tracker-fast"],
+        sortField: "Seeders",
+        sortDirection: "desc",
+      })
+    );
+
+    expect(result.current.totalResults).toBe(1);
+    expect(result.current.sortedResults[0]?.IndexerId).toBe("tracker-fast");
+    expect(result.current.sortedResults[0]?.Seeders).toBe(300);
+    expect(result.current.sortedResults[0]?.mirrors).toHaveLength(2);
+  });
 });

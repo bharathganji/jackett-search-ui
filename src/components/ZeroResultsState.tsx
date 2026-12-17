@@ -11,7 +11,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { TORZNAB_CATEGORIES } from "@/types/search";
+import { getTorznabCategoryLabel } from "@/types/search";
 
 interface ZeroResultsStateProps {
   query: string;
@@ -50,8 +50,7 @@ export function ZeroResultsState({
 
   const categoryLabels = useMemo(() => {
     if (selectedCategories.length === 0) return [];
-    const byId = new Map(TORZNAB_CATEGORIES.map((c) => [c.id, c.label]));
-    return selectedCategories.map((id) => byId.get(id) ?? `Category ${id}`);
+    return selectedCategories.map((id) => getTorznabCategoryLabel(id));
   }, [selectedCategories]);
 
   const scopeLabel =

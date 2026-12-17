@@ -788,3 +788,86 @@ describe("Wave 4 rich metadata, facets, and highlight helpers", () => {
     ).toBeLessThan(0);
   });
 });
+
+describe("Wave 6 negative exclusions and additive metadata normalization", () => {
+  it("excludes -term tokens in both fuzzy and exclusion-only queries", () => {
+    const items: JackettSearchResult[] = [
+      {
+        Title: "Dune.Part.Two.2024.2160p.BluRay.HEVC-GRP",
+        Link: "magnet:?xt=1",
+        InfoHash: "1",
+        Seeders: 100,
+        Leechers: 5,
+        Size: 10_000_000_000,
+        IndexerId: "1337x",
+        Year: 2024,
+        Details: "",
+      },
+      {
+        Title: "Dune.Part.Two.2024.HDCAM.x264-CAM",
+        Link: "magnet:?xt=2",
+        InfoHash: "2",
+        Seeders: 50,
+        Leechers: 10,
+        Size: 1_500_000_000,
+        IndexerId: "1337x",
+        Year: 2024,
+        Details: "",
+      },
+    ];
+
+    const filtered = advancedFuzzySearch(items, "dune -cam");
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]?.Title).toContain("BluRay");
+
+    const exclusionOnly = advancedFuzzySearch(items, "-cam");
+    expect(exclusionOnly).toHaveLength(1);
+    expect(exclusionOnly[0]?.Title).toContain("BluRay");
+  });
+
+  it("normalizes additive Wave 6 metadata and rejects non-http(s) Poster URLs", () => {
+    const normalized = normalizeSearchResult({
+      Title: "Rich Release",
+      Link: "https://example.com/a.torrent",
+      Seeders: 12,
+      Leechers: 3,
+      Size: 1000,
+      IndexerId: "tracker",
+      Details: "https://example.com/1",
+      Imdb: "tt15239678",
+      TMDb: 693134,
+      TVDBId: 12345,
+      Poster: "https://image.tmdb.org/t/p/w300/poster.jpg",
+      Files: 4,
+      MinimumRatio: 1.5,
+      MinimumSeedTime: 86400,
+      TrackerType: "private",
+      Description: "Full UHD release",
+    });
+
+    expect(normalized).not.toBeNull();
+    expect(normalized!.Imdb).toBe("tt15239678");
+    expect(normalized!.TMDb).toBe(693134);
+    expect(normalized!.TVDBId).toBe(12345);
+    expect(normalized!.Poster).toBe(
+      "https://image.tmdb.org/t/p/w300/poster.jpg"
+    );
+    expect(normalized!.Files).toBe(4);
+    expect(normalized!.MinimumRatio).toBe(1.5);
+    expect(normalized!.MinimumSeedTime).toBe(86400);
+    expect(normalized!.TrackerType).toBe("private");
+    expect(normalized!.Description).toBe("Full UHD release");
+
+    const unsafePoster = normalizeSearchResult({
+      Title: "Unsafe Poster",
+      Link: "https://example.com/b.torrent",
+      Seeders: 5,
+      Leechers: 1,
+      Size: 500,
+      IndexerId: "tracker",
+      Details: "",
+      Poster: "javascript:alert(1)",
+    });
+    expect(unsafePoster?.Poster).toBeNull();
+  });
+});

@@ -1,13 +1,23 @@
 import { memo } from "react";
 
-import { Bookmark, Check, ExternalLink } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  ExternalLink,
+  HardDriveDownload,
+  Loader2,
+  Magnet,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { buildProxiedTorrentUrl } from "@/lib/api";
 import {
   convertSizeToGB,
   formatRelativeAge,
+  getParsedRelease,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
+  getResultMirrors,
   getRowId,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
@@ -37,6 +47,10 @@ interface ResultsTableRowProps {
   onInspectDetails?:
     | ((result: JackettSearchResult, triggerEl: HTMLElement | null) => void)
     | undefined;
+  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  activeClientName?: string | undefined;
+  isSendingToClient?: boolean | undefined;
+  isSentToClient?: boolean | undefined;
 }
 
 export const ResultsTableRow = memo(function ResultsTableRow({
@@ -52,14 +66,25 @@ export const ResultsTableRow = memo(function ResultsTableRow({
   isSaved = false,
   onToggleSave,
   onInspectDetails,
+  onSendToClient,
+  activeClientName,
+  isSendingToClient = false,
+  isSentToClient = false,
 }: Readonly<ResultsTableRowProps>) {
   const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
   const downloadUrl = getPrimaryDownloadLink(result);
+  const proxiedDownloadUrl = downloadUrl
+    ? buildProxiedTorrentUrl(downloadUrl, result.Title)
+    : null;
   const isMagnetCopied = copiedType === "magnet";
   const safeDetailsUrl = getSafeUrl(result.Details);
   const relativeAge = formatRelativeAge(result.PublishDate);
   const isFreeleech = result.DownloadVolumeFactor === 0;
+  const parsed = getParsedRelease(result);
+  const mirrors = getResultMirrors(result);
+  const extraMirrorCount = mirrors.length - 1;
+  const canSend = Boolean(onSendToClient && (magnetUri || downloadUrl));
 
   return (
     <>
@@ -97,7 +122,8 @@ export const ResultsTableRow = memo(function ResultsTableRow({
           {(relativeAge ||
             result.CategoryDesc ||
             result.Year ||
-            isFreeleech) && (
+            isFreeleech ||
+            parsed.badges.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               {relativeAge && (
                 <span
@@ -117,6 +143,14 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                   {result.Year}
                 </span>
               )}
+              {parsed.badges.map((badge) => (
+                <span
+                  key={badge}
+                  className="px-1.5 py-0 rounded bg-primary/10 text-primary/90 font-mono text-[10px] font-semibold"
+                >
+                  {badge}
+                </span>
+              ))}
               {isFreeleech && (
                 <span className="px-1.5 py-0 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-500/30">
                   Freeleech
@@ -146,9 +180,45 @@ export const ResultsTableRow = memo(function ResultsTableRow({
         </span>
       </td>
 
-      {/* Download / Magnet & Bookmark Actions */}
+      {/* Download / Magnet, Send to Client & Bookmark Actions */}
       <td className="w-[13%] py-3 px-1 align-middle text-center">
-        <div className="flex items-center justify-center gap-1.5">
+        <div className="flex items-center justify-center gap-1">
+          {canSend && onSendToClient && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              disabled={isSendingToClient}
+              aria-label={
+                isSentToClient
+                  ? `Sent ${result.Title} to ${activeClientName ?? "download client"}`
+                  : `Send ${result.Title} to ${activeClientName ?? "download client"}`
+              }
+              title={
+                isSentToClient
+                  ? `Queued in ${activeClientName ?? "download client"}`
+                  : `Send to ${activeClientName ?? "download client"}`
+              }
+              className={`h-8 w-8 rounded-full transition-all duration-200 shadow-sm border ${
+                isSentToClient
+                  ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-600 dark:text-emerald-400"
+                  : "bg-primary/10 border-primary/30 text-primary hover:scale-110 hover:bg-primary hover:text-primary-foreground"
+              }`}
+              onClick={() => onSendToClient(result)}
+            >
+              {isSendingToClient ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : isSentToClient ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <HardDriveDownload className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </Button>
+          )}
+
           {magnetUri ? (
             <>
               <Button
@@ -160,7 +230,8 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                     ? "Magnet link copied to clipboard"
                     : `Copy magnet link for ${result.Title}`
                 }
-                className={`h-9 w-9 rounded-full transition-all duration-200 shadow-sm border ${
+                title="Copy magnet link"
+                className={`h-8 w-8 rounded-full transition-all duration-200 shadow-sm border ${
                   isMagnetCopied
                     ? "bg-emerald-500/15 border-emerald-500/50 text-emerald-600 dark:text-emerald-400 scale-105"
                     : "bg-background border-border hover:scale-110 hover:bg-primary hover:text-primary-foreground"
@@ -169,29 +240,43 @@ export const ResultsTableRow = memo(function ResultsTableRow({
               >
                 {isMagnetCopied ? (
                   <Check
-                    className="h-4 w-4 animate-in zoom-in-50 duration-200"
+                    className="h-3.5 w-3.5 animate-in zoom-in-50 duration-200"
                     aria-hidden="true"
                   />
                 ) : (
                   <DownloadLinkIcon link={magnetUri} />
                 )}
               </Button>
+              <Button
+                asChild
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-full border border-transparent text-muted-foreground hover:text-primary hover:bg-primary/10"
+              >
+                <a
+                  href={magnetUri}
+                  aria-label={`Open magnet link for ${result.Title}`}
+                  title="Open in local torrent app"
+                >
+                  <Magnet className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </Button>
               <span className="sr-only" aria-live="polite">
                 {isMagnetCopied ? "Magnet link copied to clipboard" : ""}
               </span>
             </>
-          ) : downloadUrl ? (
+          ) : proxiedDownloadUrl && downloadUrl ? (
             <Button
               asChild
               variant="secondary"
               size="icon"
-              className="h-9 w-9 rounded-full transition-all duration-200 shadow-sm border bg-background border-border hover:scale-110 hover:bg-primary hover:text-primary-foreground"
+              className="h-8 w-8 rounded-full transition-all duration-200 shadow-sm border bg-background border-border hover:scale-110 hover:bg-primary hover:text-primary-foreground"
             >
               <a
-                href={downloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                href={proxiedDownloadUrl}
+                download
                 aria-label={`Download torrent for ${result.Title}`}
+                title="Download .torrent"
               >
                 <DownloadLinkIcon link={downloadUrl} />
               </a>
@@ -203,7 +288,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
               size="icon"
               disabled
               aria-label={`Download unavailable for ${result.Title}`}
-              className="h-9 w-9 rounded-full shadow-sm border bg-background border-border"
+              className="h-8 w-8 rounded-full shadow-sm border bg-background border-border"
             >
               <DownloadLinkIcon link={result.Link} />
             </Button>
@@ -221,14 +306,14 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                   : `Save ${result.Title}`
               }
               onClick={() => onToggleSave(result)}
-              className={`h-9 w-9 rounded-full transition-all border ${
+              className={`h-8 w-8 rounded-full transition-all border ${
                 isSaved
                   ? "bg-primary/15 border-primary/40 text-primary"
                   : "border-transparent text-muted-foreground hover:text-primary hover:bg-primary/10"
               }`}
             >
               <Bookmark
-                className={`h-4 w-4 ${isSaved ? "fill-current" : ""}`}
+                className={`h-3.5 w-3.5 ${isSaved ? "fill-current" : ""}`}
                 aria-hidden="true"
               />
             </Button>
@@ -244,7 +329,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
               asChild
               variant="default"
               size="icon"
-              className="h-9 w-9 rounded-full transition-all duration-200 shadow-md bg-primary/90 hover:bg-primary text-primary-foreground hover:scale-110"
+              className="h-8 w-8 rounded-full transition-all duration-200 shadow-md bg-primary/90 hover:bg-primary text-primary-foreground hover:scale-110"
             >
               <a
                 href={safeDetailsUrl}
@@ -252,7 +337,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                 rel="noopener noreferrer"
                 aria-label={`Open source details for ${result.Title}`}
               >
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             </Button>
           ) : (
@@ -262,22 +347,35 @@ export const ResultsTableRow = memo(function ResultsTableRow({
               size="icon"
               disabled
               aria-label={`Source details unavailable for ${result.Title}`}
-              className="h-9 w-9 rounded-full shadow-md bg-primary/90 text-primary-foreground"
+              className="h-8 w-8 rounded-full shadow-md bg-primary/90 text-primary-foreground"
             >
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           )}
         </div>
       </td>
 
-      {/* Indexer */}
+      {/* Indexer & Multi-Tracker Mirror Badge */}
       <td className="w-[10%] py-3 pl-2 pr-4 align-middle text-right">
-        <span
-          className="block truncate text-xs text-muted-foreground/80 font-medium group-hover:text-primary transition-colors w-full"
-          title={result.IndexerId}
-        >
-          {result.IndexerId}
-        </span>
+        <div className="flex flex-col items-end gap-0.5">
+          <span
+            className="block truncate text-xs text-muted-foreground/80 font-medium group-hover:text-primary transition-colors w-full"
+            title={result.IndexerId}
+          >
+            {result.IndexerId}
+          </span>
+          {extraMirrorCount > 0 && (
+            <button
+              type="button"
+              onClick={(e) => onInspectDetails?.(result, e.currentTarget)}
+              className="inline-flex items-center rounded-full bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 px-1.5 py-0 text-[10px] font-semibold transition-colors whitespace-nowrap"
+              title={`Available on ${mirrors.length} trackers — click to compare`}
+            >
+              +{extraMirrorCount}{" "}
+              {extraMirrorCount === 1 ? "tracker" : "trackers"}
+            </button>
+          )}
+        </div>
       </td>
     </>
   );

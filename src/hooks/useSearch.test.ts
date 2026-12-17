@@ -83,7 +83,7 @@ describe("useSearch", () => {
     expect(selectedIndexers).toEqual(["z-tracker", "a-tracker"]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "https://api.example.com/search/multiple?query=ubuntu"
+      "https://api.example.com/search/multiple?query=ubuntu&include_mirrors=true"
     );
 
     // Normalized lowercase `year` -> `Year`
@@ -667,7 +667,7 @@ describe("useSearch", () => {
     });
     await waitFor(() => expect(setLoading).toHaveBeenLastCalledWith(false));
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "https://api.example.com/search?query=dune&categories=2000"
+      "https://api.example.com/search?query=dune&categories=2000&include_mirrors=true"
     );
 
     // Different category must miss cache and call backend with categories=5000
@@ -676,7 +676,7 @@ describe("useSearch", () => {
     });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(fetchMock.mock.calls[1]?.[0]).toBe(
-      "https://api.example.com/search?query=dune&categories=5000"
+      "https://api.example.com/search?query=dune&categories=5000&include_mirrors=true"
     );
 
     // retryFailedIndexers sends force=true and forwards categories

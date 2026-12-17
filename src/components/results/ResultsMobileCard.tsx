@@ -1,13 +1,23 @@
 import { memo } from "react";
 
-import { Bookmark, Check, ExternalLink } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  ExternalLink,
+  HardDriveDownload,
+  Loader2,
+  Magnet,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { buildProxiedTorrentUrl } from "@/lib/api";
 import {
   convertSizeToGB,
   formatRelativeAge,
+  getParsedRelease,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
+  getResultMirrors,
   getRowId,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
@@ -32,6 +42,10 @@ interface ResultsMobileCardProps {
   onInspectDetails?:
     | ((result: JackettSearchResult, triggerEl: HTMLElement | null) => void)
     | undefined;
+  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  activeClientName?: string | undefined;
+  isSendingToClient?: boolean | undefined;
+  isSentToClient?: boolean | undefined;
 }
 
 export const ResultsMobileCard = memo(function ResultsMobileCard({
@@ -47,14 +61,25 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
   isSaved = false,
   onToggleSave,
   onInspectDetails,
+  onSendToClient,
+  activeClientName,
+  isSendingToClient = false,
+  isSentToClient = false,
 }: ResultsMobileCardProps) {
   const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
   const downloadUrl = getPrimaryDownloadLink(result);
+  const proxiedDownloadUrl = downloadUrl
+    ? buildProxiedTorrentUrl(downloadUrl, result.Title)
+    : null;
   const isMagnetCopied = copiedType === "magnet";
   const safeDetailsUrl = getSafeUrl(result.Details);
   const relativeAge = formatRelativeAge(result.PublishDate);
   const isFreeleech = result.DownloadVolumeFactor === 0;
+  const parsed = getParsedRelease(result);
+  const mirrors = getResultMirrors(result);
+  const extraMirrorCount = mirrors.length - 1;
+  const canSend = Boolean(onSendToClient && (magnetUri || downloadUrl));
 
   return (
     <div
@@ -141,19 +166,74 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
               {result.CategoryDesc}
             </span>
           )}
+          {parsed.badges.map((badge) => (
+            <span
+              key={badge}
+              className="flex-shrink-0 bg-primary/10 px-2 py-0.5 rounded-full text-primary/90 font-mono text-[10px] font-semibold"
+            >
+              {badge}
+            </span>
+          ))}
           {isFreeleech && (
             <span className="flex-shrink-0 bg-emerald-500/15 px-2 py-0.5 rounded-full text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-500/30">
               Freeleech
             </span>
           )}
         </div>
-        <div className="truncate text-xs font-medium text-muted-foreground/90 ml-auto">
-          {result.IndexerId}
+        <div className="flex items-center gap-1.5 ml-auto">
+          <span className="truncate text-xs font-medium text-muted-foreground/90">
+            {result.IndexerId}
+          </span>
+          {extraMirrorCount > 0 && (
+            <button
+              type="button"
+              onClick={(e) => onInspectDetails?.(result, e.currentTarget)}
+              className="inline-flex items-center rounded-full bg-primary/10 text-primary border border-primary/25 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap"
+            >
+              +{extraMirrorCount}{" "}
+              {extraMirrorCount === 1 ? "tracker" : "trackers"}
+            </button>
+          )}
         </div>
       </div>
 
       {/* Actions (44px Minimum Touch Targets) */}
-      <div className="flex gap-2 pt-1">
+      <div className="flex flex-wrap gap-2 pt-1">
+        {canSend && onSendToClient && (
+          <Button
+            type="button"
+            variant={isSentToClient ? "secondary" : "default"}
+            size="sm"
+            disabled={isSendingToClient}
+            aria-label={
+              isSentToClient
+                ? `Sent ${result.Title} to ${activeClientName ?? "download client"}`
+                : `Send ${result.Title} to ${activeClientName ?? "download client"}`
+            }
+            className={`min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm flex-1 min-w-[110px] ${
+              isSentToClient
+                ? "bg-emerald-600 hover:bg-emerald-600 text-white"
+                : ""
+            }`}
+            onClick={() => onSendToClient(result)}
+          >
+            {isSendingToClient ? (
+              <Loader2
+                className="h-4 w-4 mr-1.5 animate-spin"
+                aria-hidden="true"
+              />
+            ) : isSentToClient ? (
+              <Check className="h-4 w-4 mr-1.5" aria-hidden="true" />
+            ) : (
+              <HardDriveDownload
+                className="h-4 w-4 mr-1.5"
+                aria-hidden="true"
+              />
+            )}
+            <span>{isSentToClient ? "Queued" : "Send"}</span>
+          </Button>
+        )}
+
         {safeDetailsUrl !== "#" ? (
           <Button
             asChild
@@ -186,38 +266,54 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
         )}
 
         {magnetUri ? (
-          <Button
-            type="button"
-            variant={isMagnetCopied ? "default" : "secondary"}
-            size="sm"
-            aria-label={
-              isMagnetCopied
-                ? "Magnet copied to clipboard"
-                : `Copy magnet link for ${result.Title}`
-            }
-            className={`min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 ${
-              isMagnetCopied
-                ? "bg-emerald-600 hover:bg-emerald-600 text-white"
-                : "hover:bg-primary hover:text-primary-foreground border border-border/60"
-            }`}
-            onClick={() => onCopy("magnet", magnetUri, rowId)}
-          >
-            {isMagnetCopied ? (
-              <>
-                <Check
-                  className="h-4 w-4 mr-1.5 animate-in zoom-in-50"
-                  aria-hidden="true"
-                />
-                <span>Copied!</span>
-              </>
-            ) : (
-              <>
-                <DownloadLinkIcon link={magnetUri} />
-                <span className="ml-1.5">Magnet</span>
-              </>
-            )}
-          </Button>
-        ) : downloadUrl ? (
+          <>
+            <Button
+              type="button"
+              variant={isMagnetCopied ? "default" : "secondary"}
+              size="sm"
+              aria-label={
+                isMagnetCopied
+                  ? "Magnet copied to clipboard"
+                  : `Copy magnet link for ${result.Title}`
+              }
+              className={`min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 ${
+                isMagnetCopied
+                  ? "bg-emerald-600 hover:bg-emerald-600 text-white"
+                  : "hover:bg-primary hover:text-primary-foreground border border-border/60"
+              }`}
+              onClick={() => onCopy("magnet", magnetUri, rowId)}
+            >
+              {isMagnetCopied ? (
+                <>
+                  <Check
+                    className="h-4 w-4 mr-1.5 animate-in zoom-in-50"
+                    aria-hidden="true"
+                  />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <DownloadLinkIcon link={magnetUri} />
+                  <span className="ml-1.5">Magnet</span>
+                </>
+              )}
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="icon"
+              className="min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 border-border/70"
+            >
+              <a
+                href={magnetUri}
+                aria-label={`Open magnet link for ${result.Title}`}
+                title="Open in local torrent app"
+              >
+                <Magnet className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </Button>
+          </>
+        ) : proxiedDownloadUrl && downloadUrl ? (
           <Button
             asChild
             variant="secondary"
@@ -225,9 +321,8 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
             className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 hover:bg-primary hover:text-primary-foreground border border-border/60"
           >
             <a
-              href={downloadUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={proxiedDownloadUrl}
+              download
               aria-label={`Download torrent for ${result.Title}`}
             >
               <DownloadLinkIcon link={downloadUrl} />

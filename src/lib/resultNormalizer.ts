@@ -138,6 +138,77 @@ export function normalizeSearchResult(
       : null;
   }
 
+  // Additive Jackett metadata fields
+  if (record.Imdb !== undefined) {
+    if (
+      typeof record.Imdb === "number" &&
+      Number.isInteger(record.Imdb) &&
+      record.Imdb > 0
+    ) {
+      normalized.Imdb = record.Imdb;
+    } else if (typeof record.Imdb === "string") {
+      const trimmedImdb = record.Imdb.trim();
+      if (/^tt\d{5,}$/i.test(trimmedImdb)) {
+        normalized.Imdb = trimmedImdb.toLowerCase();
+      } else if (/^\d{5,}$/.test(trimmedImdb)) {
+        normalized.Imdb = Number(trimmedImdb);
+      } else {
+        normalized.Imdb = null;
+      }
+    } else {
+      normalized.Imdb = null;
+    }
+  }
+
+  if (record.TMDb !== undefined) {
+    const parsed = parseFiniteNumber(record.TMDb);
+    normalized.TMDb =
+      parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  if (record.TVDBId !== undefined) {
+    const parsed = parseFiniteNumber(record.TVDBId);
+    normalized.TVDBId =
+      parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  if (record.Poster !== undefined) {
+    normalized.Poster = isValidHttpUrl(record.Poster)
+      ? record.Poster.trim()
+      : null;
+  }
+
+  if (record.Files !== undefined) {
+    const parsed = parseFiniteNumber(record.Files);
+    normalized.Files =
+      parsed !== null && Number.isInteger(parsed) && parsed >= 0
+        ? parsed
+        : null;
+  }
+
+  if (record.MinimumRatio !== undefined) {
+    const parsed = parseFiniteNumber(record.MinimumRatio);
+    normalized.MinimumRatio = parsed !== null && parsed >= 0 ? parsed : null;
+  }
+
+  if (record.MinimumSeedTime !== undefined) {
+    const parsed = parseFiniteNumber(record.MinimumSeedTime);
+    normalized.MinimumSeedTime =
+      parsed !== null && parsed >= 0 ? Math.floor(parsed) : null;
+  }
+
+  if (typeof record.TrackerType === "string" && record.TrackerType.trim()) {
+    normalized.TrackerType = record.TrackerType.trim();
+  } else if (record.TrackerType === null) {
+    normalized.TrackerType = null;
+  }
+
+  if (typeof record.Description === "string" && record.Description.trim()) {
+    normalized.Description = record.Description.trim();
+  } else if (record.Description === null) {
+    normalized.Description = null;
+  }
+
   return normalized;
 }
 

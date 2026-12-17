@@ -14,12 +14,15 @@ import {
 import {
   ArrowUp,
   Bookmark,
+  BookmarkPlus,
   Check,
   Copy,
   Download,
+  HardDriveDownload,
   Keyboard,
   Link2,
   Loader2,
+  Scale,
   Search,
   Sparkles,
   X,
@@ -43,11 +46,12 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import {
+  countActiveFacetFilters,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
   getResultKey,
   getRowId,
-  hasActiveFacetFilters,
+  parseFilterQuery,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
 import {
@@ -57,11 +61,21 @@ import {
   type StructuredFacetFilters,
 } from "@/types/search";
 
-import { useFilteredResults } from "../hooks/useFilteredResults";
+import {
+  HDR_FACET_OPTIONS,
+  SOURCE_FACET_OPTIONS,
+  useFilteredResults,
+} from "../hooks/useFilteredResults";
 import { EmptyFilterState } from "./EmptyFilterState";
 import { ResultsMobileCard } from "./results/ResultsMobileCard";
 import { ResultsTableHeader } from "./results/ResultsTableHeader";
 import { type CopiedAction, ResultsTableRow } from "./results/ResultsTableRow";
+
+const CompareTorrentsModal = lazy(() =>
+  import("./CompareTorrentsModal").then((m) => ({
+    default: m.CompareTorrentsModal,
+  }))
+);
 
 const KeyboardShortcutsModal = lazy(() =>
   import("./KeyboardShortcutsModal").then((m) => ({
@@ -101,6 +115,13 @@ interface ResultsTableProps {
   onBulkCopyMagnets?: (results: JackettSearchResult[]) => void;
   onExportMagnetsTxt?: (results: JackettSearchResult[]) => void;
   onCopySearchLink?: () => Promise<boolean>;
+  onSaveSearch?: ((name: string) => void) | undefined;
+  // Remote download client bridge
+  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onBulkSendToClient?: ((results: JackettSearchResult[]) => void) | undefined;
+  activeClientName?: string | undefined;
+  sendingKeys?: Set<string> | undefined;
+  sentKeys?: Set<string> | undefined;
 }
 
 const MOBILE_SORT_OPTIONS: SortOption[] = [
@@ -201,6 +222,12 @@ export const ResultsTable = memo(function ResultsTable({
   onBulkCopyMagnets,
   onExportMagnetsTxt,
   onCopySearchLink,
+  onSaveSearch,
+  onSendToClient,
+  onBulkSendToClient,
+  activeClientName,
+  sendingKeys,
+  sentKeys,
 }: ResultsTableProps) {
   const headingId = useId();
   const { announcePolite } = useAnnouncer();
@@ -258,6 +285,7 @@ export const ResultsTable = memo(function ResultsTable({
   // Roving Active Row & Modals/Drawers State
   const [activeRowIndex, setActiveRowIndex] = useState<number | null>(null);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [showCompareModal, setShowCompareModal] = useState(false);
   const [inspectedResult, setInspectedResult] =
     useState<JackettSearchResult | null>(null);
   const [drawerRestoreEl, setDrawerRestoreEl] = useState<HTMLElement | null>(
@@ -266,6 +294,9 @@ export const ResultsTable = memo(function ResultsTable({
   const [shortcutsRestoreEl, setShortcutsRestoreEl] =
     useState<HTMLElement | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [savingSearch, setSavingSearch] = useState(false);
+  const [saveSearchName, setSaveSearchName] = useState("");
+  const [searchSaved, setSearchSaved] = useState(false);
 
   // Viewport & Scroll State
   const [isMobile, setIsMobile] = useState(
@@ -276,6 +307,8 @@ export const ResultsTable = memo(function ResultsTable({
   const mobileVirtuosoRef = useRef<VirtuosoHandle>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const shortcutsBtnRef = useRef<HTMLButtonElement>(null);
+  const compareBtnRef = useRef<HTMLButtonElement>(null);
+  const mobileSelectAllRef = useRef<HTMLInputElement>(null);
 
   // Micro-interaction: Granular copied state
   const [copiedAction, setCopiedAction] = useState<CopiedAction | null>(null);
@@ -307,27 +340,67 @@ export const ResultsTable = memo(function ResultsTable({
   );
 
   // Filtered & Sorted Full Dataset Virtualization
-  const { sortedResults, totalResults, availableYears, hasFreeleech } =
-    useFilteredResults({
-      results,
-      filter: deferredFilter,
-      searchQuery,
-      selectedIndexerFilters,
-      sortField,
-      sortDirection,
-      facets,
-    });
+  const {
+    sortedResults,
+    totalResults,
+    availableYears,
+    hasFreeleech,
+    hasVideoFacets,
+    facetCounts,
+  } = useFilteredResults({
+    results,
+    filter: deferredFilter,
+    searchQuery,
+    selectedIndexerFilters,
+    sortField,
+    sortDirection,
+    facets,
+  });
 
   const hasPublishDates = useMemo(
     () => results.some((r) => Boolean(r.PublishDate)),
     [results]
   );
 
-  const hasFacets = hasActiveFacetFilters(facets);
+  const activeFacetCount = countActiveFacetFilters(facets);
+  const hasFacets = activeFacetCount > 0;
   const isAnyFilterActive =
     filterInput.trim().length > 0 ||
     selectedIndexerFilters.length > 0 ||
     hasFacets;
+
+  const parsedFilter = useMemo(
+    () => parseFilterQuery(filterInput),
+    [filterInput]
+  );
+
+  const showVideoFacetGroups =
+    hasVideoFacets ||
+    facets.qualities.length > 0 ||
+    facets.codecs.length > 0 ||
+    facets.sources.length > 0 ||
+    facets.hdr.length > 0;
+
+  const mobileSortLabel =
+    MOBILE_SORT_OPTIONS.find((opt) => opt.key === sortField)?.label ??
+    sortField;
+
+  const handleRemoveExcludedTerm = useCallback(
+    (termToRemove: string) => {
+      const lower = termToRemove.toLowerCase();
+      const tokens = filterInput.trim().split(/\s+/);
+      const next = tokens
+        .filter((tok) => {
+          if (tok.startsWith("-") && tok.length > 1) {
+            return tok.slice(1).toLowerCase() !== lower;
+          }
+          return true;
+        })
+        .join(" ");
+      setFilterInput(next);
+    },
+    [filterInput, setFilterInput]
+  );
 
   // Keep activeRowIndex valid when sortedResults shrinks
   useEffect(() => {
@@ -368,6 +441,12 @@ export const ResultsTable = memo(function ResultsTable({
     sortedResults.length > 0 && selectedVisibleCount === sortedResults.length;
   const someVisibleSelected =
     selectedVisibleCount > 0 && selectedVisibleCount < sortedResults.length;
+
+  useEffect(() => {
+    if (mobileSelectAllRef.current) {
+      mobileSelectAllRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
 
   const handleToggleSelectAll = useCallback(() => {
     if (allVisibleSelected) {
@@ -549,7 +628,7 @@ export const ResultsTable = memo(function ResultsTable({
       }
 
       // Skip shortcuts when modals/drawers are open
-      if (showShortcutsModal || inspectedResult) return;
+      if (showShortcutsModal || showCompareModal || inspectedResult) return;
 
       // Ignore single-key shortcuts when typing in inputs/textareas/selects/contenteditable
       if (isEditableTarget(e.target)) return;
@@ -698,6 +777,7 @@ export const ResultsTable = memo(function ResultsTable({
     onToggleSave,
     results.length,
     rowKeys,
+    showCompareModal,
     showShortcutsModal,
     sortedResults,
   ]);
@@ -780,20 +860,28 @@ export const ResultsTable = memo(function ResultsTable({
           isSaved={savedKeys?.has(getResultKey(result)) ?? false}
           onToggleSave={onToggleSave}
           onInspectDetails={handleInspectDetails}
+          onSendToClient={onSendToClient}
+          activeClientName={activeClientName}
+          isSendingToClient={sendingKeys?.has(getRowId(result)) ?? false}
+          isSentToClient={sentKeys?.has(getRowId(result)) ?? false}
         />
       );
     },
     [
+      activeClientName,
       copiedAction,
       deferredFilter,
       handleInspectDetails,
       handleRowCopy,
       handleToggleRowSelect,
+      onSendToClient,
       onToggleSave,
       rowKeys,
       savedKeys,
       searchQuery,
       selectedKeys,
+      sendingKeys,
+      sentKeys,
     ]
   );
 
@@ -820,21 +908,29 @@ export const ResultsTable = memo(function ResultsTable({
             isSaved={savedKeys?.has(getResultKey(result)) ?? false}
             onToggleSave={onToggleSave}
             onInspectDetails={handleInspectDetails}
+            onSendToClient={onSendToClient}
+            activeClientName={activeClientName}
+            isSendingToClient={sendingKeys?.has(getRowId(result)) ?? false}
+            isSentToClient={sentKeys?.has(getRowId(result)) ?? false}
           />
         </div>
       );
     },
     [
+      activeClientName,
       copiedAction,
       deferredFilter,
       handleInspectDetails,
       handleRowCopy,
       handleToggleRowSelect,
+      onSendToClient,
       onToggleSave,
       rowKeys,
       savedKeys,
       searchQuery,
       selectedKeys,
+      sendingKeys,
+      sentKeys,
     ]
   );
 
@@ -853,7 +949,10 @@ export const ResultsTable = memo(function ResultsTable({
     });
   };
 
-  const handleToggleTag = (field: "qualities" | "codecs", tag: string) => {
+  const handleToggleTag = (
+    field: "qualities" | "codecs" | "sources" | "hdr",
+    tag: string
+  ) => {
     setFacets((prev) => {
       const current = prev[field];
       const next = current.includes(tag)
@@ -956,6 +1055,35 @@ export const ResultsTable = memo(function ResultsTable({
                   </span>
                 )}
 
+                {onSaveSearch && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSaveSearchName(searchQuery.trim() || "Saved search");
+                      setSavingSearch((prev) => !prev);
+                    }}
+                    className="h-7 px-2.5 text-[11px] font-semibold rounded-full gap-1.5 border-border/70"
+                  >
+                    {searchSaved ? (
+                      <>
+                        <Check
+                          className="h-3 w-3 text-emerald-600 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
+                        <span>Saved</span>
+                      </>
+                    ) : (
+                      <>
+                        <BookmarkPlus className="h-3 w-3" aria-hidden="true" />
+                        <span className="hidden sm:inline">Save search</span>
+                        <span className="sm:hidden">Save</span>
+                      </>
+                    )}
+                  </Button>
+                )}
+
                 {onCopySearchLink && (
                   <Button
                     type="button"
@@ -1002,12 +1130,55 @@ export const ResultsTable = memo(function ResultsTable({
               </div>
             </div>
 
+            {/* Inline Save Search Recipe Form */}
+            {savingSearch && onSaveSearch && (
+              <form
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = saveSearchName.trim();
+                  if (!trimmed) return;
+                  onSaveSearch(trimmed);
+                  setSavingSearch(false);
+                  setSearchSaved(true);
+                  setTimeout(() => setSearchSaved(false), 1600);
+                }}
+              >
+                <Input
+                  type="text"
+                  value={saveSearchName}
+                  onChange={(e) => setSaveSearchName(e.target.value)}
+                  placeholder="Name this search recipe..."
+                  aria-label="Saved search name"
+                  className="h-8 flex-1 min-w-[160px] text-xs bg-background"
+                  autoFocus
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={!saveSearchName.trim()}
+                  className="h-8 px-3 text-xs font-semibold rounded-full"
+                >
+                  Save recipe
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2.5 text-xs rounded-full"
+                  onClick={() => setSavingSearch(false)}
+                >
+                  Cancel
+                </Button>
+              </form>
+            )}
+
             {/* Controls Row: Fuzzy Filter & Clear All Button */}
             <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 items-center">
               <div className="relative w-full group">
                 <Input
                   ref={filterInputRef}
-                  placeholder="Fuzzy filter (e.g. '720p', 'hevc', 'repack')..."
+                  placeholder="Fuzzy filter (e.g. '1080p', 'hevc', '-cam')..."
                   value={filterInput}
                   onChange={(e) => setFilterInput(e.target.value)}
                   aria-label="Fuzzy filter search results"
@@ -1060,195 +1231,308 @@ export const ResultsTable = memo(function ResultsTable({
               )}
             </div>
 
-            {/* Structured Facet Toolbar Row */}
-            <div
-              role="group"
-              aria-label="Structured torrent filters"
-              className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 sm:flex-wrap sm:overflow-visible"
-            >
-              {/* Health / Seeders */}
-              <button
-                type="button"
-                aria-pressed={facets.hideDead}
-                onClick={() =>
-                  setFacets((prev) => ({ ...prev, hideDead: !prev.hideDead }))
-                }
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                  facets.hideDead
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                }`}
+            {/* Removable -term Exclusion Pills */}
+            {parsedFilter.exclusions.length > 0 && (
+              <div
+                aria-label="Excluded filter terms"
+                className="flex flex-wrap items-center gap-1.5"
               >
-                Hide dead
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={facets.minSeeders !== null}
-                onClick={handleCycleMinSeeders}
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                  facets.minSeeders !== null
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                }`}
-              >
-                {facets.minSeeders !== null
-                  ? `Min seeds: ${facets.minSeeders}+`
-                  : "Min seeds"}
-              </button>
-
-              <span
-                aria-hidden="true"
-                className="mx-1 h-4 w-px bg-border/60 shrink-0"
-              />
-
-              {/* Size presets */}
-              {SIZE_PRESETS.map(({ key, label }) => {
-                const active = facets.sizePreset === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      setFacets((prev) => ({
-                        ...prev,
-                        sizePreset: prev.sizePreset === key ? null : key,
-                      }))
-                    }
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-
-              <span
-                aria-hidden="true"
-                className="mx-1 h-4 w-px bg-border/60 shrink-0"
-              />
-
-              {/* Quality & Codec chips */}
-              {QUALITY_CHIPS.map((q) => {
-                const active = facets.qualities.includes(q);
-                return (
-                  <button
-                    key={q}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleToggleTag("qualities", q)}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                    }`}
-                  >
-                    {q}
-                  </button>
-                );
-              })}
-
-              {CODEC_CHIPS.map((c) => {
-                const active = facets.codecs.includes(c);
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleToggleTag("codecs", c)}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                    }`}
-                  >
-                    {c}
-                  </button>
-                );
-              })}
-
-              {(hasFreeleech || facets.freeleechOnly) && (
-                <>
+                <span className="text-[11px] font-semibold text-muted-foreground">
+                  Excluding:
+                </span>
+                {parsedFilter.exclusions.map((term) => (
                   <span
-                    aria-hidden="true"
-                    className="mx-1 h-4 w-px bg-border/60 shrink-0"
-                  />
-                  <button
-                    type="button"
-                    aria-pressed={facets.freeleechOnly}
-                    onClick={() =>
-                      setFacets((prev) => ({
-                        ...prev,
-                        freeleechOnly: !prev.freeleechOnly,
-                      }))
-                    }
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                      facets.freeleechOnly
-                        ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                        : "bg-background text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/10"
-                    }`}
+                    key={term}
+                    className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 text-destructive px-2 py-0.5 text-[11px] font-semibold font-mono"
                   >
-                    Freeleech
-                  </button>
-                </>
+                    -{term}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveExcludedTerm(term)}
+                      aria-label={`Remove exclusion -${term}`}
+                      className="rounded-full p-0.5 hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Structured Facet Toolbar Row with Pinned Active Count Pill */}
+            <div className="flex items-center gap-2">
+              {activeFacetCount > 0 && (
+                <span
+                  aria-label={`${activeFacetCount} active facet ${activeFacetCount === 1 ? "filter" : "filters"}`}
+                  className="shrink-0 inline-flex items-center rounded-full bg-primary text-primary-foreground px-2.5 py-1 text-[11px] font-bold font-mono tabular-nums shadow-xs"
+                >
+                  {activeFacetCount} active
+                </span>
               )}
 
-              {availableYears.length > 0 && (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="mx-1 h-4 w-px bg-border/60 shrink-0"
-                  />
-                  <select
-                    aria-label="Filter by year"
-                    value={facets.year !== null ? String(facets.year) : ""}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setFacets((prev) => ({
-                        ...prev,
-                        year: val ? Number(val) : null,
-                      }));
-                    }}
-                    className="shrink-0 rounded-full border border-border/70 bg-background py-1 pl-2.5 pr-6 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
-                  >
-                    <option value="">All Years</option>
-                    {availableYears.map((yr) => (
-                      <option key={yr} value={String(yr)}>
-                        Year: {yr}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
+              <div
+                role="group"
+                aria-label="Structured torrent filters"
+                className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 sm:flex-wrap sm:overflow-visible flex-1 min-w-0"
+              >
+                {/* Health / Seeders */}
+                <button
+                  type="button"
+                  aria-pressed={facets.hideDead}
+                  onClick={() =>
+                    setFacets((prev) => ({
+                      ...prev,
+                      hideDead: !prev.hideDead,
+                    }))
+                  }
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                    facets.hideDead
+                      ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                      : facetCounts.hideDead === 0
+                        ? "bg-background text-foreground/50 border-border/50 hover:bg-secondary/60"
+                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                  }`}
+                >
+                  Hide dead ({facetCounts.hideDead})
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={facets.minSeeders !== null}
+                  onClick={handleCycleMinSeeders}
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                    facets.minSeeders !== null
+                      ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                      : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                  }`}
+                >
+                  {facets.minSeeders !== null
+                    ? `Min seeds: ${facets.minSeeders}+ (${facetCounts.minSeeders[facets.minSeeders] ?? 0})`
+                    : "Min seeds"}
+                </button>
+
+                <span
+                  aria-hidden="true"
+                  className="mx-1 h-4 w-px bg-border/60 shrink-0"
+                />
+
+                {/* Size presets */}
+                {SIZE_PRESETS.map(({ key, label }) => {
+                  const active = facets.sizePreset === key;
+                  const count = facetCounts.sizePreset[key] ?? 0;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={count === 0 && !active}
+                      onClick={() =>
+                        setFacets((prev) => ({
+                          ...prev,
+                          sizePreset: prev.sizePreset === key ? null : key,
+                        }))
+                      }
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                        active
+                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                          : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                      }`}
+                    >
+                      {label} ({count})
+                    </button>
+                  );
+                })}
+
+                {/* Video Facet Groups (hidden for non-video results unless active) */}
+                {showVideoFacetGroups && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="mx-1 h-4 w-px bg-border/60 shrink-0"
+                    />
+
+                    {QUALITY_CHIPS.map((q) => {
+                      const active = facets.qualities.includes(q);
+                      const count = facetCounts.qualities[q] ?? 0;
+                      return (
+                        <button
+                          key={q}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={count === 0 && !active}
+                          onClick={() => handleToggleTag("qualities", q)}
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                            active
+                              ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                              : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                          }`}
+                        >
+                          {q} ({count})
+                        </button>
+                      );
+                    })}
+
+                    {CODEC_CHIPS.map((c) => {
+                      const active = facets.codecs.includes(c);
+                      const count = facetCounts.codecs[c] ?? 0;
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={count === 0 && !active}
+                          onClick={() => handleToggleTag("codecs", c)}
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                            active
+                              ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                              : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                          }`}
+                        >
+                          {c} ({count})
+                        </button>
+                      );
+                    })}
+
+                    {SOURCE_FACET_OPTIONS.map((s) => {
+                      const active = facets.sources.includes(s);
+                      const count = facetCounts.sources[s] ?? 0;
+                      if (count === 0 && !active) return null;
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleToggleTag("sources", s)}
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                            active
+                              ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                              : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                          }`}
+                        >
+                          {s} ({count})
+                        </button>
+                      );
+                    })}
+
+                    {HDR_FACET_OPTIONS.map((h) => {
+                      const active = facets.hdr.includes(h);
+                      const count = facetCounts.hdr[h] ?? 0;
+                      if (count === 0 && !active) return null;
+                      return (
+                        <button
+                          key={h}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleToggleTag("hdr", h)}
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                            active
+                              ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                              : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                          }`}
+                        >
+                          {h} ({count})
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+
+                {(hasFreeleech || facets.freeleechOnly) && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="mx-1 h-4 w-px bg-border/60 shrink-0"
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={facets.freeleechOnly}
+                      disabled={
+                        facetCounts.freeleech === 0 && !facets.freeleechOnly
+                      }
+                      onClick={() =>
+                        setFacets((prev) => ({
+                          ...prev,
+                          freeleechOnly: !prev.freeleechOnly,
+                        }))
+                      }
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                        facets.freeleechOnly
+                          ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                          : "bg-background text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/10"
+                      }`}
+                    >
+                      Freeleech ({facetCounts.freeleech})
+                    </button>
+                  </>
+                )}
+
+                {availableYears.length > 0 && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="mx-1 h-4 w-px bg-border/60 shrink-0"
+                    />
+                    <select
+                      aria-label="Filter by year"
+                      value={facets.year !== null ? String(facets.year) : ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFacets((prev) => ({
+                          ...prev,
+                          year: val ? Number(val) : null,
+                        }));
+                      }}
+                      className="shrink-0 rounded-full border border-border/70 bg-background py-1 pl-2.5 pr-6 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
+                    >
+                      <option value="">All Years</option>
+                      {availableYears.map((yr) => (
+                        <option key={yr} value={String(yr)}>
+                          Year: {yr}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </CardHeader>
 
         <CardContent className="p-0 sm:p-2 sm:pt-0">
-          {/* Mobile Sort Controller */}
+          {/* Mobile Sort & Select All Controller */}
           {isMobile && sortedResults.length > 0 && (
-            <div className="flex justify-between items-center px-3 py-2 border-b border-border/40 bg-muted/20">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                Sort by:{" "}
-                <strong className="text-foreground">{sortField}</strong> (
-                {sortDirection.toUpperCase()})
-              </span>
-              <MobileSortModal
-                currentSort={sortField}
-                currentDirection={sortDirection}
-                onSort={(f, d) => {
-                  if (onSortChange) {
-                    onSortChange(f as SortField, d);
-                  } else {
-                    setLocalSort({ field: f as SortField, direction: d });
-                  }
-                }}
-                options={MOBILE_SORT_OPTIONS}
-              />
+            <div className="flex justify-between items-center gap-2 px-3 py-2 border-b border-border/40 bg-muted/20">
+              <label className="inline-flex items-center gap-2 min-h-[36px] cursor-pointer text-xs font-semibold text-foreground">
+                <input
+                  ref={mobileSelectAllRef}
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={handleToggleSelectAll}
+                  aria-label="Select all visible results"
+                  className="h-4 w-4 rounded border-2 border-muted-foreground/80 accent-primary cursor-pointer"
+                />
+                <span>Select all</span>
+              </label>
+
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Sort:{" "}
+                  <strong className="text-foreground">{mobileSortLabel}</strong>{" "}
+                  ({sortDirection.toUpperCase()})
+                </span>
+                <MobileSortModal
+                  currentSort={sortField}
+                  currentDirection={sortDirection}
+                  onSort={(f, d) => {
+                    if (onSortChange) {
+                      onSortChange(f as SortField, d);
+                    } else {
+                      setLocalSort({ field: f as SortField, direction: d });
+                    }
+                  }}
+                  options={MOBILE_SORT_OPTIONS}
+                />
+              </div>
             </div>
           )}
 
@@ -1322,10 +1606,39 @@ export const ResultsTable = memo(function ResultsTable({
                 {selectedVisibleCount} selected
               </span>
               <div className="flex flex-wrap items-center gap-2">
-                {onBulkCopyMagnets && (
+                {onBulkSendToClient && (
                   <Button
                     type="button"
                     variant="default"
+                    size="sm"
+                    className="rounded-full h-8 px-3.5 text-xs font-semibold"
+                    onClick={() => onBulkSendToClient(selectedVisibleResults)}
+                  >
+                    <HardDriveDownload
+                      className="h-3.5 w-3.5 mr-1.5"
+                      aria-hidden="true"
+                    />
+                    Send {selectedVisibleCount} to{" "}
+                    {activeClientName ?? "client"}
+                  </Button>
+                )}
+                {selectedVisibleCount >= 2 && (
+                  <Button
+                    ref={compareBtnRef}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full h-8 px-3.5 text-xs font-semibold"
+                    onClick={() => setShowCompareModal(true)}
+                  >
+                    <Scale className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                    Compare
+                  </Button>
+                )}
+                {onBulkCopyMagnets && (
+                  <Button
+                    type="button"
+                    variant={onBulkSendToClient ? "outline" : "default"}
                     size="sm"
                     className="rounded-full h-8 px-3.5 text-xs font-semibold"
                     onClick={() => onBulkCopyMagnets(selectedVisibleResults)}
@@ -1393,7 +1706,26 @@ export const ResultsTable = memo(function ResultsTable({
             onCopy={onCopy}
             isSaved={savedKeys?.has(getResultKey(inspectedResult)) ?? false}
             onToggleSave={(res) => onToggleSave?.(res)}
+            onSendToClient={onSendToClient}
+            activeClientName={activeClientName}
+            sendingKeys={sendingKeys}
+            sentKeys={sentKeys}
             restoreFocusTo={drawerRestoreEl}
+          />
+        </Suspense>
+      )}
+
+      {/* Side-by-Side Comparison Modal (lazy-loaded on demand) */}
+      {showCompareModal && (
+        <Suspense fallback={null}>
+          <CompareTorrentsModal
+            open={showCompareModal}
+            items={selectedVisibleResults}
+            onClose={() => setShowCompareModal(false)}
+            onCopy={onCopy}
+            onSendToClient={onSendToClient}
+            activeClientName={activeClientName}
+            restoreFocusTo={compareBtnRef.current}
           />
         </Suspense>
       )}

@@ -92,3 +92,149 @@ export async function parseApiError(response: Response): Promise<string> {
 
   return `HTTP error! status: ${response.status}`;
 }
+
+export interface DownloadClientInfo {
+  id: string;
+  name: string;
+  type: string;
+  enabled: boolean;
+  default?: boolean;
+  categories?: string[];
+  supports_paused?: boolean;
+  supports_tags?: boolean;
+}
+
+export interface DownloadClientsResponse {
+  clients: DownloadClientInfo[];
+  default_client?: string | null;
+}
+
+export interface DownloadSendItem {
+  title: string;
+  magnet_uri?: string | null;
+  download_url?: string | null;
+}
+
+export interface DownloadSendRequest {
+  client_id?: string;
+  category?: string;
+  tags?: string[];
+  paused?: boolean;
+  items: DownloadSendItem[];
+}
+
+export interface DownloadSendItemResult {
+  index: number;
+  title: string;
+  status: "queued" | "error" | string;
+  error?: string | null;
+}
+
+export interface DownloadSendResponse {
+  client_id: string;
+  queued: number;
+  failed: number;
+  results: DownloadSendItemResult[];
+}
+
+export async function fetchDownloadClients(
+  signal?: AbortSignal
+): Promise<DownloadClientsResponse> {
+  const url = `${getApiBaseUrl()}/downloads/clients`;
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: getApiHeaders({ Accept: "application/json" }),
+      signal: signal ?? null,
+    });
+
+    if (response.status === 404 || response.status === 501) {
+      return { clients: [], default_client: null };
+    }
+
+    if (!response.ok) {
+      return { clients: [], default_client: null };
+    }
+
+    const data: unknown = await response.json();
+    if (!data || typeof data !== "object") {
+      return { clients: [], default_client: null };
+    }
+
+    const record = data as Record<string, unknown>;
+    const rawClients = Array.isArray(record.clients) ? record.clients : [];
+    const clients: DownloadClientInfo[] = rawClients
+      .filter(
+        (c): c is Record<string, unknown> =>
+          Boolean(c) &&
+          typeof c === "object" &&
+          typeof (c as Record<string, unknown>).id === "string" &&
+          typeof (c as Record<string, unknown>).name === "string"
+      )
+      .map((c) => {
+        const info: DownloadClientInfo = {
+          id: String(c.id),
+          name: String(c.name),
+          type: typeof c.type === "string" ? c.type : "unknown",
+          enabled: c.enabled !== false,
+        };
+        if (typeof c.default === "boolean") info.default = c.default;
+        if (Array.isArray(c.categories)) {
+          info.categories = c.categories.filter(
+            (cat): cat is string =>
+              typeof cat === "string" && cat.trim().length > 0
+          );
+        }
+        if (typeof c.supports_paused === "boolean") {
+          info.supports_paused = c.supports_paused;
+        }
+        if (typeof c.supports_tags === "boolean") {
+          info.supports_tags = c.supports_tags;
+        }
+        return info;
+      })
+      .filter((c) => c.enabled);
+
+    const defaultClient =
+      typeof record.default_client === "string" && record.default_client.trim()
+        ? record.default_client.trim()
+        : (clients.find((c) => c.default)?.id ?? clients[0]?.id ?? null);
+
+    return { clients, default_client: defaultClient };
+  } catch {
+    return { clients: [], default_client: null };
+  }
+}
+
+export async function sendToDownloadClient(
+  payload: DownloadSendRequest
+): Promise<DownloadSendResponse> {
+  const url = `${getApiBaseUrl()}/downloads/send`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: getApiHeaders({
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    }),
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const message = await parseApiError(response);
+    throw new Error(message);
+  }
+
+  return (await response.json()) as DownloadSendResponse;
+}
+
+export function buildProxiedTorrentUrl(
+  downloadUrl: string,
+  title?: string | null
+): string {
+  const params = new URLSearchParams();
+  params.set("url", downloadUrl);
+  if (title && title.trim()) {
+    params.set("title", title.trim());
+  }
+  return `${getApiBaseUrl()}/downloads/torrent?${params.toString()}`;
+}
