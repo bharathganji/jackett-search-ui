@@ -1,3 +1,9 @@
+## [1.16.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.15.0...v1.16.0) (2026-12-17)
+
+### Features
+
+* implement Frontend Wave 10 Product & UX enhancements ([#63](https://github.com/bharathganji/jackett-search-ui/issues/63)) ([a30c4d8](https://github.com/bharathganji/jackett-search-ui/commit/a30c4d86d59f737acab95a9715685d50c3aae36c))
+
 ## [1.15.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.14.1...v1.15.0) (2026-12-17)
 
 ### Features
