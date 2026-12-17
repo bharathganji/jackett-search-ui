@@ -1,25 +1,13 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import {
-  Bookmark,
-  Check,
-  Copy,
-  Download,
-  ExternalLink,
-  HardDriveDownload,
-  Info,
-  Loader2,
-  Magnet,
-  X,
-} from "lucide-react";
+import { ExternalLink, Info, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import { useSafeTimers } from "@/hooks/useSafeTimers";
 import { buildProxiedTorrentUrl } from "@/lib/api";
 import {
-  convertSizeToGB,
-  formatRelativeAge,
   getParsedRelease,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
@@ -28,6 +16,11 @@ import {
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult } from "@/types/search";
+
+import { DetailsFooterActions } from "./details/DetailsFooterActions";
+import { InfoHashCard } from "./details/InfoHashCard";
+import { TorrentStatsGrid } from "./details/TorrentStatsGrid";
+import { TrackerMirrorsList } from "./details/TrackerMirrorsList";
 
 interface TorrentDetailsDrawerProps {
   result: JackettSearchResult | null;
@@ -40,18 +33,6 @@ interface TorrentDetailsDrawerProps {
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   restoreFocusTo?: HTMLElement | null;
-}
-
-function formatSeedTime(seconds: number): string {
-  if (seconds < 3600) {
-    return `${Math.max(1, Math.round(seconds / 60))}m`;
-  }
-  const hours = seconds / 3600;
-  if (hours < 48) {
-    return `${Math.round(hours)}h`;
-  }
-  const days = Math.round((hours / 24) * 10) / 10;
-  return `${days}d`;
 }
 
 function buildImdbUrl(imdb: string | number): string {
@@ -74,17 +55,37 @@ export function TorrentDetailsDrawer({
 }: TorrentDetailsDrawerProps) {
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const { schedule, clearAll } = useSafeTimers();
   const [copiedHash, setCopiedHash] = useState(false);
   const [copiedMagnet, setCopiedMagnet] = useState(false);
   const [selectedMirrorIndex, setSelectedMirrorIndex] = useState(0);
   const [posterFailed, setPosterFailed] = useState(false);
 
   useEffect(() => {
+    clearAll();
     setCopiedHash(false);
     setCopiedMagnet(false);
     setSelectedMirrorIndex(0);
     setPosterFailed(false);
-  }, [result]);
+  }, [clearAll, result]);
+
+  const handleCopyHash = useCallback(
+    (hash: string) => {
+      onCopy("infohash", hash);
+      setCopiedHash(true);
+      schedule("copiedHash", () => setCopiedHash(false), 1500);
+    },
+    [onCopy, schedule]
+  );
+
+  const handleCopyMagnet = useCallback(
+    (magnet: string) => {
+      onCopy("magnet", magnet);
+      setCopiedMagnet(true);
+      schedule("copiedMagnet", () => setCopiedMagnet(false), 1500);
+    },
+    [onCopy, schedule]
+  );
 
   if (!result) return null;
 
@@ -98,10 +99,6 @@ export function TorrentDetailsDrawer({
     ? buildProxiedTorrentUrl(downloadLink, activeMirror.Title)
     : null;
   const safeDetailsUrl = getSafeUrl(activeMirror.Details);
-  const relativeAge = formatRelativeAge(activeMirror.PublishDate);
-  const formattedDate = activeMirror.PublishDate
-    ? new Date(activeMirror.PublishDate).toLocaleString()
-    : null;
   const isFreeleech = activeMirror.DownloadVolumeFactor === 0;
   const isHalfLeech =
     activeMirror.DownloadVolumeFactor !== null &&
@@ -271,421 +268,48 @@ export function TorrentDetailsDrawer({
           </div>
         )}
 
-        {/* Available Trackers (Multi-Indexer Mirror Comparison) */}
-        {mirrors.length > 1 && (
-          <section
-            aria-label={`Available Trackers (${mirrors.length})`}
-            className="space-y-2"
-          >
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Available Trackers ({mirrors.length})
-              </h4>
-              <span className="text-[11px] text-muted-foreground">
-                Select a tracker to switch actions
-              </span>
-            </div>
-            <div className="space-y-2">
-              {mirrors.map((mirror, idx) => {
-                const isMirrorSelected = idx === selectedMirrorIndex;
-                const mirrorMagnet = getPrimaryMagnetUri(mirror);
-                const mirrorDownload = getPrimaryDownloadLink(mirror);
-                const mirrorProxiedDownload = mirrorDownload
-                  ? buildProxiedTorrentUrl(mirrorDownload, mirror.Title)
-                  : null;
-                const mirrorAge = formatRelativeAge(mirror.PublishDate);
-                const mirrorFl = mirror.DownloadVolumeFactor === 0;
-                const mirrorHalf =
-                  mirror.DownloadVolumeFactor !== null &&
-                  mirror.DownloadVolumeFactor !== undefined &&
-                  mirror.DownloadVolumeFactor > 0 &&
-                  mirror.DownloadVolumeFactor < 1;
+        <TrackerMirrorsList
+          mirrors={mirrors}
+          selectedMirrorIndex={selectedMirrorIndex}
+          onSelectMirror={setSelectedMirrorIndex}
+          onCopy={onCopy}
+          onSendToClient={onSendToClient}
+          activeClientName={activeClientName}
+        />
 
-                return (
-                  <div
-                    key={`${getRowId(mirror)}-${idx}`}
-                    className={`rounded-xl border p-3 transition-colors ${
-                      isMirrorSelected
-                        ? "border-primary bg-primary/5 shadow-xs"
-                        : "border-border/60 bg-secondary/20 hover:border-border"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedMirrorIndex(idx)}
-                        aria-pressed={isMirrorSelected}
-                        className="text-left flex-1 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
-                      >
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-foreground truncate">
-                            {mirror.IndexerId}
-                          </span>
-                          {mirrorFl && (
-                            <Badge
-                              as="span"
-                              variant="successSoft"
-                              className="px-1.5 py-0 text-[10px]"
-                            >
-                              Freeleech
-                            </Badge>
-                          )}
-                          {mirrorHalf && (
-                            <Badge
-                              as="span"
-                              variant="warningSoft"
-                              className="px-1.5 py-0 text-[10px]"
-                            >
-                              {Math.round(
-                                (mirror.DownloadVolumeFactor ?? 0) * 100
-                              )}
-                              % DL
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="mt-0.5 text-[11px] font-mono tabular-nums text-muted-foreground">
-                          <span className="text-primary font-semibold">
-                            {mirror.Seeders}
-                          </span>{" "}
-                          / {mirror.Leechers ?? "--"}
-                          {mirrorAge ? ` · ${mirrorAge}` : ""}
-                        </div>
-                      </button>
+        <TorrentStatsGrid
+          activeMirror={activeMirror}
+          filesCount={filesCount}
+          minRatio={minRatio}
+          minSeedTime={minSeedTime}
+          description={description}
+        />
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        {onSendToClient && (mirrorMagnet || mirrorDownload) && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 rounded-full text-primary hover:bg-primary/10"
-                            aria-label={`Send ${mirror.IndexerId} mirror to ${activeClientName ?? "download client"}`}
-                            onClick={() => onSendToClient(mirror)}
-                          >
-                            <HardDriveDownload
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                          </Button>
-                        )}
-                        {mirrorMagnet && (
-                          <>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
-                              aria-label={`Copy magnet from ${mirror.IndexerId}`}
-                              onClick={() => onCopy("magnet", mirrorMagnet)}
-                            >
-                              <Copy
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                            </Button>
-                            <Button
-                              asChild
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 rounded-full text-muted-foreground hover:text-primary"
-                            >
-                              <a
-                                href={mirrorMagnet}
-                                aria-label={`Open magnet from ${mirror.IndexerId}`}
-                              >
-                                <Magnet
-                                  className="h-3.5 w-3.5"
-                                  aria-hidden="true"
-                                />
-                              </a>
-                            </Button>
-                          </>
-                        )}
-                        {mirrorProxiedDownload && (
-                          <Button
-                            asChild
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
-                          >
-                            <a
-                              href={mirrorProxiedDownload}
-                              download
-                              aria-label={`Download torrent from ${mirror.IndexerId}`}
-                            >
-                              <Download
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                            </a>
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* Key Stats Grid */}
-        <dl className="grid grid-cols-2 gap-3 text-xs">
-          <div className="rounded-xl border border-border/60 bg-secondary/20 p-3">
-            <dt className="text-muted-foreground font-medium">
-              Seeds / Leechers
-            </dt>
-            <dd className="mt-1 text-sm font-bold font-mono tabular-nums text-foreground">
-              <span className="text-primary">{activeMirror.Seeders}</span>
-              <span className="mx-1 text-muted-foreground">/</span>
-              <span>{activeMirror.Leechers ?? "--"}</span>
-            </dd>
-          </div>
-          <div className="rounded-xl border border-border/60 bg-secondary/20 p-3">
-            <dt className="text-muted-foreground font-medium">Size</dt>
-            <dd className="mt-1 text-sm font-bold font-mono tabular-nums text-foreground">
-              {convertSizeToGB(activeMirror.Size)}
-            </dd>
-          </div>
-          {formattedDate && (
-            <div className="rounded-xl border border-border/60 bg-secondary/20 p-3 col-span-2">
-              <dt className="text-muted-foreground font-medium">Published</dt>
-              <dd className="mt-1 text-xs font-semibold text-foreground">
-                {formattedDate}{" "}
-                {relativeAge && (
-                  <span className="text-muted-foreground font-normal">
-                    ({relativeAge})
-                  </span>
-                )}
-              </dd>
-            </div>
-          )}
-          {activeMirror.Grabs !== null && activeMirror.Grabs !== undefined && (
-            <div className="rounded-xl border border-border/60 bg-secondary/20 p-3">
-              <dt className="text-muted-foreground font-medium">Grabs</dt>
-              <dd className="mt-1 text-sm font-bold font-mono tabular-nums text-foreground">
-                {activeMirror.Grabs.toLocaleString()}
-              </dd>
-            </div>
-          )}
-          {activeMirror.DownloadVolumeFactor !== null &&
-            activeMirror.DownloadVolumeFactor !== undefined && (
-              <div className="rounded-xl border border-border/60 bg-secondary/20 p-3">
-                <dt className="text-muted-foreground font-medium">
-                  Volume Factors
-                </dt>
-                <dd className="mt-1 text-xs font-semibold font-mono text-foreground">
-                  DL: {activeMirror.DownloadVolumeFactor}x · UL:{" "}
-                  {activeMirror.UploadVolumeFactor ?? 1}x
-                </dd>
-              </div>
-            )}
-          {filesCount !== null && (
-            <div className="rounded-xl border border-border/60 bg-secondary/20 p-3">
-              <dt className="text-muted-foreground font-medium">Files</dt>
-              <dd className="mt-1 text-sm font-bold font-mono tabular-nums text-foreground">
-                {filesCount.toLocaleString()}
-              </dd>
-            </div>
-          )}
-          {minRatio !== null && (
-            <div className="rounded-xl border border-border/60 bg-secondary/20 p-3">
-              <dt className="text-muted-foreground font-medium">
-                Minimum Ratio
-              </dt>
-              <dd className="mt-1 text-sm font-bold font-mono tabular-nums text-foreground">
-                {minRatio}
-              </dd>
-            </div>
-          )}
-          {minSeedTime !== null && (
-            <div className="rounded-xl border border-border/60 bg-secondary/20 p-3">
-              <dt className="text-muted-foreground font-medium">
-                Min Seed Time
-              </dt>
-              <dd className="mt-1 text-sm font-bold font-mono tabular-nums text-foreground">
-                {formatSeedTime(minSeedTime)}
-              </dd>
-            </div>
-          )}
-        </dl>
-
-        {/* Description */}
-        {description && (
-          <div className="rounded-xl border border-border/60 bg-secondary/20 p-3 space-y-1">
-            <span className="text-xs font-semibold text-muted-foreground">
-              Description
-            </span>
-            <p className="text-xs text-foreground/90 whitespace-pre-wrap break-words leading-relaxed">
-              {description}
-            </p>
-          </div>
-        )}
-
-        {/* InfoHash with one-click copy */}
         {activeMirror.InfoHash && (
-          <div className="rounded-xl border border-border/60 bg-secondary/20 p-3 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-muted-foreground">
-                InfoHash
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2.5 text-xs rounded-full"
-                onClick={() => {
-                  onCopy("infohash", activeMirror.InfoHash!);
-                  setCopiedHash(true);
-                  setTimeout(() => setCopiedHash(false), 1500);
-                }}
-              >
-                {copiedHash ? (
-                  <>
-                    <Check
-                      className="h-3.5 w-3.5 mr-1 text-emerald-500"
-                      aria-hidden="true"
-                    />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                    Copy Hash
-                  </>
-                )}
-              </Button>
-            </div>
-            <code className="block text-[11px] font-mono break-all text-foreground/90 bg-background/80 rounded-lg px-2.5 py-2 border border-border/40">
-              {activeMirror.InfoHash}
-            </code>
-          </div>
+          <InfoHashCard
+            infoHash={activeMirror.InfoHash}
+            copied={copiedHash}
+            onCopyHash={() => handleCopyHash(activeMirror.InfoHash!)}
+          />
         )}
       </div>
 
-      {/* Footer Action Buttons */}
-      <div className="p-4 border-t border-border/60 bg-secondary/10 space-y-2">
-        {canSend && onSendToClient && (
-          <Button
-            type="button"
-            variant={isSent ? "success" : "default"}
-            size="sm"
-            disabled={isSending}
-            className="w-full rounded-full h-10 font-semibold"
-            onClick={() => onSendToClient(activeMirror)}
-          >
-            {isSending ? (
-              <Loader2
-                className="h-4 w-4 mr-1.5 animate-spin"
-                aria-hidden="true"
-              />
-            ) : isSent ? (
-              <Check className="h-4 w-4 mr-1.5" aria-hidden="true" />
-            ) : (
-              <HardDriveDownload
-                className="h-4 w-4 mr-1.5"
-                aria-hidden="true"
-              />
-            )}
-            {isSent
-              ? `Queued in ${activeClientName ?? "download client"}`
-              : `Send to ${activeClientName ?? "download client"}`}
-          </Button>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          {magnetUri && (
-            <>
-              <Button
-                type="button"
-                variant={canSend ? "outline" : "default"}
-                size="sm"
-                className="flex-1 min-w-[120px] rounded-full h-10 font-semibold"
-                onClick={() => {
-                  onCopy("magnet", magnetUri);
-                  setCopiedMagnet(true);
-                  setTimeout(() => setCopiedMagnet(false), 1500);
-                }}
-              >
-                {copiedMagnet ? (
-                  <>
-                    <Check className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                    Copied Magnet
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                    Copy Magnet
-                  </>
-                )}
-              </Button>
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="flex-1 min-w-[120px] rounded-full h-10 font-semibold"
-              >
-                <a href={magnetUri}>
-                  <Magnet className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                  Open Magnet
-                </a>
-              </Button>
-            </>
-          )}
-
-          {proxiedDownloadLink && (
-            <Button
-              asChild
-              variant={magnetUri || canSend ? "outline" : "default"}
-              size="sm"
-              className="flex-1 min-w-[140px] rounded-full h-10 font-semibold"
-            >
-              <a href={proxiedDownloadLink} download>
-                <Download className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                Download .torrent
-              </a>
-            </Button>
-          )}
-        </div>
-
-        <div className="flex gap-2">
-          {safeDetailsUrl !== "#" && (
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="flex-1 rounded-full h-9 text-xs font-semibold"
-            >
-              <a
-                href={safeDetailsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <ExternalLink
-                  className="h-3.5 w-3.5 mr-1.5"
-                  aria-hidden="true"
-                />
-                Open Source
-              </a>
-            </Button>
-          )}
-
-          <Button
-            type="button"
-            variant={isSaved ? "secondary" : "outline"}
-            size="sm"
-            aria-pressed={isSaved}
-            className="flex-1 rounded-full h-9 text-xs font-semibold"
-            onClick={() => onToggleSave(result)}
-          >
-            <Bookmark
-              className={`h-3.5 w-3.5 mr-1.5 ${isSaved ? "fill-current text-primary" : ""}`}
-              aria-hidden="true"
-            />
-            {isSaved ? "Saved" : "Save"}
-          </Button>
-        </div>
-      </div>
+      <DetailsFooterActions
+        result={result}
+        activeMirror={activeMirror}
+        magnetUri={magnetUri}
+        proxiedDownloadLink={proxiedDownloadLink}
+        safeDetailsUrl={safeDetailsUrl}
+        canSend={canSend}
+        isSending={isSending}
+        isSent={isSent}
+        copiedMagnet={copiedMagnet}
+        isSaved={isSaved}
+        activeClientName={activeClientName}
+        onSendToClient={onSendToClient}
+        onCopyMagnet={handleCopyMagnet}
+        onToggleSave={onToggleSave}
+      />
     </ModalDialog>
   );
 }

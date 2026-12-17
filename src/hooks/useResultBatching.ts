@@ -3,8 +3,8 @@ import { useCallback, useRef } from "react";
 import type { JackettSearchResult } from "@/types/search";
 
 import {
-  type IncrementalMirrorGrouper,
-  createIncrementalMirrorGrouper,
+  type MirrorGroupIndex,
+  createMirrorGroupIndex,
 } from "../lib/mirrorGrouping";
 import {
   filterValidSearchResults,
@@ -43,16 +43,17 @@ export function useResultBatching({ setResults }: UseResultBatchingProps) {
   const batchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const processingBatchRef = useRef<boolean>(false);
   const accumulatedCountRef = useRef<number>(0);
-  const grouperRef = useRef<IncrementalMirrorGrouper | null>(null);
+  const grouperRef = useRef<MirrorGroupIndex | null>(null);
 
-  const getGrouper = useCallback((): IncrementalMirrorGrouper => {
+  const getGrouper = useCallback((): MirrorGroupIndex => {
     if (!grouperRef.current) {
-      grouperRef.current = createIncrementalMirrorGrouper();
+      grouperRef.current = createMirrorGroupIndex();
     }
     return grouperRef.current;
   }, []);
 
   // Optimized batch processing function with race condition protection
+  // and snapshot synchronization against external setResults calls
   const processBatch = useCallback(() => {
     if (batchTimeoutRef.current) {
       clearTimeout(batchTimeoutRef.current);
@@ -69,9 +70,22 @@ export function useResultBatching({ setResults }: UseResultBatchingProps) {
 
     const validBatchResults = filterValidSearchResults(batchToProcess);
     if (validBatchResults.length > 0) {
-      accumulatedCountRef.current += validBatchResults.length;
-      const nextGrouped = getGrouper().addBatch(validBatchResults);
-      setResults(() => nextGrouped);
+      const grouper = getGrouper();
+      const prevSnapshot = grouper.getSnapshot();
+      const nextGrouped = grouper.addBatch(validBatchResults);
+      accumulatedCountRef.current = nextGrouped.length;
+
+      setResults((prevResults) => {
+        if (prevResults === prevSnapshot) {
+          return nextGrouped;
+        }
+        // Rehydrate index if another caller replaced results externally
+        // (e.g. setResults([]) on new search or setResults(cachedResults) on cache hit)
+        grouper.reset(prevResults);
+        const rehydrated = grouper.addBatch(validBatchResults);
+        accumulatedCountRef.current = rehydrated.length;
+        return rehydrated;
+      });
     }
 
     processingBatchRef.current = false;

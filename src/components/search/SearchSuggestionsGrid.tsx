@@ -1,0 +1,146 @@
+import { Clock, X } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+
+export interface SuggestionItem {
+  text: string;
+}
+
+function renderHighlightedMatch(text: string, query: string) {
+  const trimmed = query.trim();
+  if (!trimmed) return text;
+  const lowerText = text.toLowerCase();
+  const lowerQuery = trimmed.toLowerCase();
+  const idx = lowerText.indexOf(lowerQuery);
+  if (idx === -1) return text;
+
+  const before = text.slice(0, idx);
+  const match = text.slice(idx, idx + trimmed.length);
+  const after = text.slice(idx + trimmed.length);
+  return (
+    <>
+      {before}
+      <mark className="bg-primary/20 text-foreground font-semibold rounded-sm px-0.5">
+        {match}
+      </mark>
+      {after}
+    </>
+  );
+}
+
+interface SearchSuggestionsGridProps {
+  gridId: string;
+  query: string;
+  suggestions: SuggestionItem[];
+  activeRow: number;
+  activeCol: 0 | 1;
+  onHoverCell: (row: number, col: 0 | 1) => void;
+  onSelectSuggestion: (text: string) => void;
+  onRemoveRecent: (text: string) => void;
+  onClearHistory: () => void;
+}
+
+export function SearchSuggestionsGrid({
+  gridId,
+  query,
+  suggestions,
+  activeRow,
+  activeCol,
+  onHoverCell,
+  onSelectSuggestion,
+  onRemoveRecent,
+  onClearHistory,
+}: SearchSuggestionsGridProps) {
+  return (
+    <div className="absolute left-0 right-0 mt-2 z-40 rounded-2xl border border-border bg-background shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-border/50 bg-secondary/20">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          Recent Searches
+        </span>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onClearHistory}
+          className="text-[11px] font-semibold text-muted-foreground hover:text-destructive transition-colors"
+        >
+          Clear history
+        </button>
+      </div>
+      <div
+        id={gridId}
+        role="grid"
+        aria-label="Recent search suggestions"
+        className="max-h-72 overflow-y-auto py-1"
+      >
+        {suggestions.map((item, idx) => {
+          const isLabelActive = idx === activeRow && activeCol === 0;
+          const isRemoveActive = idx === activeRow && activeCol === 1;
+          return (
+            <div
+              key={item.text}
+              role="row"
+              className={`flex items-center justify-between gap-2 px-4 py-2 text-sm transition-colors ${
+                idx === activeRow
+                  ? "bg-primary/10 text-foreground"
+                  : "hover:bg-muted/60 text-foreground/90"
+              }`}
+            >
+              <div
+                id={`${gridId}-cell-${idx}-0`}
+                role="gridcell"
+                aria-selected={isLabelActive}
+                className={`flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer rounded px-1 py-0.5 ${
+                  isLabelActive ? "ring-1 ring-primary/40" : ""
+                }`}
+                onMouseEnter={() => onHoverCell(idx, 0)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onSelectSuggestion(item.text);
+                }}
+              >
+                <Clock
+                  className="h-3.5 w-3.5 text-muted-foreground shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="truncate">
+                  {renderHighlightedMatch(item.text, query)}
+                </span>
+              </div>
+
+              <div
+                id={`${gridId}-cell-${idx}-1`}
+                role="gridcell"
+                aria-selected={isRemoveActive}
+                className="shrink-0"
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="minIcon"
+                  tabIndex={-1}
+                  aria-label={`Remove ${item.text} from recent searches`}
+                  className={`rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 ${
+                    isRemoveActive
+                      ? "ring-2 ring-primary bg-destructive/10 text-destructive"
+                      : ""
+                  }`}
+                  onMouseEnter={() => onHoverCell(idx, 1)}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemoveRecent(item.text);
+                  }}
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,145 @@
+import type { RefObject } from "react";
+
+import {
+  Bookmark,
+  Copy,
+  Download,
+  HardDriveDownload,
+  Loader2,
+  Scale,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import type { JackettSearchResult } from "@/types/search";
+
+interface BulkActionBarProps {
+  selectedVisibleResults: JackettSearchResult[];
+  batchSending: boolean;
+  activeClientName?: string | undefined;
+  compareBtnRef: RefObject<HTMLButtonElement | null>;
+  onBulkSendToClient?: ((results: JackettSearchResult[]) => void) | undefined;
+  onOpenCompare: () => void;
+  onBulkCopyMagnets?: ((results: JackettSearchResult[]) => void) | undefined;
+  onExportMagnetsTxt?: ((results: JackettSearchResult[]) => void) | undefined;
+  onSaveMany?: ((results: JackettSearchResult[]) => number) | undefined;
+  onClearSelection: () => void;
+  announcePolite: (message: string) => void;
+}
+
+export function BulkActionBar({
+  selectedVisibleResults,
+  batchSending,
+  activeClientName,
+  compareBtnRef,
+  onBulkSendToClient,
+  onOpenCompare,
+  onBulkCopyMagnets,
+  onExportMagnetsTxt,
+  onSaveMany,
+  onClearSelection,
+  announcePolite,
+}: BulkActionBarProps) {
+  const selectedVisibleCount = selectedVisibleResults.length;
+  if (selectedVisibleCount === 0) return null;
+
+  return (
+    <div
+      role="region"
+      aria-label="Bulk selection actions"
+      className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2.5 border-t border-primary/30 bg-background/95 backdrop-blur-sm px-4 py-3 shadow-lg"
+    >
+      <span className="text-xs font-bold text-foreground font-mono tabular-nums">
+        {selectedVisibleCount} selected
+      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        {onBulkSendToClient && (
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={batchSending}
+            aria-busy={batchSending || undefined}
+            className="rounded-full h-8 px-3.5 text-xs font-semibold"
+            onClick={() => onBulkSendToClient(selectedVisibleResults)}
+          >
+            {batchSending ? (
+              <Loader2
+                className="h-3.5 w-3.5 mr-1.5 animate-spin"
+                aria-hidden="true"
+              />
+            ) : (
+              <HardDriveDownload
+                className="h-3.5 w-3.5 mr-1.5"
+                aria-hidden="true"
+              />
+            )}
+            {batchSending
+              ? `Sending ${selectedVisibleCount} to ${activeClientName ?? "client"}...`
+              : `Send ${selectedVisibleCount} to ${activeClientName ?? "client"}`}
+          </Button>
+        )}
+        {selectedVisibleCount >= 2 && (
+          <Button
+            ref={compareBtnRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full h-8 px-3.5 text-xs font-semibold"
+            onClick={onOpenCompare}
+          >
+            <Scale className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+            Compare
+          </Button>
+        )}
+        {onBulkCopyMagnets && (
+          <Button
+            type="button"
+            variant={onBulkSendToClient ? "outline" : "default"}
+            size="sm"
+            className="rounded-full h-8 px-3.5 text-xs font-semibold"
+            onClick={() => onBulkCopyMagnets(selectedVisibleResults)}
+          >
+            <Copy className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+            Copy magnets
+          </Button>
+        )}
+        {onExportMagnetsTxt && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full h-8 px-3.5 text-xs font-semibold"
+            onClick={() => onExportMagnetsTxt(selectedVisibleResults)}
+          >
+            <Download className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+            Export .txt
+          </Button>
+        )}
+        {onSaveMany && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full h-8 px-3.5 text-xs font-semibold"
+            onClick={() => {
+              const added = onSaveMany(selectedVisibleResults);
+              announcePolite(`Saved ${added} torrent${added === 1 ? "" : "s"}`);
+            }}
+          >
+            <Bookmark className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+            Save selected
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="rounded-full h-8 px-3 text-xs font-semibold text-muted-foreground hover:text-destructive"
+          onClick={onClearSelection}
+        >
+          Clear selection
+        </Button>
+      </div>
+    </div>
+  );
+}

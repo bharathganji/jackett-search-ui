@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { JackettSearchResult } from "@/types/search";
 
 import {
+  MirrorGroupIndex,
   createIncrementalMirrorGrouper,
+  createMirrorGroupIndex,
   getResultMirrors,
   mergeGroupedResults,
   promoteMatchingMirror,
@@ -305,5 +307,112 @@ describe("mirrorGrouping", () => {
     expect(
       promoteMatchingMirror(grouped, new Set(["tracker-a"]), true)
     ).toBeNull();
+  });
+
+  it("merges a hashed release followed by a matching hashless release into one ranked group", () => {
+    const index = createMirrorGroupIndex();
+    const hashed = makeResult({
+      Title: "Arrival.2016.1080p.BluRay.x264-SPARKS",
+      IndexerId: "tracker-hashed",
+      Size: 10_000_000_000,
+      Seeders: 40,
+      DownloadVolumeFactor: 1,
+      InfoHash: "ABCDEF1234567890",
+      Link: "https://hashed.example/1.torrent",
+      Details: "https://hashed.example/details/1",
+    });
+    const hashless = makeResult({
+      Title: "Arrival 2016 1080p BluRay x264-SPARKS",
+      IndexerId: "tracker-hashless",
+      Size: 10_040_000_000, // 0.4% diff
+      Seeders: 120,
+      DownloadVolumeFactor: 0,
+      InfoHash: null,
+      MagnetUri: null,
+      Link: "https://hashless.example/1.torrent",
+      Details: "https://hashless.example/details/1",
+    });
+
+    const batch1 = index.addBatch([hashed]);
+    expect(batch1).toHaveLength(1);
+
+    const batch2 = index.addBatch([hashless]);
+    expect(batch2).toHaveLength(1);
+    expect(batch2[0]!.IndexerId).toBe("tracker-hashless");
+    expect(batch2[0]!.mirrors).toHaveLength(2);
+    expect(batch2[0]!.mirrors?.map((m) => m.IndexerId)).toEqual([
+      "tracker-hashless",
+      "tracker-hashed",
+    ]);
+  });
+
+  it("merges a hashless release followed by a matching hashed release, promotes its InfoHash, and merges a third hashed offer", () => {
+    const index = new MirrorGroupIndex();
+    const hashless = makeResult({
+      Title: "Arrival 2016 1080p BluRay x264-SPARKS",
+      IndexerId: "tracker-hashless",
+      Size: 10_000_000_000,
+      Seeders: 25,
+      DownloadVolumeFactor: 1,
+      InfoHash: null,
+      MagnetUri: null,
+      Link: "https://hashless.example/1.torrent",
+      Details: "https://hashless.example/details/1",
+    });
+    const hashed1 = makeResult({
+      Title: "Arrival.2016.1080p.BluRay.x264-SPARKS",
+      IndexerId: "tracker-hashed-1",
+      Size: 10_050_000_000, // 0.5% diff
+      Seeders: 80,
+      DownloadVolumeFactor: 1,
+      InfoHash: "DEADBEEF1234",
+      Link: "https://hashed1.example/1.torrent",
+      Details: "https://hashed1.example/details/1",
+    });
+    // Third offer has a slightly different title/size but matches via promoted InfoHash in O(1)
+    const hashed2 = makeResult({
+      Title: "Arrival (2016) 1080p BluRay x264 SPARKS [Reupload]",
+      IndexerId: "tracker-hashed-2",
+      Size: 9_000_000_000,
+      Seeders: 200,
+      DownloadVolumeFactor: 0,
+      InfoHash: "deadbeef1234",
+      Link: "https://hashed2.example/1.torrent",
+      Details: "https://hashed2.example/details/1",
+    });
+
+    const b1 = index.addBatch([hashless]);
+    expect(b1).toHaveLength(1);
+
+    const b2 = index.addBatch([hashed1]);
+    expect(b2).toHaveLength(1);
+    expect(b2[0]!.mirrors).toHaveLength(2);
+
+    const b3 = index.addBatch([hashed2]);
+    expect(b3).toHaveLength(1);
+    expect(b3[0]!.IndexerId).toBe("tracker-hashed-2");
+    expect(b3[0]!.mirrors).toHaveLength(3);
+  });
+
+  it("never merges two releases with identical titles and sizes within 1% when their non-empty InfoHash values differ", () => {
+    const a = makeResult({
+      Title: "Arrival.2016.1080p.BluRay.x264-SPARKS",
+      IndexerId: "tracker-a",
+      Size: 10_000_000_000,
+      InfoHash: "1111111111111111",
+      Link: "https://a.example/1.torrent",
+    });
+    const b = makeResult({
+      Title: "Arrival.2016.1080p.BluRay.x264-SPARKS",
+      IndexerId: "tracker-b",
+      Size: 10_010_000_000, // 0.1% diff
+      InfoHash: "2222222222222222",
+      Link: "https://b.example/1.torrent",
+    });
+
+    const grouped = mergeGroupedResults([], [a, b]);
+    expect(grouped).toHaveLength(2);
+    expect(grouped[0]!.InfoHash).toBe("1111111111111111");
+    expect(grouped[1]!.InfoHash).toBe("2222222222222222");
   });
 });

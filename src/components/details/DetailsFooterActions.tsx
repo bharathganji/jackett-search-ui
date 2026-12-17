@@ -1,0 +1,158 @@
+import {
+  Bookmark,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  HardDriveDownload,
+  Loader2,
+  Magnet,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import type { JackettSearchResult } from "@/types/search";
+
+export interface DetailsFooterActionsProps {
+  result: JackettSearchResult;
+  activeMirror: JackettSearchResult;
+  magnetUri: string | null;
+  proxiedDownloadLink: string | null;
+  safeDetailsUrl: string;
+  canSend: boolean;
+  isSending: boolean;
+  isSent: boolean;
+  copiedMagnet: boolean;
+  isSaved: boolean;
+  activeClientName?: string | undefined;
+  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onCopyMagnet: (magnetUri: string) => void;
+  onToggleSave: (result: JackettSearchResult) => void;
+}
+
+export function DetailsFooterActions({
+  result,
+  activeMirror,
+  magnetUri,
+  proxiedDownloadLink,
+  safeDetailsUrl,
+  canSend,
+  isSending,
+  isSent,
+  copiedMagnet,
+  isSaved,
+  activeClientName,
+  onSendToClient,
+  onCopyMagnet,
+  onToggleSave,
+}: DetailsFooterActionsProps) {
+  return (
+    <div className="p-4 border-t border-border/60 bg-secondary/10 space-y-2">
+      {canSend && onSendToClient && (
+        <Button
+          type="button"
+          variant={isSent ? "success" : "default"}
+          size="sm"
+          disabled={isSending}
+          className="w-full rounded-full h-10 font-semibold"
+          onClick={() => onSendToClient(activeMirror)}
+        >
+          {isSending ? (
+            <Loader2
+              className="h-4 w-4 mr-1.5 animate-spin"
+              aria-hidden="true"
+            />
+          ) : isSent ? (
+            <Check className="h-4 w-4 mr-1.5" aria-hidden="true" />
+          ) : (
+            <HardDriveDownload className="h-4 w-4 mr-1.5" aria-hidden="true" />
+          )}
+          {isSent
+            ? `Queued in ${activeClientName ?? "download client"}`
+            : `Send to ${activeClientName ?? "download client"}`}
+        </Button>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {magnetUri && (
+          <>
+            <Button
+              type="button"
+              variant={canSend ? "outline" : "default"}
+              size="sm"
+              className="flex-1 min-w-[120px] rounded-full h-10 font-semibold"
+              onClick={() => onCopyMagnet(magnetUri)}
+            >
+              {copiedMagnet ? (
+                <>
+                  <Check className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                  Copied Magnet
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                  Copy Magnet
+                </>
+              )}
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="flex-1 min-w-[120px] rounded-full h-10 font-semibold"
+            >
+              <a href={magnetUri}>
+                <Magnet className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                Open Magnet
+              </a>
+            </Button>
+          </>
+        )}
+
+        {proxiedDownloadLink && (
+          <Button
+            asChild
+            variant={magnetUri || canSend ? "outline" : "default"}
+            size="sm"
+            className="flex-1 min-w-[140px] rounded-full h-10 font-semibold"
+          >
+            <a href={proxiedDownloadLink} download>
+              <Download className="h-4 w-4 mr-1.5" aria-hidden="true" />
+              Download .torrent
+            </a>
+          </Button>
+        )}
+      </div>
+
+      <div className="flex gap-2">
+        {safeDetailsUrl !== "#" && (
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="flex-1 rounded-full h-9 text-xs font-semibold"
+          >
+            <a href={safeDetailsUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+              Open Source
+            </a>
+          </Button>
+        )}
+
+        <Button
+          type="button"
+          variant={isSaved ? "secondary" : "outline"}
+          size="sm"
+          aria-pressed={isSaved}
+          className="flex-1 rounded-full h-9 text-xs font-semibold"
+          onClick={() => onToggleSave(result)}
+        >
+          <Bookmark
+            className={`h-3.5 w-3.5 mr-1.5 ${isSaved ? "fill-current text-primary" : ""}`}
+            aria-hidden="true"
+          />
+          {isSaved ? "Saved" : "Save"}
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,155 @@
+import { createRef } from "react";
+
+import { act, fireEvent, renderHook } from "@testing-library/react";
+import type { TableVirtuosoHandle } from "react-virtuoso";
+import { describe, expect, it, vi } from "vitest";
+
+import type { JackettSearchResult } from "@/types/search";
+
+import { useResultsKeyboardNav } from "./useResultsKeyboardNav";
+
+const items: JackettSearchResult[] = [
+  {
+    Title: "Item One",
+    IndexerId: "idx1",
+    Size: 1000,
+    Seeders: 10,
+    Leechers: 2,
+    Year: 2024,
+    InfoHash: "1111",
+    Link: "",
+    MagnetUri: "magnet:?xt=urn:btih:1111",
+    Details: "https://example.com/1",
+  },
+  {
+    Title: "Item Two",
+    IndexerId: "idx2",
+    Size: 2000,
+    Seeders: 20,
+    Leechers: 4,
+    Year: 2024,
+    InfoHash: "2222",
+    Link: "",
+    MagnetUri: "magnet:?xt=urn:btih:2222",
+    Details: "https://example.com/2",
+  },
+];
+
+describe("useResultsKeyboardNav", () => {
+  it("navigates active rows and triggers row actions via keyboard shortcuts", () => {
+    const onRowCopy = vi.fn();
+    const onOpenShortcuts = vi.fn();
+    const onInspectResult = vi.fn();
+    const onToggleSave = vi.fn();
+    const announcePolite = vi.fn();
+    const restoreFocus = vi.fn();
+    const filterInputRef = createRef<HTMLInputElement>();
+    const shortcutsBtnRef = createRef<HTMLButtonElement>();
+    const tableVirtuosoRef = createRef<TableVirtuosoHandle>();
+
+    const { result } = renderHook(() =>
+      useResultsKeyboardNav({
+        resultsCount: items.length,
+        sortedResults: items,
+        rowKeys: ["k1", "k2"],
+        searchQuery: "test",
+        isMobile: false,
+        singleKeyShortcutsEnabled: true,
+        isOverlayOpen: false,
+        filterInputRef,
+        shortcutsBtnRef,
+        tableVirtuosoRef,
+        announcePolite,
+        restoreFocus,
+        onRowCopy,
+        onOpenShortcuts,
+        onInspectResult,
+        onToggleSave,
+      })
+    );
+
+    expect(result.current.activeRowIndex).toBeNull();
+
+    // Move down with j
+    act(() => {
+      fireEvent.keyDown(document, { key: "j" });
+    });
+    expect(result.current.activeRowIndex).toBe(0);
+
+    // Move to end with End
+    act(() => {
+      fireEvent.keyDown(document, { key: "End" });
+    });
+    expect(result.current.activeRowIndex).toBe(1);
+
+    // Copy magnet with c
+    act(() => {
+      fireEvent.keyDown(document, { key: "c" });
+    });
+    expect(onRowCopy).toHaveBeenCalledWith(
+      "magnet",
+      "magnet:?xt=urn:btih:2222",
+      "k2"
+    );
+
+    // Inspect details with d
+    act(() => {
+      fireEvent.keyDown(document, { key: "d" });
+    });
+    expect(onInspectResult).toHaveBeenCalledWith(items[1], expect.anything());
+
+    // Toggle save with s
+    act(() => {
+      fireEvent.keyDown(document, { key: "s" });
+    });
+    expect(onToggleSave).toHaveBeenCalledWith(items[1]);
+
+    // Open shortcuts with ?
+    act(() => {
+      fireEvent.keyDown(document, { key: "?", shiftKey: true });
+    });
+    expect(onOpenShortcuts).toHaveBeenCalled();
+
+    // Clear active row with Escape
+    act(() => {
+      fireEvent.keyDown(document, { key: "Escape" });
+    });
+    expect(result.current.activeRowIndex).toBeNull();
+  });
+
+  it("ignores single-key shortcuts when disabled or overlay is open", () => {
+    const onOpenShortcuts = vi.fn();
+    const { result } = renderHook(() =>
+      useResultsKeyboardNav({
+        resultsCount: items.length,
+        sortedResults: items,
+        rowKeys: ["k1", "k2"],
+        searchQuery: "test",
+        isMobile: false,
+        singleKeyShortcutsEnabled: false,
+        isOverlayOpen: false,
+        filterInputRef: createRef<HTMLInputElement>(),
+        shortcutsBtnRef: createRef<HTMLButtonElement>(),
+        tableVirtuosoRef: createRef<TableVirtuosoHandle>(),
+        announcePolite: vi.fn(),
+        restoreFocus: vi.fn(),
+        onRowCopy: vi.fn(),
+        onOpenShortcuts,
+        onInspectResult: vi.fn(),
+      })
+    );
+
+    act(() => {
+      fireEvent.keyDown(document, { key: "j" });
+      fireEvent.keyDown(document, { key: "?", shiftKey: true });
+    });
+    expect(result.current.activeRowIndex).toBeNull();
+    expect(onOpenShortcuts).not.toHaveBeenCalled();
+
+    // ArrowDown still works when single-key shortcuts are disabled
+    act(() => {
+      fireEvent.keyDown(document, { key: "ArrowDown" });
+    });
+    expect(result.current.activeRowIndex).toBe(0);
+  });
+});

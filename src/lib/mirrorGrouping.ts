@@ -167,16 +167,18 @@ function getHashlessBucketKey(sig: HashlessSignature): string {
 }
 
 /**
- * Stateful incremental mirror grouper that persists lookup indices, per-group mirror
- * identity sets, and current grouped output across streaming batches in O(B) per batch.
+ * Persistent dual-indexed mirror store that maintains `hashToGroupIdx`, `signatureByKey`,
+ * per-group mirror lists, per-group mirror identity sets, group InfoHash ownership,
+ * and cached grouped output across streaming batches in O(B) per batch.
  * Preserves exact object references for all untouched groups and never mutates
  * objects already committed to React state.
  */
-export class IncrementalMirrorGrouper {
+export class MirrorGroupIndex {
   private groups: JackettSearchResult[][] = [];
   private groupIdentitySets: Set<string>[] = [];
+  private groupInfoHashes: Array<string | null> = [];
   private hashToGroupIdx = new Map<string, number>();
-  private hashlessByKey = new Map<
+  private signatureByKey = new Map<
     string,
     Array<{ groupIdx: number; sig: HashlessSignature }>
   >();
@@ -188,19 +190,23 @@ export class IncrementalMirrorGrouper {
     }
   }
 
-  private registerGroup(groupIdx: number, sample: JackettSearchResult): void {
-    const hash = sample.InfoHash?.trim().toLowerCase();
-    if (hash) {
-      this.hashToGroupIdx.set(hash, groupIdx);
+  private registerGroup(
+    groupIdx: number,
+    sample: JackettSearchResult,
+    groupHash: string | null,
+    precomputedSig?: HashlessSignature
+  ): void {
+    if (groupHash) {
+      this.hashToGroupIdx.set(groupHash, groupIdx);
+    }
+
+    const sig = precomputedSig ?? getHashlessSignature(sample);
+    const bucketKey = getHashlessBucketKey(sig);
+    const bucket = this.signatureByKey.get(bucketKey);
+    if (bucket) {
+      bucket.push({ groupIdx, sig });
     } else {
-      const sig = getHashlessSignature(sample);
-      const bucketKey = getHashlessBucketKey(sig);
-      const bucket = this.hashlessByKey.get(bucketKey);
-      if (bucket) {
-        bucket.push({ groupIdx, sig });
-      } else {
-        this.hashlessByKey.set(bucketKey, [{ groupIdx, sig }]);
-      }
+      this.signatureByKey.set(bucketKey, [{ groupIdx, sig }]);
     }
   }
 
@@ -210,8 +216,9 @@ export class IncrementalMirrorGrouper {
   reset(seed?: JackettSearchResult[]): void {
     this.groups = [];
     this.groupIdentitySets = [];
+    this.groupInfoHashes = [];
     this.hashToGroupIdx.clear();
-    this.hashlessByKey.clear();
+    this.signatureByKey.clear();
     this.groupedOutput = [];
 
     if (!seed || seed.length === 0) {
@@ -224,17 +231,25 @@ export class IncrementalMirrorGrouper {
       if (!item) continue;
       const leaves = getResultMirrors(item).map(toLeafMirror);
       const idSet = new Set<string>();
+      let groupHash: string | null = null;
       for (let j = 0; j < leaves.length; j++) {
         const leaf = leaves[j];
-        if (leaf) {
-          idSet.add(getMirrorIdentity(leaf));
+        if (!leaf) continue;
+        idSet.add(getMirrorIdentity(leaf));
+        if (groupHash === null) {
+          const normalizedHash = leaf.InfoHash?.trim().toLowerCase() || null;
+          if (normalizedHash) {
+            groupHash = normalizedHash;
+          }
         }
       }
+      const groupIdx = this.groups.length;
       this.groups.push(leaves);
       this.groupIdentitySets.push(idSet);
+      this.groupInfoHashes.push(groupHash);
       const first = leaves[0];
       if (first) {
-        this.registerGroup(i, first);
+        this.registerGroup(groupIdx, first, groupHash);
       }
     }
   }
@@ -254,22 +269,42 @@ export class IncrementalMirrorGrouper {
       const rawItem = incoming[i];
       if (!rawItem) continue;
       const leaf = toLeafMirror(rawItem);
-      const hash = leaf.InfoHash?.trim().toLowerCase();
+      const hash = leaf.InfoHash?.trim().toLowerCase() || null;
       let matchedGroupIdx: number | undefined;
+      let computedSig: HashlessSignature | undefined;
 
+      // 1. Primary lookup: exact normalized InfoHash match
       if (hash) {
         matchedGroupIdx = this.hashToGroupIdx.get(hash);
-      } else {
-        const sig = getHashlessSignature(leaf);
-        const bucketKey = getHashlessBucketKey(sig);
-        const candidates = this.hashlessByKey.get(bucketKey);
+      }
+
+      // 2. Fallback lookup: conservative signature match across all registered groups
+      if (matchedGroupIdx === undefined) {
+        computedSig = getHashlessSignature(leaf);
+        const bucketKey = getHashlessBucketKey(computedSig);
+        const candidates = this.signatureByKey.get(bucketKey);
         if (candidates) {
           for (let j = 0; j < candidates.length; j++) {
             const candidate = candidates[j];
-            if (candidate && hashlessSignaturesMatch(candidate.sig, sig)) {
-              matchedGroupIdx = candidate.groupIdx;
-              break;
+            if (
+              !candidate ||
+              !hashlessSignaturesMatch(candidate.sig, computedSig)
+            ) {
+              continue;
             }
+            const existingHash =
+              this.groupInfoHashes[candidate.groupIdx] ?? null;
+            // Never merge two items with different non-empty InfoHash values
+            if (hash && existingHash && existingHash !== hash) {
+              continue;
+            }
+            matchedGroupIdx = candidate.groupIdx;
+            // Promote a hashless group into hashToGroupIdx when a hashed item merges in
+            if (hash && !existingHash) {
+              this.groupInfoHashes[matchedGroupIdx] = hash;
+              this.hashToGroupIdx.set(hash, matchedGroupIdx);
+            }
+            break;
           }
         }
       }
@@ -287,7 +322,8 @@ export class IncrementalMirrorGrouper {
         const leafId = getMirrorIdentity(leaf);
         this.groups.push([leaf]);
         this.groupIdentitySets.push(new Set([leafId]));
-        this.registerGroup(newIdx, leaf);
+        this.groupInfoHashes.push(hash);
+        this.registerGroup(newIdx, leaf, hash, computedSig);
         dirtyGroupIndices.add(newIdx);
       }
     }
@@ -312,10 +348,19 @@ export class IncrementalMirrorGrouper {
   }
 }
 
+export const IncrementalMirrorGrouper = MirrorGroupIndex;
+export type IncrementalMirrorGrouper = MirrorGroupIndex;
+
+export function createMirrorGroupIndex(
+  seed?: JackettSearchResult[]
+): MirrorGroupIndex {
+  return new MirrorGroupIndex(seed);
+}
+
 export function createIncrementalMirrorGrouper(
   seed?: JackettSearchResult[]
-): IncrementalMirrorGrouper {
-  return new IncrementalMirrorGrouper(seed);
+): MirrorGroupIndex {
+  return new MirrorGroupIndex(seed);
 }
 
 /**
@@ -328,7 +373,7 @@ export function mergeGroupedResults(
   incoming: JackettSearchResult[]
 ): JackettSearchResult[] {
   if (incoming.length === 0) return existing;
-  const grouper = new IncrementalMirrorGrouper(existing);
+  const grouper = new MirrorGroupIndex(existing);
   return grouper.addBatch(incoming);
 }
 
