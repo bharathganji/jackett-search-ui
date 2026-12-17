@@ -50,6 +50,28 @@ function toLeafMirror(result: JackettSearchResult): JackettSearchResult {
   return leaf;
 }
 
+function compareMirrors(
+  a: JackettSearchResult,
+  b: JackettSearchResult
+): number {
+  const flA = a.DownloadVolumeFactor === 0 ? 1 : 0;
+  const flB = b.DownloadVolumeFactor === 0 ? 1 : 0;
+  if (flA !== flB) return flB - flA;
+
+  const seedDiff = (Number(b.Seeders) || 0) - (Number(a.Seeders) || 0);
+  if (seedDiff !== 0) return seedDiff;
+
+  const dlA = a.DownloadVolumeFactor ?? 1;
+  const dlB = b.DownloadVolumeFactor ?? 1;
+  if (dlA !== dlB) return dlA - dlB;
+
+  const ulA = a.UploadVolumeFactor ?? 1;
+  const ulB = b.UploadVolumeFactor ?? 1;
+  if (ulA !== ulB) return ulB - ulA;
+
+  return a.IndexerId.localeCompare(b.IndexerId);
+}
+
 /**
  * Ranks tracker offers: Freeleech first (`DownloadVolumeFactor === 0`),
  * then highest `Seeders`, then lower `DownloadVolumeFactor`, then higher `UploadVolumeFactor`.
@@ -57,24 +79,7 @@ function toLeafMirror(result: JackettSearchResult): JackettSearchResult {
 export function rankMirrors(
   mirrors: JackettSearchResult[]
 ): JackettSearchResult[] {
-  return [...mirrors].sort((a, b) => {
-    const flA = a.DownloadVolumeFactor === 0 ? 1 : 0;
-    const flB = b.DownloadVolumeFactor === 0 ? 1 : 0;
-    if (flA !== flB) return flB - flA;
-
-    const seedDiff = (Number(b.Seeders) || 0) - (Number(a.Seeders) || 0);
-    if (seedDiff !== 0) return seedDiff;
-
-    const dlA = a.DownloadVolumeFactor ?? 1;
-    const dlB = b.DownloadVolumeFactor ?? 1;
-    if (dlA !== dlB) return dlA - dlB;
-
-    const ulA = a.UploadVolumeFactor ?? 1;
-    const ulB = b.UploadVolumeFactor ?? 1;
-    if (ulA !== ulB) return ulB - ulA;
-
-    return a.IndexerId.localeCompare(b.IndexerId);
-  });
+  return [...mirrors].sort(compareMirrors);
 }
 
 function buildGroupedResult(
@@ -157,6 +162,162 @@ function getMirrorIdentity(result: JackettSearchResult): string {
   return `${indexer}|${hash}|${magnet}|${download}|${details}`;
 }
 
+function getHashlessBucketKey(sig: HashlessSignature): string {
+  return `${sig.normalizedTitle}|${sig.year ?? ""}|${sig.resolution ?? ""}|${sig.videoCodec ?? ""}|${sig.source ?? ""}`;
+}
+
+/**
+ * Stateful incremental mirror grouper that persists lookup indices, per-group mirror
+ * identity sets, and current grouped output across streaming batches in O(B) per batch.
+ * Preserves exact object references for all untouched groups and never mutates
+ * objects already committed to React state.
+ */
+export class IncrementalMirrorGrouper {
+  private groups: JackettSearchResult[][] = [];
+  private groupIdentitySets: Set<string>[] = [];
+  private hashToGroupIdx = new Map<string, number>();
+  private hashlessByKey = new Map<
+    string,
+    Array<{ groupIdx: number; sig: HashlessSignature }>
+  >();
+  private groupedOutput: JackettSearchResult[] = [];
+
+  constructor(seed?: JackettSearchResult[]) {
+    if (seed && seed.length > 0) {
+      this.reset(seed);
+    }
+  }
+
+  private registerGroup(groupIdx: number, sample: JackettSearchResult): void {
+    const hash = sample.InfoHash?.trim().toLowerCase();
+    if (hash) {
+      this.hashToGroupIdx.set(hash, groupIdx);
+    } else {
+      const sig = getHashlessSignature(sample);
+      const bucketKey = getHashlessBucketKey(sig);
+      const bucket = this.hashlessByKey.get(bucketKey);
+      if (bucket) {
+        bucket.push({ groupIdx, sig });
+      } else {
+        this.hashlessByKey.set(bucketKey, [{ groupIdx, sig }]);
+      }
+    }
+  }
+
+  /**
+   * Resets internal state, optionally seeding from an existing grouped results array.
+   */
+  reset(seed?: JackettSearchResult[]): void {
+    this.groups = [];
+    this.groupIdentitySets = [];
+    this.hashToGroupIdx.clear();
+    this.hashlessByKey.clear();
+    this.groupedOutput = [];
+
+    if (!seed || seed.length === 0) {
+      return;
+    }
+
+    this.groupedOutput = seed.slice();
+    for (let i = 0; i < seed.length; i++) {
+      const item = seed[i];
+      if (!item) continue;
+      const leaves = getResultMirrors(item).map(toLeafMirror);
+      const idSet = new Set<string>();
+      for (let j = 0; j < leaves.length; j++) {
+        const leaf = leaves[j];
+        if (leaf) {
+          idSet.add(getMirrorIdentity(leaf));
+        }
+      }
+      this.groups.push(leaves);
+      this.groupIdentitySets.push(idSet);
+      const first = leaves[0];
+      if (first) {
+        this.registerGroup(i, first);
+      }
+    }
+  }
+
+  /**
+   * Processes only the incoming batch in O(B) time and returns an immutable snapshot
+   * array where untouched groups retain exact object references (`prev[i] === next[i]`).
+   */
+  addBatch(incoming: JackettSearchResult[]): JackettSearchResult[] {
+    if (incoming.length === 0) {
+      return this.groupedOutput;
+    }
+
+    const dirtyGroupIndices = new Set<number>();
+
+    for (let i = 0; i < incoming.length; i++) {
+      const rawItem = incoming[i];
+      if (!rawItem) continue;
+      const leaf = toLeafMirror(rawItem);
+      const hash = leaf.InfoHash?.trim().toLowerCase();
+      let matchedGroupIdx: number | undefined;
+
+      if (hash) {
+        matchedGroupIdx = this.hashToGroupIdx.get(hash);
+      } else {
+        const sig = getHashlessSignature(leaf);
+        const bucketKey = getHashlessBucketKey(sig);
+        const candidates = this.hashlessByKey.get(bucketKey);
+        if (candidates) {
+          for (let j = 0; j < candidates.length; j++) {
+            const candidate = candidates[j];
+            if (candidate && hashlessSignaturesMatch(candidate.sig, sig)) {
+              matchedGroupIdx = candidate.groupIdx;
+              break;
+            }
+          }
+        }
+      }
+
+      if (matchedGroupIdx !== undefined) {
+        const idSet = this.groupIdentitySets[matchedGroupIdx]!;
+        const leafId = getMirrorIdentity(leaf);
+        if (!idSet.has(leafId)) {
+          idSet.add(leafId);
+          this.groups[matchedGroupIdx]!.push(leaf);
+          dirtyGroupIndices.add(matchedGroupIdx);
+        }
+      } else {
+        const newIdx = this.groups.length;
+        const leafId = getMirrorIdentity(leaf);
+        this.groups.push([leaf]);
+        this.groupIdentitySets.push(new Set([leafId]));
+        this.registerGroup(newIdx, leaf);
+        dirtyGroupIndices.add(newIdx);
+      }
+    }
+
+    if (dirtyGroupIndices.size === 0) {
+      return this.groupedOutput;
+    }
+
+    const nextOutput = this.groupedOutput.slice();
+    for (const groupIdx of dirtyGroupIndices) {
+      nextOutput[groupIdx] = buildGroupedResult(this.groups[groupIdx]!);
+    }
+    this.groupedOutput = nextOutput;
+    return nextOutput;
+  }
+
+  /**
+   * Returns the current grouped results snapshot without re-grouping.
+   */
+  getSnapshot(): JackettSearchResult[] {
+    return this.groupedOutput;
+  }
+}
+
+export function createIncrementalMirrorGrouper(
+  seed?: JackettSearchResult[]
+): IncrementalMirrorGrouper {
+  return new IncrementalMirrorGrouper(seed);
+}
+
 /**
  * Merges incoming streamed search results into existing grouped results.
  * Groups by lowercase InfoHash first, with conservative hashless fallback
@@ -167,76 +328,8 @@ export function mergeGroupedResults(
   incoming: JackettSearchResult[]
 ): JackettSearchResult[] {
   if (incoming.length === 0) return existing;
-
-  const groups: JackettSearchResult[][] = existing.map((item) =>
-    getResultMirrors(item).map(toLeafMirror)
-  );
-
-  // Build O(1) lookup maps for existing groups
-  const hashToGroupIdx = new Map<string, number>();
-  const hashlessByKey = new Map<
-    string,
-    Array<{ groupIdx: number; sig: HashlessSignature }>
-  >();
-
-  const registerGroup = (groupIdx: number, sample: JackettSearchResult) => {
-    const hash = sample.InfoHash?.trim().toLowerCase();
-    if (hash) {
-      hashToGroupIdx.set(hash, groupIdx);
-    } else {
-      const sig = getHashlessSignature(sample);
-      const bucketKey = `${sig.normalizedTitle}|${sig.year ?? ""}|${sig.resolution ?? ""}|${sig.videoCodec ?? ""}|${sig.source ?? ""}`;
-      const bucket = hashlessByKey.get(bucketKey) ?? [];
-      bucket.push({ groupIdx, sig });
-      hashlessByKey.set(bucketKey, bucket);
-    }
-  };
-
-  for (let i = 0; i < groups.length; i++) {
-    const first = groups[i]?.[0];
-    if (first) {
-      registerGroup(i, first);
-    }
-  }
-
-  for (const rawItem of incoming) {
-    const leaf = toLeafMirror(rawItem);
-    const hash = leaf.InfoHash?.trim().toLowerCase();
-    let matchedGroupIdx: number | undefined;
-
-    if (hash) {
-      matchedGroupIdx = hashToGroupIdx.get(hash);
-    } else {
-      const sig = getHashlessSignature(leaf);
-      const bucketKey = `${sig.normalizedTitle}|${sig.year ?? ""}|${sig.resolution ?? ""}|${sig.videoCodec ?? ""}|${sig.source ?? ""}`;
-      const candidates = hashlessByKey.get(bucketKey);
-      if (candidates) {
-        for (const candidate of candidates) {
-          if (hashlessSignaturesMatch(candidate.sig, sig)) {
-            matchedGroupIdx = candidate.groupIdx;
-            break;
-          }
-        }
-      }
-    }
-
-    if (matchedGroupIdx !== undefined) {
-      const group = groups[matchedGroupIdx]!;
-      const leafId = getMirrorIdentity(leaf);
-      const alreadyExists = group.some(
-        (existingMirror) => getMirrorIdentity(existingMirror) === leafId
-      );
-      if (!alreadyExists) {
-        group.push(leaf);
-      }
-    } else {
-      const newIdx = groups.length;
-      groups.push([leaf]);
-      registerGroup(newIdx, leaf);
-    }
-  }
-
-  return groups.map(buildGroupedResult);
+  const grouper = new IncrementalMirrorGrouper(existing);
+  return grouper.addBatch(incoming);
 }
 
 /**
@@ -246,32 +339,43 @@ export function mergeGroupedResults(
  */
 export function promoteMatchingMirror(
   result: JackettSearchResult,
-  selectedIndexerFilters: string[],
+  selectedIndexerFilters: readonly string[] | ReadonlySet<string>,
   freeleechOnly: boolean
 ): JackettSearchResult | null {
-  const allMirrors = getResultMirrors(result);
-  const indexerSet =
-    selectedIndexerFilters.length > 0 ? new Set(selectedIndexerFilters) : null;
+  const indexerSet: ReadonlySet<string> | null =
+    selectedIndexerFilters instanceof Set
+      ? selectedIndexerFilters.size > 0
+        ? selectedIndexerFilters
+        : null
+      : (selectedIndexerFilters as readonly string[]).length > 0
+        ? new Set(selectedIndexerFilters as readonly string[])
+        : null;
 
   if (!indexerSet && !freeleechOnly) {
     return result;
   }
 
-  const matching = allMirrors.filter((mirror) => {
+  const allMirrors = getResultMirrors(result);
+  let bestMatch: JackettSearchResult | null = null;
+
+  for (let i = 0; i < allMirrors.length; i++) {
+    const mirror = allMirrors[i];
+    if (!mirror) continue;
     if (indexerSet && !indexerSet.has(mirror.IndexerId)) {
-      return false;
+      continue;
     }
     if (freeleechOnly && mirror.DownloadVolumeFactor !== 0) {
-      return false;
+      continue;
     }
-    return true;
-  });
+    if (bestMatch === null || compareMirrors(mirror, bestMatch) < 0) {
+      bestMatch = mirror;
+    }
+  }
 
-  if (matching.length === 0) {
+  if (!bestMatch) {
     return null;
   }
 
-  const bestMatch = rankMirrors(matching)[0]!;
   if (allMirrors.length <= 1) {
     return bestMatch;
   }

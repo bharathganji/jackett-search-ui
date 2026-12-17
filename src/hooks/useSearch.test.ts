@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IndexerSelectionState } from "@/types/indexer";
 import type { JackettSearchResult } from "@/types/search";
 
+import * as mirrorGrouping from "../lib/mirrorGrouping";
 import { useSearch } from "./useSearch";
 import { useSearchCache } from "./useSearchCache";
 
@@ -826,5 +827,71 @@ describe("useSearch", () => {
     expect(result.current.indexerStatuses["1337x"]?.status).toBe("failed");
     expect(setCachedResults).not.toHaveBeenCalled();
     expect(setInfo).toHaveBeenCalledWith(expect.stringContaining("1337x"));
+  });
+
+  it("reuses grouped snapshot from getGroupedResults at search_complete without calling mergeGroupedResults", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    const mergeSpy = vi.spyOn(mirrorGrouping, "mergeGroupedResults");
+
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse(
+            'data: {"Title":"Ubuntu 24.04","Link":"magnet:?xt=1","InfoHash":"h1","Seeders":100,"Leechers":5,"Size":1000,"IndexerId":"tracker-a","Year":2024,"Details":"https://e.com/a"}\n\n' +
+              'data: {"Title":"Ubuntu 24.04","Link":"magnet:?xt=2","InfoHash":"h1","Seeders":200,"Leechers":10,"Size":1000,"IndexerId":"tracker-b","Year":2024,"Details":"https://e.com/b"}\n\n' +
+              'event: search_complete\ndata: {"completed":["tracker-a","tracker-b"],"failed":[],"results_count":2}\n\n'
+          )
+        )
+    );
+
+    const grouper = mirrorGrouping.createIncrementalMirrorGrouper();
+    const pending: JackettSearchResult[] = [];
+    const setResults = vi.fn();
+    const setCachedResults = vi.fn();
+    const setLoading = vi.fn();
+
+    const { result } = renderHook(() =>
+      useSearch({
+        indexerSelection: { searchMode: "all", selectedIndexers: [] },
+        setResults,
+        setLoading,
+        setError: vi.fn(),
+        setInfo: vi.fn(),
+        getCachedResults: () => null,
+        setCachedResults,
+        addResultToBatch: (item) => {
+          pending.push(item);
+        },
+        processBatch: () => {
+          if (pending.length > 0) {
+            grouper.addBatch(pending.splice(0, pending.length));
+          }
+        },
+        cleanupBatches: (options) => {
+          pending.length = 0;
+          if (!options?.preserveGrouped) {
+            grouper.reset();
+          }
+        },
+        getGroupedResults: () => grouper.getSnapshot(),
+      })
+    );
+
+    await act(async () => {
+      result.current.fetchDataJackett("ubuntu");
+    });
+
+    await waitFor(() => expect(setLoading).toHaveBeenLastCalledWith(false));
+
+    expect(mergeSpy).not.toHaveBeenCalled();
+    expect(setCachedResults).toHaveBeenCalledTimes(1);
+    const cachedSnapshot = setCachedResults.mock
+      .calls[0]?.[1] as JackettSearchResult[];
+    expect(cachedSnapshot).toBe(grouper.getSnapshot());
+    expect(cachedSnapshot).toHaveLength(1);
+    expect(cachedSnapshot[0]?.mirrors).toHaveLength(2);
+    expect(cachedSnapshot[0]?.IndexerId).toBe("tracker-b");
   });
 });

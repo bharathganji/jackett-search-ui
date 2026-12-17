@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { JackettSearchResult } from "@/types/search";
 
 import {
+  createIncrementalMirrorGrouper,
   getResultMirrors,
   mergeGroupedResults,
   promoteMatchingMirror,
@@ -205,5 +206,104 @@ describe("mirrorGrouping", () => {
       "double-ul",
       "normal",
     ]);
+  });
+
+  it("preserves exact object references for untouched multi-mirror groups across batches", () => {
+    const grouper = createIncrementalMirrorGrouper();
+    const g1a = makeResult({
+      InfoHash: "group-1",
+      IndexerId: "tracker-a",
+      Seeders: 40,
+      Link: "https://a.example/1.torrent",
+    });
+    const g1b = makeResult({
+      InfoHash: "group-1",
+      IndexerId: "tracker-b",
+      Seeders: 90,
+      Link: "https://b.example/1.torrent",
+    });
+    const g2a = makeResult({
+      InfoHash: "group-2",
+      IndexerId: "tracker-a",
+      Seeders: 30,
+      Link: "https://a.example/2.torrent",
+    });
+
+    const batch1 = grouper.addBatch([g1a, g1b, g2a]);
+    expect(batch1).toHaveLength(2);
+    expect(batch1[0]!.mirrors).toHaveLength(2);
+
+    // Batch 2 adds a duplicate to group-1, a new mirror to group-2, and a brand-new group-3
+    const g1Dup = makeResult({
+      InfoHash: "group-1",
+      IndexerId: "tracker-a",
+      Seeders: 40,
+      Link: "https://a.example/1.torrent",
+    });
+    const g2b = makeResult({
+      InfoHash: "group-2",
+      IndexerId: "tracker-c",
+      Seeders: 150,
+      DownloadVolumeFactor: 0,
+      Link: "https://c.example/2.torrent",
+    });
+    const g3a = makeResult({
+      InfoHash: "group-3",
+      IndexerId: "tracker-d",
+      Seeders: 10,
+      Link: "https://d.example/3.torrent",
+    });
+
+    const batch2 = grouper.addBatch([g1Dup, g2b, g3a]);
+    expect(batch2).toHaveLength(3);
+    // Untouched multi-mirror group keeps exact reference (prev[0] === next[0])
+    expect(batch2[0]).toBe(batch1[0]);
+    // Modified group allocates a fresh object without mutating prior committed object
+    expect(batch2[1]).not.toBe(batch1[1]);
+    expect(batch2[1]!.IndexerId).toBe("tracker-c");
+    expect(batch2[1]!.mirrors).toHaveLength(2);
+    expect(batch1[1]!.mirrors).toBeUndefined();
+    // Duplicate-only batch returns exact same snapshot reference
+    const batch3 = grouper.addBatch([g1Dup]);
+    expect(batch3).toBe(batch2);
+  });
+
+  it("supports pre-built ReadonlySet in promoteMatchingMirror with identical results to string[]", () => {
+    const a = makeResult({
+      IndexerId: "tracker-a",
+      Seeders: 200,
+      DownloadVolumeFactor: 1,
+      InfoHash: "set-hash",
+    });
+    const b = makeResult({
+      IndexerId: "tracker-b",
+      Seeders: 40,
+      DownloadVolumeFactor: 0,
+      InfoHash: "set-hash",
+      Link: "https://tracker-b.example/dl.torrent",
+    });
+    const grouped = mergeGroupedResults([], [a, b])[0]!;
+
+    const fromArray = promoteMatchingMirror(grouped, ["tracker-a"], false);
+    const fromSet = promoteMatchingMirror(
+      grouped,
+      new Set(["tracker-a"]),
+      false
+    );
+    expect(fromSet).toEqual(fromArray);
+    expect(fromSet?.IndexerId).toBe("tracker-a");
+
+    // Primary already matches -> preserves object reference
+    const sameRef = promoteMatchingMirror(
+      grouped,
+      new Set(["tracker-b"]),
+      true
+    );
+    expect(sameRef).toBe(grouped);
+
+    // No matching freeleech mirror on tracker-a
+    expect(
+      promoteMatchingMirror(grouped, new Set(["tracker-a"]), true)
+    ).toBeNull();
   });
 });
