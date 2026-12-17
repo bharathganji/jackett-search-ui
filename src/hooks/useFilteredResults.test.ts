@@ -117,4 +117,48 @@ describe("useFilteredResults", () => {
     expect(result.current.totalResults).toBe(1);
     expect(result.current.sortedResults[0]?.InfoHash).toBe("1");
   });
+
+  it("does not re-run advancedFuzzySearch when only sortField or sortDirection changes", () => {
+    const fuzzySpy = vi.spyOn(searchUtils, "advancedFuzzySearch");
+    const emptyIndexerFilters: string[] = [];
+
+    const { result, rerender } = renderHook(
+      ({
+        sortField,
+        sortDirection,
+      }: {
+        sortField: "Seeders" | "Size" | "Title";
+        sortDirection: "asc" | "desc";
+      }) =>
+        useFilteredResults({
+          results: sampleResults,
+          filter: "",
+          searchQuery: "linux",
+          selectedIndexerFilters: emptyIndexerFilters,
+          sortField,
+          sortDirection,
+        }),
+      {
+        initialProps: {
+          sortField: "Seeders" as "Seeders" | "Size" | "Title",
+          sortDirection: "desc" as "asc" | "desc",
+        },
+      }
+    );
+
+    expect(fuzzySpy).toHaveBeenCalledTimes(1);
+    expect(result.current.sortedResults[0]?.Seeders).toBe(200);
+
+    // Flip sort direction
+    rerender({ sortField: "Seeders", sortDirection: "asc" });
+    expect(fuzzySpy).toHaveBeenCalledTimes(1);
+    expect(result.current.sortedResults[0]?.Seeders).toBe(0);
+
+    // Change sort field
+    rerender({ sortField: "Title", sortDirection: "asc" });
+    expect(fuzzySpy).toHaveBeenCalledTimes(1);
+    expect(result.current.sortedResults[0]?.Title).toContain("Dead");
+
+    fuzzySpy.mockRestore();
+  });
 });

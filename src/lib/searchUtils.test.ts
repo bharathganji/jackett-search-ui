@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { JackettSearchResult } from "@/types/search";
 import { DEFAULT_FACET_FILTERS } from "@/types/search";
@@ -9,9 +9,9 @@ import {
   compareSearchResults,
   filterValidSearchResults,
   formatRelativeAge,
+  getRowId,
   matchesStructuredFacets,
   normalizeSearchResult,
-  scheduleIdle,
   tokenizeHighlight,
 } from "./searchUtils";
 
@@ -611,29 +611,59 @@ describe("compareSearchResults", () => {
     const res = compareSearchResults(sameSizeA, sameSizeB, "Size", "asc");
     expect(res).toBeLessThan(0); // sameSizeA has more seeders, so it comes first
   });
+
+  it("uses hoisted Intl.Collator for natural numeric and base-sensitivity sorting without calling String.prototype.localeCompare", () => {
+    const localeCompareSpy = vi.spyOn(String.prototype, "localeCompare");
+
+    const ep2 = { ...itemA, Title: "Episode 2", IndexerId: "tracker2" };
+    const ep10 = { ...itemA, Title: "Episode 10", IndexerId: "tracker10" };
+    expect(compareSearchResults(ep2, ep10, "Title", "asc")).toBeLessThan(0);
+    expect(compareSearchResults(ep2, ep10, "IndexerId", "asc")).toBeLessThan(0);
+
+    // Base sensitivity treats accented/case variants as equal before tie-breaking
+    const plain = { ...itemA, Title: "cafe", Seeders: 10 };
+    const accented = { ...itemA, Title: "CAFÉ", Seeders: 10 };
+    expect(compareSearchResults(plain, accented, "Title", "asc")).toBe(0);
+
+    // Null/undefined string fields do not throw
+    const missingTitle = {
+      ...itemA,
+      Title: undefined as unknown as string,
+      IndexerId: null as unknown as string,
+    };
+    expect(() =>
+      compareSearchResults(missingTitle, itemB, "Title", "asc")
+    ).not.toThrow();
+    expect(() =>
+      compareSearchResults(missingTitle, itemB, "IndexerId", "asc")
+    ).not.toThrow();
+
+    expect(localeCompareSpy).not.toHaveBeenCalled();
+    localeCompareSpy.mockRestore();
+  });
 });
 
-describe("scheduleIdle", () => {
-  it("schedules and executes callback asynchronously", async () => {
-    let executed = false;
-    const cancel = scheduleIdle(() => {
-      executed = true;
-    });
+describe("getRowId", () => {
+  it("produces distinct row IDs when two indexers return the same InfoHash", () => {
+    const base: JackettSearchResult = {
+      Title: "Ubuntu 24.04",
+      Link: "magnet:?xt=urn:btih:samehash",
+      InfoHash: "samehash",
+      Seeders: 50,
+      Leechers: 5,
+      Size: 1024,
+      IndexerId: "1337x",
+      Year: 2024,
+      Details: "https://1337x.to/1",
+    };
+    const fromOtherIndexer: JackettSearchResult = {
+      ...base,
+      IndexerId: "nyaa",
+    };
 
-    expect(typeof cancel).toBe("function");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(executed).toBe(true);
-  });
-
-  it("can cancel scheduled callback", async () => {
-    let executed = false;
-    const cancel = scheduleIdle(() => {
-      executed = true;
-    });
-
-    cancel();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(executed).toBe(false);
+    expect(getRowId(base)).not.toBe(getRowId(fromOtherIndexer));
+    expect(getRowId(base)).toContain("1337x");
+    expect(getRowId(fromOtherIndexer)).toContain("nyaa");
   });
 });
 

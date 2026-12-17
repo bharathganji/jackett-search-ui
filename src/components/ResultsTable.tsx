@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   memo,
   useCallback,
   useDeferredValue,
@@ -44,6 +46,7 @@ import {
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
   getResultKey,
+  getRowId,
   hasActiveFacetFilters,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
@@ -55,18 +58,26 @@ import {
 } from "@/types/search";
 
 import { useFilteredResults } from "../hooks/useFilteredResults";
-import type { Indexer } from "../types/indexer";
 import { EmptyFilterState } from "./EmptyFilterState";
-import { KeyboardShortcutsModal } from "./KeyboardShortcutsModal";
-import { TorrentDetailsDrawer } from "./TorrentDetailsDrawer";
 import { ResultsMobileCard } from "./results/ResultsMobileCard";
 import { ResultsTableHeader } from "./results/ResultsTableHeader";
 import { type CopiedAction, ResultsTableRow } from "./results/ResultsTableRow";
 
+const KeyboardShortcutsModal = lazy(() =>
+  import("./KeyboardShortcutsModal").then((m) => ({
+    default: m.KeyboardShortcutsModal,
+  }))
+);
+
+const TorrentDetailsDrawer = lazy(() =>
+  import("./TorrentDetailsDrawer").then((m) => ({
+    default: m.TorrentDetailsDrawer,
+  }))
+);
+
 interface ResultsTableProps {
   results: JackettSearchResult[];
   onCopy: (type: "magnet" | "source" | "infohash", content: string) => void;
-  indexers: Indexer[];
   selectedIndexerFilters: string[];
   searchQuery: string;
   onClearIndexerFilters: () => void;
@@ -121,6 +132,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 interface TableContext {
   activeRowIndex: number | null;
   selectedKeys: Set<string>;
+  rowKeys: string[];
   onRowActivate: (index: number) => void;
 }
 
@@ -143,9 +155,10 @@ const TABLE_COMPONENTS: TableComponents<JackettSearchResult, TableContext> = {
       context?.activeRowIndex !== null &&
       context?.activeRowIndex !== undefined &&
       rowIdx === context.activeRowIndex;
-    const isSelected = item
-      ? context?.selectedKeys.has(getResultKey(item))
-      : false;
+    const rowKey = item
+      ? ((rowIdx >= 0 ? context?.rowKeys[rowIdx] : undefined) ?? getRowId(item))
+      : "";
+    const isSelected = Boolean(rowKey && context?.selectedKeys.has(rowKey));
 
     return (
       <tr
@@ -212,11 +225,12 @@ export const ResultsTable = memo(function ResultsTable({
   const deferredFilter = useDeferredValue(filterInput);
   const isFiltering = filterInput !== deferredFilter;
 
-  const [localSortField, setLocalSortField] = useState<SortField>("Seeders");
-  const [localSortDirection, setLocalSortDirection] =
-    useState<SortDirection>("desc");
-  const sortField = controlledSortField ?? localSortField;
-  const sortDirection = controlledSortDirection ?? localSortDirection;
+  const [localSort, setLocalSort] = useState<{
+    field: SortField;
+    direction: SortDirection;
+  }>({ field: "Seeders", direction: "desc" });
+  const sortField = controlledSortField ?? localSort.field;
+  const sortDirection = controlledSortDirection ?? localSort.direction;
 
   const [localFacets, setLocalFacets] = useState<StructuredFacetFilters>(
     DEFAULT_FACET_FILTERS
@@ -325,15 +339,28 @@ export const ResultsTable = memo(function ResultsTable({
     });
   }, [sortedResults.length]);
 
-  // Visible selection helpers
-  const visibleKeys = useMemo(
-    () => sortedResults.map((r) => getResultKey(r)),
-    [sortedResults]
-  );
+  // Occurrence-indexed per-row keys (namespaced by IndexerId so cross-indexer
+  // duplicates have distinct keys, and same-indexer duplicates get deterministic
+  // occurrence suffixes without depending on virtualized list index).
+  const rowKeys = useMemo(() => {
+    const counts = new Map<string, number>();
+    return sortedResults.map((r) => {
+      const base = getRowId(r);
+      const count = counts.get(base) ?? 0;
+      counts.set(base, count + 1);
+      return count === 0 ? base : `${base}#${count}`;
+    });
+  }, [sortedResults]);
+
+  const visibleKeys = rowKeys;
 
   const selectedVisibleResults = useMemo(
-    () => sortedResults.filter((r) => selectedKeys.has(getResultKey(r))),
-    [sortedResults, selectedKeys]
+    () =>
+      sortedResults.filter((_, index) => {
+        const key = rowKeys[index];
+        return key !== undefined && selectedKeys.has(key);
+      }),
+    [sortedResults, rowKeys, selectedKeys]
   );
 
   const selectedVisibleCount = selectedVisibleResults.length;
@@ -474,17 +501,24 @@ export const ResultsTable = memo(function ResultsTable({
 
   const handleSort = useCallback(
     (field: SortField) => {
-      const nextDir: SortDirection =
-        sortField === field
-          ? sortDirection === "asc"
-            ? "desc"
-            : "asc"
-          : "desc";
       if (onSortChange) {
+        const nextDir: SortDirection =
+          sortField === field
+            ? sortDirection === "asc"
+              ? "desc"
+              : "asc"
+            : "desc";
         onSortChange(field, nextDir);
       } else {
-        setLocalSortField(field);
-        setLocalSortDirection(nextDir);
+        setLocalSort((prev) => ({
+          field,
+          direction:
+            prev.field === field
+              ? prev.direction === "asc"
+                ? "desc"
+                : "asc"
+              : "desc",
+        }));
       }
     },
     [onSortChange, sortDirection, sortField]
@@ -614,7 +648,11 @@ export const ResultsTable = memo(function ResultsTable({
         e.preventDefault();
         const magnet = getPrimaryMagnetUri(activeResult);
         if (magnet) {
-          handleRowCopy("magnet", magnet, getResultKey(activeResult));
+          handleRowCopy(
+            "magnet",
+            magnet,
+            rowKeys[activeRowIndex] ?? getRowId(activeResult)
+          );
         } else {
           const downloadUrl = getPrimaryDownloadLink(activeResult);
           if (downloadUrl) {
@@ -659,6 +697,7 @@ export const ResultsTable = memo(function ResultsTable({
     isMobile,
     onToggleSave,
     results.length,
+    rowKeys,
     showShortcutsModal,
     sortedResults,
   ]);
@@ -676,8 +715,8 @@ export const ResultsTable = memo(function ResultsTable({
 
   const computeItemKey = useCallback(
     (index: number, result: JackettSearchResult) =>
-      `${getResultKey(result)}-${index}`,
-    []
+      rowKeys[index] ?? getRowId(result),
+    [rowKeys]
   );
 
   const handleInspectDetails = useCallback(
@@ -692,9 +731,10 @@ export const ResultsTable = memo(function ResultsTable({
     () => ({
       activeRowIndex,
       selectedKeys,
+      rowKeys,
       onRowActivate: setActiveRowIndex,
     }),
-    [activeRowIndex, selectedKeys]
+    [activeRowIndex, rowKeys, selectedKeys]
   );
 
   const renderTableHeader = useCallback(
@@ -722,7 +762,7 @@ export const ResultsTable = memo(function ResultsTable({
     (index: number, result: JackettSearchResult) => {
       if (!result) return null;
 
-      const rowId = getResultKey(result);
+      const rowId = rowKeys[index] ?? getRowId(result);
       const copiedType =
         copiedAction && copiedAction.id === rowId ? copiedAction.type : null;
 
@@ -730,13 +770,14 @@ export const ResultsTable = memo(function ResultsTable({
         <ResultsTableRow
           result={result}
           rowIndex={index}
+          rowId={rowId}
           copiedType={copiedType}
           onCopy={handleRowCopy}
           searchQuery={searchQuery}
           filterQuery={deferredFilter}
           isSelected={selectedKeys.has(rowId)}
           onToggleSelect={handleToggleRowSelect}
-          isSaved={savedKeys?.has(rowId) ?? false}
+          isSaved={savedKeys?.has(getResultKey(result)) ?? false}
           onToggleSave={onToggleSave}
           onInspectDetails={handleInspectDetails}
         />
@@ -749,6 +790,7 @@ export const ResultsTable = memo(function ResultsTable({
       handleRowCopy,
       handleToggleRowSelect,
       onToggleSave,
+      rowKeys,
       savedKeys,
       searchQuery,
       selectedKeys,
@@ -759,7 +801,7 @@ export const ResultsTable = memo(function ResultsTable({
     (index: number, result: JackettSearchResult) => {
       if (!result) return null;
 
-      const rowId = getResultKey(result);
+      const rowId = rowKeys[index] ?? getRowId(result);
       const copiedType =
         copiedAction && copiedAction.id === rowId ? copiedAction.type : null;
 
@@ -768,13 +810,14 @@ export const ResultsTable = memo(function ResultsTable({
           <ResultsMobileCard
             result={result}
             rowIndex={index}
+            rowId={rowId}
             copiedType={copiedType}
             onCopy={handleRowCopy}
             searchQuery={searchQuery}
             filterQuery={deferredFilter}
             isSelected={selectedKeys.has(rowId)}
             onToggleSelect={handleToggleRowSelect}
-            isSaved={savedKeys?.has(rowId) ?? false}
+            isSaved={savedKeys?.has(getResultKey(result)) ?? false}
             onToggleSave={onToggleSave}
             onInspectDetails={handleInspectDetails}
           />
@@ -788,6 +831,7 @@ export const ResultsTable = memo(function ResultsTable({
       handleRowCopy,
       handleToggleRowSelect,
       onToggleSave,
+      rowKeys,
       savedKeys,
       searchQuery,
       selectedKeys,
@@ -1200,8 +1244,7 @@ export const ResultsTable = memo(function ResultsTable({
                   if (onSortChange) {
                     onSortChange(f as SortField, d);
                   } else {
-                    setLocalSortField(f as SortField);
-                    setLocalSortDirection(d);
+                    setLocalSort({ field: f as SortField, direction: d });
                   }
                 }}
                 options={MOBILE_SORT_OPTIONS}
@@ -1341,26 +1384,30 @@ export const ResultsTable = memo(function ResultsTable({
         </CardContent>
       </Card>
 
-      {/* Torrent Details Slide-over Drawer */}
-      <TorrentDetailsDrawer
-        result={inspectedResult}
-        onClose={() => setInspectedResult(null)}
-        onCopy={onCopy}
-        isSaved={
-          inspectedResult
-            ? (savedKeys?.has(getResultKey(inspectedResult)) ?? false)
-            : false
-        }
-        onToggleSave={(res) => onToggleSave?.(res)}
-        restoreFocusTo={drawerRestoreEl}
-      />
+      {/* Torrent Details Slide-over Drawer (lazy-loaded on demand) */}
+      {inspectedResult && (
+        <Suspense fallback={null}>
+          <TorrentDetailsDrawer
+            result={inspectedResult}
+            onClose={() => setInspectedResult(null)}
+            onCopy={onCopy}
+            isSaved={savedKeys?.has(getResultKey(inspectedResult)) ?? false}
+            onToggleSave={(res) => onToggleSave?.(res)}
+            restoreFocusTo={drawerRestoreEl}
+          />
+        </Suspense>
+      )}
 
-      {/* Keyboard Shortcuts Cheat-Sheet Modal */}
-      <KeyboardShortcutsModal
-        open={showShortcutsModal}
-        onClose={() => setShowShortcutsModal(false)}
-        restoreFocusTo={shortcutsRestoreEl}
-      />
+      {/* Keyboard Shortcuts Cheat-Sheet Modal (lazy-loaded on demand) */}
+      {showShortcutsModal && (
+        <Suspense fallback={null}>
+          <KeyboardShortcutsModal
+            open={showShortcutsModal}
+            onClose={() => setShowShortcutsModal(false)}
+            restoreFocusTo={shortcutsRestoreEl}
+          />
+        </Suspense>
+      )}
     </section>
   );
 });

@@ -5,167 +5,15 @@ import type {
   StructuredFacetFilters,
 } from "../types/search";
 
-function parseFiniteNumber(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") {
-    return null;
-  }
-  const num = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(num) ? num : null;
-}
-
-function parseCategoryIds(value: unknown): number[] | null {
-  if (Array.isArray(value)) {
-    const nums = value
-      .map((item) => parseFiniteNumber(item))
-      .filter((n): n is number => n !== null && Number.isInteger(n));
-    return nums.length > 0 ? nums : null;
-  }
-  const single = parseFiniteNumber(value);
-  if (single !== null && Number.isInteger(single)) {
-    return [single];
-  }
-  return null;
-}
-
-function isValidHttpUrl(value: unknown): value is string {
-  if (typeof value !== "string" || !value.trim()) return false;
-  try {
-    const parsed = new URL(value.trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function isValidMagnetUri(value: unknown): value is string {
-  return typeof value === "string" && value.trim().startsWith("magnet:");
-}
-
-/**
- * Normalizes a raw search result from the backend so both `Year` (PascalCase)
- * and `year` (lowercase) are accepted and coerced to `number | null`, and
- * additive metadata fields are safely parsed and validated.
- */
-export function normalizeSearchResult(
-  raw: unknown
-): JackettSearchResult | null {
-  if (!raw || typeof raw !== "object") {
-    return null;
-  }
-
-  const record = raw as Record<string, unknown>;
-  if (typeof record.Title !== "string" || !record.Title.trim()) {
-    return null;
-  }
-
-  const rawYear = record.Year !== undefined ? record.Year : record.year;
-  let normalizedYear: number | null = null;
-  if (typeof rawYear === "number" && Number.isFinite(rawYear)) {
-    normalizedYear = rawYear;
-  } else if (typeof rawYear === "string" && rawYear.trim() !== "") {
-    const parsedYear = Number(rawYear.trim());
-    if (Number.isFinite(parsedYear)) {
-      normalizedYear = parsedYear;
-    }
-  }
-
-  const rawLeechers =
-    record.Leechers !== null && record.Leechers !== undefined
-      ? record.Leechers
-      : record.Peers;
-
-  const normalized: JackettSearchResult = {
-    Title: record.Title,
-    Link: typeof record.Link === "string" ? record.Link : "",
-    InfoHash: typeof record.InfoHash === "string" ? record.InfoHash : null,
-    Seeders:
-      typeof record.Seeders === "number"
-        ? record.Seeders
-        : Number(record.Seeders) || 0,
-    Leechers: parseFiniteNumber(rawLeechers),
-    Size:
-      typeof record.Size === "number" || typeof record.Size === "string"
-        ? record.Size
-        : 0,
-    IndexerId: typeof record.IndexerId === "string" ? record.IndexerId : "",
-    Year: normalizedYear,
-    Details: typeof record.Details === "string" ? record.Details : "",
-  };
-
-  if (typeof record.Relevance === "number") {
-    normalized.Relevance = record.Relevance;
-  }
-
-  if (typeof record.PublishDate === "string" && record.PublishDate.trim()) {
-    const parsedDate = Date.parse(record.PublishDate.trim());
-    normalized.PublishDate = Number.isNaN(parsedDate)
-      ? null
-      : record.PublishDate.trim();
-  } else if (record.PublishDate === null) {
-    normalized.PublishDate = null;
-  }
-
-  if (record.Category !== undefined) {
-    normalized.Category = parseCategoryIds(record.Category);
-  }
-
-  if (typeof record.CategoryDesc === "string" && record.CategoryDesc.trim()) {
-    normalized.CategoryDesc = record.CategoryDesc.trim();
-  } else if (record.CategoryDesc === null) {
-    normalized.CategoryDesc = null;
-  }
-
-  if (record.Grabs !== undefined) {
-    normalized.Grabs = parseFiniteNumber(record.Grabs);
-  }
-
-  if (record.DownloadVolumeFactor !== undefined) {
-    normalized.DownloadVolumeFactor = parseFiniteNumber(
-      record.DownloadVolumeFactor
-    );
-  }
-
-  if (record.UploadVolumeFactor !== undefined) {
-    normalized.UploadVolumeFactor = parseFiniteNumber(
-      record.UploadVolumeFactor
-    );
-  }
-
-  if (record.MagnetUri !== undefined) {
-    normalized.MagnetUri = isValidMagnetUri(record.MagnetUri)
-      ? record.MagnetUri.trim()
-      : null;
-  }
-
-  if (record.DownloadLink !== undefined) {
-    normalized.DownloadLink = isValidHttpUrl(record.DownloadLink)
-      ? record.DownloadLink.trim()
-      : null;
-  }
-
-  return normalized;
-}
-
-/**
- * Validates basic structure of a search result
- */
-export function isValidSearchResult(result: JackettSearchResult): boolean {
-  return !!(
-    result &&
-    result.Title &&
-    typeof result.Title === "string" &&
-    result.Title.trim()
-  );
-}
-
-/**
- * Function to filter valid search results
- */
-export function filterValidSearchResults(
-  results: JackettSearchResult[]
-): JackettSearchResult[] {
-  return results.filter(isValidSearchResult);
-}
+export {
+  filterValidSearchResults,
+  getPrimaryDownloadLink,
+  getPrimaryMagnetUri,
+  getResultKey,
+  getRowId,
+  isValidSearchResult,
+  normalizeSearchResult,
+} from "./resultNormalizer";
 
 // Pre-compile static patterns
 const sePattern = /s\d{1,2}e\d{1,2}/i;
@@ -276,10 +124,20 @@ function calculateRelevance(
   return 1 - fuseScore + bonus + healthBonus;
 }
 
-// Incremental Fuse index cache
+// Incremental Fuse index and delta-scoring caches
 let lastFuseSnapshot: JackettSearchResult[] = [];
 let lastFuseInstance: Fuse<JackettSearchResult> | null = null;
 let fuseBuildCount = 0;
+
+let lastSearchFilter: string | null = null;
+let lastSearchTerms: ProcessedTerm[] = [];
+let lastScoredMatches: JackettSearchResult[] = [];
+let lastUsedFallback = false;
+
+let lastEmptyFilterSnapshot: JackettSearchResult[] = [];
+let lastEmptyFilterScoring: string | null = null;
+let lastEmptyFilterTerms: ProcessedTerm[] = [];
+let lastEmptyFilterScored: JackettSearchResult[] = [];
 
 const FUSE_OPTIONS = {
   keys: ["Title", "Year", "Details", "IndexerId"],
@@ -287,6 +145,54 @@ const FUSE_OPTIONS = {
   includeScore: true,
   useExtendedSearch: true,
 };
+
+function compileTerms(query: string): ProcessedTerm[] {
+  const rawTerms = query.split(/\s+/).filter((t) => t.length > 1);
+  return rawTerms.map((t) => ({
+    original: t,
+    lower: t.toLowerCase(),
+    regex: new RegExp(`\\b${escapeRegExp(t)}\\b`, "i"),
+    hasSePattern: sePattern.test(t),
+    hasYearPattern: yearPattern.test(t),
+  }));
+}
+
+function scoreFallbackItems(
+  items: JackettSearchResult[],
+  terms: ProcessedTerm[]
+): JackettSearchResult[] {
+  const matched: JackettSearchResult[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const r = items[i];
+    if (!r) continue;
+    const { titleLower, detailsLower, indexerLower, yearLower } =
+      getNormalizedFields(r);
+
+    let matchedCount = 0;
+    for (let j = 0; j < terms.length; j++) {
+      const t = terms[j];
+      if (!t) continue;
+      if (
+        titleLower.includes(t.lower) ||
+        (yearLower !== null && yearLower === t.lower) ||
+        detailsLower.includes(t.lower) ||
+        indexerLower.includes(t.lower)
+      ) {
+        matchedCount++;
+      }
+    }
+
+    const score = terms.length > 0 ? matchedCount / terms.length : 0;
+    const relevance = score > 0 ? calculateRelevance(r, terms, 1 - score) : 0;
+    if (relevance > 0.1) {
+      matched.push({
+        ...r,
+        Relevance: relevance,
+      });
+    }
+  }
+  return matched;
+}
 
 function isAppendOnlyExtension(
   prev: JackettSearchResult[],
@@ -310,6 +216,14 @@ export function resetFuseCache(): void {
   lastFuseSnapshot = [];
   lastFuseInstance = null;
   fuseBuildCount = 0;
+  lastSearchFilter = null;
+  lastSearchTerms = [];
+  lastScoredMatches = [];
+  lastUsedFallback = false;
+  lastEmptyFilterSnapshot = [];
+  lastEmptyFilterScoring = null;
+  lastEmptyFilterTerms = [];
+  lastEmptyFilterScored = [];
 }
 
 /**
@@ -341,96 +255,150 @@ export function advancedFuzzySearch(
 
   // 1. If no in-table filter is active, do NOT filter out any results!
   if (!cleanFilter) {
-    if (!cleanScoring) {
-      return results.map((r) => ({
-        ...r,
-        Relevance: Math.min(1, (Number(r.Seeders) || 0) / 1000),
-      }));
+    if (
+      lastEmptyFilterScoring === cleanScoring &&
+      isAppendOnlyExtension(lastEmptyFilterSnapshot, results)
+    ) {
+      const start = lastEmptyFilterSnapshot.length;
+      if (start < results.length) {
+        const terms = lastEmptyFilterTerms;
+        for (let i = start; i < results.length; i++) {
+          const r = results[i];
+          if (!r) continue;
+          lastEmptyFilterSnapshot.push(r);
+          lastEmptyFilterScored.push({
+            ...r,
+            Relevance: cleanScoring
+              ? calculateRelevance(r, terms, 1)
+              : Math.min(1, (Number(r.Seeders) || 0) / 1000),
+          });
+        }
+      }
+      return [...lastEmptyFilterScored];
     }
 
-    const rawTerms = cleanScoring.split(/\s+/).filter((t) => t.length > 1);
-    const terms: ProcessedTerm[] = rawTerms.map((t) => ({
-      original: t,
-      lower: t.toLowerCase(),
-      regex: new RegExp(`\\b${escapeRegExp(t)}\\b`, "i"),
-      hasSePattern: sePattern.test(t),
-      hasYearPattern: yearPattern.test(t),
+    const terms = cleanScoring ? compileTerms(cleanScoring) : [];
+    const scored = results.map((r) => ({
+      ...r,
+      Relevance: cleanScoring
+        ? calculateRelevance(r, terms, 1)
+        : Math.min(1, (Number(r.Seeders) || 0) / 1000),
     }));
 
-    return results.map((r) => ({
-      ...r,
-      Relevance: calculateRelevance(r, terms, 1),
-    }));
+    lastEmptyFilterSnapshot = [...results];
+    lastEmptyFilterScoring = cleanScoring;
+    lastEmptyFilterTerms = terms;
+    lastEmptyFilterScored = scored;
+    return [...scored];
   }
 
   // 2. An explicit filter IS active -> filter results using Fuse.js
-  const rawTerms = cleanFilter.split(/\s+/).filter((t) => t.length > 1);
-  const terms: ProcessedTerm[] = rawTerms.map((t) => ({
-    original: t,
-    lower: t.toLowerCase(),
-    regex: new RegExp(`\\b${escapeRegExp(t)}\\b`, "i"),
-    hasSePattern: sePattern.test(t),
-    hasYearPattern: yearPattern.test(t),
-  }));
+  const isAppendOnly =
+    lastFuseInstance !== null &&
+    isAppendOnlyExtension(lastFuseSnapshot, results);
 
-  // Reuse or incrementally update Fuse instance on append-only growth
-  let fuse: Fuse<JackettSearchResult>;
-  if (lastFuseInstance && isAppendOnlyExtension(lastFuseSnapshot, results)) {
-    fuse = lastFuseInstance;
-    for (let i = lastFuseSnapshot.length; i < results.length; i++) {
-      const item = results[i];
+  if (isAppendOnly && lastFuseInstance) {
+    const start = lastFuseSnapshot.length;
+    const newItems = results.slice(start);
+    for (let i = 0; i < newItems.length; i++) {
+      const item = newItems[i];
       if (item) {
-        fuse.add(item);
+        lastFuseInstance.add(item);
         lastFuseSnapshot.push(item);
       }
     }
-  } else {
-    fuse = new Fuse(results, FUSE_OPTIONS);
-    lastFuseInstance = fuse;
-    lastFuseSnapshot = [...results];
-    fuseBuildCount++;
+
+    // Delta-only scoring when filter query is unchanged
+    if (lastSearchFilter === cleanFilter) {
+      if (newItems.length > 0) {
+        const deltaFuse = new Fuse([...newItems], FUSE_OPTIONS);
+        const deltaFuseResults = deltaFuse.search(cleanFilter);
+
+        if (deltaFuseResults.length > 0) {
+          const deltaScored = deltaFuseResults.map((fr) => ({
+            ...fr.item,
+            Relevance: calculateRelevance(fr.item, lastSearchTerms, fr.score),
+          }));
+
+          if (lastUsedFallback) {
+            // Transition from fallback to Fuse matches: discard prior fallback matches
+            lastUsedFallback = false;
+            lastScoredMatches = deltaScored;
+          } else {
+            lastScoredMatches = [...lastScoredMatches, ...deltaScored];
+          }
+        } else if (lastUsedFallback) {
+          const deltaFallback = scoreFallbackItems(newItems, lastSearchTerms);
+          if (deltaFallback.length > 0) {
+            lastScoredMatches = [...lastScoredMatches, ...deltaFallback];
+          }
+        }
+      }
+
+      return skipSort
+        ? [...lastScoredMatches]
+        : [...lastScoredMatches].sort(
+            (a, b) => (b.Relevance || 0) - (a.Relevance || 0)
+          );
+    }
+
+    // Filter changed on append-only dataset: reuse existing Fuse instance without rebuild
+    const terms = compileTerms(cleanFilter);
+    const fuseResults = lastFuseInstance.search(cleanFilter);
+    lastSearchFilter = cleanFilter;
+    lastSearchTerms = terms;
+
+    if (fuseResults.length > 0) {
+      lastUsedFallback = false;
+      lastScoredMatches = fuseResults.map((fr) => ({
+        ...fr.item,
+        Relevance: calculateRelevance(fr.item, terms, fr.score),
+      }));
+    } else {
+      lastUsedFallback = true;
+      lastScoredMatches = scoreFallbackItems(results, terms);
+    }
+
+    return skipSort
+      ? [...lastScoredMatches]
+      : [...lastScoredMatches].sort(
+          (a, b) => (b.Relevance || 0) - (a.Relevance || 0)
+        );
   }
 
-  // Search using the filter query
-  const fuseResults = fuse.search(cleanFilter);
+  // Full rebuild when results were replaced or shrunk (copy caller array so fuse.add never mutates it)
+  const terms = compileTerms(cleanFilter);
+  const fuse = new Fuse([...results], FUSE_OPTIONS);
+  lastFuseInstance = fuse;
+  lastFuseSnapshot = [...results];
+  fuseBuildCount++;
 
-  // If we have fuzzy results, process them
+  const fuseResults = fuse.search(cleanFilter);
+  lastSearchFilter = cleanFilter;
+  lastSearchTerms = terms;
+
   if (fuseResults.length > 0) {
-    const scored = fuseResults.map((fr) => ({
+    lastUsedFallback = false;
+    lastScoredMatches = fuseResults.map((fr) => ({
       ...fr.item,
       Relevance: calculateRelevance(fr.item, terms, fr.score),
     }));
-    return skipSort
-      ? scored
-      : scored.sort((a, b) => (b.Relevance || 0) - (a.Relevance || 0));
+  } else {
+    lastUsedFallback = true;
+    lastScoredMatches = scoreFallbackItems(results, terms);
   }
 
-  // Fallback: If Fuse finds nothing, try basic inclusion for each term
-  const fallbackResults = results
-    .map((r) => {
-      const { titleLower, detailsLower, indexerLower, yearLower } =
-        getNormalizedFields(r);
-
-      const matchedTerms = terms.filter((t) => {
-        return (
-          titleLower.includes(t.lower) ||
-          (yearLower !== null && yearLower === t.lower) ||
-          detailsLower.includes(t.lower) ||
-          indexerLower.includes(t.lower)
-        );
-      });
-      const score = terms.length > 0 ? matchedTerms.length / terms.length : 0;
-      return {
-        ...r,
-        Relevance: score > 0 ? calculateRelevance(r, terms, 1 - score) : 0,
-      };
-    })
-    .filter((r) => (r.Relevance || 0) > 0.1);
-
   return skipSort
-    ? fallbackResults
-    : fallbackResults.sort((a, b) => (b.Relevance || 0) - (a.Relevance || 0));
+    ? [...lastScoredMatches]
+    : [...lastScoredMatches].sort(
+        (a, b) => (b.Relevance || 0) - (a.Relevance || 0)
+      );
 }
+
+const NATURAL_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
 
 /**
  * Safe multi-type comparator for sorting search results.
@@ -463,10 +431,7 @@ export function compareSearchResults(
   } else {
     const strA = String(a[field] ?? "");
     const strB = String(b[field] ?? "");
-    diff = strA.localeCompare(strB, undefined, {
-      numeric: true,
-      sensitivity: "base",
-    });
+    diff = NATURAL_COLLATOR.compare(strA, strB);
   }
 
   let result = direction === "asc" ? diff : -diff;
@@ -481,18 +446,6 @@ export function compareSearchResults(
 
   return result;
 }
-
-/**
- * Node-safe idle callback scheduler with setTimeout fallback
- */
-export const scheduleIdle = (callback: () => void): (() => void) => {
-  if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-    const handle = window.requestIdleCallback(callback);
-    return () => window.cancelIdleCallback(handle);
-  }
-  const timer = setTimeout(callback, 1);
-  return () => clearTimeout(timer);
-};
 
 /**
  * Utility: Pretty format file size
@@ -515,53 +468,6 @@ export function parseSizeBytes(size: number | string): number {
   }
   const parsed = parseFloat(size);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
-}
-
-/**
- * Stable deduplication / selection key for a torrent result
- */
-export function getResultKey(result: JackettSearchResult): string {
-  const hash = result.InfoHash?.trim();
-  if (hash) return hash.toLowerCase();
-  const magnet = result.MagnetUri?.trim();
-  if (magnet) return magnet;
-  const link = result.Link?.trim();
-  if (link) return link;
-  return `${result.Title}-${result.IndexerId}`;
-}
-
-/**
- * Returns a validated magnet URI for the result, checking MagnetUri first then Link.
- */
-export function getPrimaryMagnetUri(
-  result: JackettSearchResult
-): string | null {
-  if (result.MagnetUri && result.MagnetUri.startsWith("magnet:")) {
-    return result.MagnetUri;
-  }
-  if (result.Link && result.Link.startsWith("magnet:")) {
-    return result.Link;
-  }
-  return null;
-}
-
-/**
- * Returns a validated HTTP/HTTPS .torrent download URL, checking DownloadLink first then Link.
- */
-export function getPrimaryDownloadLink(
-  result: JackettSearchResult
-): string | null {
-  if (result.DownloadLink && isValidHttpUrl(result.DownloadLink)) {
-    return result.DownloadLink;
-  }
-  if (
-    result.Link &&
-    !result.Link.startsWith("magnet:") &&
-    isValidHttpUrl(result.Link)
-  ) {
-    return result.Link;
-  }
-  return null;
 }
 
 const QUALITY_PATTERNS: Record<string, RegExp> = {

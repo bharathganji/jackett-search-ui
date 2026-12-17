@@ -31,10 +31,57 @@ function injectCspApiOrigin(apiUrl: string | undefined): Plugin {
   };
 }
 
+function getManualChunk(id: string): string | undefined {
+  if (!id.includes("node_modules")) {
+    return undefined;
+  }
+
+  const normalized = id.replace(/\\/g, "/");
+
+  if (
+    normalized.includes("/node_modules/react/") ||
+    normalized.includes("/node_modules/react-dom/") ||
+    normalized.includes("/node_modules/scheduler/")
+  ) {
+    return "vendor";
+  }
+
+  if (
+    normalized.includes("/node_modules/clsx/") ||
+    normalized.includes("/node_modules/tailwind-merge/") ||
+    normalized.includes("/node_modules/class-variance-authority/")
+  ) {
+    return "utils";
+  }
+
+  if (normalized.includes("/node_modules/fuse.js/")) {
+    return "search-vendor";
+  }
+
+  if (normalized.includes("/node_modules/react-virtuoso/")) {
+    return "virtuoso-vendor";
+  }
+
+  return undefined;
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "VITE_");
-  const apiUrl = env.VITE_JACKETT_API_URL || process.env.VITE_JACKETT_API_URL;
+  const clientEnv = loadEnv(mode, process.cwd(), "VITE_");
+  const serverEnv = loadEnv(mode, process.cwd(), "");
+  const apiUrl =
+    clientEnv.VITE_JACKETT_API_URL || process.env.VITE_JACKETT_API_URL;
+  const proxyTarget =
+    (
+      serverEnv.JACKETT_API_URL ||
+      process.env.JACKETT_API_URL ||
+      "http://localhost:9889"
+    ).trim() || "http://localhost:9889";
+  const appAuthToken = (
+    serverEnv.APP_AUTH_TOKEN ||
+    process.env.APP_AUTH_TOKEN ||
+    ""
+  ).trim();
 
   return {
     plugins: [react(), injectCspApiOrigin(apiUrl)],
@@ -45,17 +92,30 @@ export default defineConfig(({ mode }) => {
         "@": path.resolve(__dirname, "./src"),
       },
     },
+    server: {
+      proxy: {
+        "/api": {
+          target: proxyTarget,
+          changeOrigin: true,
+          rewrite: (p) => p.replace(/^\/api/, ""),
+          ...(appAuthToken
+            ? {
+                headers: {
+                  Authorization: `Bearer ${appAuthToken}`,
+                },
+              }
+            : {}),
+        },
+      },
+    },
     build: {
       // Enable CSS code splitting
       cssCodeSplit: true,
 
-      // Configure chunking strategy without circular vendor/ui dependencies
+      // Function-form manualChunks isolating React runtime and post-search libraries
       rollupOptions: {
         output: {
-          manualChunks: {
-            vendor: ["react", "react-dom"],
-            utils: ["clsx", "tailwind-merge", "class-variance-authority"],
-          },
+          manualChunks: getManualChunk,
         },
       },
 

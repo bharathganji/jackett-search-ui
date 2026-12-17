@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { toast } from "sonner";
-
 import type { SearchFormHandle } from "@/components/SearchForm";
-import { getPrimaryMagnetUri } from "@/lib/searchUtils";
+import { getPrimaryMagnetUri } from "@/lib/resultNormalizer";
+import { toast } from "@/lib/toast";
 import {
   DEFAULT_FACET_FILTERS,
   type JackettSearchResult,
@@ -339,13 +338,12 @@ export const useJackettSearch = () => {
 
   const handleIndexerFilterToggle = useCallback(
     (indexerId: string) => {
-      setSelectedIndexerFilters((prev) => {
-        const next = prev.includes(indexerId)
-          ? prev.filter((id) => id !== indexerId)
-          : [...prev, indexerId];
-        writeUrlState(buildUrlState({ fi: next }), "replace");
-        return next;
-      });
+      const prev = stateRef.current.selectedIndexerFilters;
+      const next = prev.includes(indexerId)
+        ? prev.filter((id) => id !== indexerId)
+        : [...prev, indexerId];
+      setSelectedIndexerFilters(next);
+      writeUrlState(buildUrlState({ fi: next }), "replace");
     },
     [buildUrlState, writeUrlState]
   );
@@ -378,11 +376,10 @@ export const useJackettSearch = () => {
         | StructuredFacetFilters
         | ((prev: StructuredFacetFilters) => StructuredFacetFilters)
     ) => {
-      setFacetFiltersState((prev) => {
-        const next = typeof updater === "function" ? updater(prev) : updater;
-        writeUrlState(buildUrlState({ facets: next }), "replace");
-        return next;
-      });
+      const prev = stateRef.current.facetFilters;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      setFacetFiltersState(next);
+      writeUrlState(buildUrlState({ facets: next }), "replace");
     },
     [buildUrlState, writeUrlState]
   );

@@ -76,6 +76,23 @@ describe("createSSEParser", () => {
       { event: "close", data: "done" },
     ]);
   });
+
+  it("handles bare \\r delimiters, mixed line endings, multi-chunk partial lines, and flush()", () => {
+    const frames: SSEFrame[] = [];
+    const parser = createSSEParser((f) => frames.push(f));
+
+    // Bare \r delimited frame
+    parser.feed("event: ping\rdata: one\r\r");
+    // Mixed \r\n and \n with partial line across chunks, terminated only on flush()
+    parser.feed("data: par");
+    parser.feed("tial\r\ndata: line2");
+    parser.flush();
+
+    expect(frames).toEqual([
+      { event: "ping", data: "one" },
+      { event: "message", data: "partial\nline2" },
+    ]);
+  });
 });
 
 describe("streamSSE", () => {
@@ -240,5 +257,36 @@ describe("streamSSE", () => {
     const assertion = expect(promise).rejects.toBeInstanceOf(SSETimeoutError);
     await vi.advanceTimersByTimeAsync(5_100);
     await assertion;
+  });
+
+  it("resets the inactivity timer per read chunk rather than per SSE event", async () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+
+    // 50 SSE events delivered in a single network chunk
+    const bulkChunk = Array.from(
+      { length: 50 },
+      (_, i) => `data: {"id":${i}}\n\n`
+    ).join("");
+
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(makeStream([bulkChunk]), { status: 200 })
+        )
+    );
+
+    const frames: SSEFrame[] = [];
+    await streamSSE({
+      url: "https://api.example.com/search?query=bulk",
+      signal: new AbortController().signal,
+      inactivityTimeoutMs: 10_000,
+      onEvent: (f) => frames.push(f),
+    });
+
+    expect(frames).toHaveLength(50);
+    // 1 initial arm + 1 reset after headers + 1 reset for the single read chunk = 3 (far fewer than 50)
+    expect(setTimeoutSpy.mock.calls.length).toBeLessThanOrEqual(5);
   });
 });

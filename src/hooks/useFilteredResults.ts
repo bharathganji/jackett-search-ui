@@ -47,14 +47,13 @@ export function useFilteredResults({
     };
   }, [results]);
 
-  const { sortedResults, totalResults } = useMemo(() => {
+  const filteredResults = useMemo(() => {
     let processed = results;
 
-    // 1. Indexer Filtering
+    // 1. Indexer Filtering (O(1) Set lookup)
     if (selectedIndexerFilters.length > 0) {
-      processed = processed.filter((r) =>
-        selectedIndexerFilters.includes(r.IndexerId)
-      );
+      const selectedSet = new Set(selectedIndexerFilters);
+      processed = processed.filter((r) => selectedSet.has(r.IndexerId));
     }
 
     // 2. Structured Facet Filtering (before fuzzy matching & sorting)
@@ -63,32 +62,23 @@ export function useFilteredResults({
     }
 
     // 3. Fuzzy Filtering & Relevance Scoring (skip redundant pre-sort)
-    processed = advancedFuzzySearch(processed, filter, searchQuery, {
+    return advancedFuzzySearch(processed, filter, searchQuery, {
       skipSort: true,
     });
+  }, [results, filter, searchQuery, selectedIndexerFilters, facets]);
 
-    // 4. Single-pass Sorting using safe multi-type comparator
-    const sorted = [...processed].sort((a, b) =>
-      compareSearchResults(a, b, sortField, sortDirection)
-    );
-
-    return {
-      sortedResults: sorted,
-      totalResults: sorted.length,
-    };
-  }, [
-    results,
-    filter,
-    searchQuery,
-    selectedIndexerFilters,
-    facets,
-    sortField,
-    sortDirection,
-  ]);
+  // 4. Decoupled Sorting using safe multi-type comparator
+  const sortedResults = useMemo(
+    () =>
+      [...filteredResults].sort((a, b) =>
+        compareSearchResults(a, b, sortField, sortDirection)
+      ),
+    [filteredResults, sortField, sortDirection]
+  );
 
   return {
     sortedResults,
-    totalResults,
+    totalResults: sortedResults.length,
     availableYears,
     hasFreeleech,
   };

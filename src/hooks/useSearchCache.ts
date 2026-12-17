@@ -38,27 +38,31 @@ export function useSearchCache() {
   const setCachedResults = useCallback(
     (query: string, results: JackettSearchResult[]) => {
       const normalizedQuery = query.toLowerCase().trim();
+      const cache = cacheRef.current;
+      const now = Date.now();
 
-      // If cache is full, remove oldest entry
-      if (cacheRef.current.size >= MAX_CACHE_SIZE) {
-        let oldestKey = "";
-        let oldestTimestamp = Date.now();
-
-        for (const [key, entry] of cacheRef.current.entries()) {
-          if (entry.timestamp < oldestTimestamp) {
-            oldestTimestamp = entry.timestamp;
-            oldestKey = key;
+      if (cache.has(normalizedQuery)) {
+        // Refresh existing key in place (delete + re-insert updates Map order)
+        cache.delete(normalizedQuery);
+      } else if (cache.size >= MAX_CACHE_SIZE) {
+        // Purge expired entries first
+        for (const [key, entry] of cache.entries()) {
+          if (now - entry.timestamp > CACHE_DURATION) {
+            cache.delete(key);
           }
         }
 
-        if (oldestKey) {
-          cacheRef.current.delete(oldestKey);
+        // Evict oldest entry by Map insertion order if still at capacity
+        while (cache.size >= MAX_CACHE_SIZE) {
+          const oldestKey = cache.keys().next().value;
+          if (oldestKey === undefined) break;
+          cache.delete(oldestKey);
         }
       }
 
-      cacheRef.current.set(normalizedQuery, {
+      cache.set(normalizedQuery, {
         results: [...results], // Create a copy to avoid mutations
-        timestamp: Date.now(),
+        timestamp: now,
         query: normalizedQuery,
       });
     },

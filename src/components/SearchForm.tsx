@@ -78,7 +78,7 @@ export const SearchForm = memo(
       };
 
       return (
-        <search role="search" aria-label="Torrent search" className="w-full">
+        <div role="search" aria-label="Torrent search" className="w-full">
           <form onSubmit={handleSubmit} className="w-full">
             <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
               <SearchInput
@@ -150,7 +150,7 @@ export const SearchForm = memo(
               )}
             </div>
           </form>
-        </search>
+        </div>
       );
     }
   )

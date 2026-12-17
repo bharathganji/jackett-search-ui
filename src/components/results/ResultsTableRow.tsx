@@ -8,7 +8,7 @@ import {
   formatRelativeAge,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
-  getResultKey,
+  getRowId,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult } from "@/types/search";
@@ -24,14 +24,14 @@ export interface CopiedAction {
 interface ResultsTableRowProps {
   result: JackettSearchResult;
   rowIndex: number;
+  rowId?: string | undefined;
   copiedType: "magnet" | "source" | null;
   onCopy: (type: "magnet" | "source", content: string, id: string) => void;
   searchQuery?: string | undefined;
   filterQuery?: string | undefined;
   isSelected?: boolean | undefined;
   onToggleSelect?:
-    | ((key: string, index: number, shiftKey: boolean) => void)
-    | undefined;
+    ((key: string, index: number, shiftKey: boolean) => void) | undefined;
   isSaved?: boolean | undefined;
   onToggleSave?: ((result: JackettSearchResult) => void) | undefined;
   onInspectDetails?:
@@ -42,6 +42,7 @@ interface ResultsTableRowProps {
 export const ResultsTableRow = memo(function ResultsTableRow({
   result,
   rowIndex,
+  rowId: rowIdProp,
   copiedType,
   onCopy,
   searchQuery,
@@ -52,7 +53,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
   onToggleSave,
   onInspectDetails,
 }: Readonly<ResultsTableRowProps>) {
-  const rowId = getResultKey(result);
+  const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
   const downloadUrl = getPrimaryDownloadLink(result);
   const isMagnetCopied = copiedType === "magnet";

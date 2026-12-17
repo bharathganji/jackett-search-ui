@@ -64,11 +64,7 @@ export const VALID_TORZNAB_CATEGORY_IDS = new Set<number>(
 );
 
 export type IndexerSearchStatusState =
-  | "pending"
-  | "complete"
-  | "empty"
-  | "failed"
-  | "cancelled";
+  "pending" | "complete" | "empty" | "failed" | "cancelled";
 
 export interface IndexerSearchStatus {
   indexerId: string;

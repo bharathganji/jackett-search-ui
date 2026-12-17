@@ -1,0 +1,226 @@
+import type { JackettSearchResult } from "../types/search";
+
+function parseFiniteNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const num = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function parseCategoryIds(value: unknown): number[] | null {
+  if (Array.isArray(value)) {
+    const nums = value
+      .map((item) => parseFiniteNumber(item))
+      .filter((n): n is number => n !== null && Number.isInteger(n));
+    return nums.length > 0 ? nums : null;
+  }
+  const single = parseFiniteNumber(value);
+  if (single !== null && Number.isInteger(single)) {
+    return [single];
+  }
+  return null;
+}
+
+function isValidHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function isValidMagnetUri(value: unknown): value is string {
+  return typeof value === "string" && value.trim().startsWith("magnet:");
+}
+
+/**
+ * Normalizes a raw search result from the backend so both `Year` (PascalCase)
+ * and `year` (lowercase) are accepted and coerced to `number | null`, and
+ * additive metadata fields are safely parsed and validated.
+ */
+export function normalizeSearchResult(
+  raw: unknown
+): JackettSearchResult | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+
+  const record = raw as Record<string, unknown>;
+  if (typeof record.Title !== "string" || !record.Title.trim()) {
+    return null;
+  }
+
+  const rawYear = record.Year !== undefined ? record.Year : record.year;
+  let normalizedYear: number | null = null;
+  if (typeof rawYear === "number" && Number.isFinite(rawYear)) {
+    normalizedYear = rawYear;
+  } else if (typeof rawYear === "string" && rawYear.trim() !== "") {
+    const parsedYear = Number(rawYear.trim());
+    if (Number.isFinite(parsedYear)) {
+      normalizedYear = parsedYear;
+    }
+  }
+
+  const rawLeechers =
+    record.Leechers !== null && record.Leechers !== undefined
+      ? record.Leechers
+      : record.Peers;
+
+  const normalized: JackettSearchResult = {
+    Title: record.Title,
+    Link: typeof record.Link === "string" ? record.Link : "",
+    InfoHash: typeof record.InfoHash === "string" ? record.InfoHash : null,
+    Seeders:
+      typeof record.Seeders === "number"
+        ? record.Seeders
+        : Number(record.Seeders) || 0,
+    Leechers: parseFiniteNumber(rawLeechers),
+    Size:
+      typeof record.Size === "number" || typeof record.Size === "string"
+        ? record.Size
+        : 0,
+    IndexerId: typeof record.IndexerId === "string" ? record.IndexerId : "",
+    Year: normalizedYear,
+    Details: typeof record.Details === "string" ? record.Details : "",
+  };
+
+  if (typeof record.Relevance === "number") {
+    normalized.Relevance = record.Relevance;
+  }
+
+  if (typeof record.PublishDate === "string" && record.PublishDate.trim()) {
+    const parsedDate = Date.parse(record.PublishDate.trim());
+    normalized.PublishDate = Number.isNaN(parsedDate)
+      ? null
+      : record.PublishDate.trim();
+  } else if (record.PublishDate === null) {
+    normalized.PublishDate = null;
+  }
+
+  if (record.Category !== undefined) {
+    normalized.Category = parseCategoryIds(record.Category);
+  }
+
+  if (typeof record.CategoryDesc === "string" && record.CategoryDesc.trim()) {
+    normalized.CategoryDesc = record.CategoryDesc.trim();
+  } else if (record.CategoryDesc === null) {
+    normalized.CategoryDesc = null;
+  }
+
+  if (record.Grabs !== undefined) {
+    normalized.Grabs = parseFiniteNumber(record.Grabs);
+  }
+
+  if (record.DownloadVolumeFactor !== undefined) {
+    normalized.DownloadVolumeFactor = parseFiniteNumber(
+      record.DownloadVolumeFactor
+    );
+  }
+
+  if (record.UploadVolumeFactor !== undefined) {
+    normalized.UploadVolumeFactor = parseFiniteNumber(
+      record.UploadVolumeFactor
+    );
+  }
+
+  if (record.MagnetUri !== undefined) {
+    normalized.MagnetUri = isValidMagnetUri(record.MagnetUri)
+      ? record.MagnetUri.trim()
+      : null;
+  }
+
+  if (record.DownloadLink !== undefined) {
+    normalized.DownloadLink = isValidHttpUrl(record.DownloadLink)
+      ? record.DownloadLink.trim()
+      : null;
+  }
+
+  return normalized;
+}
+
+/**
+ * Validates basic structure of a search result
+ */
+export function isValidSearchResult(result: JackettSearchResult): boolean {
+  return !!(
+    result &&
+    result.Title &&
+    typeof result.Title === "string" &&
+    result.Title.trim()
+  );
+}
+
+/**
+ * Function to filter valid search results
+ */
+export function filterValidSearchResults(
+  results: JackettSearchResult[]
+): JackettSearchResult[] {
+  return results.filter(isValidSearchResult);
+}
+
+/**
+ * Stable cross-indexer deduplication / bookmark key for a torrent result.
+ */
+export function getResultKey(result: JackettSearchResult): string {
+  const hash = result.InfoHash?.trim();
+  if (hash) return hash.toLowerCase();
+  const magnet = result.MagnetUri?.trim();
+  if (magnet) return magnet;
+  const link = result.Link?.trim();
+  if (link) return link;
+  return `${result.Title}-${result.IndexerId}`;
+}
+
+/**
+ * Deterministic per-indexer row identity helper.
+ * Always namespaces by IndexerId so duplicate torrents across different indexers
+ * never collide in table keys, selection state, or copy feedback.
+ */
+export function getRowId(result: JackettSearchResult): string {
+  const indexer = (result.IndexerId || "unknown").trim().toLowerCase();
+  const hash = result.InfoHash?.trim().toLowerCase();
+  if (hash) return `${indexer}::hash:${hash}`;
+  const magnet = result.MagnetUri?.trim();
+  if (magnet) return `${indexer}::magnet:${magnet}`;
+  const link = result.Link?.trim();
+  if (link) return `${indexer}::link:${link}`;
+  return `${indexer}::fallback:${result.Title}-${result.Size}-${result.Seeders}`;
+}
+
+/**
+ * Returns a validated magnet URI for the result, checking MagnetUri first then Link.
+ */
+export function getPrimaryMagnetUri(
+  result: JackettSearchResult
+): string | null {
+  if (result.MagnetUri && result.MagnetUri.startsWith("magnet:")) {
+    return result.MagnetUri;
+  }
+  if (result.Link && result.Link.startsWith("magnet:")) {
+    return result.Link;
+  }
+  return null;
+}
+
+/**
+ * Returns a validated HTTP/HTTPS .torrent download URL, checking DownloadLink first then Link.
+ */
+export function getPrimaryDownloadLink(
+  result: JackettSearchResult
+): string | null {
+  if (result.DownloadLink && isValidHttpUrl(result.DownloadLink)) {
+    return result.DownloadLink;
+  }
+  if (
+    result.Link &&
+    !result.Link.startsWith("magnet:") &&
+    isValidHttpUrl(result.Link)
+  ) {
+    return result.Link;
+  }
+  return null;
+}

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import { getApiBaseUrl } from "../lib/api";
-import { normalizeSearchResult } from "../lib/searchUtils";
+import { normalizeSearchResult } from "../lib/resultNormalizer";
 import {
   DEFAULT_SSE_INACTIVITY_TIMEOUT_MS,
   type SSEFrame,
@@ -132,6 +132,8 @@ export function useSearch({
   const abortControllerRef = useRef<AbortController | null>(null);
   const searchIdRef = useRef<number>(0);
   const accumulatedResultsRef = useRef<JackettSearchResult[]>([]);
+  const indexerResultCountsRef = useRef<Map<string, number>>(new Map());
+  const trackedIndexerIdsRef = useRef<Set<string>>(new Set());
   const [indexerStatuses, setIndexerStatuses] = useState<
     Record<string, IndexerSearchStatus>
   >({});
@@ -145,24 +147,26 @@ export function useSearch({
 
   const reconcilePendingStatuses = useCallback(
     (targetStatus: "failed" | "cancelled", errorReason?: string) => {
+      const counts = indexerResultCountsRef.current;
       setIndexerStatuses((prev) => {
         let changed = false;
         const next: Record<string, IndexerSearchStatus> = {};
         for (const [id, entry] of Object.entries(prev)) {
           if (entry.status === "pending") {
             changed = true;
+            const flushedCount = counts.get(id) ?? entry.resultCount;
             next[id] =
               targetStatus === "failed" && errorReason
                 ? {
                     indexerId: id,
                     status: targetStatus,
-                    resultCount: entry.resultCount,
+                    resultCount: flushedCount,
                     error: errorReason,
                   }
                 : {
                     indexerId: id,
                     status: targetStatus,
-                    resultCount: entry.resultCount,
+                    resultCount: flushedCount,
                   };
           } else {
             next[id] = entry;
@@ -207,7 +211,7 @@ export function useSearch({
       setLoading(true);
       setError(null);
 
-      // Initialize per-indexer status entries
+      // Initialize per-indexer status entries and ref counters
       const scopedTargetIds =
         targetMode === "selected" && targetIndexers.length > 0
           ? new Set(targetIndexers)
@@ -216,6 +220,15 @@ export function useSearch({
         scopedTargetIds !== null
           ? targetIndexers
           : indexers.map((idx) => idx.id);
+
+      if (!mergeWithExisting) {
+        indexerResultCountsRef.current.clear();
+        trackedIndexerIdsRef.current.clear();
+      }
+      for (const id of initialIds) {
+        indexerResultCountsRef.current.set(id, 0);
+        trackedIndexerIdsRef.current.add(id);
+      }
 
       setIndexerStatuses((prev) => {
         const next: Record<string, IndexerSearchStatus> = mergeWithExisting
@@ -279,21 +292,28 @@ export function useSearch({
               addResultToBatch(normalized);
 
               if (normalized.IndexerId) {
-                setIndexerStatuses((prev) => {
-                  const existing = prev[normalized.IndexerId];
-                  const nextCount = (existing?.resultCount ?? 0) + 1;
-                  return {
-                    ...prev,
-                    [normalized.IndexerId]: {
-                      indexerId: normalized.IndexerId,
-                      status:
-                        existing?.status === "complete"
-                          ? "complete"
-                          : "pending",
-                      resultCount: nextCount,
-                    },
-                  };
-                });
+                const indexerId = normalized.IndexerId;
+                const nextCount =
+                  (indexerResultCountsRef.current.get(indexerId) ?? 0) + 1;
+                indexerResultCountsRef.current.set(indexerId, nextCount);
+
+                if (!trackedIndexerIdsRef.current.has(indexerId)) {
+                  trackedIndexerIdsRef.current.add(indexerId);
+                  setIndexerStatuses((prev) => {
+                    const existing = prev[indexerId];
+                    return {
+                      ...prev,
+                      [indexerId]: {
+                        indexerId,
+                        status:
+                          existing?.status === "complete"
+                            ? "complete"
+                            : "pending",
+                        resultCount: nextCount,
+                      },
+                    };
+                  });
+                }
               }
             }
           } catch (jsonError) {
@@ -305,9 +325,11 @@ export function useSearch({
         if (eventName === "indexer_complete") {
           const indexerId = rawData.trim();
           if (indexerId) {
+            trackedIndexerIdsRef.current.add(indexerId);
+            const refCount = indexerResultCountsRef.current.get(indexerId);
             setIndexerStatuses((prev) => {
               const existing = prev[indexerId];
-              const count = existing?.resultCount ?? 0;
+              const count = refCount ?? existing?.resultCount ?? 0;
               return {
                 ...prev,
                 [indexerId]: {
@@ -325,6 +347,8 @@ export function useSearch({
           const { indexerId, errorMessage } = parseIndexerErrorPayload(rawData);
           if (indexerId) {
             failedIndexerIds.add(indexerId);
+            trackedIndexerIdsRef.current.add(indexerId);
+            const refCount = indexerResultCountsRef.current.get(indexerId);
             setIndexerStatuses((prev) => {
               const existing = prev[indexerId];
               return {
@@ -332,7 +356,7 @@ export function useSearch({
                 [indexerId]: {
                   indexerId,
                   status: "failed",
-                  resultCount: existing?.resultCount ?? 0,
+                  resultCount: refCount ?? existing?.resultCount ?? 0,
                   error: errorMessage,
                 },
               };
@@ -366,11 +390,22 @@ export function useSearch({
             }
           }
 
+          const summaryFailedEntries = summary
+            ? extractFailedEntries(summary)
+            : [];
           if (summary) {
-            for (const entry of extractFailedEntries(summary)) {
+            for (const entry of summaryFailedEntries) {
               failedIndexerIds.add(entry.indexerId);
             }
+            if (
+              summary.indexer &&
+              (summary.status === "failed" || summary.status === "error")
+            ) {
+              failedIndexerIds.add(summary.indexer);
+            }
           }
+
+          const counts = new Map(indexerResultCountsRef.current);
 
           setIndexerStatuses((prev) => {
             const next: Record<string, IndexerSearchStatus> = { ...prev };
@@ -378,7 +413,7 @@ export function useSearch({
             if (summary?.completed) {
               for (const id of summary.completed) {
                 const existing = next[id];
-                const count = existing?.resultCount ?? 0;
+                const count = counts.get(id) ?? existing?.resultCount ?? 0;
                 next[id] = {
                   indexerId: id,
                   status: count > 0 ? "complete" : "empty",
@@ -388,12 +423,13 @@ export function useSearch({
             }
 
             if (summary) {
-              for (const entry of extractFailedEntries(summary)) {
+              for (const entry of summaryFailedEntries) {
                 const existing = next[entry.indexerId];
                 next[entry.indexerId] = {
                   indexerId: entry.indexerId,
                   status: "failed",
-                  resultCount: existing?.resultCount ?? 0,
+                  resultCount:
+                    counts.get(entry.indexerId) ?? existing?.resultCount ?? 0,
                   error:
                     entry.error ??
                     existing?.error ??
@@ -404,9 +440,11 @@ export function useSearch({
               if (summary.indexer && summary.status) {
                 const existing = next[summary.indexer];
                 const count =
-                  existing?.resultCount ?? summary.results_count ?? 0;
+                  counts.get(summary.indexer) ??
+                  existing?.resultCount ??
+                  summary.results_count ??
+                  0;
                 if (summary.status === "failed" || summary.status === "error") {
-                  failedIndexerIds.add(summary.indexer);
                   next[summary.indexer] = {
                     indexerId: summary.indexer,
                     status: "failed",
@@ -432,10 +470,11 @@ export function useSearch({
                 entry.status === "pending" &&
                 (scopedTargetIds === null || scopedTargetIds.has(id))
               ) {
+                const count = counts.get(id) ?? entry.resultCount;
                 next[id] = {
                   indexerId: id,
-                  status: entry.resultCount > 0 ? "complete" : "empty",
-                  resultCount: entry.resultCount,
+                  status: count > 0 ? "complete" : "empty",
+                  resultCount: count,
                 };
               }
             }
@@ -596,13 +635,18 @@ export function useSearch({
         accumulatedResultsRef.current = [...cachedResults];
         setResults(cachedResults);
         const cachedStatuses: Record<string, IndexerSearchStatus> = {};
+        indexerResultCountsRef.current.clear();
+        trackedIndexerIdsRef.current.clear();
         for (const item of cachedResults) {
           const existing = cachedStatuses[item.IndexerId];
+          const count = (existing?.resultCount ?? 0) + 1;
           cachedStatuses[item.IndexerId] = {
             indexerId: item.IndexerId,
             status: "complete",
-            resultCount: (existing?.resultCount ?? 0) + 1,
+            resultCount: count,
           };
+          indexerResultCountsRef.current.set(item.IndexerId, count);
+          trackedIndexerIdsRef.current.add(item.IndexerId);
         }
         setIndexerStatuses(cachedStatuses);
         setLoading(false);
@@ -682,6 +726,8 @@ export function useSearch({
     abortActiveStream();
     cleanupBatches();
     reconcilePendingStatuses("cancelled");
+    indexerResultCountsRef.current.clear();
+    trackedIndexerIdsRef.current.clear();
     accumulatedResultsRef.current = [];
     setLoading(false);
     const cancelMsg = "Search cancelled by user";
@@ -701,6 +747,8 @@ export function useSearch({
     searchIdRef.current++;
     abortActiveStream();
     cleanupBatches();
+    indexerResultCountsRef.current.clear();
+    trackedIndexerIdsRef.current.clear();
     accumulatedResultsRef.current = [];
   }, [abortActiveStream, cleanupBatches]);
 
