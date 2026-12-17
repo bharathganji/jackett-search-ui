@@ -1,0 +1,83 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { useAnnouncer } from "@/hooks/useAnnouncer";
+
+import { LiveAnnouncerProvider } from "./LiveAnnouncer";
+import { LoadingState } from "./LoadingState";
+import { SkeletonLoader } from "./SkeletonLoader";
+
+function AnnouncerHarness() {
+  const { announcePolite, announceAssertive } = useAnnouncer();
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => announcePolite("Searching for ubuntu...")}
+      >
+        Polite
+      </button>
+      <button
+        type="button"
+        onClick={() => announceAssertive("Network connection failed")}
+      >
+        Assertive
+      </button>
+    </div>
+  );
+}
+
+describe("LiveAnnouncerProvider and loading semantics", () => {
+  it("mounts persistent polite and assertive live regions and announces messages", async () => {
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb) => {
+        cb(0);
+        return 1;
+      });
+    const user = userEvent.setup();
+
+    render(
+      <LiveAnnouncerProvider>
+        <AnnouncerHarness />
+      </LiveAnnouncerProvider>
+    );
+
+    const politeRegion = screen.getByRole("status");
+    const assertiveRegion = screen.getByRole("alert");
+
+    expect(politeRegion).toHaveAttribute("aria-live", "polite");
+    expect(politeRegion).toHaveAttribute("aria-atomic", "true");
+    expect(assertiveRegion).toHaveAttribute("aria-live", "assertive");
+    expect(assertiveRegion).toHaveAttribute("aria-atomic", "true");
+
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "Polite" }));
+    });
+    expect(politeRegion).toHaveTextContent("Searching for ubuntu...");
+
+    await act(async () => {
+      await user.click(screen.getByRole("button", { name: "Assertive" }));
+    });
+    expect(assertiveRegion).toHaveTextContent("Network connection failed");
+
+    rafSpy.mockRestore();
+  });
+
+  it("exposes aria-busy and status semantics on LoadingState and SkeletonLoader", () => {
+    render(
+      <div>
+        <LoadingState message="Loading indexers..." />
+        <SkeletonLoader rows={2} />
+      </div>
+    );
+
+    const statuses = screen.getAllByRole("status");
+    expect(statuses).toHaveLength(2);
+    expect(statuses[0]).toHaveAttribute("aria-busy", "true");
+    expect(statuses[0]).toHaveAttribute("aria-label", "Loading indexers...");
+    expect(statuses[1]).toHaveAttribute("aria-busy", "true");
+    expect(statuses[1]).toHaveAttribute("aria-label", "Loading search results");
+  });
+});

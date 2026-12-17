@@ -38,8 +38,24 @@ describe("SearchForm", () => {
     expect(input).toHaveValue("Batman");
     expect(document.activeElement).toBe(input);
 
-    // Clear button clears input
+    // Clear button clears input and returns focus to the input
     await user.click(screen.getByRole("button", { name: /clear search/i }));
     expect(input).toHaveValue("");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("exposes a search landmark and programmatically associated label", () => {
+    render(
+      <SearchForm onSubmit={vi.fn()} onCancel={vi.fn()} loading={false} />
+    );
+
+    const searchLandmark = screen.getByRole("search", {
+      name: /torrent search/i,
+    });
+    expect(searchLandmark).toBeInTheDocument();
+
+    const labeledInput = screen.getByLabelText(/search torrents/i);
+    expect(labeledInput).toBeInTheDocument();
+    expect(labeledInput.id).toBeTruthy();
   });
 });

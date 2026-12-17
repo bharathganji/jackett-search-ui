@@ -90,145 +90,174 @@ const JackettSearch = memo(() => {
 
   return (
     <div className="min-h-screen bg-background selection:bg-primary/20">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-md focus:bg-primary focus:text-primary-foreground focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+      >
+        Skip to main content
+      </a>
       <div className="flex flex-col w-full max-w-7xl mx-auto gap-6 sm:gap-12 p-3 sm:p-8 animate-fadeIn">
-        {/* Unified Search Console */}
-        <div className="flex flex-col w-full max-w-4xl mx-auto gap-4 sm:gap-8">
+        <div className="w-full max-w-4xl mx-auto">
           <Header />
+        </div>
 
-          <SearchForm
-            ref={searchFormRef}
-            onSubmit={fetchDataJackettWrapper}
-            onCancel={cancelSearch}
-            loading={loading}
-          />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex flex-col w-full gap-6 sm:gap-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
+        >
+          {/* Unified Search Console */}
+          <div className="flex flex-col w-full max-w-4xl mx-auto gap-4 sm:gap-8">
+            <SearchForm
+              ref={searchFormRef}
+              onSubmit={fetchDataJackettWrapper}
+              onCancel={cancelSearch}
+              loading={loading}
+            />
 
-          {error && (
-            <div className="w-full">
-              <ErrorDisplay error={error} onRetry={handleRetrySearch} />
-            </div>
-          )}
-          {info && (
-            <div className="w-full">
-              <InfoDisplay message={info} variant="info" />
-            </div>
-          )}
+            {error && (
+              <div className="w-full">
+                <ErrorDisplay error={error} onRetry={handleRetrySearch} />
+              </div>
+            )}
+            {info && (
+              <div className="w-full">
+                <InfoDisplay message={info} variant="info" />
+              </div>
+            )}
 
-          {/* Live Per-Indexer Search Status Bar (visible even when total results = 0) */}
-          {statusSummary && (loading || hasSearched) && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="w-full rounded-xl border border-border/60 bg-secondary/20 px-4 py-3 text-xs space-y-2"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-3">
-                  {statusSummary.pending > 0 ? (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Searching: {statusSummary.pending} in progress
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-foreground/90">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                      Search finished
-                    </span>
-                  )}
-                  <span className="text-muted-foreground">
-                    Completed: {statusSummary.succeeded}/{statusSummary.total}
-                  </span>
-                  {statusSummary.empty > 0 && (
+            {/* Live Per-Indexer Search Status Bar (visible even when total results = 0) */}
+            {statusSummary && (loading || hasSearched) && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="w-full rounded-xl border border-border/60 bg-secondary/20 px-4 py-3 text-xs space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {statusSummary.pending > 0 ? (
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                        Searching: {statusSummary.pending} in progress
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-foreground/90">
+                        <CheckCircle2
+                          className="h-3.5 w-3.5 text-emerald-500"
+                          aria-hidden="true"
+                        />
+                        Search finished
+                      </span>
+                    )}
                     <span className="text-muted-foreground">
-                      Zero matches: {statusSummary.empty}
+                      Completed: {statusSummary.succeeded}/{statusSummary.total}
                     </span>
-                  )}
-                  {statusSummary.failed.length > 0 && (
-                    <span className="inline-flex items-center gap-1 font-semibold text-destructive">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      Failed: {statusSummary.failed.length}
-                    </span>
+                    {statusSummary.empty > 0 && (
+                      <span className="text-muted-foreground">
+                        Zero matches: {statusSummary.empty}
+                      </span>
+                    )}
+                    {statusSummary.failed.length > 0 && (
+                      <span className="inline-flex items-center gap-1 font-semibold text-destructive">
+                        <AlertTriangle
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        Failed: {statusSummary.failed.length}
+                      </span>
+                    )}
+                  </div>
+
+                  {statusSummary.failed.length > 0 && !loading && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
+                      onClick={() =>
+                        handleRetryFailedIndexers(
+                          statusSummary.failed.map((f) => f.indexerId)
+                        )
+                      }
+                    >
+                      <RefreshCw
+                        className="h-3 w-3 mr-1.5"
+                        aria-hidden="true"
+                      />
+                      Retry failed
+                    </Button>
                   )}
                 </div>
 
-                {statusSummary.failed.length > 0 && !loading && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
-                    onClick={() =>
-                      handleRetryFailedIndexers(
-                        statusSummary.failed.map((f) => f.indexerId)
+                {statusSummary.failed.length > 0 && (
+                  <ul className="space-y-1 border-t border-border/40 pt-2 text-destructive">
+                    {statusSummary.failed.map(
+                      ({ indexerId, error: errMsg }) => (
+                        <li key={indexerId} className="truncate">
+                          <span className="font-semibold">{indexerId}:</span>{" "}
+                          <span className="text-muted-foreground">
+                            {errMsg || "Failed to respond"}
+                          </span>
+                        </li>
                       )
-                    }
-                  >
-                    <RefreshCw className="h-3 w-3 mr-1.5" />
-                    Retry failed
-                  </Button>
+                    )}
+                  </ul>
                 )}
               </div>
+            )}
 
-              {statusSummary.failed.length > 0 && (
-                <ul className="space-y-1 border-t border-border/40 pt-2 text-destructive">
-                  {statusSummary.failed.map(({ indexerId, error: errMsg }) => (
-                    <li key={indexerId} className="truncate">
-                      <span className="font-semibold">{indexerId}:</span>{" "}
-                      <span className="text-muted-foreground">
-                        {errMsg || "Failed to respond"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          <div className="mb-2 sm:mb-0">
-            <IndexerSelector
-              indexers={indexers}
-              loading={indexersLoading}
-              error={indexersError}
-              selectionState={indexerSelection}
-              onSelectionChange={setIndexerSelection}
-              onRefetch={refetchIndexers}
-            />
-          </div>
-        </div>
-
-        {loading && results.length === 0 && (
-          <div className="p-2 sm:p-4 animate-fadeIn">
-            <SkeletonLoader rows={10} />
-          </div>
-        )}
-
-        {results.length > 0 ? (
-          <div className="space-y-6 sm:space-y-8">
-            <ResultsTable
-              results={results}
-              onCopy={handleCopy}
-              indexers={indexers}
-              selectedIndexerFilters={selectedIndexerFilters}
-              searchQuery={activeSearchQuery}
-              onClearIndexerFilters={handleClearIndexerFilters}
-            />
-            <div className="max-w-4xl mx-auto w-full">
-              <IndexerChips
-                results={results}
+            <div className="mb-2 sm:mb-0">
+              <IndexerSelector
                 indexers={indexers}
-                selectedIndexerFilters={selectedIndexerFilters}
-                onToggleFilter={handleIndexerFilterToggle}
-                onClearFilters={handleClearIndexerFilters}
-                indexerStatuses={indexerStatuses}
-                onRetryFailed={handleRetryFailedIndexers}
+                loading={indexersLoading}
+                error={indexersError}
+                selectionState={indexerSelection}
+                onSelectionChange={setIndexerSelection}
+                onRefetch={refetchIndexers}
               />
             </div>
           </div>
-        ) : (
-          !loading && (
-            <div className="max-w-4xl mx-auto w-full animate-fadeIn">
-              <SearchSuggestions onSuggestionClick={handleSuggestionClick} />
+
+          {loading && results.length === 0 && (
+            <div className="p-2 sm:p-4 animate-fadeIn">
+              <SkeletonLoader rows={10} />
             </div>
-          )
-        )}
+          )}
+
+          {results.length > 0 ? (
+            <div className="space-y-6 sm:space-y-8">
+              <ResultsTable
+                results={results}
+                onCopy={handleCopy}
+                indexers={indexers}
+                selectedIndexerFilters={selectedIndexerFilters}
+                searchQuery={activeSearchQuery}
+                onClearIndexerFilters={handleClearIndexerFilters}
+                isStreaming={loading}
+              />
+              <div className="max-w-4xl mx-auto w-full">
+                <IndexerChips
+                  results={results}
+                  indexers={indexers}
+                  selectedIndexerFilters={selectedIndexerFilters}
+                  onToggleFilter={handleIndexerFilterToggle}
+                  onClearFilters={handleClearIndexerFilters}
+                  indexerStatuses={indexerStatuses}
+                  onRetryFailed={handleRetryFailedIndexers}
+                />
+              </div>
+            </div>
+          ) : (
+            !loading && (
+              <div className="max-w-4xl mx-auto w-full animate-fadeIn">
+                <SearchSuggestions onSuggestionClick={handleSuggestionClick} />
+              </div>
+            )
+          )}
+        </main>
       </div>
     </div>
   );

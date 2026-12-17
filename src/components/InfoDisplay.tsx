@@ -34,7 +34,10 @@ export function InfoDisplay({
   return (
     <Card className={`${variantStyles[variant]} ${className}`}>
       <CardContent className="flex items-center gap-3 p-4">
-        <Info className={`h-5 w-5 ${iconStyles[variant]} flex-shrink-0`} />
+        <Info
+          className={`h-5 w-5 ${iconStyles[variant]} flex-shrink-0`}
+          aria-hidden="true"
+        />
         <div className="flex-1">
           <p className={`text-sm font-medium ${textStyles[variant]}`}>
             {variant === "info" ? "Information" : "Notice"}
@@ -43,12 +46,13 @@ export function InfoDisplay({
         </div>
         {onRetry && (
           <Button
+            type="button"
             variant="outline"
             size="sm"
             onClick={onRetry}
             className="flex-shrink-0"
           >
-            <RefreshCw className="h-4 w-4 mr-2" />
+            <RefreshCw className="h-4 w-4 mr-2" aria-hidden="true" />
             Retry
           </Button>
         )}

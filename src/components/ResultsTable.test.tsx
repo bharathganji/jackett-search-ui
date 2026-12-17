@@ -1,9 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { JackettSearchResult } from "@/types/search";
 
+import { LiveAnnouncerProvider } from "./LiveAnnouncer";
 import { ResultsTable } from "./ResultsTable";
 
 // Mock react-virtuoso so all rows render synchronously in jsdom
@@ -13,7 +16,7 @@ vi.mock("react-virtuoso", () => ({
     itemContent,
   }: {
     data: JackettSearchResult[];
-    itemContent: (index: number, item: JackettSearchResult) => React.ReactNode;
+    itemContent: (index: number, item: JackettSearchResult) => ReactNode;
   }) => (
     <div data-testid="virtuoso-list">
       {data.map((item, idx) => (
@@ -21,6 +24,43 @@ vi.mock("react-virtuoso", () => ({
       ))}
     </div>
   ),
+  TableVirtuoso: ({
+    data,
+    fixedHeaderContent,
+    itemContent,
+    components,
+  }: {
+    data: JackettSearchResult[];
+    fixedHeaderContent?: () => ReactNode;
+    itemContent: (index: number, item: JackettSearchResult) => ReactNode;
+    components?: {
+      Table?: React.ComponentType<React.TableHTMLAttributes<HTMLTableElement>>;
+      TableHead?: React.ComponentType<
+        React.HTMLAttributes<HTMLTableSectionElement>
+      >;
+      TableRow?: React.ComponentType<
+        React.HTMLAttributes<HTMLTableRowElement> & {
+          item?: JackettSearchResult;
+        }
+      >;
+    };
+  }) => {
+    const TableComp = components?.Table ?? ((props) => <table {...props} />);
+    const HeadComp = components?.TableHead ?? ((props) => <thead {...props} />);
+    const RowComp = components?.TableRow ?? ((props) => <tr {...props} />);
+    return (
+      <TableComp>
+        {fixedHeaderContent && <HeadComp>{fixedHeaderContent()}</HeadComp>}
+        <tbody>
+          {data.map((item, idx) => (
+            <RowComp key={item.InfoHash || idx} item={item}>
+              {itemContent(idx, item)}
+            </RowComp>
+          ))}
+        </tbody>
+      </TableComp>
+    );
+  },
 }));
 
 const sampleResults: JackettSearchResult[] = [
@@ -49,6 +89,15 @@ const sampleResults: JackettSearchResult[] = [
 ];
 
 describe("ResultsTable", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.defineProperty(window, "innerWidth", {
+      writable: true,
+      configurable: true,
+      value: 1024,
+    });
+  });
+
   it("renders results, supports fuzzy filtering, and copies magnet links", async () => {
     const user = userEvent.setup();
     const onCopy = vi.fn();
@@ -80,5 +129,158 @@ describe("ResultsTable", () => {
     await user.type(filterInput, "Fedora");
     expect(screen.getByText("Fedora 40 ISO")).toBeInTheDocument();
     expect(screen.queryByText("Ubuntu 24.04 LTS")).not.toBeInTheDocument();
+  });
+
+  it("renders native table semantics with th[aria-sort], colSpan=2, and native button sort triggers", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ResultsTable
+        results={sampleResults}
+        onCopy={vi.fn()}
+        indexers={[]}
+        selectedIndexerFilters={[]}
+        searchQuery="linux"
+        onClearIndexerFilters={vi.fn()}
+      />
+    );
+
+    // Semantic section heading
+    const heading = screen.getByRole("heading", { level: 2, name: /results/i });
+    expect(heading).toBeInTheDocument();
+
+    const table = screen.getByRole("table", { name: /search results/i });
+    expect(table).toBeInTheDocument();
+
+    const headers = within(table).getAllByRole("columnheader");
+    expect(headers).toHaveLength(6);
+
+    // Seeds · Leechers spans both Seeders and Leechers columns and starts sorted descending
+    const seedsHeader = headers[1]!;
+    expect(seedsHeader).toHaveAttribute("colspan", "2");
+    expect(seedsHeader).toHaveAttribute("aria-sort", "descending");
+    const seedsButton = within(seedsHeader).getByRole("button", {
+      name: /Seeds · Leechers/i,
+    });
+    expect(seedsButton).not.toHaveAttribute("aria-sort");
+
+    // Clicking Seeds · Leechers toggles aria-sort to ascending
+    await user.click(seedsButton);
+    expect(seedsHeader).toHaveAttribute("aria-sort", "ascending");
+
+    // Activating Title button via keyboard sets aria-sort on Title th
+    const titleHeader = headers[0]!;
+    const titleButton = within(titleHeader).getByRole("button", {
+      name: /title/i,
+    });
+    titleButton.focus();
+    await user.keyboard("{Enter}");
+    expect(titleHeader).toHaveAttribute("aria-sort", "descending");
+    expect(seedsHeader).toHaveAttribute("aria-sort", "none");
+
+    await user.keyboard(" ");
+    expect(titleHeader).toHaveAttribute("aria-sort", "ascending");
+  });
+
+  it("renders ResultsMobileCard on mobile viewports with Source label in name", () => {
+    Object.defineProperty(window, "innerWidth", {
+      writable: true,
+      configurable: true,
+      value: 375,
+    });
+
+    render(
+      <ResultsTable
+        results={sampleResults}
+        onCopy={vi.fn()}
+        indexers={[]}
+        selectedIndexerFilters={[]}
+        searchQuery="linux"
+        onClearIndexerFilters={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: /^Source details for Ubuntu 24.04 LTS$/i,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("suppresses live announcements while streaming and announces final count when streaming completes", () => {
+    vi.useFakeTimers();
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb) => {
+        cb(0);
+        return 1;
+      });
+
+    const { rerender } = render(
+      <LiveAnnouncerProvider>
+        <ResultsTable
+          results={[sampleResults[0]!]}
+          onCopy={vi.fn()}
+          indexers={[]}
+          selectedIndexerFilters={[]}
+          searchQuery="linux"
+          onClearIndexerFilters={vi.fn()}
+          isStreaming={true}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    // While streaming, updates produce no count speech
+    rerender(
+      <LiveAnnouncerProvider>
+        <ResultsTable
+          results={sampleResults}
+          onCopy={vi.fn()}
+          indexers={[]}
+          selectedIndexerFilters={[]}
+          searchQuery="linux"
+          onClearIndexerFilters={vi.fn()}
+          isStreaming={true}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    const statusRegion = screen.getByRole("status");
+    expect(statusRegion).toHaveTextContent("");
+
+    // When streaming completes, final count is announced
+    rerender(
+      <LiveAnnouncerProvider>
+        <ResultsTable
+          results={sampleResults}
+          onCopy={vi.fn()}
+          indexers={[]}
+          selectedIndexerFilters={[]}
+          searchQuery="linux"
+          onClearIndexerFilters={vi.fn()}
+          isStreaming={false}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(statusRegion).toHaveTextContent("2 results shown");
+
+    // Filtering announces updated count after debounce
+    const filterInput = screen.getByLabelText(/fuzzy filter search results/i);
+    fireEvent.change(filterInput, { target: { value: "Fedora" } });
+
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(statusRegion).toHaveTextContent("1 result shown");
+
+    rafSpy.mockRestore();
   });
 });

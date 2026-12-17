@@ -11,100 +11,101 @@ export function ResultsTableHeader({
   sortDirection,
   onSort,
 }: ResultsTableHeaderProps) {
+  const getAriaSort = (
+    field: keyof JackettSearchResult
+  ): "ascending" | "descending" | "none" => {
+    if (sortField !== field) return "none";
+    return sortDirection === "asc" ? "ascending" : "descending";
+  };
+
   return (
-    <div className="hidden sm:grid grid-cols-12 gap-2 px-3 py-4 mb-2 font-bold text-xs uppercase tracking-wider text-muted-foreground bg-secondary/40 rounded-xl mx-1 border border-border/40 shadow-sm">
-      <div
-        className="col-span-5 cursor-pointer hover:text-primary truncate transition-colors pl-2"
-        onClick={() => onSort("Title")}
-        role="button"
-        tabIndex={0}
-        aria-label="Sort by Title"
-        aria-sort={
-          sortField === "Title"
-            ? sortDirection === "asc"
-              ? "ascending"
-              : "descending"
-            : "none"
-        }
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSort("Title");
-          }
-        }}
+    <tr className="bg-secondary border-b border-border/40 font-bold text-xs uppercase tracking-wider text-muted-foreground shadow-sm">
+      <th
+        scope="col"
+        aria-sort={getAriaSort("Title")}
+        className="w-[41.67%] py-3.5 pl-4 pr-2 text-left bg-secondary"
       >
-        Title {sortField === "Title" && (sortDirection === "asc" ? "↑" : "↓")}
-      </div>
-      <div
-        className="col-span-2 cursor-pointer hover:text-primary text-center flex-shrink-0 transition-colors"
-        onClick={() => onSort("Seeders")}
-        role="button"
-        tabIndex={0}
-        aria-label="Sort by Seeds"
-        aria-sort={
-          sortField === "Seeders"
-            ? sortDirection === "asc"
-              ? "ascending"
-              : "descending"
-            : "none"
-        }
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSort("Seeders");
-          }
-        }}
+        <button
+          type="button"
+          onClick={() => onSort("Title")}
+          className="inline-flex items-center gap-1 font-bold uppercase tracking-wider hover:text-primary transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span>Title</span>
+          {sortField === "Title" && (
+            <span aria-hidden="true">
+              {sortDirection === "asc" ? "↑" : "↓"}
+            </span>
+          )}
+        </button>
+      </th>
+      <th
+        scope="col"
+        colSpan={2}
+        aria-sort={getAriaSort("Seeders")}
+        className="w-[16.67%] py-3.5 px-2 text-center bg-secondary"
       >
-        Seeds · Leechers{" "}
-        {sortField === "Seeders" && (sortDirection === "asc" ? "↑" : "↓")}
-      </div>
-      <div
-        className="col-span-2 cursor-pointer hover:text-primary text-center flex-shrink-0 transition-colors"
-        onClick={() => onSort("Size")}
-        role="button"
-        tabIndex={0}
-        aria-label="Sort by Size"
-        aria-sort={
-          sortField === "Size"
-            ? sortDirection === "asc"
-              ? "ascending"
-              : "descending"
-            : "none"
-        }
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSort("Size");
-          }
-        }}
+        <button
+          type="button"
+          onClick={() => onSort("Seeders")}
+          aria-label="Seeds · Leechers, sort by seeds"
+          className="inline-flex items-center justify-center gap-1 font-bold uppercase tracking-wider hover:text-primary transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span>Seeds · Leechers</span>
+          {sortField === "Seeders" && (
+            <span aria-hidden="true">
+              {sortDirection === "asc" ? "↑" : "↓"}
+            </span>
+          )}
+        </button>
+      </th>
+      <th
+        scope="col"
+        aria-sort={getAriaSort("Size")}
+        className="w-[16.67%] py-3.5 px-2 text-center bg-secondary"
       >
-        Size {sortField === "Size" && (sortDirection === "asc" ? "↑" : "↓")}
-      </div>
-      <div className="col-span-1 text-center flex-shrink-0">Actions</div>
-      <div className="col-span-1 text-center flex-shrink-0">Link</div>
-      <div
-        className="col-span-1 cursor-pointer hover:text-primary truncate transition-colors text-right pr-2"
-        onClick={() => onSort("IndexerId")}
-        role="button"
-        tabIndex={0}
-        aria-label="Sort by Indexer"
-        aria-sort={
-          sortField === "IndexerId"
-            ? sortDirection === "asc"
-              ? "ascending"
-              : "descending"
-            : "none"
-        }
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSort("IndexerId");
-          }
-        }}
+        <button
+          type="button"
+          onClick={() => onSort("Size")}
+          className="inline-flex items-center justify-center gap-1 font-bold uppercase tracking-wider hover:text-primary transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span>Size</span>
+          {sortField === "Size" && (
+            <span aria-hidden="true">
+              {sortDirection === "asc" ? "↑" : "↓"}
+            </span>
+          )}
+        </button>
+      </th>
+      <th
+        scope="col"
+        className="w-[8.33%] py-3.5 px-2 text-center bg-secondary"
       >
-        Indexer{" "}
-        {sortField === "IndexerId" && (sortDirection === "asc" ? "↑" : "↓")}
-      </div>
-    </div>
+        Actions
+      </th>
+      <th
+        scope="col"
+        className="w-[8.33%] py-3.5 px-2 text-center bg-secondary"
+      >
+        Link
+      </th>
+      <th
+        scope="col"
+        aria-sort={getAriaSort("IndexerId")}
+        className="w-[8.33%] py-3.5 pl-2 pr-4 text-right bg-secondary"
+      >
+        <button
+          type="button"
+          onClick={() => onSort("IndexerId")}
+          className="inline-flex items-center justify-end gap-1 font-bold uppercase tracking-wider hover:text-primary transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span>Indexer</span>
+          {sortField === "IndexerId" && (
+            <span aria-hidden="true">
+              {sortDirection === "asc" ? "↑" : "↓"}
+            </span>
+          )}
+        </button>
+      </th>
+    </tr>
   );
 }

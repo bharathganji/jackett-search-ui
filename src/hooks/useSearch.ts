@@ -14,6 +14,7 @@ import type {
   JackettSearchResult,
   SearchCompleteSummary,
 } from "../types/search";
+import { useAnnouncer } from "./useAnnouncer";
 
 interface UseSearchProps {
   indexerSelection: IndexerSelectionState;
@@ -127,6 +128,7 @@ export function useSearch({
   cleanupBatches,
   inactivityTimeoutMs = DEFAULT_SSE_INACTIVITY_TIMEOUT_MS,
 }: UseSearchProps) {
+  const { announcePolite, announceAssertive } = useAnnouncer();
   const abortControllerRef = useRef<AbortController | null>(null);
   const searchIdRef = useRef<number>(0);
   const accumulatedResultsRef = useRef<JackettSearchResult[]>([]);
@@ -297,6 +299,7 @@ export function useSearch({
           processBatch();
           setError(message);
           setLoading(false);
+          announceAssertive(message);
           controller.abort();
           return;
         }
@@ -393,9 +396,9 @@ export function useSearch({
 
           if (failedIndexerIds.size > 0) {
             const failedList = Array.from(failedIndexerIds).join(", ");
-            setInfo(
-              `Search completed with ${failedIndexerIds.size} failed indexer${failedIndexerIds.size > 1 ? "s" : ""}: ${failedList}`
-            );
+            const failureSummary = `Search completed with ${failedIndexerIds.size} failed indexer${failedIndexerIds.size > 1 ? "s" : ""}: ${failedList}`;
+            setInfo(failureSummary);
+            announcePolite(failureSummary);
           } else {
             setInfo(null);
             if (
@@ -404,6 +407,9 @@ export function useSearch({
               accumulatedResultsRef.current.length > 0
             ) {
               setCachedResults(cacheKey, accumulatedResultsRef.current);
+            }
+            if (accumulatedResultsRef.current.length === 0) {
+              announcePolite("Search finished with 0 results.");
             }
           }
 
@@ -427,11 +433,12 @@ export function useSearch({
           !streamErrored &&
           !controller.signal.aborted
         ) {
+          const interruptedMessage =
+            "Search connection interrupted before completion. Please retry.";
           processBatch();
           setLoading(false);
-          setError(
-            "Search connection interrupted before completion. Please retry."
-          );
+          setError(interruptedMessage);
+          announceAssertive(interruptedMessage);
         }
       } catch (err) {
         if (currentSearchId !== searchIdRef.current) {
@@ -446,6 +453,7 @@ export function useSearch({
           processBatch();
           setLoading(false);
           setInfo(err.message);
+          announcePolite(err.message);
           return;
         }
 
@@ -459,6 +467,7 @@ export function useSearch({
         processBatch();
         setError(errorMessage);
         setLoading(false);
+        announceAssertive(errorMessage);
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
@@ -468,6 +477,8 @@ export function useSearch({
     [
       abortActiveStream,
       addResultToBatch,
+      announceAssertive,
+      announcePolite,
       cleanupBatches,
       inactivityTimeoutMs,
       indexers,
@@ -522,9 +533,11 @@ export function useSearch({
       }
 
       if (useSelected && indexerSelection.selectedIndexers.length > 1) {
-        setInfo(
-          `Searching ${indexerSelection.selectedIndexers.length} indexers: ${indexerSelection.selectedIndexers.join(", ")}...`
-        );
+        const multiMsg = `Searching ${indexerSelection.selectedIndexers.length} indexers: ${indexerSelection.selectedIndexers.join(", ")}...`;
+        setInfo(multiMsg);
+        announcePolite(multiMsg);
+      } else {
+        announcePolite(`Searching for ${trimmedQuery}...`);
       }
 
       void executeStream({
@@ -539,6 +552,7 @@ export function useSearch({
     },
     [
       abortActiveStream,
+      announcePolite,
       cleanupBatches,
       executeStream,
       getCachedResults,
@@ -555,9 +569,9 @@ export function useSearch({
       const trimmedQuery = query.trim();
       if (!trimmedQuery || failedIds.length === 0) return;
 
-      setInfo(
-        `Retrying ${failedIds.length} failed indexer${failedIds.length > 1 ? "s" : ""}: ${failedIds.join(", ")}...`
-      );
+      const retryMsg = `Retrying ${failedIds.length} failed indexer${failedIds.length > 1 ? "s" : ""}: ${failedIds.join(", ")}...`;
+      setInfo(retryMsg);
+      announcePolite(retryMsg);
 
       void executeStream({
         query: trimmedQuery,
@@ -567,7 +581,7 @@ export function useSearch({
         mergeWithExisting: true,
       });
     },
-    [executeStream, setInfo]
+    [announcePolite, executeStream, setInfo]
   );
 
   // Function to cancel ongoing search
@@ -577,8 +591,10 @@ export function useSearch({
     cleanupBatches();
     accumulatedResultsRef.current = [];
     setLoading(false);
-    setInfo("Search cancelled by user");
-  }, [abortActiveStream, cleanupBatches, setInfo, setLoading]);
+    const cancelMsg = "Search cancelled by user";
+    setInfo(cancelMsg);
+    announcePolite(cancelMsg);
+  }, [abortActiveStream, announcePolite, cleanupBatches, setInfo, setLoading]);
 
   // Cleanup effect for unmount
   const cleanupSearch = useCallback((): void => {

@@ -58,12 +58,13 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
       {/* Actions (44px Minimum Touch Targets) */}
       <div className="flex gap-2 pt-1">
         <Button
+          type="button"
           variant="outline"
           size="sm"
           aria-label={
             isSourceCopied
               ? "Source opened"
-              : `View details for ${result.Title}`
+              : `Source details for ${result.Title}`
           }
           className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 border-border/70"
           onClick={() => {
@@ -74,14 +75,18 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
           }}
         >
           {isSourceCopied ? (
-            <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 mr-1.5 animate-in zoom-in-50" />
+            <Check
+              className="h-4 w-4 text-emerald-600 dark:text-emerald-400 mr-1.5 animate-in zoom-in-50"
+              aria-hidden="true"
+            />
           ) : (
-            <ExternalLink className="h-4 w-4 mr-1.5" />
+            <ExternalLink className="h-4 w-4 mr-1.5" aria-hidden="true" />
           )}
           <span>Source</span>
         </Button>
 
         <Button
+          type="button"
           variant={isMagnetCopied ? "default" : "secondary"}
           size="sm"
           aria-label={
@@ -107,7 +112,10 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
         >
           {isMagnetCopied ? (
             <>
-              <Check className="h-4 w-4 mr-1.5 animate-in zoom-in-50" />
+              <Check
+                className="h-4 w-4 mr-1.5 animate-in zoom-in-50"
+                aria-hidden="true"
+              />
               <span>Copied!</span>
             </>
           ) : (
