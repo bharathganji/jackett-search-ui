@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import {
+  buildProxiedTorrentUrl,
+  fetchDownloadClients,
+  getApiBaseUrl,
+  getApiHeaders,
+  parseApiError,
+  sendToDownloadClient,
+} from "./api";
 
 describe("api helpers", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   describe("getApiBaseUrl", () => {
@@ -94,6 +102,202 @@ describe("api helpers", () => {
 
       const rEmpty = new Response("", { status: 500 });
       expect(await parseApiError(rEmpty)).toBe("HTTP error! status: 500");
+    });
+  });
+
+  describe("download client helpers", () => {
+    it("parses GET /downloads/clients with exact Wave 4 schema and filters unconfigured clients", async () => {
+      vi.stubEnv("VITE_JACKETT_API_URL", "");
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            clients: [
+              {
+                id: "qbit",
+                type: "qbittorrent",
+                name: "qBittorrent",
+                configured: true,
+                reachable: true,
+                categories: ["movies", "tv"],
+                default_category: "movies",
+                default_tags: ["jackett"],
+                default_paused: false,
+                supports_categories: true,
+                supports_tags: true,
+                supports_paused: true,
+              },
+              {
+                id: "disabled-trans",
+                type: "transmission",
+                name: "Disabled Transmission",
+                configured: false,
+                reachable: false,
+                categories: [],
+                default_category: null,
+                default_tags: [],
+                default_paused: false,
+                supports_categories: false,
+                supports_tags: false,
+                supports_paused: true,
+              },
+            ],
+            default_client_id: "qbit",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+      const res = await fetchDownloadClients();
+      expect(res.default_client_id).toBe("qbit");
+      expect(res.clients).toHaveLength(1);
+      expect(res.clients[0]).toEqual({
+        id: "qbit",
+        type: "qbittorrent",
+        name: "qBittorrent",
+        configured: true,
+        reachable: true,
+        categories: ["movies", "tv"],
+        default_category: "movies",
+        default_tags: ["jackett"],
+        default_paused: false,
+        supports_categories: true,
+        supports_tags: true,
+        supports_paused: true,
+      });
+    });
+
+    it("falls back to legacy default_client and filters enabled === false clients", async () => {
+      vi.stubEnv("VITE_JACKETT_API_URL", "");
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            clients: [
+              {
+                id: "qbit",
+                type: "qbittorrent",
+                name: "qBittorrent",
+                enabled: false,
+              },
+              {
+                id: "trans",
+                type: "transmission",
+                name: "Transmission",
+                configured: true,
+                reachable: false,
+                categories: [],
+                default_category: null,
+                default_tags: [],
+                default_paused: true,
+                supports_categories: false,
+                supports_tags: false,
+                supports_paused: true,
+              },
+            ],
+            default_client: "trans",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+      const res = await fetchDownloadClients();
+      expect(res.default_client_id).toBe("trans");
+      expect(res.clients).toHaveLength(1);
+      expect(res.clients[0]?.id).toBe("trans");
+      expect(res.clients[0]?.reachable).toBe(false);
+    });
+
+    it("degrades gracefully when GET /downloads/clients returns 404 or 501", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response("Not Found", { status: 404 })
+      );
+      expect(await fetchDownloadClients()).toEqual({
+        clients: [],
+        default_client_id: null,
+      });
+
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response("Not Implemented", { status: 501 })
+      );
+      expect(await fetchDownloadClients()).toEqual({
+        clients: [],
+        default_client_id: null,
+      });
+    });
+
+    it("posts to /downloads/send and returns typed per-item results", async () => {
+      vi.stubEnv("VITE_JACKETT_API_URL", "");
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            client_id: "qbit",
+            queued: 1,
+            failed: 1,
+            results: [
+              {
+                index: 0,
+                id: "item-1",
+                title: "Ubuntu 24.04",
+                status: "queued",
+                error: null,
+              },
+              {
+                index: 1,
+                id: "item-2",
+                title: "Broken Release",
+                status: "failed",
+                error: "Invalid magnet URI",
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+      const result = await sendToDownloadClient({
+        client_id: "qbit",
+        category: "linux",
+        tags: ["iso"],
+        paused: false,
+        items: [
+          {
+            id: "item-1",
+            title: "Ubuntu 24.04",
+            magnet_uri: "magnet:?xt=urn:btih:1234",
+          },
+          {
+            id: "item-2",
+            title: "Broken Release",
+            download_url: "https://tracker.example/broken.torrent",
+          },
+        ],
+      });
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/downloads/send",
+        expect.objectContaining({ method: "POST" })
+      );
+      expect(result.queued).toBe(1);
+      expect(result.failed).toBe(1);
+      expect(result.results[1]?.status).toBe("failed");
+      expect(result.results[1]?.error).toBe("Invalid magnet URI");
+    });
+
+    it("builds proxied torrent URLs with url and filename query parameters", () => {
+      vi.stubEnv("VITE_JACKETT_API_URL", "");
+      expect(
+        buildProxiedTorrentUrl(
+          "https://jackett.example/dl/1.torrent",
+          "Ubuntu 24.04 LTS"
+        )
+      ).toBe(
+        "/api/downloads/torrent?url=https%3A%2F%2Fjackett.example%2Fdl%2F1.torrent&filename=Ubuntu+24.04+LTS"
+      );
+
+      expect(
+        buildProxiedTorrentUrl("https://jackett.example/dl/1.torrent")
+      ).toBe(
+        "/api/downloads/torrent?url=https%3A%2F%2Fjackett.example%2Fdl%2F1.torrent"
+      );
     });
   });
 });

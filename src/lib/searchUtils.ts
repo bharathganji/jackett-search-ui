@@ -4,6 +4,8 @@ import type {
   JackettSearchResult,
   StructuredFacetFilters,
 } from "../types/search";
+import { getResultMirrors } from "./mirrorGrouping";
+import { getParsedRelease } from "./releaseParser";
 
 export {
   filterValidSearchResults,
@@ -14,6 +16,18 @@ export {
   isValidSearchResult,
   normalizeSearchResult,
 } from "./resultNormalizer";
+export {
+  getResultMirrors,
+  mergeGroupedResults,
+  promoteMatchingMirror,
+  rankMirrors,
+} from "./mirrorGrouping";
+export {
+  getParsedRelease,
+  isVideoLikeResult,
+  parseReleaseTitle,
+  type ParsedReleaseInfo,
+} from "./releaseParser";
 
 // Pre-compile static patterns
 const sePattern = /s\d{1,2}e\d{1,2}/i;
@@ -243,6 +257,61 @@ export interface FuzzySearchOptions {
  * When `filter` is empty, NO results are filtered/dropped; if `scoringQuery` is provided,
  * relevance is calculated across all results without pruning.
  */
+export interface ParsedFilterQuery {
+  positiveQuery: string;
+  exclusions: string[];
+}
+
+/**
+ * Splits a filter string into positive search query and `-term` negative exclusion tokens.
+ */
+export function parseFilterQuery(rawFilter: string): ParsedFilterQuery {
+  const tokens = (rawFilter || "").trim().split(/\s+/).filter(Boolean);
+  const positive: string[] = [];
+  const exclusions: string[] = [];
+  const seenExclusions = new Set<string>();
+
+  for (const token of tokens) {
+    if (token.startsWith("-") && token.length > 1) {
+      const excluded = token.slice(1).trim();
+      const lower = excluded.toLowerCase();
+      if (excluded && !seenExclusions.has(lower)) {
+        seenExclusions.add(lower);
+        exclusions.push(excluded);
+      }
+    } else {
+      positive.push(token);
+    }
+  }
+
+  return {
+    positiveQuery: positive.join(" "),
+    exclusions,
+  };
+}
+
+function matchesAnyExclusion(
+  result: JackettSearchResult,
+  exclusionsLower: string[]
+): boolean {
+  if (exclusionsLower.length === 0) return false;
+  const { titleLower, detailsLower, indexerLower, yearLower } =
+    getNormalizedFields(result);
+  for (let i = 0; i < exclusionsLower.length; i++) {
+    const ex = exclusionsLower[i];
+    if (!ex) continue;
+    if (
+      titleLower.includes(ex) ||
+      detailsLower.includes(ex) ||
+      indexerLower.includes(ex) ||
+      (yearLower !== null && yearLower === ex)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function advancedFuzzySearch(
   results: JackettSearchResult[],
   filter: string,
@@ -252,9 +321,18 @@ export function advancedFuzzySearch(
   const cleanFilter = (filter || "").trim();
   const cleanScoring = (scoringQuery || "").trim();
   const skipSort = options?.skipSort === true;
+  const { positiveQuery, exclusions } = parseFilterQuery(cleanFilter);
+  const exclusionsLower = exclusions.map((e) => e.toLowerCase());
 
-  // 1. If no in-table filter is active, do NOT filter out any results!
-  if (!cleanFilter) {
+  const applyExclusions = (
+    items: JackettSearchResult[]
+  ): JackettSearchResult[] => {
+    if (exclusionsLower.length === 0) return items;
+    return items.filter((item) => !matchesAnyExclusion(item, exclusionsLower));
+  };
+
+  // 1. If no positive in-table filter is active, do NOT fuzzy-prune; only apply `-term` exclusions if any!
+  if (!positiveQuery) {
     if (
       lastEmptyFilterScoring === cleanScoring &&
       isAppendOnlyExtension(lastEmptyFilterSnapshot, results)
@@ -274,7 +352,7 @@ export function advancedFuzzySearch(
           });
         }
       }
-      return [...lastEmptyFilterScored];
+      return applyExclusions([...lastEmptyFilterScored]);
     }
 
     const terms = cleanScoring ? compileTerms(cleanScoring) : [];
@@ -289,10 +367,10 @@ export function advancedFuzzySearch(
     lastEmptyFilterScoring = cleanScoring;
     lastEmptyFilterTerms = terms;
     lastEmptyFilterScored = scored;
-    return [...scored];
+    return applyExclusions([...scored]);
   }
 
-  // 2. An explicit filter IS active -> filter results using Fuse.js
+  // 2. An explicit positive filter IS active -> filter results using Fuse.js
   const isAppendOnly =
     lastFuseInstance !== null &&
     isAppendOnlyExtension(lastFuseSnapshot, results);
@@ -308,11 +386,11 @@ export function advancedFuzzySearch(
       }
     }
 
-    // Delta-only scoring when filter query is unchanged
-    if (lastSearchFilter === cleanFilter) {
+    // Delta-only scoring when positive filter query is unchanged
+    if (lastSearchFilter === positiveQuery) {
       if (newItems.length > 0) {
         const deltaFuse = new Fuse([...newItems], FUSE_OPTIONS);
-        const deltaFuseResults = deltaFuse.search(cleanFilter);
+        const deltaFuseResults = deltaFuse.search(positiveQuery);
 
         if (deltaFuseResults.length > 0) {
           const deltaScored = deltaFuseResults.map((fr) => ({
@@ -335,17 +413,18 @@ export function advancedFuzzySearch(
         }
       }
 
+      const finalMatches = applyExclusions(lastScoredMatches);
       return skipSort
-        ? [...lastScoredMatches]
-        : [...lastScoredMatches].sort(
+        ? [...finalMatches]
+        : [...finalMatches].sort(
             (a, b) => (b.Relevance || 0) - (a.Relevance || 0)
           );
     }
 
     // Filter changed on append-only dataset: reuse existing Fuse instance without rebuild
-    const terms = compileTerms(cleanFilter);
-    const fuseResults = lastFuseInstance.search(cleanFilter);
-    lastSearchFilter = cleanFilter;
+    const terms = compileTerms(positiveQuery);
+    const fuseResults = lastFuseInstance.search(positiveQuery);
+    lastSearchFilter = positiveQuery;
     lastSearchTerms = terms;
 
     if (fuseResults.length > 0) {
@@ -359,22 +438,23 @@ export function advancedFuzzySearch(
       lastScoredMatches = scoreFallbackItems(results, terms);
     }
 
+    const finalMatches = applyExclusions(lastScoredMatches);
     return skipSort
-      ? [...lastScoredMatches]
-      : [...lastScoredMatches].sort(
+      ? [...finalMatches]
+      : [...finalMatches].sort(
           (a, b) => (b.Relevance || 0) - (a.Relevance || 0)
         );
   }
 
   // Full rebuild when results were replaced or shrunk (copy caller array so fuse.add never mutates it)
-  const terms = compileTerms(cleanFilter);
+  const terms = compileTerms(positiveQuery);
   const fuse = new Fuse([...results], FUSE_OPTIONS);
   lastFuseInstance = fuse;
   lastFuseSnapshot = [...results];
   fuseBuildCount++;
 
-  const fuseResults = fuse.search(cleanFilter);
-  lastSearchFilter = cleanFilter;
+  const fuseResults = fuse.search(positiveQuery);
+  lastSearchFilter = positiveQuery;
   lastSearchTerms = terms;
 
   if (fuseResults.length > 0) {
@@ -388,11 +468,10 @@ export function advancedFuzzySearch(
     lastScoredMatches = scoreFallbackItems(results, terms);
   }
 
+  const finalMatches = applyExclusions(lastScoredMatches);
   return skipSort
-    ? [...lastScoredMatches]
-    : [...lastScoredMatches].sort(
-        (a, b) => (b.Relevance || 0) - (a.Relevance || 0)
-      );
+    ? [...finalMatches]
+    : [...finalMatches].sort((a, b) => (b.Relevance || 0) - (a.Relevance || 0));
 }
 
 const NATURAL_COLLATOR = new Intl.Collator(undefined, {
@@ -554,6 +633,21 @@ export function matchesStructuredFacets(
     }
   }
 
+  if (facets.sources && facets.sources.length > 0) {
+    const parsed = getParsedRelease(result);
+    if (!parsed.source || !facets.sources.includes(parsed.source)) {
+      return false;
+    }
+  }
+
+  if (facets.hdr && facets.hdr.length > 0) {
+    const parsed = getParsedRelease(result);
+    const matchesAnyHdr = facets.hdr.some((h) => parsed.hdr.includes(h));
+    if (!matchesAnyHdr) {
+      return false;
+    }
+  }
+
   if (facets.year !== null) {
     const resultYear = getEffectiveResultYear(result);
     if (resultYear !== facets.year) {
@@ -561,23 +655,36 @@ export function matchesStructuredFacets(
     }
   }
 
-  if (facets.freeleechOnly && result.DownloadVolumeFactor !== 0) {
-    return false;
+  if (facets.freeleechOnly) {
+    const hasFreeleechMirror = getResultMirrors(result).some(
+      (mirror) => mirror.DownloadVolumeFactor === 0
+    );
+    if (!hasFreeleechMirror) {
+      return false;
+    }
   }
 
   return true;
 }
 
-export function hasActiveFacetFilters(facets: StructuredFacetFilters): boolean {
+export function countActiveFacetFilters(
+  facets: StructuredFacetFilters
+): number {
   return (
-    facets.hideDead ||
-    facets.minSeeders !== null ||
-    facets.sizePreset !== null ||
-    facets.qualities.length > 0 ||
-    facets.codecs.length > 0 ||
-    facets.year !== null ||
-    facets.freeleechOnly
+    (facets.hideDead ? 1 : 0) +
+    (facets.minSeeders !== null ? 1 : 0) +
+    (facets.sizePreset !== null ? 1 : 0) +
+    facets.qualities.length +
+    facets.codecs.length +
+    (facets.sources?.length ?? 0) +
+    (facets.hdr?.length ?? 0) +
+    (facets.year !== null ? 1 : 0) +
+    (facets.freeleechOnly ? 1 : 0)
   );
+}
+
+export function hasActiveFacetFilters(facets: StructuredFacetFilters): boolean {
+  return countActiveFacetFilters(facets) > 0;
 }
 
 /**
@@ -628,7 +735,7 @@ export function tokenizeHighlight(
         )
         .flatMap((q) => q.trim().split(/\s+/))
         .map((t) => t.trim())
-        .filter((t) => t.length >= 2)
+        .filter((t) => t.length >= 2 && !t.startsWith("-"))
     )
   ).sort((a, b) => b.length - a.length);
 

@@ -5,16 +5,23 @@ import {
   Check,
   ChevronDown,
   Globe,
+  Layers,
+  Pencil,
+  Plus,
   RefreshCw,
   Search,
+  Trash2,
+  X,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
+import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import { getSafeUrl } from "@/lib/utils";
 
 import type { Indexer, IndexerSelectionState } from "../types/indexer";
@@ -28,6 +35,14 @@ interface IndexerSelectorProps {
   selectionState: IndexerSelectionState;
   onSelectionChange: (state: IndexerSelectionState) => void;
   onRefetch: (refresh?: boolean) => void;
+  profiles?: IndexerProfile[];
+  onCreateProfile?: (
+    name: string,
+    indexerIds: string[]
+  ) => IndexerProfile | null;
+  onRenameProfile?: (id: string, name: string) => boolean;
+  onDeleteProfile?: (id: string) => void;
+  onProfileNotice?: (message: string) => void;
 }
 
 const sortGroups = (groups: Iterable<string>): string[] =>
@@ -55,10 +70,20 @@ export const IndexerSelector = memo(function IndexerSelector({
   selectionState,
   onSelectionChange,
   onRefetch,
+  profiles = [],
+  onCreateProfile,
+  onRenameProfile,
+  onDeleteProfile,
+  onProfileNotice,
 }: IndexerSelectorProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [searchFilter, setSearchFilter] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [newProfileName, setNewProfileName] = useState("");
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
+  const [editingProfileName, setEditingProfileName] = useState("");
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
   const headingId = useId();
   const panelId = useId();
   const categoryFilterLabelId = useId();
@@ -165,6 +190,85 @@ export const IndexerSelector = memo(function IndexerSelector({
     });
   };
 
+  const liveIndexerIds = useMemo(
+    () => new Set(indexers.map((idx) => idx.id)),
+    [indexers]
+  );
+
+  const isProfileActive = (profile: IndexerProfile): boolean => {
+    if (selectionState.searchMode !== "selected") return false;
+    const validProfileIds =
+      indexers.length > 0
+        ? profile.indexerIds.filter((id) => liveIndexerIds.has(id))
+        : profile.indexerIds;
+    if (validProfileIds.length === 0) return false;
+    if (validProfileIds.length !== selectionState.selectedIndexers.length) {
+      return false;
+    }
+    const selectedSet = new Set(selectionState.selectedIndexers);
+    return validProfileIds.every((id) => selectedSet.has(id));
+  };
+
+  const handleApplyProfile = (profile: IndexerProfile) => {
+    const validIds =
+      indexers.length > 0
+        ? profile.indexerIds.filter((id) => liveIndexerIds.has(id))
+        : profile.indexerIds;
+    const missingIds =
+      indexers.length > 0
+        ? profile.indexerIds.filter((id) => !liveIndexerIds.has(id))
+        : [];
+
+    if (validIds.length === 0) {
+      const msg = `Profile "${profile.name}" has no currently available indexers`;
+      setProfileNotice(msg);
+      onProfileNotice?.(msg);
+      announcePolite(msg);
+      return;
+    }
+
+    onSelectionChange({
+      selectedIndexers: validIds,
+      searchMode: "selected",
+    });
+
+    if (missingIds.length > 0) {
+      const msg = `Applied "${profile.name}" (${missingIds.length} unavailable indexer${missingIds.length > 1 ? "s" : ""} skipped: ${missingIds.join(", ")})`;
+      setProfileNotice(msg);
+      onProfileNotice?.(msg);
+      announcePolite(msg);
+    } else {
+      setProfileNotice(null);
+      announcePolite(
+        `Applied indexer profile "${profile.name}" (${validIds.length} indexers)`
+      );
+    }
+  };
+
+  const handleSaveProfileSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateProfile) return;
+    const created = onCreateProfile(
+      newProfileName,
+      selectionState.selectedIndexers
+    );
+    if (created) {
+      setNewProfileName("");
+      setSavingProfile(false);
+      setProfileNotice(null);
+      announcePolite(`Saved indexer profile "${created.name}"`);
+    }
+  };
+
+  const handleRenameSubmit = (e: React.FormEvent, id: string) => {
+    e.preventDefault();
+    if (!onRenameProfile) return;
+    if (onRenameProfile(id, editingProfileName)) {
+      setEditingProfileId(null);
+      setEditingProfileName("");
+    }
+  };
+
   if (loading && indexers.length === 0) {
     return <LoadingState message="Loading indexers..." />;
   }
@@ -249,45 +353,156 @@ export const IndexerSelector = memo(function IndexerSelector({
             </div>
           )}
 
-          {/* Search Mode Toggle */}
-          <div role="group" aria-label="Search mode" className="flex gap-2">
-            <Button
-              type="button"
-              variant={
-                selectionState.searchMode === "all" ? "default" : "outline"
-              }
-              size="sm"
-              aria-pressed={selectionState.searchMode === "all"}
-              onClick={() => handleModeChange("all")}
-              className={`flex-1 flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
-                selectionState.searchMode === "all"
-                  ? "bg-primary border-none text-primary-foreground font-semibold"
-                  : "border-border/60 hover:border-primary/50 hover:bg-primary/5"
-              }`}
+          {/* Search Mode Toggle & Inline Indexer Profiles */}
+          <div className="space-y-2.5">
+            <div
+              role="group"
+              aria-label="Search mode"
+              className="flex flex-wrap items-center gap-2"
             >
-              <Search className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="text-xs">All Indexers</span>
-            </Button>
-            <Button
-              type="button"
-              variant={
-                selectionState.searchMode === "selected" ? "default" : "outline"
-              }
-              size="sm"
-              aria-pressed={selectionState.searchMode === "selected"}
-              onClick={() => handleModeChange("selected")}
-              className={`flex-1 flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
-                selectionState.searchMode === "selected"
-                  ? "bg-primary border-none text-primary-foreground font-semibold"
-                  : "border-border/60 hover:border-primary/50 hover:bg-primary/5"
-              }`}
-              disabled={selectionState.selectedIndexers.length === 0}
-            >
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="text-xs">
-                Selected ({selectionState.selectedIndexers.length})
-              </span>
-            </Button>
+              <Button
+                type="button"
+                variant={
+                  selectionState.searchMode === "all" ? "default" : "outline"
+                }
+                size="sm"
+                aria-pressed={selectionState.searchMode === "all"}
+                onClick={() => handleModeChange("all")}
+                className={`flex-1 min-w-[120px] flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
+                  selectionState.searchMode === "all"
+                    ? "bg-primary border-none text-primary-foreground font-semibold"
+                    : "border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                }`}
+              >
+                <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="text-xs">All Indexers</span>
+              </Button>
+              <Button
+                type="button"
+                variant={
+                  selectionState.searchMode === "selected"
+                    ? "default"
+                    : "outline"
+                }
+                size="sm"
+                aria-pressed={selectionState.searchMode === "selected"}
+                onClick={() => handleModeChange("selected")}
+                className={`flex-1 min-w-[120px] flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
+                  selectionState.searchMode === "selected"
+                    ? "bg-primary border-none text-primary-foreground font-semibold"
+                    : "border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                }`}
+                disabled={selectionState.selectedIndexers.length === 0}
+              >
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="text-xs">
+                  Selected ({selectionState.selectedIndexers.length})
+                </span>
+              </Button>
+            </div>
+
+            {/* Inline Saved Profile Pills + Save Profile Trigger */}
+            {(profiles.length > 0 ||
+              (onCreateProfile &&
+                selectionState.selectedIndexers.length > 0)) && (
+              <div
+                role="group"
+                aria-label="Indexer profiles"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {profiles.map((profile) => {
+                  const active = isProfileActive(profile);
+                  return (
+                    <button
+                      key={profile.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleApplyProfile(profile)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border transition-colors ${
+                        active
+                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                          : "bg-secondary/40 text-foreground/85 border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                      }`}
+                    >
+                      <Layers className="h-3 w-3" aria-hidden="true" />
+                      <span className="truncate max-w-[140px]">
+                        {profile.name}
+                      </span>
+                      <span
+                        className={`text-[10px] font-mono tabular-nums ${
+                          active
+                            ? "text-primary-foreground/80"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        ({profile.indexerIds.length})
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {onCreateProfile &&
+                  selectionState.selectedIndexers.length > 0 &&
+                  !savingProfile && (
+                    <button
+                      type="button"
+                      onClick={() => setSavingProfile(true)}
+                      className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold border border-dashed border-primary/50 text-primary hover:bg-primary/10 transition-colors"
+                    >
+                      <Plus className="h-3 w-3" aria-hidden="true" />
+                      Save profile
+                    </button>
+                  )}
+              </div>
+            )}
+
+            {/* Inline Save Profile Form */}
+            {savingProfile && onCreateProfile && (
+              <form
+                onSubmit={handleSaveProfileSubmit}
+                className="flex items-center gap-2 pt-0.5"
+              >
+                <Input
+                  type="text"
+                  value={newProfileName}
+                  onChange={(e) => setNewProfileName(e.target.value)}
+                  placeholder="Profile name (e.g. Movies 4K, Anime)..."
+                  aria-label="New indexer profile name"
+                  autoFocus
+                  className="h-8 text-xs rounded-full flex-1"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={!newProfileName.trim()}
+                  className="h-8 px-3 text-xs rounded-full font-semibold"
+                >
+                  Save
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSavingProfile(false);
+                    setNewProfileName("");
+                  }}
+                  aria-label="Cancel saving profile"
+                  className="h-8 w-8 p-0 rounded-full"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </form>
+            )}
+
+            {profileNotice && (
+              <p
+                role="status"
+                className="text-xs text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-1.5"
+              >
+                {profileNotice}
+              </p>
+            )}
           </div>
         </CardHeader>
 
@@ -303,6 +518,106 @@ export const IndexerSelector = memo(function IndexerSelector({
         >
           <CardContent className="pt-6">
             <div className="space-y-4">
+              {/* Saved Profiles Management inside expanded panel */}
+              {profiles.length > 0 && (onRenameProfile || onDeleteProfile) && (
+                <div className="rounded-lg border border-border/60 bg-secondary/20 p-3 space-y-2">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Saved Profiles ({profiles.length})
+                  </span>
+                  <div className="space-y-1.5">
+                    {profiles.map((profile) => (
+                      <div
+                        key={profile.id}
+                        className="flex items-center justify-between gap-2 text-xs"
+                      >
+                        {editingProfileId === profile.id ? (
+                          <form
+                            onSubmit={(e) => handleRenameSubmit(e, profile.id)}
+                            className="flex items-center gap-1.5 flex-1"
+                          >
+                            <Input
+                              type="text"
+                              value={editingProfileName}
+                              onChange={(e) =>
+                                setEditingProfileName(e.target.value)
+                              }
+                              aria-label={`Rename profile ${profile.name}`}
+                              className="h-7 text-xs flex-1"
+                              autoFocus
+                            />
+                            <Button
+                              type="submit"
+                              size="sm"
+                              disabled={!editingProfileName.trim()}
+                              className="h-7 px-2.5 text-xs"
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setEditingProfileId(null)}
+                              className="h-7 px-2 text-xs"
+                            >
+                              Cancel
+                            </Button>
+                          </form>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleApplyProfile(profile)}
+                              className="text-left font-semibold text-foreground hover:text-primary truncate flex-1"
+                            >
+                              {profile.name}{" "}
+                              <span className="font-normal text-muted-foreground">
+                                ({profile.indexerIds.length} indexers)
+                              </span>
+                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {onRenameProfile && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Rename profile ${profile.name}`}
+                                  onClick={() => {
+                                    setEditingProfileId(profile.id);
+                                    setEditingProfileName(profile.name);
+                                  }}
+                                  className="h-7 w-7 rounded-full"
+                                >
+                                  <Pencil
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                </Button>
+                              )}
+                              {onDeleteProfile && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`Delete profile ${profile.name}`}
+                                  onClick={() => onDeleteProfile(profile.id)}
+                                  className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                >
+                                  <Trash2
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                </Button>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Search and Controls */}
               <div className="flex flex-col sm:flex-row gap-3">
                 <SearchInput

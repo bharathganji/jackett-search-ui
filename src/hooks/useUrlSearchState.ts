@@ -3,9 +3,9 @@ import { useCallback, useEffect, useRef } from "react";
 import {
   DEFAULT_FACET_FILTERS,
   type JackettSearchResult,
+  MAX_TORZNAB_CATEGORIES,
   type SizePreset,
   type StructuredFacetFilters,
-  VALID_TORZNAB_CATEGORY_IDS,
 } from "@/types/search";
 
 export type SortField = keyof JackettSearchResult;
@@ -37,6 +37,8 @@ const VALID_SORT_FIELDS = new Set<SortField>([
 const VALID_SIZE_PRESETS = new Set<SizePreset>(["lt2", "2to10", "gt10"]);
 const VALID_QUALITIES = new Set(["2160p", "1080p", "720p"]);
 const VALID_CODECS = new Set(["HEVC", "x264", "REMUX"]);
+const VALID_SOURCES = new Set(["BluRay", "WEB-DL", "WEBRip", "HDTV"]);
+const VALID_HDR = new Set(["DV", "HDR10+", "HDR"]);
 
 export const DEFAULT_SORT_FIELD: SortField = "Seeders";
 export const DEFAULT_SORT_DIR: SortDirection = "desc";
@@ -61,9 +63,13 @@ export function parseUrlSearchState(search: string): UrlSearchState {
   const fi = splitCsv(params.get("fi"));
   const f = params.get("f") ?? "";
 
-  const categories = splitCsv(params.get("cat"))
-    .map((v) => Number(v))
-    .filter((n) => Number.isInteger(n) && VALID_TORZNAB_CATEGORY_IDS.has(n));
+  const categories = Array.from(
+    new Set(
+      splitCsv(params.get("cat"))
+        .map((v) => Number(v))
+        .filter((n) => Number.isInteger(n) && n > 0)
+    )
+  ).slice(0, MAX_TORZNAB_CATEGORIES);
 
   const rawSort = params.get("sort") as SortField | null;
   const sort: SortField =
@@ -92,6 +98,10 @@ export function parseUrlSearchState(search: string): UrlSearchState {
   const codecs = splitCsv(params.get("codecs")).filter((codec) =>
     VALID_CODECS.has(codec)
   );
+  const sources = splitCsv(params.get("src")).filter((src) =>
+    VALID_SOURCES.has(src)
+  );
+  const hdr = splitCsv(params.get("hdr")).filter((h) => VALID_HDR.has(h));
 
   const rawYear = params.get("year");
   const parsedYear = rawYear ? Number(rawYear) : NaN;
@@ -117,6 +127,8 @@ export function parseUrlSearchState(search: string): UrlSearchState {
       sizePreset,
       qualities,
       codecs,
+      sources,
+      hdr,
       year,
       freeleechOnly,
     },
@@ -136,7 +148,12 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
   }
 
   if (state.categories.length > 0) {
-    params.set("cat", state.categories.join(","));
+    const validCategories = Array.from(
+      new Set(state.categories.filter((n) => Number.isInteger(n) && n > 0))
+    ).slice(0, MAX_TORZNAB_CATEGORIES);
+    if (validCategories.length > 0) {
+      params.set("cat", validCategories.join(","));
+    }
   }
 
   if (state.fi.length > 0) {
@@ -169,6 +186,12 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
   }
   if (state.facets.codecs.length > 0) {
     params.set("codecs", state.facets.codecs.join(","));
+  }
+  if (state.facets.sources && state.facets.sources.length > 0) {
+    params.set("src", state.facets.sources.join(","));
+  }
+  if (state.facets.hdr && state.facets.hdr.length > 0) {
+    params.set("hdr", state.facets.hdr.join(","));
   }
   if (state.facets.year !== null) {
     params.set("year", String(state.facets.year));

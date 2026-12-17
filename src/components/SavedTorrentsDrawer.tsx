@@ -1,24 +1,32 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import {
   Bookmark,
+  Check,
   Copy,
   Download,
   ExternalLink,
+  HardDriveDownload,
+  Loader2,
   Magnet,
+  Scale,
   Trash2,
   X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
+import { buildProxiedTorrentUrl } from "@/lib/api";
 import {
   convertSizeToGB,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
+  getRowId,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult } from "@/types/search";
+
+import { CompareTorrentsModal } from "./CompareTorrentsModal";
 
 interface SavedTorrentsDrawerProps {
   open: boolean;
@@ -29,6 +37,11 @@ interface SavedTorrentsDrawerProps {
   onCopySingle: (type: "magnet" | "source", content: string) => void;
   onCopyAllMagnets: (items: JackettSearchResult[]) => void;
   onExportTxt: (items: JackettSearchResult[], filename?: string) => void;
+  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onBulkSendToClient?: ((results: JackettSearchResult[]) => void) | undefined;
+  activeClientName?: string | undefined;
+  sendingKeys?: Set<string> | undefined;
+  sentKeys?: Set<string> | undefined;
   restoreFocusTo?: HTMLElement | null;
 }
 
@@ -41,17 +54,27 @@ export function SavedTorrentsDrawer({
   onCopySingle,
   onCopyAllMagnets,
   onExportTxt,
+  onSendToClient,
+  onBulkSendToClient,
+  activeClientName,
+  sendingKeys,
+  sentKeys,
   restoreFocusTo,
 }: SavedTorrentsDrawerProps) {
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const compareBtnRef = useRef<HTMLButtonElement>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setCompareOpen(false);
+      return;
+    }
     closeBtnRef.current?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !compareOpen) {
         e.preventDefault();
         onClose();
       }
@@ -59,9 +82,11 @@ export function SavedTorrentsDrawer({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      restoreFocusTo?.focus();
+      if (!compareOpen) {
+        restoreFocusTo?.focus();
+      }
     };
-  }, [open, onClose, restoreFocusTo]);
+  }, [open, onClose, restoreFocusTo, compareOpen]);
 
   if (!open) return null;
 
@@ -114,9 +139,37 @@ export function SavedTorrentsDrawer({
         {/* Drawer-level bulk actions */}
         {savedTorrents.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-border/40 bg-secondary/20">
+            {onBulkSendToClient && (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                className="rounded-full h-8 px-3 text-xs font-semibold"
+                onClick={() => onBulkSendToClient(savedTorrents)}
+              >
+                <HardDriveDownload
+                  className="h-3.5 w-3.5 mr-1.5"
+                  aria-hidden="true"
+                />
+                Send all to {activeClientName ?? "client"}
+              </Button>
+            )}
+            {savedTorrents.length >= 2 && (
+              <Button
+                ref={compareBtnRef}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full h-8 px-3 text-xs font-semibold"
+                onClick={() => setCompareOpen(true)}
+              >
+                <Scale className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                Compare
+              </Button>
+            )}
             <Button
               type="button"
-              variant="default"
+              variant={onBulkSendToClient ? "outline" : "default"}
               size="sm"
               className="rounded-full h-8 px-3 text-xs font-semibold"
               onClick={() => onCopyAllMagnets(savedTorrents)}
@@ -166,7 +219,13 @@ export function SavedTorrentsDrawer({
             savedTorrents.map((item) => {
               const magnet = getPrimaryMagnetUri(item);
               const downloadUrl = getPrimaryDownloadLink(item);
+              const proxiedDownloadUrl = downloadUrl
+                ? buildProxiedTorrentUrl(downloadUrl, item.Title)
+                : null;
               const detailsUrl = getSafeUrl(item.Details);
+              const rowKey = getRowId(item);
+              const isSending = sendingKeys?.has(rowKey) ?? false;
+              const isSent = sentKeys?.has(rowKey) ?? false;
 
               return (
                 <div
@@ -204,33 +263,81 @@ export function SavedTorrentsDrawer({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-1">
-                    {magnet ? (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {onSendToClient && (magnet || downloadUrl) && (
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant={isSent ? "secondary" : "default"}
                         size="sm"
-                        className="h-8 px-3 text-xs font-semibold rounded-full flex-1"
-                        onClick={() => onCopySingle("magnet", magnet)}
+                        disabled={isSending}
+                        className={`h-8 px-3 text-xs font-semibold rounded-full ${
+                          isSent
+                            ? "bg-emerald-600 hover:bg-emerald-600 text-white"
+                            : ""
+                        }`}
+                        onClick={() => onSendToClient(item)}
                       >
-                        <Magnet
-                          className="h-3.5 w-3.5 mr-1.5"
-                          aria-hidden="true"
-                        />
-                        Copy magnet
+                        {isSending ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 mr-1 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : isSent ? (
+                          <Check
+                            className="h-3.5 w-3.5 mr-1"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <HardDriveDownload
+                            className="h-3.5 w-3.5 mr-1"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isSent ? "Queued" : "Send"}
                       </Button>
-                    ) : downloadUrl ? (
+                    )}
+
+                    {magnet ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="h-8 px-3 text-xs font-semibold rounded-full flex-1"
+                          onClick={() => onCopySingle("magnet", magnet)}
+                        >
+                          <Copy
+                            className="h-3.5 w-3.5 mr-1.5"
+                            aria-hidden="true"
+                          />
+                          Copy magnet
+                        </Button>
+                        <Button
+                          asChild
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8 rounded-full shrink-0"
+                        >
+                          <a
+                            href={magnet}
+                            aria-label={`Open magnet link for ${item.Title}`}
+                            title="Open in local torrent app"
+                          >
+                            <Magnet
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          </a>
+                        </Button>
+                      </>
+                    ) : proxiedDownloadUrl ? (
                       <Button
                         asChild
                         variant="secondary"
                         size="sm"
                         className="h-8 px-3 text-xs font-semibold rounded-full flex-1"
                       >
-                        <a
-                          href={downloadUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
+                        <a href={proxiedDownloadUrl} download>
                           <Download
                             className="h-3.5 w-3.5 mr-1.5"
                             aria-hidden="true"
@@ -268,6 +375,18 @@ export function SavedTorrentsDrawer({
           )}
         </div>
       </div>
+
+      {compareOpen && (
+        <CompareTorrentsModal
+          open={compareOpen}
+          items={savedTorrents}
+          onClose={() => setCompareOpen(false)}
+          onCopy={onCopySingle}
+          onSendToClient={onSendToClient}
+          activeClientName={activeClientName}
+          restoreFocusTo={compareBtnRef.current}
+        />
+      )}
     </div>
   );
 }

@@ -75,6 +75,42 @@ function resolveAllowlistedUpstreamPath(
     return { upstreamPath: "/search/multiple" };
   }
 
+  // GET /api/downloads/clients -> /downloads/clients
+  if (
+    segments.length === 2 &&
+    segments[0] === "downloads" &&
+    segments[1] === "clients"
+  ) {
+    if (method !== "GET") {
+      return { status: 405, detail: "Method not allowed", allow: "GET" };
+    }
+    return { upstreamPath: "/downloads/clients" };
+  }
+
+  // POST /api/downloads/send -> /downloads/send
+  if (
+    segments.length === 2 &&
+    segments[0] === "downloads" &&
+    segments[1] === "send"
+  ) {
+    if (method !== "POST") {
+      return { status: 405, detail: "Method not allowed", allow: "POST" };
+    }
+    return { upstreamPath: "/downloads/send" };
+  }
+
+  // GET /api/downloads/torrent -> /downloads/torrent
+  if (
+    segments.length === 2 &&
+    segments[0] === "downloads" &&
+    segments[1] === "torrent"
+  ) {
+    if (method !== "GET") {
+      return { status: 405, detail: "Method not allowed", allow: "GET" };
+    }
+    return { upstreamPath: "/downloads/torrent" };
+  }
+
   // GET /api/search/:indexer_id -> /search/:indexer_id
   if (segments.length === 2 && segments[0] === "search" && segments[1]) {
     if (method !== "GET") {
@@ -149,6 +185,25 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
   const upstreamContentType = upstreamResponse.headers.get("Content-Type");
   if (upstreamContentType) {
     responseHeaders.set("Content-Type", upstreamContentType);
+  }
+
+  const contentDisposition = upstreamResponse.headers.get(
+    "Content-Disposition"
+  );
+  if (contentDisposition) {
+    responseHeaders.set("Content-Disposition", contentDisposition);
+  }
+
+  const contentLength = upstreamResponse.headers.get("Content-Length");
+  if (contentLength) {
+    responseHeaders.set("Content-Length", contentLength);
+  }
+
+  const xContentTypeOptions = upstreamResponse.headers.get(
+    "X-Content-Type-Options"
+  );
+  if (xContentTypeOptions) {
+    responseHeaders.set("X-Content-Type-Options", xContentTypeOptions);
   }
 
   const isEventStream = upstreamContentType

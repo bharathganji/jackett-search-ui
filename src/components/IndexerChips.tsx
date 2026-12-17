@@ -4,6 +4,7 @@ import { AlertTriangle, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { getResultMirrors } from "@/lib/mirrorGrouping";
 import { getSafeUrl } from "@/lib/utils";
 import type { Indexer } from "@/types/indexer";
 import type { IndexerSearchStatus, JackettSearchResult } from "@/types/search";
@@ -35,7 +36,10 @@ export const IndexerChips = memo(function IndexerChips({
   const resultCounts = useMemo(() => {
     const stats = new Map<string, number>();
     for (const result of results) {
-      stats.set(result.IndexerId, (stats.get(result.IndexerId) || 0) + 1);
+      for (const mirror of getResultMirrors(result)) {
+        if (!mirror.IndexerId) continue;
+        stats.set(mirror.IndexerId, (stats.get(mirror.IndexerId) || 0) + 1);
+      }
     }
     return stats;
   }, [results]);

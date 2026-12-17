@@ -1,0 +1,93 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { DEFAULT_FACET_FILTERS } from "@/types/search";
+
+import {
+  MAX_SAVED_SEARCHES,
+  SAVED_SEARCHES_STORAGE_KEY,
+  useSavedSearches,
+} from "./useSavedSearches";
+import type { UrlSearchState } from "./useUrlSearchState";
+
+function makeState(overrides: Partial<UrlSearchState> = {}): UrlSearchState {
+  return {
+    q: "dune",
+    indexers: ["yts", "1337x"],
+    categories: [2045],
+    fi: [],
+    f: "-cam",
+    sort: "Seeders",
+    dir: "desc",
+    facets: {
+      ...DEFAULT_FACET_FILTERS,
+      qualities: ["2160p"],
+      sources: ["REMUX"],
+      hdr: ["DV"],
+      freeleechOnly: true,
+    },
+    ...overrides,
+  };
+}
+
+describe("useSavedSearches", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("saves and deletes search recipes with full facet state", () => {
+    const { result } = renderHook(() => useSavedSearches());
+
+    let savedId = "";
+    act(() => {
+      const saved = result.current.saveSearch("Dune 4K Freeleech", makeState());
+      expect(saved).not.toBeNull();
+      savedId = saved!.id;
+    });
+
+    expect(result.current.savedSearches).toHaveLength(1);
+    const recipe = result.current.savedSearches[0]!;
+    expect(recipe.name).toBe("Dune 4K Freeleech");
+    expect(recipe.state.q).toBe("dune");
+    expect(recipe.state.categories).toEqual([2045]);
+    expect(recipe.state.facets.sources).toEqual(["REMUX"]);
+    expect(recipe.state.facets.hdr).toEqual(["DV"]);
+    expect(recipe.state.facets.freeleechOnly).toBe(true);
+
+    act(() => {
+      result.current.deleteSavedSearch(savedId);
+    });
+    expect(result.current.savedSearches).toHaveLength(0);
+  });
+
+  it("rejects blank names or blank queries", () => {
+    const { result } = renderHook(() => useSavedSearches());
+    act(() => {
+      expect(result.current.saveSearch("  ", makeState())).toBeNull();
+      expect(
+        result.current.saveSearch("Valid", makeState({ q: "  " }))
+      ).toBeNull();
+    });
+    expect(result.current.savedSearches).toHaveLength(0);
+  });
+
+  it("enforces MAX_SAVED_SEARCHES cap and recovers from corrupted storage", () => {
+    window.localStorage.setItem(SAVED_SEARCHES_STORAGE_KEY, "corrupted[");
+    const { result } = renderHook(() => useSavedSearches());
+    expect(result.current.savedSearches).toEqual([]);
+
+    for (let i = 0; i < MAX_SAVED_SEARCHES + 5; i++) {
+      act(() => {
+        result.current.saveSearch(
+          `Recipe ${i}`,
+          makeState({ q: `query ${i}` })
+        );
+      });
+    }
+    expect(result.current.savedSearches).toHaveLength(MAX_SAVED_SEARCHES);
+  });
+});

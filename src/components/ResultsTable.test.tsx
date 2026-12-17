@@ -263,10 +263,9 @@ describe("ResultsTable", () => {
     });
     expect(downloadLink).toHaveAttribute(
       "href",
-      "https://tracker.example/download/arch.torrent"
+      "/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2Fdownload%2Farch.torrent&filename=Arch+Linux+ISO"
     );
-    expect(downloadLink).toHaveAttribute("target", "_blank");
-    expect(downloadLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(downloadLink).toHaveAttribute("download");
 
     const detailsLink = screen.getByRole("link", {
       name: /open source details for Arch Linux ISO/i,
@@ -397,15 +396,15 @@ describe("ResultsTable", () => {
       />
     );
 
-    // Hide dead filters out 0-seeder Fedora row
+    // Select 2160p quality first (1 match), then combine with Hide dead -> 0 visible results -> EmptyFilterState
+    const uhdBtn = screen.getByRole("button", { name: /^2160p \(1\)$/i });
+    await user.click(uhdBtn);
+    expect(uhdBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Showing 1 of 2/i)).toBeInTheDocument();
+
     const hideDeadBtn = screen.getByRole("button", { name: /hide dead/i });
     await user.click(hideDeadBtn);
     expect(hideDeadBtn).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/Showing 1 of 2/i)).toBeInTheDocument();
-
-    // Combining 2160p quality with Hide dead yields 0 visible results -> EmptyFilterState
-    const uhdBtn = screen.getByRole("button", { name: /^2160p$/i });
-    await user.click(uhdBtn);
     expect(
       screen.getByText(/No results match your current filters/i)
     ).toBeInTheDocument();
@@ -525,7 +524,10 @@ describe("ResultsTable", () => {
     expect(within(drawer).getByText("42")).toBeInTheDocument();
     expect(
       within(drawer).getByRole("link", { name: /download \.torrent/i })
-    ).toHaveAttribute("href", "https://example.com/ubuntu.torrent");
+    ).toHaveAttribute(
+      "href",
+      "/api/downloads/torrent?url=https%3A%2F%2Fexample.com%2Fubuntu.torrent&filename=Ubuntu+24.04+LTS"
+    );
 
     // Escape closes details drawer
     await user.keyboard("{Escape}");

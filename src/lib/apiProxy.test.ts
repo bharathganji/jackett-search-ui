@@ -140,4 +140,100 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     expect(res.headers.get("Cache-Control")).toContain("no-cache");
     expect(await res.text()).toBe("event: search_complete\ndata: {}\n\n");
   });
+
+  it("proxies allowlisted download client routes and forwards torrent download headers", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ clients: [], default_client_id: null }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            client_id: "qbit",
+            queued: 1,
+            failed: 0,
+            results: [
+              {
+                index: 0,
+                id: "item-1",
+                title: "Ubuntu 24.04",
+                status: "queued",
+                error: null,
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response("d8:announce10:http://a/ee", {
+          status: 200,
+          headers: {
+            "Content-Type": "application/x-bittorrent",
+            "Content-Disposition": 'attachment; filename="ubuntu.torrent"',
+            "Content-Length": "24",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const env = {
+      JACKETT_API_URL: "https://backend.example.com",
+      APP_AUTH_TOKEN: "server-secret-token",
+    };
+
+    const clientsRes = await onRequest({
+      request: new Request("https://ui.example.com/api/downloads/clients"),
+      env,
+      params: { path: ["downloads", "clients"] },
+    });
+    expect(clientsRes.status).toBe(200);
+
+    const sendRes = await onRequest({
+      request: new Request("https://ui.example.com/api/downloads/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: "qbit",
+          items: [
+            {
+              id: "item-1",
+              title: "Ubuntu 24.04",
+              magnet_uri: "magnet:?xt=urn:btih:1234",
+            },
+          ],
+        }),
+      }),
+      env,
+      params: { path: ["downloads", "send"] },
+    });
+    expect(sendRes.status).toBe(200);
+
+    const torrentRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2F1.torrent&filename=ubuntu"
+      ),
+      env,
+      params: { path: ["downloads", "torrent"] },
+    });
+    expect(torrentRes.status).toBe(200);
+    expect(torrentRes.headers.get("Content-Type")).toBe(
+      "application/x-bittorrent"
+    );
+    expect(torrentRes.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="ubuntu.torrent"'
+    );
+    expect(torrentRes.headers.get("Content-Length")).toBe("24");
+    expect(torrentRes.headers.get("Cache-Control")).toBe("no-store");
+    expect(torrentRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
 });

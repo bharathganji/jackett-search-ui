@@ -11,10 +11,13 @@ import {
 
 import type { IndexerSelectionState } from "../types/indexer";
 import { useAnnouncer } from "./useAnnouncer";
+import { useDownloadClients } from "./useDownloadClients";
+import { useIndexerProfiles } from "./useIndexerProfiles";
 import { useIndexers } from "./useIndexers";
 import { useLocalStorage } from "./usePersistentState";
 import { useRecentSearches } from "./useRecentSearches";
 import { useResultBatching } from "./useResultBatching";
+import { useSavedSearches } from "./useSavedSearches";
 import { useSavedTorrents } from "./useSavedTorrents";
 import { useSearch } from "./useSearch";
 import { useSearchCache } from "./useSearchCache";
@@ -70,6 +73,9 @@ export const useJackettSearch = () => {
   const { addToRecentSearches } = useRecentSearches();
   const { announcePolite } = useAnnouncer();
   const savedTorrentsState = useSavedTorrents();
+  const indexerProfilesState = useIndexerProfiles();
+  const savedSearchesState = useSavedSearches();
+  const downloadClientsState = useDownloadClients();
 
   const {
     indexers,
@@ -413,15 +419,20 @@ export const useJackettSearch = () => {
       const effectiveSelection =
         options?.indexerSelectionOverride ?? s.indexerSelection;
 
-      addToRecentSearches(trimmed);
-      setActiveSearchQuery(trimmed);
-      setHasSearched(true);
-      setSelectedIndexerFilters([]);
-
       const targetIndexers =
         effectiveSelection.searchMode === "selected"
           ? effectiveSelection.selectedIndexers
           : [];
+
+      addToRecentSearches(trimmed, {
+        ...(effectiveCategories.length > 0
+          ? { categories: effectiveCategories }
+          : {}),
+        ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
+      });
+      setActiveSearchQuery(trimmed);
+      setHasSearched(true);
+      setSelectedIndexerFilters([]);
 
       writeUrlState(
         buildUrlState({
@@ -439,6 +450,87 @@ export const useJackettSearch = () => {
       });
     },
     [addToRecentSearches, buildUrlState, fetchDataJackett, writeUrlState]
+  );
+
+  const applySearchState = useCallback(
+    (nextState: UrlSearchState) => {
+      const trimmedQ = nextState.q.trim();
+      if (!trimmedQ) return;
+
+      const liveIds =
+        indexers.length > 0 ? new Set(indexers.map((idx) => idx.id)) : null;
+      const validTargetIndexers = liveIds
+        ? nextState.indexers.filter((id) => liveIds.has(id))
+        : nextState.indexers;
+      const validFi = liveIds
+        ? nextState.fi.filter((id) => liveIds.has(id))
+        : nextState.fi;
+
+      const nextSelection: IndexerSelectionState =
+        validTargetIndexers.length > 0
+          ? { selectedIndexers: validTargetIndexers, searchMode: "selected" }
+          : { selectedIndexers: [], searchMode: "all" };
+
+      const normalizedFacets: StructuredFacetFilters = {
+        ...DEFAULT_FACET_FILTERS,
+        ...nextState.facets,
+      };
+
+      setUrlIndexerOverride(null);
+      setPersistedIndexerSelection(nextSelection);
+      setActiveSearchQuery(trimmedQ);
+      searchFormRef.current?.setQuery(trimmedQ);
+      setSelectedCategories(nextState.categories);
+      setSelectedIndexerFilters(validFi);
+      setFilterInputState(nextState.f);
+      setSortFieldState(nextState.sort);
+      setSortDirectionState(nextState.dir);
+      setFacetFiltersState(normalizedFacets);
+      setHasSearched(true);
+
+      addToRecentSearches(trimmedQ, {
+        ...(nextState.categories.length > 0
+          ? { categories: nextState.categories }
+          : {}),
+        ...(validTargetIndexers.length > 0
+          ? { indexers: validTargetIndexers }
+          : {}),
+      });
+
+      writeUrlState(
+        {
+          q: trimmedQ,
+          indexers: validTargetIndexers,
+          categories: nextState.categories,
+          fi: validFi,
+          f: nextState.f,
+          sort: nextState.sort,
+          dir: nextState.dir,
+          facets: normalizedFacets,
+        },
+        "push"
+      );
+
+      fetchDataJackett(trimmedQ, {
+        categories: nextState.categories,
+        indexerSelectionOverride: nextSelection,
+      });
+    },
+    [
+      addToRecentSearches,
+      fetchDataJackett,
+      indexers,
+      setPersistedIndexerSelection,
+      writeUrlState,
+    ]
+  );
+
+  const notifyInfo = useCallback(
+    (message: string) => {
+      setInfo(message);
+      announcePolite(message);
+    },
+    [announcePolite]
   );
 
   const handleSearchAllIndexers = useCallback(() => {
@@ -661,7 +753,13 @@ export const useJackettSearch = () => {
     handleBulkCopyMagnets,
     handleExportMagnetsTxt,
     handleCopySearchLink,
+    applySearchState,
+    buildUrlState,
+    notifyInfo,
     savedTorrentsState,
+    indexerProfilesState,
+    savedSearchesState,
+    downloadClientsState,
     searchFormRef,
   };
 };

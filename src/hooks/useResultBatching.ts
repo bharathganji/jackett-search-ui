@@ -2,6 +2,7 @@ import { useCallback, useRef } from "react";
 
 import type { JackettSearchResult } from "@/types/search";
 
+import { mergeGroupedResults } from "../lib/mirrorGrouping";
 import {
   filterValidSearchResults,
   isValidSearchResult,
@@ -54,7 +55,9 @@ export function useResultBatching({ setResults }: UseResultBatchingProps) {
     const validBatchResults = filterValidSearchResults(batchToProcess);
     if (validBatchResults.length > 0) {
       accumulatedCountRef.current += validBatchResults.length;
-      setResults((prevResults) => [...prevResults, ...validBatchResults]);
+      setResults((prevResults) =>
+        mergeGroupedResults(prevResults, validBatchResults)
+      );
     }
 
     processingBatchRef.current = false;

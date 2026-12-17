@@ -27,6 +27,22 @@ vi.mock("./IndexerSelector", async (importOriginal) => {
   };
 });
 
+function mockIndexersFetch() {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/downloads/clients")) {
+      return new Response(JSON.stringify({ clients: [] }), { status: 200 });
+    }
+    return new Response(
+      JSON.stringify({
+        indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+        total: 1,
+      }),
+      { status: 200 }
+    );
+  });
+}
+
 describe("JackettSearch integration", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -40,18 +56,7 @@ describe("JackettSearch integration", () => {
 
   it("does not re-render sibling components while typing 20 characters in SearchForm", async () => {
     vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
-            total: 1,
-          }),
-          { status: 200 }
-        )
-      )
-    );
+    vi.stubGlobal("fetch", mockIndexersFetch());
 
     const user = userEvent.setup();
     render(<JackettSearch />);
@@ -78,18 +83,7 @@ describe("JackettSearch integration", () => {
       })
     );
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
-            total: 1,
-          }),
-          { status: 200 }
-        )
-      )
-    );
+    vi.stubGlobal("fetch", mockIndexersFetch());
 
     render(<JackettSearch />);
 
@@ -111,40 +105,42 @@ describe("JackettSearch integration", () => {
     vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const fetchMock = vi
-      .fn()
-      // 1. /indexers
-      .mockResolvedValueOnce(
-        new Response(
+    let searchAttempts = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/downloads/clients")) {
+        return new Response(JSON.stringify({ clients: [] }), { status: 200 });
+      }
+      if (url.includes("/indexers")) {
+        return new Response(
           JSON.stringify({
             indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
             total: 1,
           }),
           { status: 200 }
-        )
-      )
-      // 2. First search fails with HTTP 500
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ detail: "Temporary upstream failure" }), {
-          status: 500,
-        })
-      )
-      // 3. Retry succeeds
-      .mockResolvedValueOnce(
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              controller.enqueue(
-                new TextEncoder().encode(
-                  'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
-                )
-              );
-              controller.close();
-            },
-          }),
-          { status: 200 }
-        )
+        );
+      }
+      searchAttempts++;
+      if (searchAttempts === 1) {
+        return new Response(
+          JSON.stringify({ detail: "Temporary upstream failure" }),
+          { status: 500 }
+        );
+      }
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+              )
+            );
+            controller.close();
+          },
+        }),
+        { status: 200 }
       );
+    });
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -172,7 +168,7 @@ describe("JackettSearch integration", () => {
 
     await user.click(screen.getByRole("button", { name: /^retry$/i }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(searchAttempts).toBe(2));
     expect(
       screen.queryByText("Temporary upstream failure")
     ).not.toBeInTheDocument();
@@ -182,18 +178,7 @@ describe("JackettSearch integration", () => {
 
   it("renders skip link, semantic landmarks, heading hierarchy, and supports Ctrl+K/Cmd+K focus shortcut", async () => {
     vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
-            total: 1,
-          }),
-          { status: 200 }
-        )
-      )
-    );
+    vi.stubGlobal("fetch", mockIndexersFetch());
 
     const user = userEvent.setup();
     render(<JackettSearch />);
@@ -240,34 +225,36 @@ describe("JackettSearch integration", () => {
     vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
     window.history.replaceState({}, "", "/");
 
-    const fetchMock = vi
-      .fn()
-      // 1. /indexers
-      .mockResolvedValueOnce(
-        new Response(
+    const searchUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/downloads/clients")) {
+        return new Response(JSON.stringify({ clients: [] }), { status: 200 });
+      }
+      if (url.includes("/indexers")) {
+        return new Response(
           JSON.stringify({
             indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
             total: 1,
           }),
           { status: 200 }
-        )
-      )
-      // 2. Empty search response
-      .mockResolvedValueOnce(
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              controller.enqueue(
-                new TextEncoder().encode(
-                  'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
-                )
-              );
-              controller.close();
-            },
-          }),
-          { status: 200 }
-        )
+        );
+      }
+      searchUrls.push(url);
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+              )
+            );
+            controller.close();
+          },
+        }),
+        { status: 200 }
       );
+    });
 
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
@@ -277,9 +264,9 @@ describe("JackettSearch integration", () => {
       expect(screen.getByText(/Indexers \(1\)/i)).toBeInTheDocument()
     );
 
-    // Select Movies category and search
-    const categorySelect = screen.getByLabelText(/category/i);
-    await user.selectOptions(categorySelect, "2000");
+    // Open multi-select Torznab category popover and select Movies (2000)
+    await user.click(screen.getByRole("button", { name: /categories/i }));
+    await user.click(screen.getByRole("checkbox", { name: /^Movies$/i }));
 
     const input = screen.getByPlaceholderText(/search for movies/i);
     await user.type(input, "obscure movie 2099{Enter}");
@@ -287,8 +274,8 @@ describe("JackettSearch integration", () => {
     await waitFor(() =>
       expect(screen.getByText(/No torrents found for/i)).toBeInTheDocument()
     );
-    expect(fetchMock.mock.calls[1]?.[0]).toBe(
-      "https://api.example.com/search?query=obscure+movie+2099&categories=2000"
+    expect(searchUrls[0]).toBe(
+      "https://api.example.com/search?query=obscure+movie+2099&categories=2000&include_mirrors=true"
     );
 
     // Broaden-query chip is rendered for each token

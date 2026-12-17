@@ -20,6 +20,18 @@ export interface JackettSearchResult {
   UploadVolumeFactor?: number | null;
   MagnetUri?: string | null;
   DownloadLink?: string | null;
+  // Additive Jackett metadata fields (Feature 3)
+  Imdb?: number | string | null;
+  TMDb?: number | null;
+  TVDBId?: number | null;
+  Poster?: string | null;
+  Files?: number | null;
+  MinimumRatio?: number | null;
+  MinimumSeedTime?: number | null;
+  TrackerType?: string | null;
+  Description?: string | null;
+  // Grouped tracker mirrors (Feature 1)
+  mirrors?: JackettSearchResult[];
 }
 
 export type SizePreset = "lt2" | "2to10" | "gt10";
@@ -30,6 +42,8 @@ export interface StructuredFacetFilters {
   sizePreset: SizePreset | null;
   qualities: string[];
   codecs: string[];
+  sources: string[];
+  hdr: string[];
   year: number | null;
   freeleechOnly: boolean;
 }
@@ -40,6 +54,8 @@ export const DEFAULT_FACET_FILTERS: StructuredFacetFilters = {
   sizePreset: null,
   qualities: [],
   codecs: [],
+  sources: [],
+  hdr: [],
   year: null,
   freeleechOnly: false,
 };
@@ -48,6 +64,14 @@ export interface TorznabCategoryOption {
   id: number;
   label: string;
 }
+
+export interface TorznabCategoryGroup {
+  id: number;
+  label: string;
+  subcategories: readonly TorznabCategoryOption[];
+}
+
+export const MAX_TORZNAB_CATEGORIES = 50;
 
 export const TORZNAB_CATEGORIES: readonly TorznabCategoryOption[] = [
   { id: 2000, label: "Movies" },
@@ -59,8 +83,91 @@ export const TORZNAB_CATEGORIES: readonly TorznabCategoryOption[] = [
   { id: 8000, label: "Other" },
 ] as const;
 
+export const TORZNAB_CATEGORY_GROUPS: readonly TorznabCategoryGroup[] = [
+  {
+    id: 2000,
+    label: "Movies",
+    subcategories: [
+      { id: 2040, label: "Movies HD" },
+      { id: 2045, label: "Movies UHD" },
+      { id: 2050, label: "Movies BluRay" },
+      { id: 2030, label: "Movies SD" },
+      { id: 2010, label: "Movies Foreign" },
+      { id: 2060, label: "Movies 3D" },
+    ],
+  },
+  {
+    id: 5000,
+    label: "TV",
+    subcategories: [
+      { id: 5040, label: "TV HD" },
+      { id: 5045, label: "TV UHD" },
+      { id: 5070, label: "TV Anime" },
+      { id: 5030, label: "TV SD" },
+      { id: 5080, label: "TV Documentary" },
+      { id: 5060, label: "TV Sport" },
+    ],
+  },
+  {
+    id: 3000,
+    label: "Audio",
+    subcategories: [
+      { id: 3040, label: "Audio Lossless" },
+      { id: 3010, label: "Audio MP3" },
+      { id: 3030, label: "Audio Audiobook" },
+      { id: 3020, label: "Audio Video" },
+    ],
+  },
+  {
+    id: 4000,
+    label: "PC",
+    subcategories: [
+      { id: 4050, label: "PC Games" },
+      { id: 4020, label: "PC ISO" },
+      { id: 4030, label: "PC Mac" },
+      { id: 4070, label: "PC Mobile" },
+    ],
+  },
+  {
+    id: 7000,
+    label: "Books",
+    subcategories: [
+      { id: 7020, label: "Books EBook" },
+      { id: 7030, label: "Books Comics" },
+      { id: 7010, label: "Books Mags" },
+    ],
+  },
+  {
+    id: 1000,
+    label: "Console",
+    subcategories: [
+      { id: 1180, label: "Console PS4" },
+      { id: 1030, label: "Console Switch" },
+      { id: 1040, label: "Console Xbox" },
+    ],
+  },
+  {
+    id: 8000,
+    label: "Other",
+    subcategories: [{ id: 8010, label: "Other Misc" }],
+  },
+] as const;
+
+export const ALL_TORZNAB_CATEGORY_LABELS = new Map<number, string>(
+  TORZNAB_CATEGORY_GROUPS.flatMap((group) => [
+    [group.id, group.label] as [number, string],
+    ...group.subcategories.map(
+      (sub) => [sub.id, sub.label] as [number, string]
+    ),
+  ])
+);
+
+export function getTorznabCategoryLabel(id: number): string {
+  return ALL_TORZNAB_CATEGORY_LABELS.get(id) ?? `Category ${id}`;
+}
+
 export const VALID_TORZNAB_CATEGORY_IDS = new Set<number>(
-  TORZNAB_CATEGORIES.map((c) => c.id)
+  ALL_TORZNAB_CATEGORY_LABELS.keys()
 );
 
 export type IndexerSearchStatusState =

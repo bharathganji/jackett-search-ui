@@ -47,6 +47,8 @@ describe("useUrlSearchState serialization and parsing", () => {
         sizePreset: "gt10",
         qualities: ["2160p", "1080p"],
         codecs: ["HEVC"],
+        sources: ["BluRay"],
+        hdr: ["DV"],
         year: 2024,
         freeleechOnly: true,
       },
@@ -60,13 +62,13 @@ describe("useUrlSearchState serialization and parsing", () => {
 
   it("falls back safely on invalid sort, direction, category, or numeric params", () => {
     const parsed = parseUrlSearchState(
-      "?q=test&sort=InvalidField&dir=sideways&cat=99999,abc,2000&minSeeds=-5&year=abcd&size=giant&qtags=8k,1080p&codecs=divx,HEVC"
+      "?q=test&sort=InvalidField&dir=sideways&cat=0,-5,abc,2000,2045&minSeeds=-5&year=abcd&size=giant&qtags=8k,1080p&codecs=divx,HEVC"
     );
 
     expect(parsed.q).toBe("test");
     expect(parsed.sort).toBe("Seeders");
     expect(parsed.dir).toBe("desc");
-    expect(parsed.categories).toEqual([2000]);
+    expect(parsed.categories).toEqual([2000, 2045]);
     expect(parsed.facets.minSeeders).toBeNull();
     expect(parsed.facets.year).toBeNull();
     expect(parsed.facets.sizePreset).toBeNull();

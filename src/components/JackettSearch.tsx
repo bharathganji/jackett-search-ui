@@ -92,7 +92,13 @@ const JackettSearch = memo(() => {
     handleBulkCopyMagnets,
     handleExportMagnetsTxt,
     handleCopySearchLink,
+    applySearchState,
+    buildUrlState,
+    notifyInfo,
     savedTorrentsState,
+    indexerProfilesState,
+    savedSearchesState,
+    downloadClientsState,
     searchFormRef,
   } = useJackettSearch();
 
@@ -191,6 +197,14 @@ const JackettSearch = memo(() => {
             savedCount={savedTorrentsState.savedTorrents.length}
             onOpenSaved={() => setSavedDrawerOpen(true)}
             savedButtonRef={savedButtonRef}
+            downloadClients={downloadClientsState.clients}
+            activeDownloadClient={downloadClientsState.activeClient}
+            selectedDownloadClientId={downloadClientsState.selectedClientId}
+            onSelectDownloadClient={downloadClientsState.setSelectedClientId}
+            downloadCategory={downloadClientsState.category}
+            onDownloadCategoryChange={downloadClientsState.setCategory}
+            downloadPaused={downloadClientsState.paused}
+            onDownloadPausedChange={downloadClientsState.setPaused}
           />
         </div>
 
@@ -325,6 +339,11 @@ const JackettSearch = memo(() => {
                 selectionState={indexerSelection}
                 onSelectionChange={setIndexerSelection}
                 onRefetch={refetchIndexers}
+                profiles={indexerProfilesState.profiles}
+                onCreateProfile={indexerProfilesState.createProfile}
+                onRenameProfile={indexerProfilesState.renameProfile}
+                onDeleteProfile={indexerProfilesState.deleteProfile}
+                onProfileNotice={notifyInfo}
               />
             </div>
           </div>
@@ -378,6 +397,28 @@ const JackettSearch = memo(() => {
                   onBulkCopyMagnets={handleBulkCopyMagnets}
                   onExportMagnetsTxt={handleExportMagnetsTxt}
                   onCopySearchLink={handleCopySearchLink}
+                  onSaveSearch={(name) => {
+                    const saved = savedSearchesState.saveSearch(
+                      name,
+                      buildUrlState()
+                    );
+                    if (saved) {
+                      notifyInfo(`Saved search "${saved.name}"`);
+                    }
+                  }}
+                  onSendToClient={
+                    downloadClientsState.hasRemoteClient
+                      ? downloadClientsState.sendSingle
+                      : undefined
+                  }
+                  onBulkSendToClient={
+                    downloadClientsState.hasRemoteClient
+                      ? downloadClientsState.sendBatch
+                      : undefined
+                  }
+                  activeClientName={downloadClientsState.activeClient?.name}
+                  sendingKeys={downloadClientsState.sendingKeys}
+                  sentKeys={downloadClientsState.sentKeys}
                 />
               </div>
             </Suspense>
@@ -403,7 +444,15 @@ const JackettSearch = memo(() => {
           ) : (
             !loading && (
               <div className="max-w-4xl mx-auto w-full animate-fadeIn">
-                <SearchSuggestions onSuggestionClick={handleSuggestionClick} />
+                <SearchSuggestions
+                  onSuggestionClick={handleSuggestionClick}
+                  savedSearches={savedSearchesState.savedSearches}
+                  onApplySavedSearch={(state) => {
+                    preloadResultsChunks();
+                    applySearchState(state);
+                  }}
+                  onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
+                />
               </div>
             )
           )}
@@ -422,6 +471,19 @@ const JackettSearch = memo(() => {
             onCopySingle={handleCopy}
             onCopyAllMagnets={handleBulkCopyMagnets}
             onExportTxt={handleExportMagnetsTxt}
+            onSendToClient={
+              downloadClientsState.hasRemoteClient
+                ? downloadClientsState.sendSingle
+                : undefined
+            }
+            onBulkSendToClient={
+              downloadClientsState.hasRemoteClient
+                ? downloadClientsState.sendBatch
+                : undefined
+            }
+            activeClientName={downloadClientsState.activeClient?.name}
+            sendingKeys={downloadClientsState.sendingKeys}
+            sentKeys={downloadClientsState.sentKeys}
             restoreFocusTo={savedButtonRef.current}
           />
         </Suspense>

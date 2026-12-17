@@ -121,32 +121,26 @@ describe("useJackettSearch", () => {
         { status: 200, headers: { "Content-Type": "text/event-stream" } }
       );
 
-    const fetchMock = vi
-      .fn()
-      // 1. Initial /indexers
-      .mockResolvedValueOnce(
-        new Response(
+    let searchCallCount = 0;
+    let indexersCallCount = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/downloads/clients")) {
+        return new Response(JSON.stringify({ clients: [] }), { status: 200 });
+      }
+      if (url.includes("/indexers")) {
+        indexersCallCount++;
+        return new Response(
           JSON.stringify({
             indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
             total: 1,
           }),
           { status: 200 }
-        )
-      )
-      // 2. First search for "ubuntu"
-      .mockResolvedValueOnce(makeSse())
-      // 3. Refetch /indexers?refresh=true
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
-            total: 1,
-          }),
-          { status: 200 }
-        )
-      )
-      // 4. Second search for "ubuntu" after refetchIndexers (must hit network, not stale cache)
-      .mockResolvedValueOnce(makeSse());
+        );
+      }
+      searchCallCount++;
+      return makeSse();
+    });
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -160,25 +154,26 @@ describe("useJackettSearch", () => {
       result.current.fetchDataJackettWrapper("ubuntu");
     });
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(indexersCallCount).toBe(1);
+    expect(searchCallCount).toBe(1);
 
     // Cached before refetch
     await act(async () => {
       result.current.fetchDataJackettWrapper("ubuntu");
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(searchCallCount).toBe(1);
 
     // Refetch clears cache
     await act(async () => {
       await result.current.refetchIndexers(true);
     });
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(indexersCallCount).toBe(2);
 
     // Searching again now hits the network
     await act(async () => {
       result.current.fetchDataJackettWrapper("ubuntu");
     });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(searchCallCount).toBe(2));
   });
 
   it("reconciles stale saved indexer selection cleanly under StrictMode", async () => {
@@ -193,15 +188,19 @@ describe("useJackettSearch", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/downloads/clients")) {
+          return new Response(JSON.stringify({ clients: [] }), { status: 200 });
+        }
+        return new Response(
           JSON.stringify({
             indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
             total: 1,
           }),
           { status: 200 }
-        )
-      )
+        );
+      })
     );
 
     const StrictWrapper = ({ children }: { children: ReactNode }) =>
