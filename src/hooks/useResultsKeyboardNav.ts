@@ -6,6 +6,7 @@ import { buildProxiedTorrentUrl } from "@/lib/api";
 import {
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
+  getResultKey,
   getRowId,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
@@ -40,6 +41,9 @@ interface UseResultsKeyboardNavOptions {
     restoreEl: HTMLElement | null
   ) => void;
   onToggleSave?: ((result: JackettSearchResult) => void) | undefined;
+  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  hasRemoteClient?: boolean | undefined;
+  sendingKeys?: Set<string> | undefined;
 }
 
 export function useResultsKeyboardNav({
@@ -59,6 +63,9 @@ export function useResultsKeyboardNav({
   onOpenShortcuts,
   onInspectResult,
   onToggleSave,
+  onSendToClient,
+  hasRemoteClient = Boolean(onSendToClient),
+  sendingKeys,
 }: UseResultsKeyboardNavOptions) {
   const [activeRowIndex, setActiveRowIndex] = useState<number | null>(null);
 
@@ -252,6 +259,15 @@ export function useResultsKeyboardNav({
         if (!singleKeyShortcutsEnabled) return;
         e.preventDefault();
         onToggleSave(activeResult);
+        return;
+      }
+
+      if (e.key === "q" && hasRemoteClient && onSendToClient) {
+        if (!singleKeyShortcutsEnabled) return;
+        const resultKey = getResultKey(activeResult);
+        if (sendingKeys?.has(resultKey)) return;
+        e.preventDefault();
+        onSendToClient(activeResult);
       }
     };
 
@@ -261,15 +277,18 @@ export function useResultsKeyboardNav({
     activeRowIndex,
     announcePolite,
     filterInputRef,
+    hasRemoteClient,
     isMobile,
     isOverlayOpen,
     onInspectResult,
     onOpenShortcuts,
     onRowCopy,
+    onSendToClient,
     onToggleSave,
     restoreFocus,
     resultsCount,
     rowKeys,
+    sendingKeys,
     shortcutsBtnRef,
     singleKeyShortcutsEnabled,
     sortedResults,

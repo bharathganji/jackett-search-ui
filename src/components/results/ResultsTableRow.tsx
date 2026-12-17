@@ -12,7 +12,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
-import { buildProxiedTorrentUrl } from "@/lib/api";
+import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
+import { getLiveDownloadStatus } from "@/lib/downloadStatus";
 import {
   convertSizeToGB,
   formatRelativeAge,
@@ -23,10 +24,11 @@ import {
   getRowId,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
-import type { JackettSearchResult } from "@/types/search";
+import type { JackettSearchResult, RowDensity } from "@/types/search";
 
 import { DownloadLinkIcon } from "./DownloadLinkIcon";
 import { HighlightedTitle } from "./HighlightedTitle";
+import { ResultMetadataBadges } from "./ResultMetadataBadges";
 
 export interface CopiedAction {
   id: string;
@@ -53,6 +55,11 @@ interface ResultsTableRowProps {
   activeClientName?: string | undefined;
   isSendingToClient?: boolean | undefined;
   isSentToClient?: boolean | undefined;
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  rowDensity?: RowDensity | undefined;
+  onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
+  onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
+  onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
 }
 
 export const ResultsTableRow = memo(function ResultsTableRow({
@@ -72,6 +79,11 @@ export const ResultsTableRow = memo(function ResultsTableRow({
   activeClientName,
   isSendingToClient = false,
   isSentToClient = false,
+  liveStatusByHash,
+  rowDensity = "comfortable",
+  onBadgeClick,
+  onReleaseGroupClick,
+  onIndexerClick,
 }: Readonly<ResultsTableRowProps>) {
   const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
@@ -87,11 +99,13 @@ export const ResultsTableRow = memo(function ResultsTableRow({
   const mirrors = getResultMirrors(result);
   const extraMirrorCount = mirrors.length - 1;
   const canSend = Boolean(onSendToClient && (magnetUri || downloadUrl));
+  const liveStatus = getLiveDownloadStatus(result, liveStatusByHash);
+  const cellPy = rowDensity === "compact" ? "py-1.5" : "py-3";
 
   return (
     <>
       {/* Selection Checkbox */}
-      <td className="w-[44px] py-3 pl-4 pr-1 align-middle text-center">
+      <td className={`w-[44px] ${cellPy} pl-4 pr-1 align-middle text-center`}>
         <SelectionCheckbox
           checked={isSelected}
           onChange={() => {}}
@@ -105,8 +119,8 @@ export const ResultsTableRow = memo(function ResultsTableRow({
       </td>
 
       {/* Title & Compact Metadata */}
-      <td className="w-[39%] py-3 pl-2 pr-2 align-middle">
-        <div className="space-y-1">
+      <td className={`w-[39%] ${cellPy} pl-2 pr-2 align-middle`}>
+        <div className={rowDensity === "compact" ? "space-y-0.5" : "space-y-1"}>
           <button
             type="button"
             onClick={(e) => onInspectDetails?.(result, e.currentTarget)}
@@ -124,7 +138,9 @@ export const ResultsTableRow = memo(function ResultsTableRow({
             result.CategoryDesc ||
             result.Year ||
             isFreeleech ||
-            parsed.badges.length > 0) && (
+            parsed.badges.length > 0 ||
+            parsed.releaseGroup ||
+            liveStatus) && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               {relativeAge && (
                 <span
@@ -144,32 +160,21 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                   {result.Year}
                 </span>
               )}
-              {parsed.badges.map((badge) => (
-                <Badge
-                  key={badge}
-                  as="span"
-                  variant="info"
-                  className="px-1.5 py-0 font-mono text-[10px]"
-                >
-                  {badge}
-                </Badge>
-              ))}
-              {isFreeleech && (
-                <Badge
-                  as="span"
-                  variant="successSoft"
-                  className="px-1.5 py-0 text-[10px]"
-                >
-                  Freeleech
-                </Badge>
-              )}
+              <ResultMetadataBadges
+                badges={parsed.badges}
+                releaseGroup={parsed.releaseGroup}
+                isFreeleech={isFreeleech}
+                liveStatus={liveStatus}
+                onBadgeClick={onBadgeClick}
+                onReleaseGroupClick={onReleaseGroupClick}
+              />
             </div>
           )}
         </div>
       </td>
 
       {/* Seeders */}
-      <td className="w-[7.5%] py-3 px-1 align-middle text-center">
+      <td className={`w-[7.5%] ${cellPy} px-1 align-middle text-center`}>
         <Badge
           as="span"
           variant="info"
@@ -180,19 +185,21 @@ export const ResultsTableRow = memo(function ResultsTableRow({
       </td>
 
       {/* Leechers */}
-      <td className="w-[7.5%] py-3 px-1 align-middle text-center text-muted-foreground font-medium font-mono tabular-nums">
+      <td
+        className={`w-[7.5%] ${cellPy} px-1 align-middle text-center text-muted-foreground font-medium font-mono tabular-nums`}
+      >
         {result.Leechers ?? "--"}
       </td>
 
       {/* Size */}
-      <td className="w-[12%] py-3 px-2 align-middle text-center">
+      <td className={`w-[12%] ${cellPy} px-2 align-middle text-center`}>
         <span className="inline-block w-full text-muted-foreground font-medium bg-secondary/30 rounded-full py-1 font-mono tabular-nums">
           {convertSizeToGB(result.Size)}
         </span>
       </td>
 
       {/* Download / Magnet, Send to Client & Bookmark Actions */}
-      <td className="w-[13%] py-3 px-1 align-middle text-center">
+      <td className={`w-[13%] ${cellPy} px-1 align-middle text-center`}>
         <div className="flex items-center justify-center gap-1">
           {canSend && onSendToClient && (
             <Button
@@ -330,7 +337,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
       </td>
 
       {/* Details Link Action */}
-      <td className="w-[7%] py-3 px-1 align-middle text-center">
+      <td className={`w-[7%] ${cellPy} px-1 align-middle text-center`}>
         <div className="flex justify-center">
           {safeDetailsUrl !== "#" ? (
             <Button
@@ -364,14 +371,28 @@ export const ResultsTableRow = memo(function ResultsTableRow({
       </td>
 
       {/* Indexer & Multi-Tracker Mirror Badge */}
-      <td className="w-[10%] py-3 pl-2 pr-4 align-middle text-right">
+      <td className={`w-[10%] ${cellPy} pl-2 pr-4 align-middle text-right`}>
         <div className="flex flex-col items-end gap-0.5">
-          <span
-            className="block truncate text-xs text-muted-foreground/80 font-medium group-hover:text-primary transition-colors w-full"
-            title={result.IndexerId}
-          >
-            {result.IndexerId}
-          </span>
+          {onIndexerClick ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onIndexerClick(result.IndexerId, e.altKey);
+              }}
+              className="block truncate text-right text-xs text-muted-foreground/80 font-medium hover:text-primary hover:underline transition-colors max-w-full cursor-pointer"
+              title={`Filter by ${result.IndexerId} · Alt+click to exclude`}
+            >
+              {result.IndexerId}
+            </button>
+          ) : (
+            <span
+              className="block truncate text-xs text-muted-foreground/80 font-medium group-hover:text-primary transition-colors w-full"
+              title={result.IndexerId}
+            >
+              {result.IndexerId}
+            </span>
+          )}
           {extraMirrorCount > 0 && (
             <button
               type="button"

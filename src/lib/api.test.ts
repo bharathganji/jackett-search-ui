@@ -171,12 +171,16 @@ describe("api helpers", () => {
         configured: true,
         reachable: true,
         categories: ["movies", "tv"],
+        category_save_paths: {},
+        available_tags: [],
         default_category: "movies",
         default_tags: ["jackett"],
+        default_save_path: null,
         default_paused: false,
         supports_categories: true,
         supports_tags: true,
         supports_paused: true,
+        supports_save_path: false,
       });
     });
 

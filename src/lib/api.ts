@@ -137,12 +137,16 @@ export interface DownloadClientInfo {
   configured: boolean;
   reachable: boolean;
   categories: string[];
+  category_save_paths: Record<string, string>;
+  available_tags: string[];
+  default_save_path: string | null;
   default_category: string | null;
   default_tags: string[];
   default_paused: boolean;
   supports_categories: boolean;
   supports_tags: boolean;
   supports_paused: boolean;
+  supports_save_path: boolean;
 }
 
 export interface DownloadClientsResponse {
@@ -153,6 +157,7 @@ export interface DownloadClientsResponse {
 export interface DownloadSendItem {
   id?: string | null;
   title?: string | null;
+  info_hash?: string | null;
   magnet_uri?: string | null;
   download_url?: string | null;
 }
@@ -162,6 +167,7 @@ export interface DownloadSendRequest {
   category?: string | null;
   tags?: string[] | null;
   paused?: boolean | null;
+  save_path?: string | null;
   items: DownloadSendItem[];
 }
 
@@ -169,15 +175,62 @@ export interface DownloadSendItemResult {
   index: number;
   id: string | null;
   title: string | null;
-  status: "queued" | "failed";
+  status: "queued" | "duplicate" | "failed";
   error: string | null;
 }
 
 export interface DownloadSendResponse {
   client_id: string;
   queued: number;
+  duplicates?: number;
   failed: number;
   results: DownloadSendItemResult[];
+}
+
+export type DownloadTorrentState =
+  | "downloading"
+  | "seeding"
+  | "paused"
+  | "checking"
+  | "queued"
+  | "stalled"
+  | "error"
+  | "unknown";
+
+export interface DownloadTorrentItem {
+  info_hash: string;
+  name: string;
+  state: DownloadTorrentState;
+  raw_state?: string | null;
+  progress: number;
+  size: number;
+  download_speed: number;
+  upload_speed: number;
+  eta: number | null;
+  category: string | null;
+  tags: string[];
+  save_path: string | null;
+}
+
+export interface DownloadTorrentsResponse {
+  client_id: string;
+  torrents: DownloadTorrentItem[];
+}
+
+export type DownloadTorrentActionType = "pause" | "resume" | "remove";
+
+export interface DownloadTorrentActionRequest {
+  client_id?: string | null;
+  hashes: string[];
+  action: DownloadTorrentActionType;
+  delete_files?: boolean;
+}
+
+export interface DownloadTorrentActionResponse {
+  client_id: string;
+  action: DownloadTorrentActionType;
+  hashes: string[];
+  success: boolean;
 }
 
 function isDownloadClientType(value: unknown): value is DownloadClientType {
@@ -190,6 +243,38 @@ function normalizeStringArray(value: unknown): string[] {
     (entry): entry is string =>
       typeof entry === "string" && entry.trim().length > 0
   );
+}
+
+function normalizeStringMap(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof v === "string" && k.trim()) {
+      result[k] = v;
+    }
+  }
+  return result;
+}
+
+const VALID_TORRENT_STATES = new Set<DownloadTorrentState>([
+  "downloading",
+  "seeding",
+  "paused",
+  "checking",
+  "queued",
+  "stalled",
+  "error",
+  "unknown",
+]);
+
+function normalizeTorrentState(value: unknown): DownloadTorrentState {
+  if (
+    typeof value === "string" &&
+    VALID_TORRENT_STATES.has(value as DownloadTorrentState)
+  ) {
+    return value as DownloadTorrentState;
+  }
+  return "unknown";
 }
 
 export async function fetchDownloadClients(
@@ -234,6 +319,11 @@ export async function fetchDownloadClients(
             ? c.default_category.trim()
             : null;
 
+        const defaultSavePath =
+          typeof c.default_save_path === "string" && c.default_save_path.trim()
+            ? c.default_save_path.trim()
+            : null;
+
         return {
           id: String(c.id),
           type: c.type as DownloadClientType,
@@ -241,6 +331,9 @@ export async function fetchDownloadClients(
           configured: c.configured !== false && c.enabled !== false,
           reachable: c.reachable !== false,
           categories,
+          category_save_paths: normalizeStringMap(c.category_save_paths),
+          available_tags: normalizeStringArray(c.available_tags),
+          default_save_path: defaultSavePath,
           default_category: defaultCategory,
           default_tags: normalizeStringArray(c.default_tags),
           default_paused: c.default_paused === true,
@@ -250,6 +343,7 @@ export async function fetchDownloadClients(
               : categories.length > 0,
           supports_tags: c.supports_tags === true,
           supports_paused: c.supports_paused === true,
+          supports_save_path: c.supports_save_path === true,
         };
       })
       .filter((c) => c.configured);
@@ -268,6 +362,110 @@ export async function fetchDownloadClients(
   } catch {
     return { clients: [], default_client_id: null };
   }
+}
+
+export async function fetchDownloadTorrents(
+  clientId?: string | null,
+  signal?: AbortSignal
+): Promise<DownloadTorrentsResponse> {
+  const params = new URLSearchParams();
+  if (clientId && clientId.trim()) {
+    params.set("client_id", clientId.trim());
+  }
+  const qs = params.toString();
+  const url = `${getApiBaseUrl()}/downloads/torrents${qs ? `?${qs}` : ""}`;
+  const response = await fetch(url, {
+    method: "GET",
+    headers: getApiHeaders({ Accept: "application/json" }),
+    signal: signal ?? null,
+  });
+
+  if (!response.ok) {
+    const message = await parseApiError(response);
+    throw new Error(message);
+  }
+
+  const data: unknown = await response.json();
+  if (!data || typeof data !== "object") {
+    return { client_id: clientId ?? "", torrents: [] };
+  }
+
+  const record = data as Record<string, unknown>;
+  const rawTorrents = Array.isArray(record.torrents) ? record.torrents : [];
+  const torrents: DownloadTorrentItem[] = rawTorrents
+    .filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as Record<string, unknown>).info_hash === "string" &&
+        typeof (item as Record<string, unknown>).name === "string"
+    )
+    .map((item) => ({
+      info_hash: String(item.info_hash).trim().toLowerCase(),
+      name: String(item.name),
+      state: normalizeTorrentState(item.state),
+      raw_state: typeof item.raw_state === "string" ? item.raw_state : null,
+      progress:
+        typeof item.progress === "number" && Number.isFinite(item.progress)
+          ? Math.max(0, Math.min(1, item.progress))
+          : 0,
+      size:
+        typeof item.size === "number" && Number.isFinite(item.size)
+          ? item.size
+          : 0,
+      download_speed:
+        typeof item.download_speed === "number" &&
+        Number.isFinite(item.download_speed)
+          ? item.download_speed
+          : 0,
+      upload_speed:
+        typeof item.upload_speed === "number" &&
+        Number.isFinite(item.upload_speed)
+          ? item.upload_speed
+          : 0,
+      eta:
+        typeof item.eta === "number" && Number.isFinite(item.eta)
+          ? item.eta
+          : null,
+      category:
+        typeof item.category === "string" && item.category.trim()
+          ? item.category.trim()
+          : null,
+      tags: normalizeStringArray(item.tags),
+      save_path:
+        typeof item.save_path === "string" && item.save_path.trim()
+          ? item.save_path.trim()
+          : null,
+    }));
+
+  return {
+    client_id:
+      typeof record.client_id === "string"
+        ? record.client_id
+        : (clientId ?? ""),
+    torrents,
+  };
+}
+
+export async function performDownloadTorrentAction(
+  payload: DownloadTorrentActionRequest
+): Promise<DownloadTorrentActionResponse> {
+  const url = `${getApiBaseUrl()}/downloads/torrents/action`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: getApiHeaders({
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    }),
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const message = await parseApiError(response);
+    throw new Error(message);
+  }
+
+  return (await response.json()) as DownloadTorrentActionResponse;
 }
 
 export async function sendToDownloadClient(

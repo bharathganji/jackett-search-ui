@@ -49,6 +49,11 @@ const SHORTCUT_ITEMS: Array<{
   },
   { keys: ["s"], description: "Bookmark / save active row", isSingleKey: true },
   {
+    keys: ["q"],
+    description: "Send active result to download client",
+    isSingleKey: true,
+  },
+  {
     keys: ["?"],
     description: "Toggle keyboard shortcuts help",
     isSingleKey: true,

@@ -12,7 +12,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
-import { buildProxiedTorrentUrl } from "@/lib/api";
+import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
+import { getLiveDownloadStatus } from "@/lib/downloadStatus";
 import {
   convertSizeToGB,
   formatRelativeAge,
@@ -48,6 +49,10 @@ interface ResultsMobileCardProps {
   activeClientName?: string | undefined;
   isSendingToClient?: boolean | undefined;
   isSentToClient?: boolean | undefined;
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
+  onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
+  onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
 }
 
 export const ResultsMobileCard = memo(function ResultsMobileCard({
@@ -67,6 +72,10 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
   activeClientName,
   isSendingToClient = false,
   isSentToClient = false,
+  liveStatusByHash,
+  onBadgeClick,
+  onReleaseGroupClick,
+  onIndexerClick,
 }: ResultsMobileCardProps) {
   const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
@@ -82,6 +91,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
   const mirrors = getResultMirrors(result);
   const extraMirrorCount = mirrors.length - 1;
   const canSend = Boolean(onSendToClient && (magnetUri || downloadUrl));
+  const liveStatus = getLiveDownloadStatus(result, liveStatusByHash);
 
   return (
     <div
@@ -171,16 +181,49 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
               {result.CategoryDesc}
             </span>
           )}
-          {parsed.badges.map((badge) => (
-            <Badge
-              key={badge}
-              as="span"
-              variant="info"
-              className="flex-shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px]"
-            >
-              {badge}
-            </Badge>
-          ))}
+          {parsed.badges.map((badge) =>
+            onBadgeClick ? (
+              <button
+                key={badge}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onBadgeClick(badge, e.altKey);
+                }}
+                title={`Filter by ${badge} · Alt+click to exclude`}
+                className="flex-shrink-0 rounded-full border border-badge-info-border bg-badge-info px-2 py-0.5 font-mono text-[10px] font-semibold text-badge-info-foreground hover:bg-primary hover:text-primary-foreground transition-colors"
+              >
+                {badge}
+              </button>
+            ) : (
+              <Badge
+                key={badge}
+                as="span"
+                variant="info"
+                className="flex-shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px]"
+              >
+                {badge}
+              </Badge>
+            )
+          )}
+          {parsed.releaseGroup &&
+            (onReleaseGroupClick ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onReleaseGroupClick(parsed.releaseGroup!, e.altKey);
+                }}
+                title={`Filter by group ${parsed.releaseGroup} · Alt+click to exclude`}
+                className="flex-shrink-0 rounded-full border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors"
+              >
+                -{parsed.releaseGroup}
+              </button>
+            ) : (
+              <span className="flex-shrink-0 rounded-full border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85">
+                -{parsed.releaseGroup}
+              </span>
+            ))}
           {isFreeleech && (
             <Badge
               as="span"
@@ -190,11 +233,41 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
               Freeleech
             </Badge>
           )}
+          {liveStatus && (
+            <Badge
+              as="span"
+              variant={
+                liveStatus.tone === "success"
+                  ? "successSoft"
+                  : liveStatus.tone === "info"
+                    ? "info"
+                    : "secondary"
+              }
+              className="flex-shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px]"
+              title={liveStatus.title}
+            >
+              {liveStatus.label}
+            </Badge>
+          )}
         </div>
         <div className="flex items-center gap-1.5 ml-auto">
-          <span className="truncate text-xs font-medium text-muted-foreground/90">
-            {result.IndexerId}
-          </span>
+          {onIndexerClick ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onIndexerClick(result.IndexerId, e.altKey);
+              }}
+              className="truncate text-xs font-medium text-muted-foreground/90 hover:text-primary hover:underline"
+              title={`Filter by ${result.IndexerId} · Alt+click to exclude`}
+            >
+              {result.IndexerId}
+            </button>
+          ) : (
+            <span className="truncate text-xs font-medium text-muted-foreground/90">
+              {result.IndexerId}
+            </span>
+          )}
           {extraMirrorCount > 0 && (
             <button
               type="button"

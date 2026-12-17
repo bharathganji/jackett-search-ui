@@ -1,7 +1,11 @@
 import { Suspense, lazy } from "react";
 
+import type { DownloadTorrentItem } from "@/lib/api";
 import { getResultKey } from "@/lib/searchUtils";
-import type { JackettSearchResult } from "@/types/search";
+import type {
+  JackettSearchResult,
+  StructuredSearchParams,
+} from "@/types/search";
 
 const CompareTorrentsModal = lazy(() =>
   import("../CompareTorrentsModal").then((m) => ({
@@ -41,6 +45,9 @@ interface ResultsOverlaysProps {
   activeClientName?: string | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
+  onFilterReleaseGroup?: ((group: string) => void) | undefined;
 }
 
 export function ResultsOverlays({
@@ -63,6 +70,9 @@ export function ResultsOverlays({
   activeClientName,
   sendingKeys,
   sentKeys,
+  liveStatusByHash,
+  onPivotMediaSearch,
+  onFilterReleaseGroup,
 }: ResultsOverlaysProps) {
   return (
     <>
@@ -78,6 +88,9 @@ export function ResultsOverlays({
             activeClientName={activeClientName}
             sendingKeys={sendingKeys}
             sentKeys={sentKeys}
+            liveStatusByHash={liveStatusByHash}
+            onPivotMediaSearch={onPivotMediaSearch}
+            onFilterReleaseGroup={onFilterReleaseGroup}
             restoreFocusTo={drawerRestoreEl}
           />
         </Suspense>
@@ -92,6 +105,9 @@ export function ResultsOverlays({
             onCopy={onCopy}
             onSendToClient={onSendToClient}
             activeClientName={activeClientName}
+            sendingKeys={sendingKeys}
+            sentKeys={sentKeys}
+            liveStatusByHash={liveStatusByHash}
             restoreFocusTo={compareRestoreEl}
           />
         </Suspense>

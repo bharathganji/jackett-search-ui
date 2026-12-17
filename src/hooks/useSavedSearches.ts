@@ -2,11 +2,19 @@ import { useCallback, useMemo } from "react";
 
 import {
   DEFAULT_FACET_FILTERS,
+  DEFAULT_QUALITY_PRESET,
   MAX_TORZNAB_CATEGORIES,
+  type PublishAgePreset,
+  type QualityPresetId,
   type SizePreset,
   type StructuredFacetFilters,
+  type TrackerTypeFilter,
+  type TvPackMode,
+  hasStructuredMediaId,
+  normalizeStructuredSearchParams,
 } from "@/types/search";
 
+import { isValidQualityPreset } from "../lib/qualityProfiles";
 import { useLocalStorage } from "./usePersistentState";
 import {
   DEFAULT_SORT_DIR,
@@ -36,9 +44,18 @@ const VALID_SORT_FIELDS = new Set<SortField>([
   "Year",
   "PublishDate",
   "Grabs",
+  "BestMatch",
 ]);
 
 const VALID_SIZE_PRESETS = new Set<SizePreset>(["lt2", "2to10", "gt10"]);
+const VALID_TV_PACK_MODES = new Set<TvPackMode>(["pack", "episode"]);
+const VALID_PUBLISH_AGES = new Set<PublishAgePreset>([
+  "24h",
+  "7d",
+  "30d",
+  "1y",
+]);
+const VALID_TRACKER_TYPES = new Set<TrackerTypeFilter>(["public", "private"]);
 
 function sanitizeFacets(raw: unknown): StructuredFacetFilters {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_FACET_FILTERS };
@@ -53,6 +70,33 @@ function sanitizeFacets(raw: unknown): StructuredFacetFilters {
             )
           )
         )
+      : [];
+
+  const rawSeasons = Array.isArray(record.seasons)
+    ? record.seasons
+    : Array.isArray(record.tvSeasons)
+      ? record.tvSeasons
+      : [];
+  const seasons = Array.from(
+    new Set(
+      rawSeasons.filter(
+        (n): n is number =>
+          typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 99
+      )
+    )
+  ).sort((a, b) => a - b);
+
+  const rawTvMode = record.tvMode ?? record.tvPackMode;
+  const tvMode: TvPackMode | null =
+    typeof rawTvMode === "string" &&
+    VALID_TV_PACK_MODES.has(rawTvMode as TvPackMode)
+      ? (rawTvMode as TvPackMode)
+      : null;
+
+  const releaseGroups = Array.isArray(record.releaseGroups)
+    ? asStrings(record.releaseGroups).map((g) => g.slice(0, 40))
+    : typeof record.releaseGroup === "string" && record.releaseGroup.trim()
+      ? [record.releaseGroup.trim().slice(0, 40)]
       : [];
 
   return {
@@ -80,10 +124,26 @@ function sanitizeFacets(raw: unknown): StructuredFacetFilters {
         ? record.year
         : null,
     freeleechOnly: record.freeleechOnly === true,
+    seasons,
+    tvMode,
+    audio: asStrings(record.audio),
+    releaseGroups,
+    publishAge:
+      typeof record.publishAge === "string" &&
+      VALID_PUBLISH_AGES.has(record.publishAge as PublishAgePreset)
+        ? (record.publishAge as PublishAgePreset)
+        : null,
+    trackerType:
+      typeof record.trackerType === "string" &&
+      VALID_TRACKER_TYPES.has(record.trackerType as TrackerTypeFilter)
+        ? (record.trackerType as TrackerTypeFilter)
+        : null,
   };
 }
 
-function normalizeRecipe(raw: unknown): SavedSearchRecipe | null {
+export function normalizeSavedSearchRecipe(
+  raw: unknown
+): SavedSearchRecipe | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
   if (
@@ -99,7 +159,12 @@ function normalizeRecipe(raw: unknown): SavedSearchRecipe | null {
 
   const s = record.state as Record<string, unknown>;
   const q = typeof s.q === "string" ? s.q.trim() : "";
-  if (!q) return null;
+  const structured = normalizeStructuredSearchParams(
+    s.structured && typeof s.structured === "object"
+      ? (s.structured as Record<string, unknown>)
+      : undefined
+  );
+  if (!q && !hasStructuredMediaId(structured)) return null;
 
   const asStringList = (v: unknown): string[] =>
     Array.isArray(v)
@@ -134,6 +199,11 @@ function normalizeRecipe(raw: unknown): SavedSearchRecipe | null {
   const dir: SortDirection =
     s.dir === "asc" || s.dir === "desc" ? s.dir : DEFAULT_SORT_DIR;
 
+  const qualityPreset: QualityPresetId =
+    typeof s.qualityPreset === "string" && isValidQualityPreset(s.qualityPreset)
+      ? s.qualityPreset
+      : DEFAULT_QUALITY_PRESET;
+
   return {
     id: record.id.trim(),
     name: record.name.trim(),
@@ -145,6 +215,8 @@ function normalizeRecipe(raw: unknown): SavedSearchRecipe | null {
       f: typeof s.f === "string" ? s.f : "",
       sort,
       dir,
+      qualityPreset,
+      structured,
       facets: sanitizeFacets(s.facets),
     },
     createdAt:
@@ -153,6 +225,8 @@ function normalizeRecipe(raw: unknown): SavedSearchRecipe | null {
         : Date.now(),
   };
 }
+
+const normalizeRecipe = normalizeSavedSearchRecipe;
 
 function generateId(): string {
   if (
@@ -188,7 +262,10 @@ export function useSavedSearches() {
     (name: string, state: UrlSearchState): SavedSearchRecipe | null => {
       const trimmedName = name.trim();
       const trimmedQ = state.q.trim();
-      if (!trimmedName || !trimmedQ) return null;
+      const structured = normalizeStructuredSearchParams(state.structured);
+      if (!trimmedName || (!trimmedQ && !hasStructuredMediaId(structured))) {
+        return null;
+      }
 
       const recipe: SavedSearchRecipe = {
         id: generateId(),
@@ -199,6 +276,11 @@ export function useSavedSearches() {
           indexers: [...state.indexers],
           categories: [...state.categories].slice(0, MAX_TORZNAB_CATEGORIES),
           fi: [...state.fi],
+          qualityPreset:
+            state.qualityPreset && isValidQualityPreset(state.qualityPreset)
+              ? state.qualityPreset
+              : DEFAULT_QUALITY_PRESET,
+          structured,
           facets: {
             ...DEFAULT_FACET_FILTERS,
             ...state.facets,
@@ -206,6 +288,9 @@ export function useSavedSearches() {
             codecs: [...state.facets.codecs],
             sources: [...(state.facets.sources ?? [])],
             hdr: [...(state.facets.hdr ?? [])],
+            seasons: [...(state.facets.seasons ?? [])],
+            audio: [...(state.facets.audio ?? [])],
+            releaseGroups: [...(state.facets.releaseGroups ?? [])],
           },
         },
         createdAt: Date.now(),
@@ -237,9 +322,46 @@ export function useSavedSearches() {
     [setRawSaved]
   );
 
+  const importSavedSearches = useCallback(
+    (incoming: SavedSearchRecipe[], mode: "merge" | "replace") => {
+      setRawSaved((prev) => {
+        const sanitizedIncoming = incoming
+          .map(normalizeRecipe)
+          .filter((r): r is SavedSearchRecipe => r !== null);
+        if (mode === "replace") {
+          const seen = new Set<string>();
+          const next: SavedSearchRecipe[] = [];
+          for (const item of sanitizedIncoming) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            next.push(item);
+            if (next.length >= MAX_SAVED_SEARCHES) break;
+          }
+          return next;
+        }
+        const current = Array.isArray(prev)
+          ? prev
+              .map(normalizeRecipe)
+              .filter((r): r is SavedSearchRecipe => r !== null)
+          : [];
+        const seen = new Set(current.map((r) => r.id));
+        const merged = [...current];
+        for (const item of sanitizedIncoming) {
+          if (seen.has(item.id)) continue;
+          seen.add(item.id);
+          merged.push(item);
+          if (merged.length >= MAX_SAVED_SEARCHES) break;
+        }
+        return merged.slice(0, MAX_SAVED_SEARCHES);
+      });
+    },
+    [setRawSaved]
+  );
+
   return {
     savedSearches,
     saveSearch,
     deleteSavedSearch,
+    importSavedSearches,
   };
 }

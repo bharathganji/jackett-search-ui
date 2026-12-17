@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 
-import { getResultKey } from "@/lib/resultNormalizer";
+import { getResultKey, normalizeSearchResult } from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
 
 import { useLocalStorage } from "./usePersistentState";
@@ -10,12 +10,32 @@ export interface SavedTorrent extends JackettSearchResult {
   savedAt: string;
 }
 
-const STORAGE_KEY = "jackett-saved-torrents";
+export const SAVED_TORRENTS_STORAGE_KEY = "jackett-saved-torrents";
 export const MAX_SAVED_TORRENTS = 200;
+
+export function normalizeSavedTorrent(raw: unknown): SavedTorrent | null {
+  const normalized = normalizeSearchResult(raw);
+  if (!normalized) return null;
+  const record = raw as Record<string, unknown>;
+  const savedKey =
+    typeof record.savedKey === "string" && record.savedKey.trim()
+      ? record.savedKey.trim()
+      : getResultKey(normalized);
+  const savedAt =
+    typeof record.savedAt === "string" &&
+    !Number.isNaN(Date.parse(record.savedAt))
+      ? record.savedAt
+      : new Date().toISOString();
+  return {
+    ...normalized,
+    savedKey,
+    savedAt,
+  };
+}
 
 export function useSavedTorrents() {
   const [savedTorrents, setSavedTorrents] = useLocalStorage<SavedTorrent[]>(
-    STORAGE_KEY,
+    SAVED_TORRENTS_STORAGE_KEY,
     []
   );
 
@@ -92,6 +112,42 @@ export function useSavedTorrents() {
     setSavedTorrents([]);
   }, [setSavedTorrents]);
 
+  const importSavedTorrents = useCallback(
+    (incoming: SavedTorrent[], mode: "merge" | "replace") => {
+      setSavedTorrents((prev) => {
+        const sanitizedIncoming = incoming
+          .map(normalizeSavedTorrent)
+          .filter((t): t is SavedTorrent => t !== null);
+        if (mode === "replace") {
+          const seen = new Set<string>();
+          const next: SavedTorrent[] = [];
+          for (const item of sanitizedIncoming) {
+            if (seen.has(item.savedKey)) continue;
+            seen.add(item.savedKey);
+            next.push(item);
+            if (next.length >= MAX_SAVED_TORRENTS) break;
+          }
+          return next;
+        }
+        const current = Array.isArray(prev)
+          ? prev
+              .map(normalizeSavedTorrent)
+              .filter((t): t is SavedTorrent => t !== null)
+          : [];
+        const seen = new Set(current.map((t) => t.savedKey));
+        const merged = [...current];
+        for (const item of sanitizedIncoming) {
+          if (seen.has(item.savedKey)) continue;
+          seen.add(item.savedKey);
+          merged.push(item);
+          if (merged.length >= MAX_SAVED_TORRENTS) break;
+        }
+        return merged.slice(0, MAX_SAVED_TORRENTS);
+      });
+    },
+    [setSavedTorrents]
+  );
+
   return {
     savedTorrents,
     savedKeys,
@@ -100,5 +156,6 @@ export function useSavedTorrents() {
     saveMany,
     removeSaved,
     clearSaved,
+    importSavedTorrents,
   };
 }

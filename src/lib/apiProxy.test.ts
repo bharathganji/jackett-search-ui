@@ -389,4 +389,71 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     expect(otherRouteRes.status).toBe(502);
     expect(otherRouteRes.headers.get("Location")).toBeNull();
   });
+
+  it("proxies allowlisted GET /api/downloads/torrents and POST /api/downloads/torrents/action", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ client_id: "qbit", torrents: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const env = {
+      JACKETT_API_URL: "https://backend.example.com",
+      APP_AUTH_TOKEN: "server-secret",
+    };
+
+    const listRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents?client_id=qbit"
+      ),
+      env,
+      params: { path: ["downloads", "torrents"] },
+    });
+    expect(listRes.status).toBe(200);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://backend.example.com/downloads/torrents?client_id=qbit"
+    );
+
+    const actionRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/action",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            client_id: "qbit",
+            info_hash: "abc",
+            action: "pause",
+          }),
+        }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "action"] },
+    });
+    expect(actionRes.status).toBe(200);
+    expect(fetchMock.mock.calls[1]![0]).toBe(
+      "https://backend.example.com/downloads/torrents/action"
+    );
+
+    // Wrong HTTP method on torrents/action returns 405
+    const wrongMethod = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/action",
+        { method: "GET" }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "action"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("POST");
+  });
 });

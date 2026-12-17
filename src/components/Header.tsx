@@ -1,11 +1,13 @@
 import { type MouseEvent, type RefObject, Suspense, lazy, memo } from "react";
 
-import { Bookmark, Home, Star } from "lucide-react";
+import { Activity, Bookmark, DatabaseBackup, Home, Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { DownloadClientInfo } from "@/lib/api";
 
 import jackettLogo from "../assets/jackett-icon.png";
+import { SavedSearchesPopover } from "./SavedSearchesPopover";
 import { ThemeToggle } from "./ThemeToggle";
 
 const DownloadClientPopover = lazy(() =>
@@ -20,6 +22,10 @@ interface HeaderProps {
   savedCount?: number;
   onOpenSaved?: () => void;
   savedButtonRef?: RefObject<HTMLButtonElement | null>;
+  savedSearches?: SavedSearchRecipe[];
+  onApplySavedSearch?: (recipe: SavedSearchRecipe) => void;
+  onDeleteSavedSearch?: (id: string) => void;
+  onOpenBackup?: () => void;
   downloadClients?: DownloadClientInfo[];
   activeDownloadClient?: DownloadClientInfo | null;
   selectedDownloadClientId?: string;
@@ -28,6 +34,15 @@ interface HeaderProps {
   onDownloadCategoryChange?: (category: string) => void;
   downloadPaused?: boolean;
   onDownloadPausedChange?: (paused: boolean) => void;
+  downloadTags?: string[];
+  onDownloadTagsChange?: (tags: string[]) => void;
+  downloadSavePath?: string;
+  onDownloadSavePathChange?: (savePath: string) => void;
+  downloadClientsRefreshing?: boolean;
+  onRefreshDownloadClients?: () => Promise<boolean> | void;
+  onOpenDownloadsQueue?: (() => void) | undefined;
+  downloadsActiveCount?: number;
+  downloadsTotalCount?: number;
 }
 
 export const Header = memo(function Header({
@@ -36,6 +51,10 @@ export const Header = memo(function Header({
   savedCount = 0,
   onOpenSaved,
   savedButtonRef,
+  savedSearches,
+  onApplySavedSearch,
+  onDeleteSavedSearch,
+  onOpenBackup,
   downloadClients = [],
   activeDownloadClient = null,
   selectedDownloadClientId = "",
@@ -44,6 +63,15 @@ export const Header = memo(function Header({
   onDownloadCategoryChange,
   downloadPaused = false,
   onDownloadPausedChange,
+  downloadTags = [],
+  onDownloadTagsChange,
+  downloadSavePath = "",
+  onDownloadSavePathChange,
+  downloadClientsRefreshing = false,
+  onRefreshDownloadClients,
+  onOpenDownloadsQueue,
+  downloadsActiveCount = 0,
+  downloadsTotalCount = 0,
 }: HeaderProps) {
   const handleHomeLinkClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (
@@ -64,8 +92,8 @@ export const Header = memo(function Header({
   return (
     <header className="flex flex-col gap-6 sm:gap-8">
       {/* Main header row */}
-      <div className="flex items-center justify-between max-w-5xl mx-auto w-full px-2 gap-3">
-        <div className="min-w-0 flex-1 flex items-center">
+      <div className="flex flex-wrap items-center justify-between max-w-5xl mx-auto w-full px-1 sm:px-2 gap-x-4 gap-y-2.5">
+        <div className="flex items-center shrink-0">
           <a
             href="/"
             onClick={handleHomeLinkClick}
@@ -84,11 +112,11 @@ export const Header = memo(function Header({
                 className="relative w-12 h-12 rounded-full flex-shrink-0 dark:invert transition-all duration-500 group-hover:scale-110 group-hover:-rotate-12 drop-shadow-md"
               />
             </div>
-            <div className="flex flex-col justify-center min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground/90 group-hover:text-primary transition-colors duration-300 drop-shadow-sm truncate">
+            <div className="flex flex-col justify-center">
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-foreground/90 group-hover:text-primary transition-colors duration-300 drop-shadow-sm whitespace-nowrap">
                 Jackett Search
               </h1>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold mt-0.5 truncate">
+              <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.18em] text-muted-foreground font-semibold mt-0.5 whitespace-nowrap">
                 Enhanced Torrent Search
               </p>
             </div>
@@ -96,7 +124,7 @@ export const Header = memo(function Header({
         </div>
 
         {/* Secondary info row */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
           {showHomeAction && onResetHome && (
             <Button
               type="button"
@@ -118,19 +146,65 @@ export const Header = memo(function Header({
             onSelectDownloadClient &&
             onDownloadCategoryChange &&
             onDownloadPausedChange && (
-              <Suspense fallback={null}>
-                <DownloadClientPopover
-                  clients={downloadClients}
-                  activeClient={activeDownloadClient}
-                  selectedClientId={selectedDownloadClientId}
-                  onSelectClient={onSelectDownloadClient}
-                  category={downloadCategory}
-                  onCategoryChange={onDownloadCategoryChange}
-                  paused={downloadPaused}
-                  onPausedChange={onDownloadPausedChange}
-                />
-              </Suspense>
+              <>
+                <Suspense fallback={null}>
+                  <DownloadClientPopover
+                    clients={downloadClients}
+                    activeClient={activeDownloadClient}
+                    selectedClientId={selectedDownloadClientId}
+                    onSelectClient={onSelectDownloadClient}
+                    category={downloadCategory}
+                    onCategoryChange={onDownloadCategoryChange}
+                    paused={downloadPaused}
+                    onPausedChange={onDownloadPausedChange}
+                    tags={downloadTags}
+                    onTagsChange={onDownloadTagsChange}
+                    savePath={downloadSavePath}
+                    onSavePathChange={onDownloadSavePathChange}
+                    refreshing={downloadClientsRefreshing}
+                    onRefresh={onRefreshDownloadClients}
+                  />
+                </Suspense>
+                {onOpenDownloadsQueue && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onOpenDownloadsQueue}
+                    aria-label={`Downloads queue (${downloadsActiveCount} active, ${downloadsTotalCount} total)`}
+                    className="h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+                  >
+                    <Activity
+                      className={`h-4 w-4 ${downloadsActiveCount > 0 ? "text-primary" : "text-muted-foreground"}`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="text-xs font-semibold hidden lg:inline"
+                      aria-hidden="true"
+                    >
+                      Queue
+                    </span>
+                    {downloadsTotalCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary"
+                      >
+                        {downloadsActiveCount > 0
+                          ? downloadsActiveCount
+                          : downloadsTotalCount}
+                      </span>
+                    )}
+                  </Button>
+                )}
+              </>
             )}
+          {savedSearches && onApplySavedSearch && onDeleteSavedSearch && (
+            <SavedSearchesPopover
+              savedSearches={savedSearches}
+              onApplySavedSearch={onApplySavedSearch}
+              onDeleteSavedSearch={onDeleteSavedSearch}
+            />
+          )}
           {onOpenSaved && (
             <Button
               ref={savedButtonRef}
@@ -157,6 +231,22 @@ export const Header = memo(function Header({
               >
                 {savedCount}
               </span>
+            </Button>
+          )}
+          {onOpenBackup && (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={onOpenBackup}
+              aria-label="Backup and restore settings"
+              title="Export or import JSON backup"
+              className="h-9 w-9 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 shadow-sm"
+            >
+              <DatabaseBackup
+                className="h-4 w-4 text-muted-foreground"
+                aria-hidden="true"
+              />
             </Button>
           )}
           <a

@@ -1,9 +1,14 @@
 import { type MutableRefObject, useCallback, useEffect } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
-import type {
-  JackettSearchResult,
-  StructuredFacetFilters,
+import {
+  DEFAULT_QUALITY_PRESET,
+  type JackettSearchResult,
+  type QualityPresetId,
+  type StructuredFacetFilters,
+  type StructuredSearchParams,
+  hasStructuredMediaId,
+  normalizeStructuredSearchParams,
 } from "@/types/search";
 
 import type { IndexerSelectionState } from "../types/indexer";
@@ -22,6 +27,8 @@ export interface SearchSyncStateSnapshot {
   filterInput: string;
   sortField: SortField;
   sortDirection: SortDirection;
+  qualityPreset: QualityPresetId;
+  structuredParams: StructuredSearchParams;
   facetFilters: StructuredFacetFilters;
 }
 
@@ -40,6 +47,7 @@ interface UseSearchUrlSyncProps {
     options?: {
       categories?: number[];
       indexerSelectionOverride?: IndexerSelectionState;
+      structured?: StructuredSearchParams | undefined;
     }
   ) => void;
   resetSearch: () => void;
@@ -49,6 +57,8 @@ interface UseSearchUrlSyncProps {
   setFilterInputState: (f: string) => void;
   setSortFieldState: (sort: SortField) => void;
   setSortDirectionState: (dir: SortDirection) => void;
+  setQualityPresetState: (preset: QualityPresetId) => void;
+  setStructuredParamsState: (structured: StructuredSearchParams) => void;
   setFacetFiltersState: (facets: StructuredFacetFilters) => void;
   setUrlIndexerOverride: (sel: IndexerSelectionState | null) => void;
   setHasSearched: (v: boolean) => void;
@@ -72,6 +82,8 @@ export function useSearchUrlSync({
   setFilterInputState,
   setSortFieldState,
   setSortDirectionState,
+  setQualityPresetState,
+  setStructuredParamsState,
   setFacetFiltersState,
   setUrlIndexerOverride,
   setHasSearched,
@@ -94,6 +106,8 @@ export function useSearchUrlSync({
         f: overrides?.f ?? s.filterInput,
         sort: overrides?.sort ?? s.sortField,
         dir: overrides?.dir ?? s.sortDirection,
+        qualityPreset: overrides?.qualityPreset ?? s.qualityPreset,
+        structured: overrides?.structured ?? s.structuredParams,
         facets: overrides?.facets ?? s.facetFilters,
       };
     },
@@ -103,6 +117,9 @@ export function useSearchUrlSync({
   const handlePopState = useCallback(
     (restored: UrlSearchState) => {
       resetSearch();
+      const restoredStructured = normalizeStructuredSearchParams(
+        restored.structured
+      );
       setActiveSearchQuery(restored.q);
       searchFormRef.current?.setQuery(restored.q);
       setSelectedCategories(restored.categories);
@@ -110,6 +127,8 @@ export function useSearchUrlSync({
       setFilterInputState(restored.f);
       setSortFieldState(restored.sort);
       setSortDirectionState(restored.dir);
+      setQualityPresetState(restored.qualityPreset ?? DEFAULT_QUALITY_PRESET);
+      setStructuredParamsState(restoredStructured);
       setFacetFiltersState(restored.facets);
 
       const overrideSel: IndexerSelectionState | null =
@@ -118,10 +137,11 @@ export function useSearchUrlSync({
           : null;
       setUrlIndexerOverride(overrideSel);
 
-      if (restored.q.trim()) {
+      if (restored.q.trim() || hasStructuredMediaId(restoredStructured)) {
         setHasSearched(true);
         fetchDataJackett(restored.q, {
           categories: restored.categories,
+          structured: restoredStructured,
           indexerSelectionOverride: overrideSel ?? {
             selectedIndexers: [],
             searchMode: "all",
@@ -144,25 +164,33 @@ export function useSearchUrlSync({
       setFilterInputState,
       setHasSearched,
       setInfo,
+      setQualityPresetState,
       setResults,
       setSelectedCategories,
       setSelectedIndexerFilters,
       setSortDirectionState,
       setSortFieldState,
+      setStructuredParamsState,
       setUrlIndexerOverride,
     ]
   );
 
   const { writeUrlState } = useUrlSearchState({ onPopState: handlePopState });
 
-  // Trigger initial search on mount when URL has a non-empty `q` parameter
+  // Trigger initial search on mount when URL has a non-empty `q` or structured media ID
   useEffect(() => {
     if (initialMountRanRef.current) return;
     initialMountRanRef.current = true;
-    if (initialUrlState.q.trim()) {
-      addToRecentSearches(initialUrlState.q.trim());
+    const initialStructured = normalizeStructuredSearchParams(
+      initialUrlState.structured
+    );
+    if (initialUrlState.q.trim() || hasStructuredMediaId(initialStructured)) {
+      if (initialUrlState.q.trim()) {
+        addToRecentSearches(initialUrlState.q.trim());
+      }
       fetchDataJackett(initialUrlState.q.trim(), {
         categories: initialUrlState.categories,
+        structured: initialStructured,
         indexerSelectionOverride:
           initialUrlState.indexers.length > 0
             ? {
@@ -228,10 +256,21 @@ export function useSearchUrlSync({
     [buildUrlState, setFacetFiltersState, stateRef, writeUrlState]
   );
 
+  const handleQualityPresetChange = useCallback(
+    (nextPreset: QualityPresetId) => {
+      setQualityPresetState(nextPreset);
+      writeUrlState(buildUrlState({ qualityPreset: nextPreset }), "replace");
+    },
+    [buildUrlState, setQualityPresetState, writeUrlState]
+  );
+
   const handleCategoriesChange = useCallback(
     (nextCategories: number[]) => {
       setSelectedCategories(nextCategories);
-      if (stateRef.current.activeSearchQuery.trim()) {
+      if (
+        stateRef.current.activeSearchQuery.trim() ||
+        hasStructuredMediaId(stateRef.current.structuredParams)
+      ) {
         writeUrlState(buildUrlState({ categories: nextCategories }), "replace");
       }
     },
@@ -245,6 +284,7 @@ export function useSearchUrlSync({
     handleClearIndexerFilters,
     setFilterInput,
     handleSortChange,
+    handleQualityPresetChange,
     setFacetFilters,
     handleCategoriesChange,
   };

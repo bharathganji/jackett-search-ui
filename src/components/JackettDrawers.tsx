@@ -1,0 +1,160 @@
+import { Suspense, lazy } from "react";
+
+import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
+import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import type { SavedTorrent } from "@/hooks/useSavedTorrents";
+import type { DownloadTorrentItem } from "@/lib/api";
+import type { JackettBackupPayload } from "@/lib/backupUtils";
+import type { JackettSearchResult, QualityPresetId } from "@/types/search";
+
+const SavedTorrentsDrawer = lazy(() =>
+  import("./SavedTorrentsDrawer").then((m) => ({
+    default: m.SavedTorrentsDrawer,
+  }))
+);
+const DownloadsQueueDrawer = lazy(() =>
+  import("./DownloadsQueueDrawer").then((m) => ({
+    default: m.DownloadsQueueDrawer,
+  }))
+);
+const BackupModal = lazy(() =>
+  import("./BackupModal").then((m) => ({
+    default: m.BackupModal,
+  }))
+);
+
+interface JackettDrawersProps {
+  savedDrawerOpen: boolean;
+  onCloseSavedDrawer: () => void;
+  savedTorrents: SavedTorrent[];
+  onRemoveSaved: (key: string) => void;
+  onClearSaved: () => void;
+  onCopy: (type: "magnet" | "source", content: string) => void;
+  onBulkCopyMagnets: (items: JackettSearchResult[]) => void;
+  onExportMagnetsTxt: (items: JackettSearchResult[], filename?: string) => void;
+  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onBulkSendToClient?: ((results: JackettSearchResult[]) => void) | undefined;
+  activeClientName?: string | undefined;
+  sendingKeys?: Set<string> | undefined;
+  sentKeys?: Set<string> | undefined;
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  batchSending: boolean;
+  savedRestoreEl: HTMLElement | null;
+  downloadsDrawerOpen: boolean;
+  onCloseDownloadsDrawer: () => void;
+  queueTorrents: DownloadTorrentItem[];
+  queueLoading: boolean;
+  queueError: string | null;
+  queueActionPendingHashes: Set<string>;
+  onRefreshQueue: () => void;
+  onQueueAction: (
+    infoHash: string,
+    action: "pause" | "resume" | "remove",
+    deleteFiles?: boolean
+  ) => Promise<boolean>;
+  downloadsRestoreEl: HTMLElement | null;
+  backupModalOpen: boolean;
+  onCloseBackupModal: () => void;
+  indexerProfiles: IndexerProfile[];
+  savedSearches: SavedSearchRecipe[];
+  qualityPreset: QualityPresetId;
+  onImportBackup: (
+    payload: JackettBackupPayload,
+    mode: "merge" | "replace"
+  ) => void;
+  backupRestoreEl: HTMLElement | null;
+}
+
+export function JackettDrawers({
+  savedDrawerOpen,
+  onCloseSavedDrawer,
+  savedTorrents,
+  onRemoveSaved,
+  onClearSaved,
+  onCopy,
+  onBulkCopyMagnets,
+  onExportMagnetsTxt,
+  onSendToClient,
+  onBulkSendToClient,
+  activeClientName,
+  sendingKeys,
+  sentKeys,
+  liveStatusByHash,
+  batchSending,
+  savedRestoreEl,
+  downloadsDrawerOpen,
+  onCloseDownloadsDrawer,
+  queueTorrents,
+  queueLoading,
+  queueError,
+  queueActionPendingHashes,
+  onRefreshQueue,
+  onQueueAction,
+  downloadsRestoreEl,
+  backupModalOpen,
+  onCloseBackupModal,
+  indexerProfiles,
+  savedSearches,
+  qualityPreset,
+  onImportBackup,
+  backupRestoreEl,
+}: JackettDrawersProps) {
+  return (
+    <>
+      {savedDrawerOpen && (
+        <Suspense fallback={null}>
+          <SavedTorrentsDrawer
+            open={savedDrawerOpen}
+            onClose={onCloseSavedDrawer}
+            savedTorrents={savedTorrents}
+            onRemove={onRemoveSaved}
+            onClearAll={onClearSaved}
+            onCopySingle={onCopy}
+            onCopyAllMagnets={onBulkCopyMagnets}
+            onExportTxt={onExportMagnetsTxt}
+            onSendToClient={onSendToClient}
+            onBulkSendToClient={onBulkSendToClient}
+            activeClientName={activeClientName}
+            sendingKeys={sendingKeys}
+            sentKeys={sentKeys}
+            liveStatusByHash={liveStatusByHash}
+            batchSending={batchSending}
+            restoreFocusTo={savedRestoreEl}
+          />
+        </Suspense>
+      )}
+
+      {downloadsDrawerOpen && (
+        <Suspense fallback={null}>
+          <DownloadsQueueDrawer
+            open={downloadsDrawerOpen}
+            onClose={onCloseDownloadsDrawer}
+            clientName={activeClientName ?? "Download client"}
+            torrents={queueTorrents}
+            loading={queueLoading}
+            error={queueError}
+            actionPendingHashes={queueActionPendingHashes}
+            onRefresh={onRefreshQueue}
+            onAction={onQueueAction}
+            restoreFocusTo={downloadsRestoreEl}
+          />
+        </Suspense>
+      )}
+
+      {backupModalOpen && (
+        <Suspense fallback={null}>
+          <BackupModal
+            open={backupModalOpen}
+            onClose={onCloseBackupModal}
+            indexerProfiles={indexerProfiles}
+            savedSearches={savedSearches}
+            savedTorrents={savedTorrents}
+            qualityPreset={qualityPreset}
+            onImport={onImportBackup}
+            restoreFocusTo={backupRestoreEl}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+}

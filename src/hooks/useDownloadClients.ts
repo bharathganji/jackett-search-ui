@@ -13,6 +13,7 @@ import {
 import {
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
+  getResultKey,
   getRowId,
 } from "@/lib/resultNormalizer";
 import { toast } from "@/lib/toast";
@@ -20,16 +21,23 @@ import type { JackettSearchResult } from "@/types/search";
 
 import { useLocalStorage } from "./usePersistentState";
 
+export const SENT_TORRENT_KEYS_STORAGE_KEY = "jackett-sent-torrent-keys";
+const MAX_PERSISTED_SENT_KEYS = 500;
+
 interface DownloadClientPrefs {
   clientId: string;
   category: string;
   paused: boolean | null;
+  tags: string[] | null;
+  savePath: string;
 }
 
 const DEFAULT_PREFS: DownloadClientPrefs = {
   clientId: "",
   category: "",
   paused: null,
+  tags: null,
+  savePath: "",
 };
 
 function toDownloadSendItem(result: JackettSearchResult): DownloadSendItem {
@@ -41,16 +49,32 @@ function toDownloadSendItem(result: JackettSearchResult): DownloadSendItem {
   };
   if (magnet) item.magnet_uri = magnet;
   if (downloadUrl) item.download_url = downloadUrl;
+  if (result.InfoHash && result.InfoHash.trim()) {
+    item.info_hash = result.InfoHash.trim().toLowerCase();
+  }
   return item;
 }
 
-export function useDownloadClients() {
+interface UseDownloadClientsOptions {
+  liveInfoHashes?: ReadonlySet<string> | undefined;
+  onAfterSend?: (() => void) | undefined;
+}
+
+export function useDownloadClients(options?: UseDownloadClientsOptions) {
+  const liveInfoHashes = options?.liveInfoHashes;
+  const onAfterSend = options?.onAfterSend;
+
   const [clients, setClients] = useState<DownloadClientInfo[]>([]);
   const [defaultClientId, setDefaultClientId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [sendingKeys, setSendingKeys] = useState<Set<string>>(new Set());
-  const [sentKeys, setSentKeys] = useState<Set<string>>(new Set());
   const [batchSending, setBatchSending] = useState(false);
+
+  const [persistedSentKeys, setPersistedSentKeys] = useLocalStorage<string[]>(
+    SENT_TORRENT_KEYS_STORAGE_KEY,
+    []
+  );
 
   const [prefs, setPrefs] = useLocalStorage<DownloadClientPrefs>(
     "jackett-download-client-prefs",
@@ -59,23 +83,53 @@ export function useDownloadClients() {
 
   const mountedRef = useRef(true);
   const batchSendingRef = useRef(false);
+  const clientsControllerRef = useRef<AbortController | null>(null);
+  const onAfterSendRef = useRef(onAfterSend);
+  onAfterSendRef.current = onAfterSend;
 
-  useEffect(() => {
-    mountedRef.current = true;
+  const loadClients = useCallback(async (isRefresh: boolean) => {
+    if (clientsControllerRef.current) {
+      clientsControllerRef.current.abort();
+    }
     const controller = new AbortController();
+    clientsControllerRef.current = controller;
 
-    fetchDownloadClients(controller.signal).then((res) => {
-      if (!mountedRef.current) return;
+    if (isRefresh) {
+      setRefreshing(true);
+    }
+
+    try {
+      const res = await fetchDownloadClients(controller.signal);
+      if (!mountedRef.current || controller.signal.aborted) return false;
       setClients(res.clients);
       setDefaultClientId(res.default_client_id ?? null);
       setLoading(false);
-    });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (mountedRef.current && clientsControllerRef.current === controller) {
+        clientsControllerRef.current = null;
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void loadClients(false);
 
     return () => {
       mountedRef.current = false;
-      controller.abort();
+      if (clientsControllerRef.current) {
+        clientsControllerRef.current.abort();
+        clientsControllerRef.current = null;
+      }
     };
-  }, []);
+  }, [loadClients]);
+
+  const refreshClients = useCallback(() => loadClients(true), [loadClients]);
 
   const activeClient = useMemo<DownloadClientInfo | null>(() => {
     if (clients.length === 0) return null;
@@ -91,6 +145,48 @@ export function useDownloadClients() {
   }, [clients, defaultClientId, prefs.clientId]);
 
   const effectivePaused = prefs.paused ?? activeClient?.default_paused ?? false;
+  const effectiveTags = useMemo<string[]>(() => {
+    if (Array.isArray(prefs.tags)) {
+      return prefs.tags;
+    }
+    return activeClient?.default_tags ?? [];
+  }, [activeClient?.default_tags, prefs.tags]);
+
+  const savePath = typeof prefs.savePath === "string" ? prefs.savePath : "";
+
+  const sentKeys = useMemo<Set<string>>(() => {
+    const merged = new Set<string>();
+    if (Array.isArray(persistedSentKeys)) {
+      for (const k of persistedSentKeys) {
+        if (typeof k === "string" && k) {
+          merged.add(k);
+        }
+      }
+    }
+    if (liveInfoHashes) {
+      for (const hash of liveInfoHashes) {
+        if (hash) {
+          merged.add(hash.toLowerCase());
+        }
+      }
+    }
+    return merged;
+  }, [liveInfoHashes, persistedSentKeys]);
+
+  const recordSentKeys = useCallback(
+    (keys: string[]) => {
+      const clean = keys.filter(Boolean);
+      if (clean.length === 0) return;
+      setPersistedSentKeys((prev) => {
+        const base = Array.isArray(prev) ? prev : [];
+        const existing = new Set(base);
+        const additions = clean.filter((k) => !existing.has(k));
+        if (additions.length === 0) return base;
+        return [...additions, ...base].slice(0, MAX_PERSISTED_SENT_KEYS);
+      });
+    },
+    [setPersistedSentKeys]
+  );
 
   const setSelectedClientId = useCallback(
     (clientId: string) => {
@@ -99,6 +195,8 @@ export function useDownloadClients() {
         clientId,
         category: "",
         paused: null,
+        tags: null,
+        savePath: "",
       }));
     },
     [setPrefs]
@@ -118,6 +216,23 @@ export function useDownloadClients() {
     [setPrefs]
   );
 
+  const setTags = useCallback(
+    (tags: string[]) => {
+      const normalized = Array.from(
+        new Set(tags.map((t) => t.trim()).filter(Boolean))
+      );
+      setPrefs((prev) => ({ ...prev, tags: normalized }));
+    },
+    [setPrefs]
+  );
+
+  const setSavePath = useCallback(
+    (nextSavePath: string) => {
+      setPrefs((prev) => ({ ...prev, savePath: nextSavePath }));
+    },
+    [setPrefs]
+  );
+
   const buildSendPayload = useCallback(
     (client: DownloadClientInfo, items: DownloadSendItem[]) => {
       const payload: DownloadSendRequest = {
@@ -130,9 +245,15 @@ export function useDownloadClients() {
       if (client.supports_paused && prefs.paused !== null) {
         payload.paused = prefs.paused;
       }
+      if (client.supports_tags && effectiveTags.length > 0) {
+        payload.tags = effectiveTags;
+      }
+      if (client.supports_save_path && savePath.trim()) {
+        payload.save_path = savePath.trim();
+      }
       return payload;
     },
-    [prefs.category, prefs.paused]
+    [effectiveTags, prefs.category, prefs.paused, savePath]
   );
 
   const sendSingle = useCallback(
@@ -151,7 +272,7 @@ export function useDownloadClients() {
         return false;
       }
 
-      const key = keyOverride ?? getRowId(result);
+      const key = keyOverride ?? getResultKey(result);
       setSendingKeys((prev) => {
         const next = new Set(prev);
         next.add(key);
@@ -163,14 +284,21 @@ export function useDownloadClients() {
         const response: DownloadSendResponse =
           await sendToDownloadClient(payload);
 
+        const firstStatus = response.results?.[0]?.status;
+        const isDuplicate =
+          (response.duplicates ?? 0) > 0 || firstStatus === "duplicate";
+
         if (response.queued > 0) {
-          setSentKeys((prev) => {
-            const next = new Set(prev);
-            next.add(key);
-            return next;
-          });
-          const msg = `Queued "${result.Title}" in ${activeClient.name}`;
-          toast.success(msg);
+          recordSentKeys([key]);
+          toast.success(`Queued "${result.Title}" in ${activeClient.name}`);
+          onAfterSendRef.current?.();
+          return true;
+        }
+
+        if (isDuplicate) {
+          recordSentKeys([key]);
+          toast.info(`Already in ${activeClient.name}: "${result.Title}"`);
+          onAfterSendRef.current?.();
           return true;
         }
 
@@ -193,7 +321,7 @@ export function useDownloadClients() {
         }
       }
     },
-    [activeClient, buildSendPayload]
+    [activeClient, buildSendPayload, recordSentKeys]
   );
 
   const sendBatch = useCallback(
@@ -207,21 +335,27 @@ export function useDownloadClients() {
       }
       if (results.length === 0) return null;
 
-      const items = results
-        .map(toDownloadSendItem)
-        .filter((item) => Boolean(item.magnet_uri || item.download_url));
+      const pairs = results
+        .map((r) => ({ result: r, item: toDownloadSendItem(r) }))
+        .filter((pair) =>
+          Boolean(pair.item.magnet_uri || pair.item.download_url)
+        );
 
-      if (items.length === 0) {
+      if (pairs.length === 0) {
         toast.error("No magnet or .torrent links available in selected items");
         return null;
       }
+
+      const items = pairs.map((p) => p.item);
 
       batchSendingRef.current = true;
       setBatchSending(true);
       try {
         let totalQueued = 0;
+        let totalDuplicates = 0;
         let totalFailed = 0;
         const aggregatedResults: DownloadSendItemResult[] = [];
+        const keysToRecord: string[] = [];
         let responseClientId = activeClient.id;
 
         for (
@@ -234,33 +368,63 @@ export function useDownloadClients() {
           const chunkResponse = await sendToDownloadClient(payload);
           responseClientId = chunkResponse.client_id || responseClientId;
           totalQueued += chunkResponse.queued;
+          totalDuplicates += chunkResponse.duplicates ?? 0;
           totalFailed += chunkResponse.failed;
           for (const itemResult of chunkResponse.results ?? []) {
+            const globalIndex = itemResult.index + offset;
             aggregatedResults.push({
               ...itemResult,
-              index: itemResult.index + offset,
+              index: globalIndex,
             });
+            if (
+              itemResult.status === "queued" ||
+              itemResult.status === "duplicate"
+            ) {
+              const pair = pairs[globalIndex];
+              if (pair) {
+                keysToRecord.push(getResultKey(pair.result));
+              }
+            }
           }
+        }
+
+        if (keysToRecord.length > 0) {
+          recordSentKeys(keysToRecord);
+          onAfterSendRef.current?.();
         }
 
         const response: DownloadSendResponse = {
           client_id: responseClientId,
           queued: totalQueued,
+          duplicates: totalDuplicates,
           failed: totalFailed,
           results: aggregatedResults,
         };
 
-        if (response.queued > 0 && response.failed === 0) {
-          const msg = `Queued ${response.queued} torrent${response.queued === 1 ? "" : "s"} in ${activeClient.name}`;
-          toast.success(msg);
-        } else if (response.queued > 0 && response.failed > 0) {
-          const msg = `Queued ${response.queued}, failed ${response.failed} in ${activeClient.name}`;
-          toast.info(msg);
+        if (totalQueued > 0 && totalDuplicates === 0 && totalFailed === 0) {
+          toast.success(
+            `Queued ${totalQueued} torrent${totalQueued === 1 ? "" : "s"} in ${activeClient.name}`
+          );
+        } else if (
+          totalQueued === 0 &&
+          totalDuplicates > 0 &&
+          totalFailed === 0
+        ) {
+          toast.info(
+            `${totalDuplicates} torrent${totalDuplicates === 1 ? "" : "s"} already in ${activeClient.name}`
+          );
+        } else if (totalQueued > 0 || totalDuplicates > 0) {
+          const parts: string[] = [];
+          if (totalQueued > 0) parts.push(`Queued ${totalQueued}`);
+          if (totalDuplicates > 0)
+            parts.push(`${totalDuplicates} already in client`);
+          if (totalFailed > 0) parts.push(`${totalFailed} failed`);
+          toast.info(`${parts.join(", ")} (${activeClient.name})`);
         } else {
           const firstErr = response.results?.[0]?.error;
           const msg = firstErr
-            ? `Failed to queue ${response.failed} item${response.failed === 1 ? "" : "s"}: ${firstErr}`
-            : `Failed to queue ${response.failed} item${response.failed === 1 ? "" : "s"} in ${activeClient.name}`;
+            ? `Failed to queue ${totalFailed} item${totalFailed === 1 ? "" : "s"}: ${firstErr}`
+            : `Failed to queue ${totalFailed} item${totalFailed === 1 ? "" : "s"} in ${activeClient.name}`;
           toast.error(msg);
         }
         return response;
@@ -276,7 +440,7 @@ export function useDownloadClients() {
         }
       }
     },
-    [activeClient, buildSendPayload]
+    [activeClient, buildSendPayload, recordSentKeys]
   );
 
   return {
@@ -284,12 +448,18 @@ export function useDownloadClients() {
     activeClient,
     hasRemoteClient: clients.length > 0 && activeClient !== null,
     loading,
+    refreshing,
+    refreshClients,
     selectedClientId: activeClient?.id ?? "",
     setSelectedClientId,
     category: prefs.category,
     setCategory,
     paused: effectivePaused,
     setPaused,
+    tags: effectiveTags,
+    setTags,
+    savePath,
+    setSavePath,
     sendingKeys,
     sentKeys,
     batchSending,

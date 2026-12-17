@@ -7,6 +7,7 @@ export interface Indexer {
   name?: string | null;
   type?: string | null;
   last_error?: string | null;
+  search_capabilities?: Record<string, string[]> | null;
   circuit_state?: IndexerCircuitState | null;
   cooldown_remaining_s?: number | null;
   consecutive_failures?: number | null;

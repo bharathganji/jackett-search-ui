@@ -7,9 +7,45 @@ export interface ParsedReleaseInfo {
   hdr: string[];
   audio: string | null;
   seasonEpisode: string | null;
+  seasonNumber: number | null;
+  isEpisode: boolean;
+  isSeasonPack: boolean;
   releaseGroup: string | null;
   badges: string[];
 }
+
+export const RELEASE_QUALITY_OPTIONS = [
+  "2160p",
+  "1080p",
+  "720p",
+  "480p",
+] as const;
+
+export const RELEASE_CODEC_OPTIONS = ["HEVC", "x264", "AV1", "REMUX"] as const;
+
+export const RELEASE_SOURCE_OPTIONS = [
+  "BluRay",
+  "WEB-DL",
+  "WEBRip",
+  "HDTV",
+  "DVDRip",
+  "CAM",
+] as const;
+
+export const RELEASE_HDR_OPTIONS = ["DV", "HDR10+", "HDR"] as const;
+
+export const RELEASE_AUDIO_OPTIONS = [
+  "Atmos",
+  "TrueHD",
+  "DTS-HD MA",
+  "DTS-HD",
+  "DTS",
+  "DDP",
+  "AC3",
+  "FLAC",
+  "AAC",
+  "MP3",
+] as const;
 
 const SEP_START = "(?:^|[\\s._\\-([/])";
 const SEP_END = "(?:$|[\\s._\\-)\\]/])";
@@ -19,7 +55,7 @@ const RESOLUTION_RULES: Array<{ label: string; regex: RegExp }> = [
     label: "2160p",
     regex: new RegExp(`${SEP_START}(?:2160p|4k|uhd)${SEP_END}`, "i"),
   },
-  { label: "1080p", regex: new RegExp(`${SEP_START}1080[pi]${SEP_END}`, "i") },
+  { label: "1080p", regex: new RegExp(`${SEP_START}1080p${SEP_END}`, "i") },
   { label: "720p", regex: new RegExp(`${SEP_START}720p${SEP_END}`, "i") },
   {
     label: "480p",
@@ -129,7 +165,16 @@ const AUDIO_RULES: Array<{ label: string; regex: RegExp }> = [
 ];
 
 const SEASON_EPISODE_REGEX =
-  /(?:^|[\s._\-([/])(S\d{1,2}E\d{1,3}(?:-?E?\d{1,3})?|S\d{1,2})(?:$|[\s._\-)\]/])/i;
+  /(?:^|[\s._\-([/])(S(\d{1,2})E\d{1,3}(?:-?E?\d{1,3})?|S(\d{1,2}))(?:$|[\s._\-)\]/])/i;
+const SEASON_WORD_REGEX =
+  /(?:^|[\s._\-([/])season[\s._-]*(\d{1,2})(?:$|[\s._\-)\]/])/i;
+const EPISODE_TOKEN_REGEX =
+  /(?:^|[\s._\-([/])(?:S\d{1,2}E\d{1,3}|\d{1,2}x\d{1,3}|E(?:p(?:isode)?)?[\s._-]?\d{1,3})(?:$|[\s._\-)\]/])/i;
+const COMPLETE_PACK_REGEX =
+  /(?:^|[\s._\-([/])(?:complete|full[\s._-]*season|season[\s._-]*pack|S\d{1,2}-S\d{1,2})(?:$|[\s._\-)\]/])/i;
+
+const TV_CATEGORY_DESC_PATTERN =
+  /\b(tv|television|series|episode|season|anime)\b/i;
 
 const NON_GROUP_SUFFIXES = new Set([
   "dl",
@@ -200,6 +245,9 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
       hdr: [],
       audio: null,
       seasonEpisode: null,
+      seasonNumber: null,
+      isEpisode: false,
+      isSeasonPack: false,
       releaseGroup: null,
       badges: [],
     };
@@ -249,7 +297,27 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
   }
 
   const seMatch = title.match(SEASON_EPISODE_REGEX);
-  const seasonEpisode = seMatch?.[1] ? seMatch[1].toUpperCase() : null;
+  const seasonWordMatch = title.match(SEASON_WORD_REGEX);
+  let seasonEpisode: string | null = seMatch?.[1]
+    ? seMatch[1].toUpperCase()
+    : null;
+  let seasonNumber: number | null = null;
+
+  if (seMatch?.[2]) {
+    seasonNumber = Number(seMatch[2]);
+  } else if (seMatch?.[3]) {
+    seasonNumber = Number(seMatch[3]);
+  } else if (seasonWordMatch?.[1]) {
+    seasonNumber = Number(seasonWordMatch[1]);
+    if (!seasonEpisode) {
+      seasonEpisode = `S${String(seasonNumber).padStart(2, "0")}`;
+    }
+  }
+
+  const isEpisode = EPISODE_TOKEN_REGEX.test(title);
+  const hasCompletePackToken = COMPLETE_PACK_REGEX.test(title);
+  const isSeasonPack =
+    !isEpisode && (hasCompletePackToken || seasonNumber !== null);
 
   const releaseGroup = extractReleaseGroup(title);
 
@@ -269,6 +337,9 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
     hdr,
     audio,
     seasonEpisode,
+    seasonNumber,
+    isEpisode,
+    isSeasonPack,
     releaseGroup,
     badges: badges.slice(0, 5),
   };
@@ -289,6 +360,32 @@ export function getParsedRelease(
   const parsed = parseReleaseTitle(result.Title);
   parsedReleaseCache.set(result, parsed);
   return parsed;
+}
+
+export function isTvResult(result: JackettSearchResult): boolean {
+  if (result.TVDBId !== null && result.TVDBId !== undefined) {
+    return true;
+  }
+  if (Array.isArray(result.Category)) {
+    for (const catId of result.Category) {
+      if (catId >= 5000 && catId < 6000) {
+        return true;
+      }
+    }
+  }
+  if (
+    result.CategoryDesc &&
+    TV_CATEGORY_DESC_PATTERN.test(result.CategoryDesc)
+  ) {
+    return true;
+  }
+  const parsed = getParsedRelease(result);
+  return Boolean(
+    parsed.seasonNumber !== null ||
+    parsed.seasonEpisode !== null ||
+    parsed.isEpisode ||
+    parsed.isSeasonPack
+  );
 }
 
 const VIDEO_CATEGORY_DESC_PATTERN =

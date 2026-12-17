@@ -1,0 +1,98 @@
+import type { StructuredFacetFilters } from "@/types/search";
+
+import {
+  RELEASE_AUDIO_OPTIONS,
+  RELEASE_CODEC_OPTIONS,
+  RELEASE_HDR_OPTIONS,
+  RELEASE_QUALITY_OPTIONS,
+  RELEASE_SOURCE_OPTIONS,
+} from "./releaseParser";
+
+const QUALITY_SET = new Set<string>(RELEASE_QUALITY_OPTIONS);
+const CODEC_SET = new Set<string>(RELEASE_CODEC_OPTIONS);
+const SOURCE_SET = new Set<string>(RELEASE_SOURCE_OPTIONS);
+const HDR_SET = new Set<string>(RELEASE_HDR_OPTIONS);
+const AUDIO_SET = new Set<string>(RELEASE_AUDIO_OPTIONS);
+
+/**
+ * Toggles a `-term` negative exclusion token inside a filter query string.
+ */
+export function toggleExclusionTerm(
+  currentFilter: string,
+  term: string
+): string {
+  const cleaned = term.trim().replace(/\s+/g, "");
+  if (!cleaned) return currentFilter;
+  const lower = cleaned.toLowerCase();
+  const tokens = currentFilter.trim().split(/\s+/).filter(Boolean);
+
+  const existingIdx = tokens.findIndex(
+    (tok) => tok.startsWith("-") && tok.slice(1).toLowerCase() === lower
+  );
+
+  if (existingIdx !== -1) {
+    tokens.splice(existingIdx, 1);
+    return tokens.join(" ");
+  }
+
+  tokens.push(`-${cleaned}`);
+  return tokens.join(" ");
+}
+
+/**
+ * Toggles inclusion of a parsed release badge in the appropriate structured facet field.
+ * Returns null if the badge does not map to a structured facet (caller may fall back to text filter).
+ */
+export function toggleBadgeInFacets(
+  prev: StructuredFacetFilters,
+  badge: string
+): StructuredFacetFilters | null {
+  const toggleList = (list: string[], value: string) =>
+    list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+
+  if (QUALITY_SET.has(badge)) {
+    return { ...prev, qualities: toggleList(prev.qualities, badge) };
+  }
+  if (CODEC_SET.has(badge)) {
+    return { ...prev, codecs: toggleList(prev.codecs, badge) };
+  }
+  if (SOURCE_SET.has(badge)) {
+    return { ...prev, sources: toggleList(prev.sources, badge) };
+  }
+  if (HDR_SET.has(badge)) {
+    return { ...prev, hdr: toggleList(prev.hdr, badge) };
+  }
+  if (AUDIO_SET.has(badge)) {
+    return { ...prev, audio: toggleList(prev.audio, badge) };
+  }
+
+  const seasonMatch = badge.match(/^S(\d{1,2})/i);
+  if (seasonMatch?.[1]) {
+    const seasonNum = Number(seasonMatch[1]);
+    if (Number.isInteger(seasonNum) && seasonNum >= 0) {
+      const seasons = prev.seasons.includes(seasonNum)
+        ? prev.seasons.filter((s) => s !== seasonNum)
+        : [...prev.seasons, seasonNum];
+      return { ...prev, seasons };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Toggles inclusion of a parsed release group in `facets.releaseGroups`.
+ */
+export function toggleReleaseGroupInFacets(
+  prev: StructuredFacetFilters,
+  group: string
+): StructuredFacetFilters {
+  const normalized = group.trim();
+  if (!normalized) return prev;
+  const lower = normalized.toLowerCase();
+  const exists = prev.releaseGroups.some((g) => g.toLowerCase() === lower);
+  const next = exists
+    ? prev.releaseGroups.filter((g) => g.toLowerCase() !== lower)
+    : [...prev.releaseGroups, normalized];
+  return { ...prev, releaseGroups: next };
+}

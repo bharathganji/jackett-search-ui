@@ -1,12 +1,4 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 
 import type { TableVirtuosoHandle } from "react-virtuoso";
 
@@ -16,15 +8,15 @@ import { useControlledResultsFilters } from "@/hooks/useControlledResultsFilters
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import { useLocalStorage } from "@/hooks/usePersistentState";
 import { useResultsAnnouncer } from "@/hooks/useResultsAnnouncer";
+import { useResultsBadgeActions } from "@/hooks/useResultsBadgeActions";
 import { useResultsKeyboardNav } from "@/hooks/useResultsKeyboardNav";
 import { useResultsSelection } from "@/hooks/useResultsSelection";
 import { useSafeTimers } from "@/hooks/useSafeTimers";
-import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
+import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityProfiles";
 import { countActiveFacetFilters, parseFilterQuery } from "@/lib/searchUtils";
 import {
   DEFAULT_FACET_FILTERS,
   type JackettSearchResult,
-  type StructuredFacetFilters,
 } from "@/types/search";
 
 import { useFilteredResults } from "../hooks/useFilteredResults";
@@ -37,44 +29,13 @@ import type { CopiedAction } from "./results/ResultsTableRow";
 import { ResultsToolbarHeader } from "./results/ResultsToolbarHeader";
 import { ResultsVirtuosoView } from "./results/ResultsVirtuosoView";
 import { SaveSearchForm } from "./results/SaveSearchForm";
-
-interface ResultsTableProps {
-  results: JackettSearchResult[];
-  onCopy: (type: "magnet" | "source" | "infohash", content: string) => void;
-  selectedIndexerFilters: string[];
-  searchQuery: string;
-  onClearIndexerFilters: () => void;
-  isStreaming?: boolean;
-  filterInput?: string;
-  onFilterInputChange?: (value: string) => void;
-  sortField?: SortField;
-  sortDirection?: SortDirection;
-  onSortChange?: (field: SortField, direction: SortDirection) => void;
-  facetFilters?: StructuredFacetFilters;
-  onFacetFiltersChange?: (
-    updater:
-      | StructuredFacetFilters
-      | ((prev: StructuredFacetFilters) => StructuredFacetFilters)
-  ) => void;
-  savedKeys?: Set<string>;
-  onToggleSave?: (result: JackettSearchResult) => void;
-  onSaveMany?: (results: JackettSearchResult[]) => number;
-  onBulkCopyMagnets?: (results: JackettSearchResult[]) => void;
-  onExportMagnetsTxt?: (results: JackettSearchResult[]) => void;
-  onCopySearchLink?: () => Promise<boolean>;
-  onSaveSearch?: ((name: string) => void) | undefined;
-  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
-  onBulkSendToClient?: ((results: JackettSearchResult[]) => void) | undefined;
-  activeClientName?: string | undefined;
-  sendingKeys?: Set<string> | undefined;
-  sentKeys?: Set<string> | undefined;
-  batchSending?: boolean | undefined;
-}
+import type { ResultsTableProps } from "./results/types";
 
 export const ResultsTable = memo(function ResultsTable({
   results,
   onCopy,
   selectedIndexerFilters,
+  onToggleIndexerFilter,
   searchQuery,
   onClearIndexerFilters,
   isStreaming = false,
@@ -83,6 +44,8 @@ export const ResultsTable = memo(function ResultsTable({
   sortField: controlledSortField,
   sortDirection: controlledSortDirection,
   onSortChange,
+  qualityPreset = DEFAULT_QUALITY_PRESET,
+  onQualityPresetChange,
   facetFilters: controlledFacets,
   onFacetFiltersChange,
   savedKeys,
@@ -97,7 +60,9 @@ export const ResultsTable = memo(function ResultsTable({
   activeClientName,
   sendingKeys,
   sentKeys,
+  liveStatusByHash,
   batchSending = false,
+  onPivotMediaSearch,
 }: ResultsTableProps) {
   const headingId = useId();
   const { announcePolite } = useAnnouncer();
@@ -136,15 +101,8 @@ export const ResultsTable = memo(function ResultsTable({
   );
   const [shortcutsRestoreEl, setShortcutsRestoreEl] =
     useState<HTMLElement | null>(null);
-  const [linkCopied, setLinkCopied] = useState(false);
-  const [savingSearch, setSavingSearch] = useState(false);
-  const [saveSearchName, setSaveSearchName] = useState("");
-  const [searchSaved, setSearchSaved] = useState(false);
   const [copiedAction, setCopiedAction] = useState<CopiedAction | null>(null);
 
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== "undefined" ? window.innerWidth < 640 : false
-  );
   const tableVirtuosoRef = useRef<TableVirtuosoHandle>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const shortcutsBtnRef = useRef<HTMLButtonElement>(null);
@@ -164,8 +122,13 @@ export const ResultsTable = memo(function ResultsTable({
     sortedResults,
     totalResults,
     availableYears,
+    availableSeasons,
+    availableAudio,
+    availableReleaseGroups,
     hasFreeleech,
     hasVideoFacets,
+    hasTvResults,
+    hasTrackerTypes,
     facetCounts,
   } = useFilteredResults({
     results,
@@ -174,7 +137,39 @@ export const ResultsTable = memo(function ResultsTable({
     selectedIndexerFilters,
     sortField,
     sortDirection,
+    qualityPreset,
     facets,
+  });
+
+  const {
+    isMobile,
+    rowDensity,
+    toggleRowDensity,
+    linkCopied,
+    savingSearch,
+    setSavingSearch,
+    saveSearchName,
+    setSaveSearchName,
+    searchSaved,
+    handleBadgeClick,
+    handleReleaseGroupClick,
+    handleFilterReleaseGroup,
+    handleIndexerClick,
+    handleClearAllFilters,
+    handleCopyLinkClick,
+    handleSaveSearchSubmit,
+  } = useResultsBadgeActions({
+    filterInput,
+    setFilterInput,
+    setFacets,
+    onToggleIndexerFilter,
+    onClearIndexerFilters,
+    onCopySearchLink,
+    onSaveSearch,
+    filterInputRef,
+    saveSearchBtnRef,
+    restoreFocus,
+    schedule,
   });
 
   const hasPublishDates = useMemo(
@@ -249,6 +244,9 @@ export const ResultsTable = memo(function ResultsTable({
     onOpenShortcuts: handleOpenShortcuts,
     onInspectResult: handleInspectDetails,
     onToggleSave,
+    onSendToClient,
+    hasRemoteClient: Boolean(onSendToClient),
+    sendingKeys,
   });
 
   useResultsAnnouncer({
@@ -262,38 +260,6 @@ export const ResultsTable = memo(function ResultsTable({
     schedule,
     clear,
   });
-
-  useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < 640);
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  const handleClearAllFilters = useCallback(() => {
-    setFilterInput("");
-    setFacets(DEFAULT_FACET_FILTERS);
-    onClearIndexerFilters();
-    restoreFocus(() => filterInputRef.current);
-  }, [onClearIndexerFilters, restoreFocus, setFacets, setFilterInput]);
-
-  const handleCopyLinkClick = useCallback(async () => {
-    if (!onCopySearchLink) return;
-    const ok = await onCopySearchLink();
-    if (ok) {
-      setLinkCopied(true);
-      schedule("linkCopy", () => setLinkCopied(false), 1500);
-    }
-  }, [onCopySearchLink, schedule]);
-
-  const handleSaveSearchSubmit = useCallback(() => {
-    const trimmed = saveSearchName.trim();
-    if (!trimmed || !onSaveSearch) return;
-    onSaveSearch(trimmed);
-    setSavingSearch(false);
-    setSearchSaved(true);
-    restoreFocus(() => saveSearchBtnRef.current);
-    schedule("saveSearch", () => setSearchSaved(false), 1600);
-  }, [onSaveSearch, restoreFocus, saveSearchName, schedule]);
 
   if (results.length === 0) return null;
 
@@ -327,6 +293,10 @@ export const ResultsTable = memo(function ResultsTable({
                 handleOpenShortcuts(shortcutsBtnRef.current)
               }
               onSort={handleSort}
+              qualityPreset={qualityPreset}
+              onQualityPresetChange={onQualityPresetChange}
+              rowDensity={rowDensity}
+              onToggleRowDensity={toggleRowDensity}
             />
 
             {savingSearch && onSaveSearch && (
@@ -354,6 +324,11 @@ export const ResultsTable = memo(function ResultsTable({
               activeFacetCount={activeFacetCount}
               facetCounts={facetCounts}
               showVideoFacetGroups={showVideoFacetGroups}
+              showTvFacets={hasTvResults}
+              availableSeasons={availableSeasons}
+              availableAudio={availableAudio}
+              availableReleaseGroups={availableReleaseGroups}
+              hasTrackerTypes={hasTrackerTypes}
               hasFreeleech={hasFreeleech}
               availableYears={availableYears}
             />
@@ -418,6 +393,11 @@ export const ResultsTable = memo(function ResultsTable({
               activeClientName={activeClientName}
               sendingKeys={sendingKeys}
               sentKeys={sentKeys}
+              liveStatusByHash={liveStatusByHash}
+              rowDensity={rowDensity}
+              onBadgeClick={handleBadgeClick}
+              onReleaseGroupClick={handleReleaseGroupClick}
+              onIndexerClick={handleIndexerClick}
               tableVirtuosoRef={tableVirtuosoRef}
             />
           )}
@@ -460,6 +440,9 @@ export const ResultsTable = memo(function ResultsTable({
         activeClientName={activeClientName}
         sendingKeys={sendingKeys}
         sentKeys={sentKeys}
+        liveStatusByHash={liveStatusByHash}
+        onPivotMediaSearch={onPivotMediaSearch}
+        onFilterReleaseGroup={handleFilterReleaseGroup}
       />
     </section>
   );

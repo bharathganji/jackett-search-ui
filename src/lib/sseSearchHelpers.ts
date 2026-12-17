@@ -1,8 +1,10 @@
 import type { IndexerSelectionState } from "../types/indexer";
-import type {
-  IndexerSearchStatus,
-  JackettSearchResult,
-  SearchCompleteSummary,
+import {
+  type IndexerSearchStatus,
+  type JackettSearchResult,
+  type SearchCompleteSummary,
+  type StructuredSearchParams,
+  normalizeStructuredSearchParams,
 } from "../types/search";
 import { getResultMirrors } from "./mirrorGrouping";
 
@@ -91,7 +93,8 @@ export function extractFailedEntries(
 export function buildSearchCacheKey(
   trimmedQuery: string,
   selection: IndexerSelectionState,
-  categories?: number[]
+  categories?: number[],
+  structured?: Partial<StructuredSearchParams> | null
 ): {
   cacheKey: string;
   useSelected: boolean;
@@ -108,12 +111,35 @@ export function buildSearchCacheKey(
   const sortedCategories = categories
     ? Array.from(new Set(categories)).sort((a, b) => a - b)
     : [];
-  const cacheKey = JSON.stringify([
+  const normStructured = normalizeStructuredSearchParams(structured);
+  const hasStructured =
+    normStructured.searchType !== "search" ||
+    Boolean(
+      normStructured.imdbId ||
+      normStructured.tmdbId ||
+      normStructured.tvdbId ||
+      normStructured.season ||
+      normStructured.ep ||
+      normStructured.year
+    );
+  const cacheTuple: unknown[] = [
     mode,
     normalizedQuery,
     sortedIndexers,
     sortedCategories,
-  ]);
+  ];
+  if (hasStructured) {
+    cacheTuple.push([
+      normStructured.searchType,
+      normStructured.imdbId,
+      normStructured.tmdbId,
+      normStructured.tvdbId,
+      normStructured.season,
+      normStructured.ep,
+      normStructured.year,
+    ]);
+  }
+  const cacheKey = JSON.stringify(cacheTuple);
   return { cacheKey, useSelected, sortedCategories };
 }
 
@@ -124,6 +150,7 @@ export function buildSearchStreamRequest({
   targetIndexers,
   categories = [],
   force = false,
+  structured,
 }: {
   baseUrl: string;
   query: string;
@@ -131,18 +158,44 @@ export function buildSearchStreamRequest({
   targetIndexers: string[];
   categories?: number[];
   force?: boolean;
+  structured?: Partial<StructuredSearchParams> | null;
 }): {
   url: string;
   method: "GET" | "POST";
   body: unknown;
 } {
   const params = new URLSearchParams();
-  params.set("query", query);
+  if (query) {
+    params.set("query", query);
+  }
   if (categories.length > 0) {
     params.set("categories", categories.join(","));
   }
   if (force) {
     params.set("force", "true");
+  }
+
+  const normStructured = normalizeStructuredSearchParams(structured);
+  if (normStructured.searchType !== "search") {
+    params.set("search_type", normStructured.searchType);
+  }
+  if (normStructured.imdbId) {
+    params.set("imdb_id", normStructured.imdbId);
+  }
+  if (normStructured.tmdbId) {
+    params.set("tmdb_id", normStructured.tmdbId);
+  }
+  if (normStructured.tvdbId) {
+    params.set("tvdb_id", normStructured.tvdbId);
+  }
+  if (normStructured.season) {
+    params.set("season", normStructured.season);
+  }
+  if (normStructured.ep) {
+    params.set("ep", normStructured.ep);
+  }
+  if (normStructured.year) {
+    params.set("year", normStructured.year);
   }
 
   const isSingleIndexer =

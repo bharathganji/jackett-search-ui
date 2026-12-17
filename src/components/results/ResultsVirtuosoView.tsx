@@ -11,8 +11,9 @@ import {
 
 import { Button } from "@/components/ui/button";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
+import type { DownloadTorrentItem } from "@/lib/api";
 import { getResultKey, getRowId } from "@/lib/searchUtils";
-import type { JackettSearchResult } from "@/types/search";
+import type { JackettSearchResult, RowDensity } from "@/types/search";
 
 import { ResultsMobileCard } from "./ResultsMobileCard";
 import { ResultsTableHeader } from "./ResultsTableHeader";
@@ -99,6 +100,11 @@ interface ResultsVirtuosoViewProps {
   activeClientName?: string | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  rowDensity?: RowDensity | undefined;
+  onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
+  onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
+  onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
   tableVirtuosoRef: RefObject<TableVirtuosoHandle | null>;
 }
 
@@ -127,6 +133,11 @@ export function ResultsVirtuosoView({
   activeClientName,
   sendingKeys,
   sentKeys,
+  liveStatusByHash,
+  rowDensity = "comfortable",
+  onBadgeClick,
+  onReleaseGroupClick,
+  onIndexerClick,
   tableVirtuosoRef,
 }: ResultsVirtuosoViewProps) {
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -184,6 +195,7 @@ export function ResultsVirtuosoView({
     (index: number, result: JackettSearchResult) => {
       if (!result) return null;
       const rowId = rowKeys[index] ?? getRowId(result);
+      const resultKey = getResultKey(result);
       const copiedType =
         copiedAction && copiedAction.id === rowId ? copiedAction.type : null;
       return (
@@ -197,13 +209,18 @@ export function ResultsVirtuosoView({
           filterQuery={deferredFilter}
           isSelected={selectedKeys.has(rowId)}
           onToggleSelect={onToggleRowSelect}
-          isSaved={savedKeys?.has(getResultKey(result)) ?? false}
+          isSaved={savedKeys?.has(resultKey) ?? false}
           onToggleSave={onToggleSave}
           onInspectDetails={onInspectDetails}
           onSendToClient={onSendToClient}
           activeClientName={activeClientName}
-          isSendingToClient={sendingKeys?.has(getRowId(result)) ?? false}
-          isSentToClient={sentKeys?.has(getRowId(result)) ?? false}
+          isSendingToClient={sendingKeys?.has(resultKey) ?? false}
+          isSentToClient={sentKeys?.has(resultKey) ?? false}
+          liveStatusByHash={liveStatusByHash}
+          rowDensity={rowDensity}
+          onBadgeClick={onBadgeClick}
+          onReleaseGroupClick={onReleaseGroupClick}
+          onIndexerClick={onIndexerClick}
         />
       );
     },
@@ -211,11 +228,16 @@ export function ResultsVirtuosoView({
       activeClientName,
       copiedAction,
       deferredFilter,
+      liveStatusByHash,
+      onBadgeClick,
+      onIndexerClick,
       onInspectDetails,
+      onReleaseGroupClick,
       onRowCopy,
       onSendToClient,
       onToggleRowSelect,
       onToggleSave,
+      rowDensity,
       rowKeys,
       savedKeys,
       searchQuery,
@@ -229,6 +251,7 @@ export function ResultsVirtuosoView({
     (index: number, result: JackettSearchResult) => {
       if (!result) return null;
       const rowId = rowKeys[index] ?? getRowId(result);
+      const resultKey = getResultKey(result);
       const copiedType =
         copiedAction && copiedAction.id === rowId ? copiedAction.type : null;
       return (
@@ -243,13 +266,17 @@ export function ResultsVirtuosoView({
             filterQuery={deferredFilter}
             isSelected={selectedKeys.has(rowId)}
             onToggleSelect={onToggleRowSelect}
-            isSaved={savedKeys?.has(getResultKey(result)) ?? false}
+            isSaved={savedKeys?.has(resultKey) ?? false}
             onToggleSave={onToggleSave}
             onInspectDetails={onInspectDetails}
             onSendToClient={onSendToClient}
             activeClientName={activeClientName}
-            isSendingToClient={sendingKeys?.has(getRowId(result)) ?? false}
-            isSentToClient={sentKeys?.has(getRowId(result)) ?? false}
+            isSendingToClient={sendingKeys?.has(resultKey) ?? false}
+            isSentToClient={sentKeys?.has(resultKey) ?? false}
+            liveStatusByHash={liveStatusByHash}
+            onBadgeClick={onBadgeClick}
+            onReleaseGroupClick={onReleaseGroupClick}
+            onIndexerClick={onIndexerClick}
           />
         </div>
       );
@@ -258,7 +285,11 @@ export function ResultsVirtuosoView({
       activeClientName,
       copiedAction,
       deferredFilter,
+      liveStatusByHash,
+      onBadgeClick,
+      onIndexerClick,
       onInspectDetails,
+      onReleaseGroupClick,
       onRowCopy,
       onSendToClient,
       onToggleRowSelect,
