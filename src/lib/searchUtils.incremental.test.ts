@@ -139,4 +139,82 @@ describe("advancedFuzzySearch incremental indexing and Year handling", () => {
     expect(skipped).toHaveLength(2);
     expect(skipped.every((r) => typeof r.Relevance === "number")).toBe(true);
   });
+
+  it("does not mutate the caller's results array when incrementally appending", () => {
+    const batch1 = [makeResult(1), makeResult(2)];
+    const batch1Snapshot = [...batch1];
+    const batch2 = [...batch1, makeResult(3), makeResult(4)];
+
+    advancedFuzzySearch(batch1, "1080p");
+    advancedFuzzySearch(batch2, "1080p");
+
+    expect(batch1).toHaveLength(2);
+    expect(batch1).toEqual(batch1Snapshot);
+  });
+
+  it("reuses prior query results on append-only streaming and matches fresh search on fallback-to-Fuse transitions", () => {
+    // Batch 1: no matches -> triggers fallback path (or empty result)
+    const batch1 = [
+      makeResult(1, { Title: "Unrelated Alpha 720p" }),
+      makeResult(2, { Title: "Unrelated Beta 720p" }),
+    ];
+    const out1 = advancedFuzzySearch(batch1, "REMUX", "movie", {
+      skipSort: true,
+    });
+    expect(out1).toHaveLength(0);
+
+    // Batch 2: appends matching REMUX item -> must transition cleanly and match fresh run
+    const batch2 = [
+      ...batch1,
+      makeResult(3, { Title: "Movie Special 2160p REMUX" }),
+    ];
+    const out2 = advancedFuzzySearch(batch2, "REMUX", "movie", {
+      skipSort: true,
+    });
+    expect(out2).toHaveLength(1);
+    expect(out2[0]?.Title).toBe("Movie Special 2160p REMUX");
+
+    // Batch 3: appends another matching item and a non-matching item
+    const batch3 = [
+      ...batch2,
+      makeResult(4, { Title: "Another 720p" }),
+      makeResult(5, { Title: "Movie Director Cut 2160p REMUX" }),
+    ];
+    const incrementalOut = advancedFuzzySearch(batch3, "REMUX", "movie", {
+      skipSort: true,
+    });
+    expect(getFuseBuildCount()).toBe(1);
+
+    resetFuseCache();
+    const freshOut = advancedFuzzySearch(batch3, "REMUX", "movie", {
+      skipSort: true,
+    });
+    expect(incrementalOut.map((r) => r.Title)).toEqual(
+      freshOut.map((r) => r.Title)
+    );
+  });
+
+  it("incrementally scores empty-filter streaming batches and invalidates when scoringQuery changes", () => {
+    const batch1 = [
+      makeResult(1, { Title: "Ubuntu 24.04 LTS" }),
+      makeResult(2, { Title: "Fedora 40" }),
+    ];
+    const batch2 = [...batch1, makeResult(3, { Title: "Ubuntu 24.04 Server" })];
+
+    const out1 = advancedFuzzySearch(batch1, "", "ubuntu", { skipSort: true });
+    expect(out1).toHaveLength(2);
+    expect(out1[0]?.Relevance).toBeGreaterThan(out1[1]?.Relevance ?? 0);
+
+    const out2 = advancedFuzzySearch(batch2, "", "ubuntu", { skipSort: true });
+    expect(out2).toHaveLength(3);
+    expect(getFuseBuildCount()).toBe(0);
+
+    // Changing scoringQuery must re-score all items
+    const outFedora = advancedFuzzySearch(batch2, "", "fedora", {
+      skipSort: true,
+    });
+    expect(outFedora[1]?.Relevance).toBeGreaterThan(
+      outFedora[0]?.Relevance ?? 0
+    );
+  });
 });

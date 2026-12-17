@@ -5,7 +5,7 @@ import type { JackettSearchResult } from "@/types/search";
 import {
   filterValidSearchResults,
   isValidSearchResult,
-} from "../lib/searchUtils";
+} from "../lib/resultNormalizer";
 
 interface UseResultBatchingProps {
   setResults: (

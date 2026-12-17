@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 
-import { getResultKey } from "@/lib/searchUtils";
+import { getResultKey } from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
 
 import { useLocalStorage } from "./usePersistentState";

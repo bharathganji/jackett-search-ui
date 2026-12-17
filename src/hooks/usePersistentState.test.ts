@@ -1,3 +1,5 @@
+import { StrictMode } from "react";
+
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -79,6 +81,35 @@ describe("usePersistentState", () => {
     });
 
     expect(result.current[0]).toBe("updated");
+    warnSpy.mockRestore();
+  });
+
+  it("synchronizes two useRecentSearches instances under StrictMode with a single storage write and zero console errors", () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const hookA = renderHook(() => useRecentSearches(), {
+      wrapper: StrictMode,
+    });
+    const hookB = renderHook(() => useRecentSearches(), {
+      wrapper: StrictMode,
+    });
+
+    setItemSpy.mockClear();
+
+    act(() => {
+      hookA.result.current.addToRecentSearches("Debian");
+    });
+
+    expect(hookA.result.current.recentSearches).toEqual(["Debian"]);
+    expect(hookB.result.current.recentSearches).toEqual(["Debian"]);
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    setItemSpy.mockRestore();
+    errorSpy.mockRestore();
     warnSpy.mockRestore();
   });
 });

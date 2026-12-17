@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, StrictMode } from "react";
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,24 +13,32 @@ import { ResultsTable } from "./ResultsTable";
 vi.mock("react-virtuoso", () => ({
   Virtuoso: ({
     data,
+    computeItemKey,
     itemContent,
   }: {
     data: JackettSearchResult[];
+    computeItemKey?: (index: number, item: JackettSearchResult) => string;
     itemContent: (index: number, item: JackettSearchResult) => ReactNode;
   }) => (
     <div data-testid="virtuoso-list">
       {data.map((item, idx) => (
-        <div key={item.InfoHash || idx}>{itemContent(idx, item)}</div>
+        <div key={computeItemKey ? computeItemKey(idx, item) : idx}>
+          {itemContent(idx, item)}
+        </div>
       ))}
     </div>
   ),
   TableVirtuoso: ({
     data,
+    context,
+    computeItemKey,
     fixedHeaderContent,
     itemContent,
     components,
   }: {
     data: JackettSearchResult[];
+    context?: unknown;
+    computeItemKey?: (index: number, item: JackettSearchResult) => string;
     fixedHeaderContent?: () => ReactNode;
     itemContent: (index: number, item: JackettSearchResult) => ReactNode;
     components?: {
@@ -41,6 +49,7 @@ vi.mock("react-virtuoso", () => ({
       TableRow?: React.ComponentType<
         React.HTMLAttributes<HTMLTableRowElement> & {
           item?: JackettSearchResult;
+          context?: unknown;
           "data-index"?: number;
         }
       >;
@@ -54,7 +63,12 @@ vi.mock("react-virtuoso", () => ({
         {fixedHeaderContent && <HeadComp>{fixedHeaderContent()}</HeadComp>}
         <tbody>
           {data.map((item, idx) => (
-            <RowComp key={item.InfoHash || idx} item={item} data-index={idx}>
+            <RowComp
+              key={computeItemKey ? computeItemKey(idx, item) : idx}
+              item={item}
+              context={context}
+              data-index={idx}
+            >
               {itemContent(idx, item)}
             </RowComp>
           ))}
@@ -107,7 +121,6 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={sampleResults}
         onCopy={onCopy}
-        indexers={[]}
         selectedIndexerFilters={[]}
         searchQuery="linux"
         onClearIndexerFilters={vi.fn()}
@@ -145,7 +158,6 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={sampleResults}
         onCopy={vi.fn()}
-        indexers={[]}
         selectedIndexerFilters={[]}
         searchQuery="linux"
         onClearIndexerFilters={vi.fn()}
@@ -207,7 +219,6 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={sampleResults}
         onCopy={vi.fn()}
-        indexers={[]}
         selectedIndexerFilters={[]}
         searchQuery="linux"
         onClearIndexerFilters={vi.fn()}
@@ -241,7 +252,6 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={[httpResult]}
         onCopy={vi.fn()}
-        indexers={[]}
         selectedIndexerFilters={[]}
         searchQuery="arch"
         onClearIndexerFilters={vi.fn()}
@@ -299,7 +309,6 @@ describe("ResultsTable", () => {
         <ResultsTable
           results={[sampleResults[0]!]}
           onCopy={vi.fn()}
-          indexers={[]}
           selectedIndexerFilters={[]}
           searchQuery="linux"
           onClearIndexerFilters={vi.fn()}
@@ -314,7 +323,6 @@ describe("ResultsTable", () => {
         <ResultsTable
           results={sampleResults}
           onCopy={vi.fn()}
-          indexers={[]}
           selectedIndexerFilters={[]}
           searchQuery="linux"
           onClearIndexerFilters={vi.fn()}
@@ -335,7 +343,6 @@ describe("ResultsTable", () => {
         <ResultsTable
           results={sampleResults}
           onCopy={vi.fn()}
-          indexers={[]}
           selectedIndexerFilters={[]}
           searchQuery="linux"
           onClearIndexerFilters={vi.fn()}
@@ -384,7 +391,6 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={richResults}
         onCopy={vi.fn()}
-        indexers={[]}
         selectedIndexerFilters={[]}
         searchQuery="linux"
         onClearIndexerFilters={vi.fn()}
@@ -431,7 +437,6 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={sampleResults}
         onCopy={vi.fn()}
-        indexers={[]}
         selectedIndexerFilters={[]}
         searchQuery="linux"
         onClearIndexerFilters={vi.fn()}
@@ -492,7 +497,6 @@ describe("ResultsTable", () => {
           sampleResults[1]!,
         ]}
         onCopy={onCopy}
-        indexers={[]}
         selectedIndexerFilters={[]}
         searchQuery="linux"
         onClearIndexerFilters={vi.fn()}
@@ -513,7 +517,9 @@ describe("ResultsTable", () => {
     // Move back up to row 0 with k and open details drawer with d
     await user.keyboard("k");
     await user.keyboard("d");
-    const drawer = screen.getByRole("dialog", { name: /torrent details/i });
+    const drawer = await screen.findByRole("dialog", {
+      name: /torrent details/i,
+    });
     expect(drawer).toBeInTheDocument();
     expect(within(drawer).getByText("Software/Linux")).toBeInTheDocument();
     expect(within(drawer).getByText("42")).toBeInTheDocument();
@@ -530,7 +536,7 @@ describe("ResultsTable", () => {
     // '?' opens KeyboardShortcutsModal and Escape closes it
     await user.keyboard("?");
     expect(
-      screen.getByRole("dialog", { name: /keyboard shortcuts/i })
+      await screen.findByRole("dialog", { name: /keyboard shortcuts/i })
     ).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(
@@ -542,5 +548,87 @@ describe("ResultsTable", () => {
     expect(document.activeElement).toBe(
       screen.getByLabelText(/fuzzy filter search results/i)
     );
+  });
+
+  it("toggles active column sort from desc to asc on first click under StrictMode", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <StrictMode>
+        <ResultsTable
+          results={sampleResults}
+          onCopy={vi.fn()}
+          selectedIndexerFilters={[]}
+          searchQuery="linux"
+          onClearIndexerFilters={vi.fn()}
+        />
+      </StrictMode>
+    );
+
+    const table = screen.getByRole("table", { name: /search results/i });
+    const seedsHeader = within(table).getAllByRole("columnheader")[2]!;
+    expect(seedsHeader).toHaveAttribute("aria-sort", "descending");
+
+    const seedsButton = within(seedsHeader).getByRole("button", {
+      name: /Seeds · Leechers/i,
+    });
+    await user.click(seedsButton);
+    expect(seedsHeader).toHaveAttribute("aria-sort", "ascending");
+  });
+
+  it("isolates copy feedback and row selection when two indexers return the same InfoHash", async () => {
+    const user = userEvent.setup();
+    const onCopy = vi.fn();
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    const duplicateHashResults: JackettSearchResult[] = [
+      {
+        ...sampleResults[0]!,
+        IndexerId: "1337x",
+        Seeders: 300,
+      },
+      {
+        ...sampleResults[0]!,
+        IndexerId: "nyaa",
+        Seeders: 150,
+      },
+    ];
+
+    render(
+      <ResultsTable
+        results={duplicateHashResults}
+        onCopy={onCopy}
+        selectedIndexerFilters={[]}
+        searchQuery="ubuntu"
+        onClearIndexerFilters={vi.fn()}
+      />
+    );
+
+    const copyButtons = screen.getAllByRole("button", {
+      name: /copy magnet link for Ubuntu 24.04 LTS/i,
+    });
+    expect(copyButtons).toHaveLength(2);
+
+    // Click only the first row's copy button
+    await user.click(copyButtons[0]!);
+    expect(onCopy).toHaveBeenCalledTimes(1);
+
+    // Only one row should switch to "Magnet link copied to clipboard"
+    expect(
+      screen.getAllByRole("button", {
+        name: /magnet link copied to clipboard/i,
+      })
+    ).toHaveLength(1);
+    expect(
+      screen.getAllByRole("button", {
+        name: /copy magnet link for Ubuntu 24.04 LTS/i,
+      })
+    ).toHaveLength(1);
+
+    // No React duplicate-key warnings
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+    consoleErrorSpy.mockRestore();
   });
 });

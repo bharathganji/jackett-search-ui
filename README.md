@@ -7,8 +7,10 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 - **Real-time Search**: Stream search results as they come in from multiple indexers
 - **Modern UI**: Built with React 19, TypeScript, and Tailwind CSS
 - **Responsive Design**: Mobile-first design that works on all devices
-- **Advanced Filtering**: Filter results by size, seeders, and indexer
+- **Advanced Filtering**: Fuzzy title filtering, structured facets (hide dead, minimum seeders, size presets, quality/codec chips, year, freeleech), and per-indexer filtering
 - **Virtualized Results**: Efficient rendering of large result sets using react-virtuoso
+- **Bookmarks & Details**: Save torrents locally, inspect metadata in a slide-over drawer, and batch-copy or export magnets
+- **Keyboard Shortcuts**: Navigate results, copy magnets, open details, and focus filters from the keyboard
 - **Dark/Light Theme**: Toggle between themes with next-themes
 - **Copy to Clipboard**: Easy copying of magnet links and source URLs
 - **Modern Components**: Built with shadcn/ui components
@@ -43,11 +45,15 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
    cp .env.example .env
    ```
 
-   Edit `.env` to configure your local development API URL (optional — when omitted, the UI calls same-origin `/api/*`):
+   Edit `.env` to configure your local development proxy (when `VITE_JACKETT_API_URL` is omitted, the UI calls same-origin `/api/*` and Vite proxies requests to `JACKETT_API_URL`, defaulting to `http://localhost:9889`):
 
    ```env
-   # Optional for local development against an unauthenticated backend:
-   VITE_JACKETT_API_URL=http://localhost:8000
+   # Server-side proxy settings used by Vite dev server (NEVER prefix with VITE_):
+   JACKETT_API_URL=http://localhost:9889
+   APP_AUTH_TOKEN=your-server-side-bearer-token
+
+   # Or, optional direct browser override against an unauthenticated backend:
+   # VITE_JACKETT_API_URL=http://localhost:9889
    ```
 
    For authenticated production deployments on **Cloudflare Pages**, never expose `APP_AUTH_TOKEN` as a `VITE_*` build variable. Instead, configure the server-side Pages Function (`functions/api/[[path]].ts`) with these encrypted environment secrets in your Cloudflare Pages project settings:
@@ -70,16 +76,17 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 
 1. **Search**: Enter your search query in the input field
 2. **Real-time Results**: Watch as results stream in from multiple indexers
-3. **Filter**: Use the filter options to narrow down results by:
-   - File size (min/max)
-   - Seeders count
+3. **Filter**: Use the filter bar and facet controls to narrow down results by:
+   - Fuzzy title query (with `/` shortcut)
+   - Health (hide dead torrents, minimum seeders presets)
+   - File size presets (`< 2 GB`, `2-10 GB`, `10+ GB`), quality/codec chips, release year, and freeleech
    - Specific indexers
-4. **Copy Links**: Click the copy buttons to get magnet links or source URLs
+4. **Copy & Save**: Copy magnet links or source URLs, inspect full torrent metadata, or bookmark torrents for later
 5. **Theme Toggle**: Switch between light and dark themes using the theme toggle
 
 ## 🛠️ Available Scripts
 
-- `npm run dev` - Start development server
+- `npm run dev` - Start development server (with `/api/*` proxy)
 - `npm run build` - Build for production
 - `npm run preview` - Preview production build
 - `npm run lint` - Run ESLint
@@ -89,7 +96,7 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 - `npm run format:check` - Check code formatting
 - `npm run test` - Run Vitest in watch mode
 - `npm run test:run` - Run Vitest unit tests once
-- `npm run release` - Create a new release
+- `npm run test:coverage` - Run Vitest unit tests with v8 coverage report
 
 ## 🛠️ Tech Stack
 
@@ -110,17 +117,18 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 ### Performance & UX
 
 - **react-virtuoso** - Virtualized scrolling for large lists
-- **Sonner** - Toast notifications
+- **Fuse.js** - Incremental fuzzy filtering
+- **Accessible Toast Notifications** - Lightweight `aria-live="polite"` toast system
 - **Class Variance Authority** - Component variants
 
 ### Development Tools
 
 - **ESLint** - Code linting
 - **Prettier** - Code formatting
-- **Vitest** - Unit and component testing
+- **Vitest** - Unit and component testing with v8 coverage
 - **Husky** - Git hooks
 - **Commitlint** - Conventional commits
-- **Standard Version** - Automated versioning
+- **semantic-release** - Automated versioning and GitHub releases
 
 ![local view](local-image.png)
 

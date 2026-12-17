@@ -80,6 +80,12 @@ export async function parseApiError(response: Response): Promise<string> {
       : "Access denied (403): You do not have permission to access this resource";
   }
 
+  if (response.status === 503) {
+    return detail
+      ? `Service unavailable (503): ${detail}`
+      : "Service unavailable (503): Backend authentication or API proxy is not configured";
+  }
+
   if (detail) {
     return detail;
   }

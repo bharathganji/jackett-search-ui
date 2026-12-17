@@ -1,3 +1,5 @@
+import { type ReactNode, StrictMode, createElement } from "react";
+
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -177,5 +179,47 @@ describe("useJackettSearch", () => {
       result.current.fetchDataJackettWrapper("ubuntu");
     });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+  });
+
+  it("reconciles stale saved indexer selection cleanly under StrictMode", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    localStorage.setItem(
+      "jackett-indexer-selection",
+      JSON.stringify({
+        searchMode: "selected",
+        selectedIndexers: ["stale-indexer", "1337x"],
+      })
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    const StrictWrapper = ({ children }: { children: ReactNode }) =>
+      createElement(
+        StrictMode,
+        null,
+        createElement(LiveAnnouncerProvider, null, children)
+      );
+
+    const { result } = renderHook(() => useJackettSearch(), {
+      wrapper: StrictWrapper,
+    });
+
+    await waitFor(() =>
+      expect(result.current.indexerSelection.selectedIndexers).toEqual([
+        "1337x",
+      ])
+    );
+    expect(result.current.indexerSelection.searchMode).toBe("selected");
   });
 });

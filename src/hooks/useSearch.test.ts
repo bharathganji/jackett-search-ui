@@ -1,3 +1,5 @@
+import { StrictMode } from "react";
+
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -687,5 +689,142 @@ describe("useSearch", () => {
     expect(fetchMock.mock.calls[2]?.[0]).toBe(
       "https://api.example.com/search/1337x?query=dune&categories=2000&force=true"
     );
+  });
+
+  it("avoids per-result indexerStatuses re-renders for pre-initialized indexers until lifecycle events", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+
+    const encoder = new TextEncoder();
+    let streamController: ReadableStreamDefaultController<Uint8Array> | null =
+      null;
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        streamController = c;
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      )
+    );
+
+    let renderCount = 0;
+    const setLoading = vi.fn();
+    const { result } = renderHook(() => {
+      renderCount++;
+      return useSearch({
+        indexerSelection: { searchMode: "all", selectedIndexers: [] },
+        indexers: [
+          { id: "idx-a", site_link: "https://a.example" },
+          { id: "idx-b", site_link: "https://b.example" },
+        ],
+        setResults: vi.fn(),
+        setLoading,
+        setError: vi.fn(),
+        setInfo: vi.fn(),
+        getCachedResults: () => null,
+        setCachedResults: vi.fn(),
+        processBatch: vi.fn(),
+        addResultToBatch: vi.fn(),
+        cleanupBatches: vi.fn(),
+      });
+    });
+
+    act(() => {
+      result.current.fetchDataJackett("linux");
+    });
+    await waitFor(() => expect(streamController).not.toBeNull());
+
+    const rendersBeforeResults = renderCount;
+    const statusesBeforeResults = result.current.indexerStatuses;
+
+    // Stream 120 result frames across pre-initialized indexers
+    const frames = Array.from({ length: 120 }, (_, i) => {
+      const idx = i % 2 === 0 ? "idx-a" : "idx-b";
+      return `data: {"Title":"Item ${i}","Link":"magnet:?xt=${i}","InfoHash":"h${i}","Seeders":10,"Leechers":1,"Size":100,"IndexerId":"${idx}","Year":2024,"Details":"https://e.com"}\n\n`;
+    }).join("");
+
+    await act(async () => {
+      streamController!.enqueue(encoder.encode(frames));
+      await Promise.resolve();
+    });
+
+    // Zero additional re-renders triggered by the 120 result frames
+    expect(renderCount).toBe(rendersBeforeResults);
+    expect(result.current.indexerStatuses).toBe(statusesBeforeResults);
+
+    // Lifecycle completion flushes accurate counts
+    await act(async () => {
+      streamController!.enqueue(
+        encoder.encode(
+          "event: indexer_complete\ndata: idx-a\n\n" +
+            'event: search_complete\ndata: {"completed":["idx-a","idx-b"],"failed":[]}\n\n'
+        )
+      );
+      streamController!.close();
+    });
+
+    await waitFor(() => expect(setLoading).toHaveBeenLastCalledWith(false));
+    expect(result.current.indexerStatuses["idx-a"]).toMatchObject({
+      status: "complete",
+      resultCount: 60,
+    });
+    expect(result.current.indexerStatuses["idx-b"]).toMatchObject({
+      status: "complete",
+      resultCount: 60,
+    });
+  });
+
+  it("handles single-indexer search_complete failure cleanly under StrictMode", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          sseResponse(
+            'event: search_complete\ndata: {"indexer":"1337x","status":"failed","error":"Upstream timeout"}\n\n'
+          )
+        )
+    );
+
+    const setInfo = vi.fn();
+    const setCachedResults = vi.fn();
+    const setLoading = vi.fn();
+
+    const { result } = renderHook(
+      () =>
+        useSearch({
+          indexerSelection: {
+            searchMode: "selected",
+            selectedIndexers: ["1337x"],
+          },
+          indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+          setResults: vi.fn(),
+          setLoading,
+          setError: vi.fn(),
+          setInfo,
+          getCachedResults: () => null,
+          setCachedResults,
+          processBatch: vi.fn(),
+          addResultToBatch: vi.fn(),
+          cleanupBatches: vi.fn(),
+        }),
+      { wrapper: StrictMode }
+    );
+
+    await act(async () => {
+      result.current.fetchDataJackett("ubuntu");
+    });
+
+    await waitFor(() => expect(setLoading).toHaveBeenLastCalledWith(false));
+    expect(result.current.indexerStatuses["1337x"]?.status).toBe("failed");
+    expect(setCachedResults).not.toHaveBeenCalled();
+    expect(setInfo).toHaveBeenCalledWith(expect.stringContaining("1337x"));
   });
 });

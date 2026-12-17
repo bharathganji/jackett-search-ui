@@ -299,7 +299,7 @@ describe("JackettSearch integration", () => {
     // Open SavedTorrentsDrawer from Header
     await user.click(screen.getByRole("button", { name: /saved torrents/i }));
     expect(
-      screen.getByRole("dialog", { name: /saved torrents/i })
+      await screen.findByRole("dialog", { name: /saved torrents/i })
     ).toBeInTheDocument();
   });
 });

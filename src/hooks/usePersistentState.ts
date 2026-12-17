@@ -1,115 +1,219 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 
-const PERSISTENT_STATE_SYNC_EVENT = "jackett-persistent-state-sync";
-
-interface PersistentStateSyncDetail<T> {
+interface StorageStore<T> {
   key: string;
   storage: Storage;
+  initialized: boolean;
+  raw: string | null;
   value: T;
-  sourceId: string;
+  hasInMemoryFallback: boolean;
+  listeners: Set<() => void>;
+  storageListenerAttached: boolean;
+  defaultValue: T;
 }
 
-let instanceCounter = 0;
+const storesByStorage = new WeakMap<
+  Storage,
+  Map<string, StorageStore<unknown>>
+>();
+
+function readRawFromStorage(storage: Storage, key: string): string | null {
+  try {
+    return storage.getItem(key);
+  } catch (error) {
+    console.warn(`Error reading ${key} from storage:`, error);
+    return null;
+  }
+}
+
+function getOrCreateStore<T>(
+  storage: Storage,
+  key: string,
+  defaultValue: T
+): StorageStore<T> {
+  let keyMap = storesByStorage.get(storage);
+  if (!keyMap) {
+    keyMap = new Map<string, StorageStore<unknown>>();
+    storesByStorage.set(storage, keyMap);
+  }
+
+  let store = keyMap.get(key) as StorageStore<T> | undefined;
+  if (!store) {
+    store = {
+      key,
+      storage,
+      initialized: false,
+      raw: null,
+      value: defaultValue,
+      hasInMemoryFallback: false,
+      listeners: new Set(),
+      storageListenerAttached: false,
+      defaultValue,
+    };
+    keyMap.set(key, store as StorageStore<unknown>);
+  }
+  return store;
+}
+
+function notifyStoreListeners<T>(store: StorageStore<T>): void {
+  for (const listener of store.listeners) {
+    listener();
+  }
+}
+
+function getStoreSnapshot<T>(store: StorageStore<T>, defaultValue: T): T {
+  const currentRaw = readRawFromStorage(store.storage, store.key);
+
+  if (store.initialized) {
+    if (store.hasInMemoryFallback && currentRaw === store.raw) {
+      return store.value;
+    }
+    if (currentRaw === store.raw) {
+      return store.value;
+    }
+  }
+
+  store.initialized = true;
+  store.raw = currentRaw;
+  store.hasInMemoryFallback = false;
+
+  if (currentRaw === null) {
+    store.value = defaultValue;
+    return store.value;
+  }
+
+  try {
+    store.value = JSON.parse(currentRaw) as T;
+  } catch (error) {
+    console.warn(`Error reading ${store.key} from storage:`, error);
+    store.value = defaultValue;
+  }
+
+  return store.value;
+}
+
+function setStoreValue<T>(
+  store: StorageStore<T>,
+  defaultValue: T,
+  updater: T | ((prev: T) => T)
+): void {
+  const prev = getStoreSnapshot(store, defaultValue);
+  const nextValue =
+    typeof updater === "function"
+      ? (updater as (prevState: T) => T)(prev)
+      : updater;
+
+  try {
+    const serialized = JSON.stringify(nextValue);
+    store.storage.setItem(store.key, serialized);
+    store.raw = serialized;
+    store.value = nextValue;
+    store.hasInMemoryFallback = false;
+    store.initialized = true;
+  } catch (error) {
+    console.warn(`Error setting ${store.key} in storage:`, error);
+    store.value = nextValue;
+    store.hasInMemoryFallback = true;
+    store.initialized = true;
+  }
+
+  notifyStoreListeners(store);
+}
+
+function subscribeToStore<T>(
+  store: StorageStore<T>,
+  listener: () => void
+): () => void {
+  store.listeners.add(listener);
+
+  let handleStorageEvent: ((event: StorageEvent) => void) | null = null;
+  if (typeof window !== "undefined" && !store.storageListenerAttached) {
+    store.storageListenerAttached = true;
+    handleStorageEvent = (event: StorageEvent) => {
+      if (event.key !== store.key) return;
+      if (event.storageArea && event.storageArea !== store.storage) return;
+
+      if (event.newValue === null) {
+        const currentRaw = readRawFromStorage(store.storage, store.key);
+        store.raw = currentRaw;
+        store.value = store.defaultValue;
+        store.hasInMemoryFallback = currentRaw !== null;
+        store.initialized = true;
+        notifyStoreListeners(store);
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(event.newValue) as T;
+        const currentRaw = readRawFromStorage(store.storage, store.key);
+        store.raw = currentRaw;
+        store.value = parsed;
+        store.hasInMemoryFallback = currentRaw !== event.newValue;
+        store.initialized = true;
+        notifyStoreListeners(store);
+      } catch (error) {
+        console.warn(`Error parsing storage sync for ${store.key}:`, error);
+      }
+    };
+    window.addEventListener("storage", handleStorageEvent);
+    // Attach cleanup reference on store via closure
+    (
+      store as StorageStore<T> & {
+        _storageHandler?: (event: StorageEvent) => void;
+      }
+    )._storageHandler = handleStorageEvent;
+  }
+
+  return () => {
+    store.listeners.delete(listener);
+    if (store.listeners.size === 0 && store.storageListenerAttached) {
+      const handler = (
+        store as StorageStore<T> & {
+          _storageHandler?: (event: StorageEvent) => void;
+        }
+      )._storageHandler;
+      if (typeof window !== "undefined" && handler) {
+        window.removeEventListener("storage", handler);
+      }
+      store.storageListenerAttached = false;
+      delete (
+        store as StorageStore<T> & {
+          _storageHandler?: (event: StorageEvent) => void;
+        }
+      )._storageHandler;
+    }
+  };
+}
 
 export function usePersistentState<T>(
   key: string,
   defaultValue: T,
   storage: Storage = localStorage
 ): [T, (value: T | ((prev: T) => T)) => void] {
-  const instanceIdRef = useRef<string>(`ps-${++instanceCounter}`);
   const defaultValueRef = useRef<T>(defaultValue);
   defaultValueRef.current = defaultValue;
 
-  const [state, setState] = useState<T>(() => {
-    try {
-      const item = storage.getItem(key);
-      return item ? (JSON.parse(item) as T) : defaultValue;
-    } catch (error) {
-      console.warn(`Error reading ${key} from storage:`, error);
-      return defaultValue;
-    }
-  });
+  const store = getOrCreateStore(storage, key, defaultValue);
+  store.defaultValue = defaultValue;
+
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => subscribeToStore(store, onStoreChange),
+    [store]
+  );
+
+  const getSnapshot = useCallback(
+    () => getStoreSnapshot(store, defaultValueRef.current),
+    [store]
+  );
+
+  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   const setPersistentState = useCallback(
     (value: T | ((prev: T) => T)) => {
-      setState((prev) => {
-        const valueToStore =
-          typeof value === "function"
-            ? (value as (prevState: T) => T)(prev)
-            : value;
-
-        try {
-          storage.setItem(key, JSON.stringify(valueToStore));
-        } catch (error) {
-          console.warn(`Error setting ${key} in storage:`, error);
-        }
-
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(
-            new CustomEvent<PersistentStateSyncDetail<T>>(
-              PERSISTENT_STATE_SYNC_EVENT,
-              {
-                detail: {
-                  key,
-                  storage,
-                  value: valueToStore,
-                  sourceId: instanceIdRef.current,
-                },
-              }
-            )
-          );
-        }
-
-        return valueToStore;
-      });
+      setStoreValue(store, defaultValueRef.current, value);
     },
-    [key, storage]
+    [store]
   );
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const handleSameTabSync = (event: Event) => {
-      const customEvent = event as CustomEvent<PersistentStateSyncDetail<T>>;
-      const detail = customEvent.detail;
-      if (
-        !detail ||
-        detail.key !== key ||
-        detail.storage !== storage ||
-        detail.sourceId === instanceIdRef.current
-      ) {
-        return;
-      }
-      setState(detail.value);
-    };
-
-    const handleStorageEvent = (event: StorageEvent) => {
-      if (event.key !== key) return;
-      if (event.storageArea && event.storageArea !== storage) return;
-
-      if (event.newValue === null) {
-        setState(defaultValueRef.current);
-        return;
-      }
-
-      try {
-        setState(JSON.parse(event.newValue) as T);
-      } catch (error) {
-        console.warn(`Error parsing storage sync for ${key}:`, error);
-      }
-    };
-
-    window.addEventListener(PERSISTENT_STATE_SYNC_EVENT, handleSameTabSync);
-    window.addEventListener("storage", handleStorageEvent);
-
-    return () => {
-      window.removeEventListener(
-        PERSISTENT_STATE_SYNC_EVENT,
-        handleSameTabSync
-      );
-      window.removeEventListener("storage", handleStorageEvent);
-    };
-  }, [key, storage]);
 
   return [state, setPersistentState];
 }

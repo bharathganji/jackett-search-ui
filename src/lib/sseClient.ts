@@ -87,34 +87,51 @@ export function createSSEParser(onEvent: (frame: SSEFrame) => void): SSEParser {
   const feed = (chunk: string) => {
     if (!chunk) return;
 
-    let startIndex = 0;
+    let pos = 0;
+    const len = chunk.length;
+
     if (skipLeadingLF) {
       skipLeadingLF = false;
       if (chunk.charCodeAt(0) === 10) {
-        startIndex = 1;
+        pos = 1;
       }
     }
 
-    for (let i = startIndex; i < chunk.length; i++) {
-      const code = chunk.charCodeAt(i);
-      if (code === 10) {
-        // \n
-        processLine(lineBuffer);
+    while (pos < len) {
+      const lfIndex = chunk.indexOf("\n", pos);
+      const crIndex = chunk.indexOf("\r", pos);
+
+      if (lfIndex === -1 && crIndex === -1) {
+        lineBuffer += chunk.slice(pos);
+        break;
+      }
+
+      let breakIndex: number;
+      let isCR = false;
+      if (crIndex !== -1 && (lfIndex === -1 || crIndex < lfIndex)) {
+        breakIndex = crIndex;
+        isCR = true;
+      } else {
+        breakIndex = lfIndex;
+      }
+
+      const segment = chunk.slice(pos, breakIndex);
+      if (lineBuffer.length > 0) {
+        processLine(lineBuffer + segment);
         lineBuffer = "";
-      } else if (code === 13) {
-        // \r
-        processLine(lineBuffer);
-        lineBuffer = "";
-        if (i + 1 < chunk.length) {
-          if (chunk.charCodeAt(i + 1) === 10) {
-            i++; // consume \n in \r\n
+      } else {
+        processLine(segment);
+      }
+
+      pos = breakIndex + 1;
+      if (isCR) {
+        if (pos < len) {
+          if (chunk.charCodeAt(pos) === 10) {
+            pos++;
           }
         } else {
-          // \r at very end of chunk; skip \n if next chunk begins with it
           skipLeadingLF = true;
         }
-      } else {
-        lineBuffer += chunk[i];
       }
     }
   };
@@ -222,10 +239,7 @@ export async function streamSSE({
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder("utf-8");
-    const parser = createSSEParser((frame) => {
-      resetInactivityTimer();
-      onEvent(frame);
-    });
+    const parser = createSSEParser(onEvent);
 
     try {
       while (true) {

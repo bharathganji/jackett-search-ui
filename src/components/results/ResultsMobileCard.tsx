@@ -8,7 +8,7 @@ import {
   formatRelativeAge,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
-  getResultKey,
+  getRowId,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult } from "@/types/search";
@@ -19,14 +19,14 @@ import { HighlightedTitle } from "./HighlightedTitle";
 interface ResultsMobileCardProps {
   result: JackettSearchResult;
   rowIndex: number;
+  rowId?: string | undefined;
   copiedType: "magnet" | "source" | null;
   onCopy: (type: "magnet" | "source", content: string, id: string) => void;
   searchQuery?: string | undefined;
   filterQuery?: string | undefined;
   isSelected?: boolean | undefined;
   onToggleSelect?:
-    | ((key: string, index: number, shiftKey: boolean) => void)
-    | undefined;
+    ((key: string, index: number, shiftKey: boolean) => void) | undefined;
   isSaved?: boolean | undefined;
   onToggleSave?: ((result: JackettSearchResult) => void) | undefined;
   onInspectDetails?:
@@ -37,6 +37,7 @@ interface ResultsMobileCardProps {
 export const ResultsMobileCard = memo(function ResultsMobileCard({
   result,
   rowIndex,
+  rowId: rowIdProp,
   copiedType,
   onCopy,
   searchQuery,
@@ -47,7 +48,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
   onToggleSave,
   onInspectDetails,
 }: ResultsMobileCardProps) {
-  const rowId = getResultKey(result);
+  const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
   const downloadUrl = getPrimaryDownloadLink(result);
   const isMagnetCopied = copiedType === "magnet";

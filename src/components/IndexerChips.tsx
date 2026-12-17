@@ -32,19 +32,24 @@ export const IndexerChips = memo(function IndexerChips({
   const filterLabelId = useId();
   const chipButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  const { indexerStats, failedIds } = useMemo(() => {
+  const resultCounts = useMemo(() => {
     const stats = new Map<string, number>();
     for (const result of results) {
       stats.set(result.IndexerId, (stats.get(result.IndexerId) || 0) + 1);
     }
+    return stats;
+  }, [results]);
 
-    // Precompute site links for O(1) lookup
-    const siteLinks = new Map<string, string | undefined>();
+  const siteLinks = useMemo(() => {
+    const links = new Map<string, string | undefined>();
     for (const indexer of indexers) {
-      siteLinks.set(indexer.id, indexer.site_link);
+      links.set(indexer.id, indexer.site_link);
     }
+    return links;
+  }, [indexers]);
 
-    const allIds = new Set<string>(stats.keys());
+  const { indexerStats, failedIds } = useMemo(() => {
+    const allIds = new Set<string>(resultCounts.keys());
     if (indexerStatuses) {
       for (const id of Object.keys(indexerStatuses)) {
         allIds.add(id);
@@ -53,7 +58,7 @@ export const IndexerChips = memo(function IndexerChips({
 
     const failed: string[] = [];
     const entries = Array.from(allIds).map((indexerId) => {
-      const count = stats.get(indexerId) ?? 0;
+      const count = resultCounts.get(indexerId) ?? 0;
       const statusEntry = indexerStatuses?.[indexerId];
       const status = statusEntry?.status ?? (count > 0 ? "complete" : "empty");
       if (status === "failed") {
@@ -69,7 +74,7 @@ export const IndexerChips = memo(function IndexerChips({
     });
 
     return { indexerStats: entries, failedIds: failed };
-  }, [results, indexers, indexerStatuses]);
+  }, [resultCounts, siteLinks, indexerStatuses]);
 
   if (indexerStats.length === 0) {
     return null;
