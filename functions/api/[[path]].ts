@@ -208,6 +208,31 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
   }
 
   if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
+    const location = upstreamResponse.headers.get("Location")?.trim();
+    if (
+      route.upstreamPath === "/downloads/torrent" &&
+      upstreamResponse.status === 302 &&
+      location &&
+      location.toLowerCase().startsWith("magnet:")
+    ) {
+      const redirectHeaders = new Headers();
+      redirectHeaders.set("Location", location);
+      for (const [headerName, defaultValue] of Object.entries(
+        BASELINE_SECURITY_HEADERS
+      )) {
+        redirectHeaders.set(
+          headerName,
+          upstreamResponse.headers.get(headerName) ?? defaultValue
+        );
+      }
+      const cacheControl = upstreamResponse.headers.get("Cache-Control");
+      redirectHeaders.set("Cache-Control", cacheControl ?? "no-store");
+      return new Response(null, {
+        status: 302,
+        statusText: upstreamResponse.statusText,
+        headers: redirectHeaders,
+      });
+    }
     return jsonError(502, "Upstream API returned an unexpected redirect");
   }
 

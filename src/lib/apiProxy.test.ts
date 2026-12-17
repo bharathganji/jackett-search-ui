@@ -316,4 +316,77 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     expect(rateLimitRes.headers.get("Retry-After")).toBe("30");
     expect(rateLimitRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
+
+  it("forwards 302 magnet: redirects on /api/downloads/torrent and rejects non-magnet 302 redirects", async () => {
+    const env = {
+      JACKETT_API_URL: "https://backend.example.com",
+      APP_AUTH_TOKEN: "server-secret-token",
+    };
+
+    const magnetLocation =
+      "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Ubuntu";
+    const magnetFetch = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: magnetLocation },
+      })
+    );
+    vi.stubGlobal("fetch", magnetFetch);
+
+    const magnetRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2F1.torrent"
+      ),
+      env,
+      params: { path: ["downloads", "torrent"] },
+    });
+    expect(magnetRes.status).toBe(302);
+    expect(magnetRes.headers.get("Location")).toBe(magnetLocation);
+    expect(magnetRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(magnetRes.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(magnetRes.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(magnetRes.headers.get("Cache-Control")).toBe("no-store");
+
+    // Non-magnet http(s):// 302 on /api/downloads/torrent must still be rejected with 502
+    const httpRedirectFetch = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: "https://evil.example.com/phish.torrent" },
+      })
+    );
+    vi.stubGlobal("fetch", httpRedirectFetch);
+
+    const httpRedirectRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2F1.torrent"
+      ),
+      env,
+      params: { path: ["downloads", "torrent"] },
+    });
+    expect(httpRedirectRes.status).toBe(502);
+    expect(httpRedirectRes.headers.get("Location")).toBeNull();
+    expect(httpRedirectRes.headers.get("X-Content-Type-Options")).toBe(
+      "nosniff"
+    );
+    expect(await httpRedirectRes.json()).toEqual({
+      detail: "Upstream API returned an unexpected redirect",
+    });
+
+    // Magnet 302 on non-torrent routes must also still be rejected with 502
+    const otherRouteFetch = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: magnetLocation },
+      })
+    );
+    vi.stubGlobal("fetch", otherRouteFetch);
+
+    const otherRouteRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(otherRouteRes.status).toBe(502);
+    expect(otherRouteRes.headers.get("Location")).toBeNull();
+  });
 });
