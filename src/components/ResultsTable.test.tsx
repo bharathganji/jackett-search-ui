@@ -298,7 +298,9 @@ describe("ResultsTable", () => {
       name: /clear all filters/i,
     });
     await user.click(clearAllBtn);
-    expect(document.activeElement).toBe(filterInput);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(filterInput);
+    });
   });
 
   it("suppresses live announcements while streaming and announces final count when streaming completes", () => {
