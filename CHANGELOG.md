@@ -1,3 +1,7 @@
+## <small>1.14.1 (2026-12-17)</small>
+
+* perf: optimize streaming mirror grouping, facet counts, and fuzzy filtering (#60) ([b81daa3](https://github.com/bharathganji/jackett-search-ui/commit/b81daa3)), closes [#60](https://github.com/bharathganji/jackett-search-ui/issues/60)
+
 ## 1.14.0 (2026-12-17)
 
 * feat: Wave 6 P2 product and UX features (mirror grouping, download bridge, release facets, mobile pa ([a900807](https://github.com/bharathganji/jackett-search-ui/commit/a900807)), closes [#59](https://github.com/bharathganji/jackett-search-ui/issues/59)
