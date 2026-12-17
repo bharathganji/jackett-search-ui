@@ -1,16 +1,29 @@
-import { memo } from "react";
+import { type RefObject, memo } from "react";
 
+import { Bookmark } from "lucide-react";
 import GitHubButton from "react-github-btn";
+
+import { Button } from "@/components/ui/button";
 
 import jackettLogo from "../assets/jackett-icon.png";
 import { ThemeToggle } from "./ThemeToggle";
 
-export const Header = memo(function Header() {
+interface HeaderProps {
+  savedCount?: number;
+  onOpenSaved?: () => void;
+  savedButtonRef?: RefObject<HTMLButtonElement | null>;
+}
+
+export const Header = memo(function Header({
+  savedCount = 0,
+  onOpenSaved,
+  savedButtonRef,
+}: HeaderProps) {
   return (
     <header className="flex flex-col gap-6 sm:gap-8">
       {/* Main header row */}
-      <div className="flex items-center justify-between max-w-5xl mx-auto w-full px-2">
-        <div className="flex gap-4 items-center min-w-0 flex-1 group cursor-default">
+      <div className="flex items-center justify-between max-w-5xl mx-auto w-full px-2 gap-3">
+        <div className="flex gap-3 sm:gap-4 items-center min-w-0 flex-1 group cursor-default">
           <div className="relative">
             <div
               aria-hidden="true"
@@ -22,19 +35,41 @@ export const Header = memo(function Header() {
               className="relative w-12 h-12 rounded-full flex-shrink-0 dark:invert transition-all duration-500 group-hover:scale-110 group-hover:-rotate-12 drop-shadow-md"
             />
           </div>
-          <div className="flex flex-col justify-center">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground/90 transition-all duration-300 drop-shadow-sm">
+          <div className="flex flex-col justify-center min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground/90 transition-all duration-300 drop-shadow-sm truncate">
               Jackett Search
             </h1>
-            <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold mt-0.5">
+            <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold mt-0.5 truncate">
               Enhanced Torrent Search
             </p>
           </div>
         </div>
 
         {/* Secondary info row */}
-        <div className="flex items-center gap-4">
-          <div className="transition-all duration-300 hover:scale-105 opacity-80 hover:opacity-100">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {onOpenSaved && (
+            <Button
+              ref={savedButtonRef}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenSaved}
+              aria-label={`Open saved torrents (${savedCount})`}
+              className="h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+            >
+              <Bookmark
+                className={`h-4 w-4 ${savedCount > 0 ? "text-primary fill-primary/20" : "text-muted-foreground"}`}
+                aria-hidden="true"
+              />
+              <span className="text-xs font-semibold hidden sm:inline">
+                Saved
+              </span>
+              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
+                {savedCount}
+              </span>
+            </Button>
+          )}
+          <div className="hidden sm:block transition-all duration-300 hover:scale-105 opacity-80 hover:opacity-100">
             <GitHubButton
               href="https://github.com/bharathganji/jackett-search-ui"
               data-color-scheme="no-preference: light; light: light; dark: dark;"

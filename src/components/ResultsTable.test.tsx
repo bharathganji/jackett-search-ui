@@ -41,6 +41,7 @@ vi.mock("react-virtuoso", () => ({
       TableRow?: React.ComponentType<
         React.HTMLAttributes<HTMLTableRowElement> & {
           item?: JackettSearchResult;
+          "data-index"?: number;
         }
       >;
     };
@@ -53,7 +54,7 @@ vi.mock("react-virtuoso", () => ({
         {fixedHeaderContent && <HeadComp>{fixedHeaderContent()}</HeadComp>}
         <tbody>
           {data.map((item, idx) => (
-            <RowComp key={item.InfoHash || idx} item={item}>
+            <RowComp key={item.InfoHash || idx} item={item} data-index={idx}>
               {itemContent(idx, item)}
             </RowComp>
           ))}
@@ -124,11 +125,17 @@ describe("ResultsTable", () => {
     );
     expect(onCopy).toHaveBeenCalledWith("magnet", "magnet:?xt=urn:btih:111");
 
-    // Fuzzy filter narrows results
+    // Fuzzy filter narrows results and highlights matched terms with <mark>
     const filterInput = screen.getByLabelText(/fuzzy filter search results/i);
     await user.type(filterInput, "Fedora");
-    expect(screen.getByText("Fedora 40 ISO")).toBeInTheDocument();
-    expect(screen.queryByText("Ubuntu 24.04 LTS")).not.toBeInTheDocument();
+    const fedoraTitleBtn = screen.getByRole("button", {
+      name: "Fedora 40 ISO",
+    });
+    expect(fedoraTitleBtn).toBeInTheDocument();
+    expect(fedoraTitleBtn.querySelector("mark")).toHaveTextContent("Fedora");
+    expect(
+      screen.queryByRole("button", { name: "Ubuntu 24.04 LTS" })
+    ).not.toBeInTheDocument();
   });
 
   it("renders native table semantics with th[aria-sort], colSpan=2, and native button sort triggers", async () => {
@@ -153,10 +160,17 @@ describe("ResultsTable", () => {
     expect(table).toBeInTheDocument();
 
     const headers = within(table).getAllByRole("columnheader");
-    expect(headers).toHaveLength(6);
+    expect(headers).toHaveLength(7);
+
+    // Leading column contains select-all checkbox
+    expect(
+      within(headers[0]!).getByRole("checkbox", {
+        name: /select all visible results/i,
+      })
+    ).toBeInTheDocument();
 
     // Seeds · Leechers spans both Seeders and Leechers columns and starts sorted descending
-    const seedsHeader = headers[1]!;
+    const seedsHeader = headers[2]!;
     expect(seedsHeader).toHaveAttribute("colspan", "2");
     expect(seedsHeader).toHaveAttribute("aria-sort", "descending");
     const seedsButton = within(seedsHeader).getByRole("button", {
@@ -169,7 +183,7 @@ describe("ResultsTable", () => {
     expect(seedsHeader).toHaveAttribute("aria-sort", "ascending");
 
     // Activating Title button via keyboard sets aria-sort on Title th
-    const titleHeader = headers[0]!;
+    const titleHeader = headers[1]!;
     const titleButton = within(titleHeader).getByRole("button", {
       name: /title/i,
     });
@@ -345,5 +359,188 @@ describe("ResultsTable", () => {
     expect(statusRegion).toHaveTextContent("1 result shown");
 
     rafSpy.mockRestore();
+  });
+
+  it("supports structured facet filters, Showing X of Y count, and EmptyFilterState recovery", async () => {
+    const user = userEvent.setup();
+    const richResults: JackettSearchResult[] = [
+      {
+        ...sampleResults[0]!,
+        Title: "Ubuntu 24.04 LTS 1080p x264",
+        Seeders: 60,
+        Size: 4_294_967_296,
+        DownloadVolumeFactor: 0,
+      },
+      {
+        ...sampleResults[1]!,
+        Title: "Fedora 40 ISO 2160p HEVC",
+        Seeders: 0,
+        Size: 12_884_901_888,
+        DownloadVolumeFactor: 1,
+      },
+    ];
+
+    render(
+      <ResultsTable
+        results={richResults}
+        onCopy={vi.fn()}
+        indexers={[]}
+        selectedIndexerFilters={[]}
+        searchQuery="linux"
+        onClearIndexerFilters={vi.fn()}
+      />
+    );
+
+    // Hide dead filters out 0-seeder Fedora row
+    const hideDeadBtn = screen.getByRole("button", { name: /hide dead/i });
+    await user.click(hideDeadBtn);
+    expect(hideDeadBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Showing 1 of 2/i)).toBeInTheDocument();
+
+    // Combining 2160p quality with Hide dead yields 0 visible results -> EmptyFilterState
+    const uhdBtn = screen.getByRole("button", { name: /^2160p$/i });
+    await user.click(uhdBtn);
+    expect(
+      screen.getByText(/No results match your current filters/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/matching results are hidden by/i)
+    ).toBeInTheDocument();
+
+    // Clear all filters restores both rows (click the button inside EmptyFilterState or toolbar)
+    const clearAllBtns = screen.getAllByRole("button", {
+      name: /clear all filters/i,
+    });
+    await user.click(clearAllBtns[clearAllBtns.length - 1]!);
+    expect(
+      screen.getByRole("button", { name: "Fedora 40 ISO 2160p HEVC" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ubuntu 24.04 LTS 1080p x264" })
+    ).toBeInTheDocument();
+  });
+
+  it("supports batch selection, sticky bulk bar actions, and bookmarking", async () => {
+    const user = userEvent.setup();
+    const onBulkCopyMagnets = vi.fn();
+    const onExportMagnetsTxt = vi.fn();
+    const onSaveMany = vi.fn();
+    const onToggleSaved = vi.fn();
+
+    render(
+      <ResultsTable
+        results={sampleResults}
+        onCopy={vi.fn()}
+        indexers={[]}
+        selectedIndexerFilters={[]}
+        searchQuery="linux"
+        onClearIndexerFilters={vi.fn()}
+        onBulkCopyMagnets={onBulkCopyMagnets}
+        onExportMagnetsTxt={onExportMagnetsTxt}
+        onSaveMany={onSaveMany}
+        onToggleSave={onToggleSaved}
+      />
+    );
+
+    const selectAll = screen.getByRole("checkbox", {
+      name: /select all visible results/i,
+    });
+    await user.click(selectAll);
+
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /copy magnets/i }));
+    expect(onBulkCopyMagnets).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ InfoHash: "111" }),
+        expect.objectContaining({ InfoHash: "222" }),
+      ])
+    );
+
+    await user.click(screen.getByRole("button", { name: /export \.txt/i }));
+    expect(onExportMagnetsTxt).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: /save selected/i }));
+    expect(onSaveMany).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: /clear selection/i }));
+    expect(screen.queryByText("2 selected")).not.toBeInTheDocument();
+
+    // Row bookmark toggle
+    await user.click(
+      screen.getByRole("button", { name: /save Ubuntu 24\.04 LTS/i })
+    );
+    expect(onToggleSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ InfoHash: "111" })
+    );
+  });
+
+  it("supports keyboard navigation, details drawer, shortcuts modal, and Copy search link", async () => {
+    const user = userEvent.setup();
+    const onCopy = vi.fn();
+    const onCopySearchLink = vi.fn();
+
+    render(
+      <ResultsTable
+        results={[
+          {
+            ...sampleResults[0]!,
+            CategoryDesc: "Software/Linux",
+            PublishDate: new Date().toISOString(),
+            Grabs: 42,
+            DownloadLink: "https://example.com/ubuntu.torrent",
+          },
+          sampleResults[1]!,
+        ]}
+        onCopy={onCopy}
+        indexers={[]}
+        selectedIndexerFilters={[]}
+        searchQuery="linux"
+        onClearIndexerFilters={vi.fn()}
+        onCopySearchLink={onCopySearchLink}
+      />
+    );
+
+    // Copy search link
+    await user.click(screen.getByRole("button", { name: /copy search link/i }));
+    expect(onCopySearchLink).toHaveBeenCalledTimes(1);
+
+    // Move active row down with j (first j -> row 0, second j -> row 1) and copy with c
+    await user.keyboard("j");
+    await user.keyboard("j");
+    await user.keyboard("c");
+    expect(onCopy).toHaveBeenCalledWith("magnet", "magnet:?xt=urn:btih:222");
+
+    // Move back up to row 0 with k and open details drawer with d
+    await user.keyboard("k");
+    await user.keyboard("d");
+    const drawer = screen.getByRole("dialog", { name: /torrent details/i });
+    expect(drawer).toBeInTheDocument();
+    expect(within(drawer).getByText("Software/Linux")).toBeInTheDocument();
+    expect(within(drawer).getByText("42")).toBeInTheDocument();
+    expect(
+      within(drawer).getByRole("link", { name: /download \.torrent/i })
+    ).toHaveAttribute("href", "https://example.com/ubuntu.torrent");
+
+    // Escape closes details drawer
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: /torrent details/i })
+    ).not.toBeInTheDocument();
+
+    // '?' opens KeyboardShortcutsModal and Escape closes it
+    await user.keyboard("?");
+    expect(
+      screen.getByRole("dialog", { name: /keyboard shortcuts/i })
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: /keyboard shortcuts/i })
+    ).not.toBeInTheDocument();
+
+    // '/' focuses fuzzy filter input
+    await user.keyboard("/");
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(/fuzzy filter search results/i)
+    );
   });
 });

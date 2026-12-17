@@ -1,45 +1,124 @@
 import { memo } from "react";
 
-import { Check, ExternalLink } from "lucide-react";
+import { Bookmark, Check, ExternalLink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { convertSizeToGB } from "@/lib/searchUtils";
+import {
+  convertSizeToGB,
+  formatRelativeAge,
+  getPrimaryDownloadLink,
+  getPrimaryMagnetUri,
+  getResultKey,
+} from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult } from "@/types/search";
 
 import { DownloadLinkIcon } from "./DownloadLinkIcon";
+import { HighlightedTitle } from "./HighlightedTitle";
 
 interface ResultsMobileCardProps {
   result: JackettSearchResult;
+  rowIndex: number;
   copiedType: "magnet" | "source" | null;
   onCopy: (type: "magnet" | "source", content: string, id: string) => void;
+  searchQuery?: string | undefined;
+  filterQuery?: string | undefined;
+  isSelected?: boolean | undefined;
+  onToggleSelect?:
+    | ((key: string, index: number, shiftKey: boolean) => void)
+    | undefined;
+  isSaved?: boolean | undefined;
+  onToggleSave?: ((result: JackettSearchResult) => void) | undefined;
+  onInspectDetails?:
+    | ((result: JackettSearchResult, triggerEl: HTMLElement | null) => void)
+    | undefined;
 }
 
 export const ResultsMobileCard = memo(function ResultsMobileCard({
   result,
+  rowIndex,
   copiedType,
   onCopy,
+  searchQuery,
+  filterQuery,
+  isSelected = false,
+  onToggleSelect,
+  isSaved = false,
+  onToggleSave,
+  onInspectDetails,
 }: ResultsMobileCardProps) {
-  const rowId =
-    result.InfoHash || result.Link || `${result.Title}-${result.IndexerId}`;
-  const isMagnetLink = Boolean(result.Link?.startsWith("magnet:"));
+  const rowId = getResultKey(result);
+  const magnetUri = getPrimaryMagnetUri(result);
+  const downloadUrl = getPrimaryDownloadLink(result);
   const isMagnetCopied = copiedType === "magnet";
-  const safeDownloadUrl = isMagnetLink ? "#" : getSafeUrl(result.Link);
   const safeDetailsUrl = getSafeUrl(result.Details);
+  const relativeAge = formatRelativeAge(result.PublishDate);
+  const isFreeleech = result.DownloadVolumeFactor === 0;
 
   return (
-    <div className="p-3 border-b border-border/50 hover:bg-muted/40 flex flex-col gap-2.5 transition-colors active:bg-muted/30">
-      {/* Title */}
-      <div
-        className="font-semibold text-foreground/90 text-sm leading-snug line-clamp-2 break-words"
-        title={result.Title}
-      >
-        {result.Title}
+    <div
+      className={`p-3 border-b border-border/50 hover:bg-muted/40 flex flex-col gap-2.5 transition-colors active:bg-muted/30 ${
+        isSelected ? "bg-primary/5" : ""
+      }`}
+    >
+      {/* Top Row: Checkbox + Title + Bookmark */}
+      <div className="flex items-start gap-2.5">
+        {onToggleSelect && (
+          <label className="flex items-center justify-center min-h-[44px] min-w-[32px] -my-2 cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={() => {}}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSelect(rowId, rowIndex, e.shiftKey);
+              }}
+              aria-label={`Select ${result.Title}`}
+              className="h-4 w-4 rounded border-2 border-muted-foreground/80 accent-primary cursor-pointer"
+            />
+          </label>
+        )}
+
+        <button
+          type="button"
+          onClick={(e) => onInspectDetails?.(result, e.currentTarget)}
+          className="text-left font-semibold text-foreground/90 text-sm leading-snug line-clamp-2 break-words flex-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          title={result.Title}
+        >
+          <HighlightedTitle
+            title={result.Title}
+            searchQuery={searchQuery}
+            filterQuery={filterQuery}
+          />
+        </button>
+
+        {onToggleSave && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-pressed={isSaved}
+            aria-label={
+              isSaved
+                ? `Remove ${result.Title} from saved`
+                : `Save ${result.Title}`
+            }
+            onClick={() => onToggleSave(result)}
+            className={`min-h-[44px] min-w-[44px] h-11 w-11 -my-2 -mr-1 rounded-full shrink-0 ${
+              isSaved ? "text-primary" : "text-muted-foreground"
+            }`}
+          >
+            <Bookmark
+              className={`h-4 w-4 ${isSaved ? "fill-current" : ""}`}
+              aria-hidden="true"
+            />
+          </Button>
+        )}
       </div>
 
       {/* Metadata Pill Row */}
       <div className="flex justify-between text-xs text-muted-foreground gap-2 flex-wrap items-center">
-        <div className="flex gap-2 items-center flex-wrap">
+        <div className="flex gap-1.5 items-center flex-wrap">
           <span className="flex-shrink-0 bg-primary/15 px-2 py-0.5 rounded-full text-primary font-bold font-mono tabular-nums">
             {result.Seeders} seeds
           </span>
@@ -49,6 +128,21 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
           {result.Leechers !== null && (
             <span className="flex-shrink-0 bg-secondary/30 px-2 py-0.5 rounded-full text-muted-foreground font-mono tabular-nums">
               {result.Leechers} leeches
+            </span>
+          )}
+          {relativeAge && (
+            <span className="flex-shrink-0 bg-secondary/30 px-2 py-0.5 rounded-full text-muted-foreground font-mono tabular-nums">
+              {relativeAge}
+            </span>
+          )}
+          {result.CategoryDesc && (
+            <span className="flex-shrink-0 bg-secondary/60 px-2 py-0.5 rounded-full text-foreground/80 font-medium">
+              {result.CategoryDesc}
+            </span>
+          )}
+          {isFreeleech && (
+            <span className="flex-shrink-0 bg-emerald-500/15 px-2 py-0.5 rounded-full text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-500/30">
+              Freeleech
             </span>
           )}
         </div>
@@ -90,7 +184,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
           </Button>
         )}
 
-        {isMagnetLink ? (
+        {magnetUri ? (
           <Button
             type="button"
             variant={isMagnetCopied ? "default" : "secondary"}
@@ -105,7 +199,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
                 ? "bg-emerald-600 hover:bg-emerald-600 text-white"
                 : "hover:bg-primary hover:text-primary-foreground border border-border/60"
             }`}
-            onClick={() => onCopy("magnet", result.Link, rowId)}
+            onClick={() => onCopy("magnet", magnetUri, rowId)}
           >
             {isMagnetCopied ? (
               <>
@@ -117,12 +211,12 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
               </>
             ) : (
               <>
-                <DownloadLinkIcon link={result.Link} />
+                <DownloadLinkIcon link={magnetUri} />
                 <span className="ml-1.5">Magnet</span>
               </>
             )}
           </Button>
-        ) : safeDownloadUrl !== "#" ? (
+        ) : downloadUrl ? (
           <Button
             asChild
             variant="secondary"
@@ -130,12 +224,12 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
             className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 hover:bg-primary hover:text-primary-foreground border border-border/60"
           >
             <a
-              href={safeDownloadUrl}
+              href={downloadUrl}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={`Download torrent for ${result.Title}`}
             >
-              <DownloadLinkIcon link={result.Link} />
+              <DownloadLinkIcon link={downloadUrl} />
               <span className="ml-1.5">Download</span>
             </a>
           </Button>
@@ -154,7 +248,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
         )}
       </div>
 
-      {isMagnetLink && (
+      {magnetUri && (
         <span className="sr-only" aria-live="polite">
           {isMagnetCopied ? "Magnet link copied to clipboard" : ""}
         </span>

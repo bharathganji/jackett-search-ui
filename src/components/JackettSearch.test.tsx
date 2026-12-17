@@ -235,4 +235,71 @@ describe("JackettSearch integration", () => {
     await user.keyboard("{Control>}k{/Control}");
     expect(document.activeElement).toBe(input);
   });
+
+  it("renders ZeroResultsState with broaden-query chips, forwards categories, and opens SavedTorrentsDrawer", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    window.history.replaceState({}, "", "/");
+
+    const fetchMock = vi
+      .fn()
+      // 1. /indexers
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      )
+      // 2. Empty search response
+      .mockResolvedValueOnce(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+                )
+              );
+              controller.close();
+            },
+          }),
+          { status: 200 }
+        )
+      );
+
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    render(<JackettSearch />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Indexers \(1\)/i)).toBeInTheDocument()
+    );
+
+    // Select Movies category and search
+    const categorySelect = screen.getByLabelText(/category/i);
+    await user.selectOptions(categorySelect, "2000");
+
+    const input = screen.getByPlaceholderText(/search for movies/i);
+    await user.type(input, "obscure movie 2099{Enter}");
+
+    await waitFor(() =>
+      expect(screen.getByText(/No torrents found for/i)).toBeInTheDocument()
+    );
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      "https://api.example.com/search?query=obscure+movie+2099&categories=2000"
+    );
+
+    // Broaden-query chip is rendered for each token
+    expect(
+      screen.getByRole("button", { name: /remove "2099" from search query/i })
+    ).toBeInTheDocument();
+
+    // Open SavedTorrentsDrawer from Header
+    await user.click(screen.getByRole("button", { name: /saved torrents/i }));
+    expect(
+      screen.getByRole("dialog", { name: /saved torrents/i })
+    ).toBeInTheDocument();
+  });
 });

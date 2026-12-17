@@ -179,12 +179,16 @@ export function useSearch({
       query,
       targetMode,
       targetIndexers,
+      categories = [],
+      force = false,
       cacheKey,
       mergeWithExisting,
     }: {
       query: string;
       targetMode: "all" | "selected";
       targetIndexers: string[];
+      categories?: number[];
+      force?: boolean;
       cacheKey: string | null;
       mergeWithExisting: boolean;
     }) => {
@@ -228,16 +232,25 @@ export function useSearch({
       });
 
       const baseUrl = getApiBaseUrl();
-      let searchUrl = `${baseUrl}/search?query=${encodeURIComponent(query)}`;
+      const params = new URLSearchParams();
+      params.set("query", query);
+      if (categories.length > 0) {
+        params.set("categories", categories.join(","));
+      }
+      if (force) {
+        params.set("force", "true");
+      }
+
+      let searchUrl = `${baseUrl}/search?${params.toString()}`;
       let method: "GET" | "POST" = "GET";
       let body: unknown = undefined;
 
       if (targetMode === "selected" && targetIndexers.length > 0) {
         if (targetIndexers.length === 1) {
           const singleId = targetIndexers[0];
-          searchUrl = `${baseUrl}/search/${encodeURIComponent(singleId!)}?query=${encodeURIComponent(query)}`;
+          searchUrl = `${baseUrl}/search/${encodeURIComponent(singleId!)}?${params.toString()}`;
         } else {
-          searchUrl = `${baseUrl}/search/multiple?query=${encodeURIComponent(query)}`;
+          searchUrl = `${baseUrl}/search/multiple?${params.toString()}`;
           method = "POST";
           body = { indexer_ids: targetIndexers };
         }
@@ -536,7 +549,13 @@ export function useSearch({
 
   // Function to fetch data from Jackett
   const fetchDataJackett = useCallback(
-    (query: string): void => {
+    (
+      query: string,
+      options?: {
+        categories?: number[];
+        indexerSelectionOverride?: IndexerSelectionState;
+      }
+    ): void => {
       const trimmedQuery = query.trim();
       if (!trimmedQuery) return;
 
@@ -544,17 +563,27 @@ export function useSearch({
       abortActiveStream();
       cleanupBatches();
 
+      const effectiveSelection =
+        options?.indexerSelectionOverride ?? indexerSelection;
       const useSelected =
-        indexerSelection.searchMode === "selected" &&
-        indexerSelection.selectedIndexers.length > 0;
+        effectiveSelection.searchMode === "selected" &&
+        effectiveSelection.selectedIndexers.length > 0;
 
-      // Build structured cache key so "all" and "selected" modes can never collide
+      // Build structured cache key so "all", "selected", and category filters never collide
       const mode = useSelected ? "selected" : "all";
       const normalizedQuery = trimmedQuery.toLowerCase();
       const sortedIndexers = useSelected
-        ? [...indexerSelection.selectedIndexers].sort()
+        ? [...effectiveSelection.selectedIndexers].sort()
         : [];
-      const cacheKey = JSON.stringify([mode, normalizedQuery, sortedIndexers]);
+      const sortedCategories = options?.categories
+        ? Array.from(new Set(options.categories)).sort((a, b) => a - b)
+        : [];
+      const cacheKey = JSON.stringify([
+        mode,
+        normalizedQuery,
+        sortedIndexers,
+        sortedCategories,
+      ]);
 
       setError(null);
       setInfo(null);
@@ -583,8 +612,8 @@ export function useSearch({
         return;
       }
 
-      if (useSelected && indexerSelection.selectedIndexers.length > 1) {
-        const multiMsg = `Searching ${indexerSelection.selectedIndexers.length} indexers: ${indexerSelection.selectedIndexers.join(", ")}...`;
+      if (useSelected && effectiveSelection.selectedIndexers.length > 1) {
+        const multiMsg = `Searching ${effectiveSelection.selectedIndexers.length} indexers: ${effectiveSelection.selectedIndexers.join(", ")}...`;
         setInfo(multiMsg);
         announcePolite(multiMsg);
       } else {
@@ -595,8 +624,10 @@ export function useSearch({
         query: trimmedQuery,
         targetMode: useSelected ? "selected" : "all",
         targetIndexers: useSelected
-          ? [...indexerSelection.selectedIndexers]
+          ? [...effectiveSelection.selectedIndexers]
           : [],
+        categories: sortedCategories,
+        force: false,
         cacheKey,
         mergeWithExisting: false,
       });
@@ -616,7 +647,11 @@ export function useSearch({
   );
 
   const retryFailedIndexers = useCallback(
-    (query: string, failedIds: string[]): void => {
+    (
+      query: string,
+      failedIds: string[],
+      options?: { categories?: number[]; force?: boolean }
+    ): void => {
       const trimmedQuery = query.trim();
       if (!trimmedQuery || failedIds.length === 0) return;
 
@@ -624,10 +659,16 @@ export function useSearch({
       setInfo(retryMsg);
       announcePolite(retryMsg);
 
+      const sortedCategories = options?.categories
+        ? Array.from(new Set(options.categories)).sort((a, b) => a - b)
+        : [];
+
       void executeStream({
         query: trimmedQuery,
         targetMode: "selected",
         targetIndexers: [...failedIds],
+        categories: sortedCategories,
+        force: options?.force ?? true,
         cacheKey: null,
         mergeWithExisting: true,
       });

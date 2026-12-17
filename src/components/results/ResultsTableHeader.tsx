@@ -1,16 +1,32 @@
+import { useEffect, useRef } from "react";
+
 import type { JackettSearchResult } from "@/types/search";
 
 interface ResultsTableHeaderProps {
   sortField: keyof JackettSearchResult;
   sortDirection: "asc" | "desc";
   onSort: (field: keyof JackettSearchResult) => void;
+  allSelected?: boolean;
+  someSelected?: boolean;
+  onToggleSelectAll?: () => void;
 }
 
 export function ResultsTableHeader({
   sortField,
   sortDirection,
   onSort,
+  allSelected = false,
+  someSelected = false,
+  onToggleSelectAll,
 }: ResultsTableHeaderProps) {
+  const selectAllRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected && !allSelected;
+    }
+  }, [allSelected, someSelected]);
+
   const getAriaSort = (
     field: keyof JackettSearchResult
   ): "ascending" | "descending" | "none" => {
@@ -22,8 +38,25 @@ export function ResultsTableHeader({
     <tr className="bg-secondary border-b border-border/40 font-bold text-xs uppercase tracking-wider text-muted-foreground shadow-sm">
       <th
         scope="col"
+        className="w-[44px] py-3.5 pl-4 pr-1 text-center bg-secondary"
+      >
+        <input
+          ref={selectAllRef}
+          type="checkbox"
+          checked={allSelected}
+          onChange={() => onToggleSelectAll?.()}
+          aria-label={
+            allSelected
+              ? "Deselect all visible results"
+              : "Select all visible results"
+          }
+          className="h-4 w-4 rounded border-2 border-muted-foreground/80 accent-primary cursor-pointer align-middle"
+        />
+      </th>
+      <th
+        scope="col"
         aria-sort={getAriaSort("Title")}
-        className="w-[41.67%] py-3.5 pl-4 pr-2 text-left bg-secondary"
+        className="w-[39%] py-3.5 pl-2 pr-2 text-left bg-secondary"
       >
         <button
           type="button"
@@ -42,7 +75,7 @@ export function ResultsTableHeader({
         scope="col"
         colSpan={2}
         aria-sort={getAriaSort("Seeders")}
-        className="w-[16.67%] py-3.5 px-2 text-center bg-secondary"
+        className="w-[15%] py-3.5 px-2 text-center bg-secondary"
       >
         <button
           type="button"
@@ -61,7 +94,7 @@ export function ResultsTableHeader({
       <th
         scope="col"
         aria-sort={getAriaSort("Size")}
-        className="w-[16.67%] py-3.5 px-2 text-center bg-secondary"
+        className="w-[12%] py-3.5 px-2 text-center bg-secondary"
       >
         <button
           type="button"
@@ -76,22 +109,16 @@ export function ResultsTableHeader({
           )}
         </button>
       </th>
-      <th
-        scope="col"
-        className="w-[8.33%] py-3.5 px-2 text-center bg-secondary"
-      >
+      <th scope="col" className="w-[13%] py-3.5 px-2 text-center bg-secondary">
         Actions
       </th>
-      <th
-        scope="col"
-        className="w-[8.33%] py-3.5 px-2 text-center bg-secondary"
-      >
+      <th scope="col" className="w-[7%] py-3.5 px-2 text-center bg-secondary">
         Link
       </th>
       <th
         scope="col"
         aria-sort={getAriaSort("IndexerId")}
-        className="w-[8.33%] py-3.5 pl-2 pr-4 text-right bg-secondary"
+        className="w-[10%] py-3.5 pl-2 pr-4 text-right bg-secondary"
       >
         <button
           type="button"

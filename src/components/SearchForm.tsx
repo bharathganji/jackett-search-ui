@@ -1,9 +1,10 @@
 import { forwardRef, memo, useImperativeHandle, useRef, useState } from "react";
 
-import { Loader2, Search } from "lucide-react";
+import { ChevronDown, Loader2, Search, Tag } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
+import { TORZNAB_CATEGORIES } from "@/types/search";
 
 export interface SearchFormHandle {
   focus: () => void;
@@ -15,11 +16,23 @@ interface SearchFormProps {
   onCancel: () => void;
   loading: boolean;
   initialValue?: string;
+  selectedCategories?: number[];
+  onCategoriesChange?: (categories: number[]) => void;
 }
 
 export const SearchForm = memo(
   forwardRef<SearchFormHandle, SearchFormProps>(
-    ({ onSubmit, onCancel, loading, initialValue = "" }, ref) => {
+    (
+      {
+        onSubmit,
+        onCancel,
+        loading,
+        initialValue = "",
+        selectedCategories = [],
+        onCategoriesChange,
+      },
+      ref
+    ) => {
       const [query, setQuery] = useState(initialValue);
       const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -46,10 +59,28 @@ export const SearchForm = memo(
         onSubmit(query);
       };
 
+      const activeCategoryValue =
+        selectedCategories.length > 0 ? String(selectedCategories[0]) : "";
+
+      const handleCategoryChange = (
+        e: React.ChangeEvent<HTMLSelectElement>
+      ) => {
+        if (!onCategoriesChange) return;
+        const val = e.target.value;
+        if (!val) {
+          onCategoriesChange([]);
+        } else {
+          const parsed = Number(val);
+          if (Number.isInteger(parsed)) {
+            onCategoriesChange([parsed]);
+          }
+        }
+      };
+
       return (
         <search role="search" aria-label="Torrent search" className="w-full">
           <form onSubmit={handleSubmit} className="w-full">
-            <div className="flex flex-col sm:flex-row gap-4 items-center">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
               <SearchInput
                 ref={inputRef}
                 label="Search torrents"
@@ -63,6 +94,34 @@ export const SearchForm = memo(
                 clearLabel="Clear search"
                 clearButtonClassName="right-4 h-8 w-8"
               />
+
+              {onCategoriesChange && (
+                <div className="relative flex items-center sm:w-auto w-full">
+                  <Tag
+                    className="h-4 w-4 text-muted-foreground pointer-events-none absolute left-4"
+                    aria-hidden="true"
+                  />
+                  <select
+                    aria-label="Search category"
+                    disabled={loading}
+                    value={activeCategoryValue}
+                    onChange={handleCategoryChange}
+                    className="appearance-none w-full sm:w-auto h-14 pl-10 pr-10 rounded-full border border-input bg-background/80 text-sm font-semibold text-foreground shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-ring/20 focus:border-ring cursor-pointer disabled:opacity-50"
+                  >
+                    <option value="">All Categories</option>
+                    {TORZNAB_CATEGORIES.map((cat) => (
+                      <option key={cat.id} value={String(cat.id)}>
+                        {cat.label} ({cat.id})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="h-4 w-4 text-muted-foreground pointer-events-none absolute right-3.5"
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
+
               {loading ? (
                 <Button
                   type="button"

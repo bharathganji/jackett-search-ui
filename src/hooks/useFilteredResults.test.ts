@@ -2,13 +2,16 @@ import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import * as searchUtils from "@/lib/searchUtils";
-import type { JackettSearchResult } from "@/types/search";
+import {
+  DEFAULT_FACET_FILTERS,
+  type JackettSearchResult,
+} from "@/types/search";
 
 import { useFilteredResults } from "./useFilteredResults";
 
 const sampleResults: JackettSearchResult[] = [
   {
-    Title: "Ubuntu 24.04 LTS Desktop",
+    Title: "Ubuntu 24.04 LTS Desktop 1080p x264",
     Link: "magnet:?xt=1",
     InfoHash: "1",
     Seeders: 50,
@@ -17,17 +20,30 @@ const sampleResults: JackettSearchResult[] = [
     IndexerId: "1337x",
     Year: 2024,
     Details: "https://example.com/1",
+    DownloadVolumeFactor: 0,
   },
   {
-    Title: "Fedora 40 Workstation",
+    Title: "Fedora 40 Workstation 2160p HEVC",
     Link: "magnet:?xt=2",
     InfoHash: "2",
     Seeders: 200,
     Leechers: 12,
-    Size: 2_000_000_000,
+    Size: 12_000_000_000,
     IndexerId: "yts",
-    Year: 2024,
+    Year: 2023,
     Details: "https://example.com/2",
+    DownloadVolumeFactor: 1,
+  },
+  {
+    Title: "Dead Torrent 720p",
+    Link: "magnet:?xt=3",
+    InfoHash: "3",
+    Seeders: 0,
+    Leechers: 1,
+    Size: 800_000_000,
+    IndexerId: "yts",
+    Year: 2022,
+    Details: "https://example.com/3",
   },
 ];
 
@@ -53,5 +69,52 @@ describe("useFilteredResults", () => {
     });
 
     fuzzySpy.mockRestore();
+  });
+
+  it("applies structured facet filters and exposes availableYears and hasFreeleech", () => {
+    const { result } = renderHook(() =>
+      useFilteredResults({
+        results: sampleResults,
+        filter: "",
+        searchQuery: "linux",
+        selectedIndexerFilters: [],
+        facets: {
+          ...DEFAULT_FACET_FILTERS,
+          hideDead: true,
+          minSeeders: 20,
+          qualities: ["2160p"],
+          codecs: ["HEVC"],
+          sizePreset: "gt10",
+        },
+        sortField: "Seeders",
+        sortDirection: "desc",
+      })
+    );
+
+    expect(result.current.availableYears).toEqual([2024, 2023, 2022]);
+    expect(result.current.hasFreeleech).toBe(true);
+    expect(result.current.totalResults).toBe(1);
+    expect(result.current.sortedResults[0]?.Title).toContain("Fedora 40");
+  });
+
+  it("filters by freeleech and year facets", () => {
+    const { result } = renderHook(() =>
+      useFilteredResults({
+        results: sampleResults,
+        filter: "",
+        searchQuery: "linux",
+        selectedIndexerFilters: [],
+        facets: {
+          ...DEFAULT_FACET_FILTERS,
+          freeleechOnly: true,
+          year: 2024,
+        },
+        sortField: "Seeders",
+        sortDirection: "desc",
+      })
+    );
+
+    expect(result.current.totalResults).toBe(1);
+    expect(result.current.sortedResults[0]?.InfoHash).toBe("1");
   });
 });
