@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { Check, ExternalLink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -6,25 +8,22 @@ import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult } from "@/types/search";
 
 import { DownloadLinkIcon } from "./DownloadLinkIcon";
-import type { CopiedAction } from "./ResultsTableRow";
 
 interface ResultsMobileCardProps {
   result: JackettSearchResult;
-  copiedAction: CopiedAction | null;
+  copiedType: "magnet" | "source" | null;
   onCopy: (type: "magnet" | "source", content: string, id: string) => void;
 }
 
-export function ResultsMobileCard({
+export const ResultsMobileCard = memo(function ResultsMobileCard({
   result,
-  copiedAction,
+  copiedType,
   onCopy,
 }: ResultsMobileCardProps) {
   const rowId =
     result.InfoHash || result.Link || `${result.Title}-${result.IndexerId}`;
-  const isMagnetCopied =
-    copiedAction?.id === rowId && copiedAction?.type === "magnet";
-  const isSourceCopied =
-    copiedAction?.id === rowId && copiedAction?.type === "source";
+  const isMagnetCopied = copiedType === "magnet";
+  const isSourceCopied = copiedType === "source";
 
   return (
     <div className="p-3 border-b border-border/50 hover:bg-muted/40 flex flex-col gap-2.5 transition-colors active:bg-muted/30">
@@ -125,4 +124,4 @@ export function ResultsMobileCard({
       </span>
     </div>
   );
-}
+});

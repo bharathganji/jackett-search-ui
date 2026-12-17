@@ -4,20 +4,23 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Robots-Tag: noindex, nofollow, noarchive, nosnippet
-  
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' https://buttons.github.io; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; frame-src https://buttons.github.io; connect-src 'self' https://jackett-python.pikpak-plus.com https://api.github.com
+
 # Headers for HTML files
 /*.html
   Cache-Control: public, max-age=0, must-revalidate
-  
+
 # Headers for static assets
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
-  
+
 # Headers for JavaScript and CSS
 *.js
   Content-Type: application/javascript; charset=utf-8
   Cache-Control: public, max-age=31536000, immutable
-  
+
 *.css
   Content-Type: text/css; charset=utf-8
   Cache-Control: public, max-age=31536000, immutable

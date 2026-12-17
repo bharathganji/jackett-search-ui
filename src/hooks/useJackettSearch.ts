@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { toast } from "sonner";
 
+import type { SearchFormHandle } from "@/components/SearchForm";
 import type { JackettSearchResult } from "@/types/search";
 
 import type { IndexerSelectionState } from "../types/indexer";
-import { useEventSource } from "./useEventSource";
 import { useIndexers } from "./useIndexers";
 import { useLocalStorage } from "./usePersistentState";
 import { useRecentSearches } from "./useRecentSearches";
@@ -18,6 +18,7 @@ export const useJackettSearch = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
 
   const { getCachedResults, setCachedResults } = useSearchCache();
   const { addToRecentSearches } = useRecentSearches();
@@ -39,9 +40,8 @@ export const useJackettSearch = () => {
     string[]
   >([]);
 
-  const [searchQuery, setSearchQuery] = useState("");
   const [activeSearchQuery, setActiveSearchQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const searchFormRef = useRef<SearchFormHandle | null>(null);
 
   const handleIndexerFilterToggle = useCallback((indexerId: string) => {
     setSelectedIndexerFilters((prev) =>
@@ -55,14 +55,19 @@ export const useJackettSearch = () => {
     setSelectedIndexerFilters([]);
   }, []);
 
-  const { cleanupEventSource } = useEventSource();
-
   const { addResultToBatch, processBatch, cleanupBatches } = useResultBatching({
     setResults,
   });
 
-  const { fetchDataJackett, cancelSearch } = useSearch({
+  const {
+    fetchDataJackett,
+    retryFailedIndexers,
+    cancelSearch,
+    cleanupSearch,
+    indexerStatuses,
+  } = useSearch({
     indexerSelection,
+    indexers,
     setResults,
     setLoading,
     setError,
@@ -74,16 +79,59 @@ export const useJackettSearch = () => {
     cleanupBatches,
   });
 
+  // Reconcile persisted localStorage indexer selections against live /indexers list
+  useEffect(() => {
+    if (indexers.length === 0) return;
+
+    const liveIds = new Set(indexers.map((idx) => idx.id));
+    setIndexerSelection((prev) => {
+      if (prev.selectedIndexers.length === 0) {
+        if (prev.searchMode === "selected") {
+          return { selectedIndexers: [], searchMode: "all" };
+        }
+        return prev;
+      }
+
+      const validIds = prev.selectedIndexers.filter((id) => liveIds.has(id));
+      const removedIds = prev.selectedIndexers.filter((id) => !liveIds.has(id));
+
+      if (removedIds.length === 0) {
+        return prev;
+      }
+
+      setInfo(
+        `Removed unavailable indexer${removedIds.length > 1 ? "s" : ""} from selection: ${removedIds.join(", ")}`
+      );
+
+      return {
+        selectedIndexers: validIds,
+        searchMode: validIds.length === 0 ? "all" : prev.searchMode,
+      };
+    });
+  }, [indexers, setIndexerSelection]);
+
   const fetchDataJackettWrapper = useCallback(
     (queryOverride?: string) => {
-      const query = queryOverride !== undefined ? queryOverride : searchQuery;
-      if (query.trim()) {
-        addToRecentSearches(query.trim());
-      }
-      setActiveSearchQuery(query.trim());
-      fetchDataJackett(query);
+      const query =
+        typeof queryOverride === "string" ? queryOverride : activeSearchQuery;
+      const trimmed = query.trim();
+      if (!trimmed) return;
+
+      addToRecentSearches(trimmed);
+      setActiveSearchQuery(trimmed);
+      setHasSearched(true);
+      setSelectedIndexerFilters([]);
+      fetchDataJackett(trimmed);
     },
-    [searchQuery, addToRecentSearches, fetchDataJackett]
+    [activeSearchQuery, addToRecentSearches, fetchDataJackett]
+  );
+
+  const handleRetryFailedIndexers = useCallback(
+    (failedIds: string[]) => {
+      if (!activeSearchQuery.trim() || failedIds.length === 0) return;
+      retryFailedIndexers(activeSearchQuery, failedIds);
+    },
+    [activeSearchQuery, retryFailedIndexers]
   );
 
   const handleCopy = useCallback(
@@ -100,20 +148,19 @@ export const useJackettSearch = () => {
     []
   );
 
+  // Only clean up the active search stream and batches on component unmount
   useEffect(() => {
     return () => {
-      cleanupBatches();
-      cleanupEventSource();
-      processBatch();
+      cleanupSearch();
     };
-  }, [processBatch, cleanupBatches, cleanupEventSource]);
+  }, [cleanupSearch]);
 
+  // Focus search input on initial mount
   useEffect(() => {
-    if (inputRef.current) {
-      inputRef.current.focus();
-    }
+    searchFormRef.current?.focus();
   }, []);
 
+  // Global "/" keyboard shortcut to focus search input
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -127,7 +174,7 @@ export const useJackettSearch = () => {
       }
       if (e.key === "/") {
         e.preventDefault();
-        inputRef.current?.focus();
+        searchFormRef.current?.focus();
       }
     };
 
@@ -140,8 +187,7 @@ export const useJackettSearch = () => {
     loading,
     error,
     info,
-    searchQuery,
-    setSearchQuery,
+    hasSearched,
     activeSearchQuery,
     indexerSelection,
     setIndexerSelection,
@@ -149,12 +195,14 @@ export const useJackettSearch = () => {
     indexersLoading,
     indexersError,
     refetchIndexers,
+    indexerStatuses,
     selectedIndexerFilters,
     handleIndexerFilterToggle,
     handleClearIndexerFilters,
     fetchDataJackettWrapper,
+    handleRetryFailedIndexers,
     cancelSearch,
     handleCopy,
-    inputRef,
+    searchFormRef,
   };
 };

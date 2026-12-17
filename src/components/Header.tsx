@@ -1,9 +1,11 @@
+import { memo } from "react";
+
 import GitHubButton from "react-github-btn";
 
 import jackettLogo from "../assets/jackett-icon.png";
 import { ThemeToggle } from "./ThemeToggle";
 
-export function Header() {
+export const Header = memo(function Header() {
   return (
     <div className="flex flex-col gap-6 sm:gap-8 mb-8">
       {/* Main header row */}
@@ -46,4 +48,4 @@ export function Header() {
       </div>
     </div>
   );
-}
+});

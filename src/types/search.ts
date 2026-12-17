@@ -13,3 +13,28 @@ export interface JackettSearchResult {
   Details: string;
   Relevance?: number;
 }
+
+export type IndexerSearchStatusState =
+  | "pending"
+  | "complete"
+  | "empty"
+  | "failed";
+
+export interface IndexerSearchStatus {
+  indexerId: string;
+  status: IndexerSearchStatusState;
+  resultCount: number;
+  error?: string;
+}
+
+export interface SearchCompleteSummary {
+  completed?: string[];
+  failed?: Array<
+    | string
+    | { indexer?: string; id?: string; indexer_id?: string; error?: string }
+  >;
+  results_count?: number;
+  indexer?: string;
+  status?: string;
+  message?: string;
+}

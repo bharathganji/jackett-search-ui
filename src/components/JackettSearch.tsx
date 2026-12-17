@@ -1,4 +1,8 @@
-import { memo } from "react";
+import { memo, useCallback, useMemo } from "react";
+
+import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 
 import { useJackettSearch } from "../hooks/useJackettSearch";
 import { ErrorDisplay } from "./ErrorDisplay";
@@ -18,8 +22,7 @@ const JackettSearch = memo(() => {
     loading,
     error,
     info,
-    searchQuery,
-    setSearchQuery,
+    hasSearched,
     activeSearchQuery,
     indexerSelection,
     setIndexerSelection,
@@ -27,14 +30,63 @@ const JackettSearch = memo(() => {
     indexersLoading,
     indexersError,
     refetchIndexers,
+    indexerStatuses,
     selectedIndexerFilters,
     handleIndexerFilterToggle,
     handleClearIndexerFilters,
     fetchDataJackettWrapper,
+    handleRetryFailedIndexers,
     cancelSearch,
     handleCopy,
-    inputRef,
+    searchFormRef,
   } = useJackettSearch();
+
+  const handleRetrySearch = useCallback(() => {
+    fetchDataJackettWrapper();
+  }, [fetchDataJackettWrapper]);
+
+  const handleSuggestionClick = useCallback(
+    (suggestion: string) => {
+      searchFormRef.current?.setQuery(suggestion);
+      fetchDataJackettWrapper(suggestion);
+    },
+    [fetchDataJackettWrapper, searchFormRef]
+  );
+
+  const statusSummary = useMemo(() => {
+    const entries = Object.values(indexerStatuses);
+    if (entries.length === 0) return null;
+
+    let pending = 0;
+    let complete = 0;
+    let empty = 0;
+    const failed: Array<{ indexerId: string; error?: string }> = [];
+
+    for (const entry of entries) {
+      if (entry.status === "pending") {
+        pending++;
+      } else if (entry.status === "complete") {
+        complete++;
+      } else if (entry.status === "empty") {
+        empty++;
+      } else if (entry.status === "failed") {
+        failed.push(
+          entry.error !== undefined
+            ? { indexerId: entry.indexerId, error: entry.error }
+            : { indexerId: entry.indexerId }
+        );
+      }
+    }
+
+    return {
+      total: entries.length,
+      pending,
+      complete,
+      empty,
+      succeeded: complete + empty,
+      failed,
+    };
+  }, [indexerStatuses]);
 
   return (
     <div className="min-h-screen bg-background selection:bg-primary/20">
@@ -44,25 +96,89 @@ const JackettSearch = memo(() => {
           <Header />
 
           <SearchForm
-            ref={inputRef}
-            onSubmit={(e: React.FormEvent) => {
-              e.preventDefault();
-              fetchDataJackettWrapper();
-            }}
+            ref={searchFormRef}
+            onSubmit={fetchDataJackettWrapper}
             onCancel={cancelSearch}
             loading={loading}
-            value={searchQuery}
-            onChange={setSearchQuery}
           />
 
           {error && (
             <div className="w-full">
-              <ErrorDisplay error={error} onRetry={fetchDataJackettWrapper} />
+              <ErrorDisplay error={error} onRetry={handleRetrySearch} />
             </div>
           )}
           {info && (
             <div className="w-full">
               <InfoDisplay message={info} variant="info" />
+            </div>
+          )}
+
+          {/* Live Per-Indexer Search Status Bar (visible even when total results = 0) */}
+          {statusSummary && (loading || hasSearched) && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="w-full rounded-xl border border-border/60 bg-secondary/20 px-4 py-3 text-xs space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  {statusSummary.pending > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Searching: {statusSummary.pending} in progress
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-foreground/90">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                      Search finished
+                    </span>
+                  )}
+                  <span className="text-muted-foreground">
+                    Completed: {statusSummary.succeeded}/{statusSummary.total}
+                  </span>
+                  {statusSummary.empty > 0 && (
+                    <span className="text-muted-foreground">
+                      Zero matches: {statusSummary.empty}
+                    </span>
+                  )}
+                  {statusSummary.failed.length > 0 && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-destructive">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Failed: {statusSummary.failed.length}
+                    </span>
+                  )}
+                </div>
+
+                {statusSummary.failed.length > 0 && !loading && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
+                    onClick={() =>
+                      handleRetryFailedIndexers(
+                        statusSummary.failed.map((f) => f.indexerId)
+                      )
+                    }
+                  >
+                    <RefreshCw className="h-3 w-3 mr-1.5" />
+                    Retry failed
+                  </Button>
+                )}
+              </div>
+
+              {statusSummary.failed.length > 0 && (
+                <ul className="space-y-1 border-t border-border/40 pt-2 text-destructive">
+                  {statusSummary.failed.map(({ indexerId, error: errMsg }) => (
+                    <li key={indexerId} className="truncate">
+                      <span className="font-semibold">{indexerId}:</span>{" "}
+                      <span className="text-muted-foreground">
+                        {errMsg || "Failed to respond"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
@@ -101,18 +217,15 @@ const JackettSearch = memo(() => {
                 selectedIndexerFilters={selectedIndexerFilters}
                 onToggleFilter={handleIndexerFilterToggle}
                 onClearFilters={handleClearIndexerFilters}
+                indexerStatuses={indexerStatuses}
+                onRetryFailed={handleRetryFailedIndexers}
               />
             </div>
           </div>
         ) : (
           !loading && (
             <div className="max-w-4xl mx-auto w-full animate-fadeIn">
-              <SearchSuggestions
-                onSuggestionClick={(suggestion: string) => {
-                  setSearchQuery(suggestion);
-                  fetchDataJackettWrapper(suggestion);
-                }}
-              />
+              <SearchSuggestions onSuggestionClick={handleSuggestionClick} />
             </div>
           )
         )}

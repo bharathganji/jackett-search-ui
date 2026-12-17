@@ -1,9 +1,23 @@
-import type { IndexerSelectionState } from "../types/indexer";
-import type { JackettSearchResult } from "../types/search";
-import { useEventSource } from "./useEventSource";
+import { useCallback, useRef, useState } from "react";
+
+import { getApiBaseUrl } from "../lib/api";
+import { normalizeSearchResult } from "../lib/searchUtils";
+import {
+  DEFAULT_SSE_INACTIVITY_TIMEOUT_MS,
+  type SSEFrame,
+  SSETimeoutError,
+  streamSSE,
+} from "../lib/sseClient";
+import type { Indexer, IndexerSelectionState } from "../types/indexer";
+import type {
+  IndexerSearchStatus,
+  JackettSearchResult,
+  SearchCompleteSummary,
+} from "../types/search";
 
 interface UseSearchProps {
   indexerSelection: IndexerSelectionState;
+  indexers?: Indexer[];
   setResults: (results: JackettSearchResult[]) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
@@ -13,275 +27,572 @@ interface UseSearchProps {
   processBatch: () => void;
   addResultToBatch: (result: JackettSearchResult) => void;
   cleanupBatches: () => void;
+  inactivityTimeoutMs?: number;
+}
+
+function parseIndexerErrorPayload(rawData: string): {
+  indexerId: string | null;
+  errorMessage: string;
+} {
+  const trimmed = rawData.trim();
+  if (!trimmed) {
+    return { indexerId: null, errorMessage: "Indexer search failed" };
+  }
+
+  // Handle JSON payload if a backend emits structured indexer_error
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        indexer?: string;
+        indexer_id?: string;
+        id?: string;
+        error?: string;
+        message?: string;
+      };
+      const id = parsed.indexer_id || parsed.indexer || parsed.id || null;
+      const msg = parsed.error || parsed.message || trimmed;
+      return { indexerId: id, errorMessage: msg };
+    } catch {
+      // Fall through to plain-text parsing
+    }
+  }
+
+  // Common plain-text formats from jackett-python:
+  // "Error searching <indexer_id>: <reason>"
+  // "<indexer_id>: <reason>"
+  // "Indexer '<indexer_id>' not found..."
+  const errorSearchingMatch = trimmed.match(
+    /^Error searching\s+([^\s:]+)\s*:\s*(.+)$/i
+  );
+  if (errorSearchingMatch?.[1]) {
+    return {
+      indexerId: errorSearchingMatch[1],
+      errorMessage: errorSearchingMatch[2]?.trim() || trimmed,
+    };
+  }
+
+  const colonIndex = trimmed.indexOf(":");
+  if (colonIndex > 0 && colonIndex < 64) {
+    const candidate = trimmed.slice(0, colonIndex).trim();
+    const reason = trimmed.slice(colonIndex + 1).trim();
+    if (candidate && !candidate.includes(" ")) {
+      return {
+        indexerId: candidate,
+        errorMessage: reason || trimmed,
+      };
+    }
+  }
+
+  return { indexerId: null, errorMessage: trimmed };
+}
+
+function extractFailedEntries(
+  summary: SearchCompleteSummary
+): Array<{ indexerId: string; error?: string }> {
+  if (!Array.isArray(summary.failed)) {
+    return [];
+  }
+
+  const entries: Array<{ indexerId: string; error?: string }> = [];
+  for (const item of summary.failed) {
+    if (typeof item === "string" && item.trim()) {
+      entries.push({ indexerId: item.trim() });
+    } else if (item && typeof item === "object") {
+      const id = item.indexer_id || item.indexer || item.id;
+      if (typeof id === "string" && id.trim()) {
+        const entry: { indexerId: string; error?: string } = {
+          indexerId: id.trim(),
+        };
+        if (typeof item.error === "string" && item.error.trim()) {
+          entry.error = item.error.trim();
+        }
+        entries.push(entry);
+      }
+    }
+  }
+  return entries;
 }
 
 export function useSearch({
   indexerSelection,
+  indexers = [],
   setResults,
   setLoading,
   setError,
   setInfo,
   getCachedResults,
+  setCachedResults,
   processBatch,
   addResultToBatch,
   cleanupBatches,
+  inactivityTimeoutMs = DEFAULT_SSE_INACTIVITY_TIMEOUT_MS,
 }: UseSearchProps) {
-  // Use the EventSource hook
-  const {
-    eventSourceRef,
-    timeoutIdRef,
-    closeEventSource,
-    setTimeoutId,
-    clearTimeoutId,
-    cleanupEventSource,
-  } = useEventSource();
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const searchIdRef = useRef<number>(0);
+  const accumulatedResultsRef = useRef<JackettSearchResult[]>([]);
+  const [indexerStatuses, setIndexerStatuses] = useState<
+    Record<string, IndexerSearchStatus>
+  >({});
 
-  // Function to fetch data from Jackett
-  const fetchDataJackett = (query: string): void => {
-    if (!query.trim()) return;
-
-    // Set loading state immediately for instant feedback
-    setLoading(true);
-    setError(null);
-    setInfo(null);
-    setResults([]);
-
-    // Clear any pending batches using the hook function
-    cleanupBatches();
-
-    // Create cache key that includes indexer selection
-    const cacheKey =
-      indexerSelection.searchMode === "all"
-        ? query
-        : `${query}-${indexerSelection.selectedIndexers.sort().join(",")}`;
-
-    // Check cache first
-    const cachedResults = getCachedResults(cacheKey);
-    if (cachedResults && cachedResults.length > 0) {
-      setResults(cachedResults);
-      setLoading(false);
-      return;
+  const abortActiveStream = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
     }
+  }, []);
 
-    // Clear any pending batches using the hook function
-    cleanupBatches();
+  const executeStream = useCallback(
+    async ({
+      query,
+      targetMode,
+      targetIndexers,
+      cacheKey,
+      mergeWithExisting,
+    }: {
+      query: string;
+      targetMode: "all" | "selected";
+      targetIndexers: string[];
+      cacheKey: string | null;
+      mergeWithExisting: boolean;
+    }) => {
+      abortActiveStream();
+      cleanupBatches();
 
-    // Close existing EventSource connection if it exists
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close();
-      eventSourceRef.current = null;
-    }
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const currentSearchId = ++searchIdRef.current;
 
-    const timeout = 60000; // 1 minute
+      if (!mergeWithExisting) {
+        accumulatedResultsRef.current = [];
+        setResults([]);
+      }
 
-    try {
-      // Build the search URL based on indexer selection
-      let searchUrl = `${import.meta.env.VITE_JACKETT_API_URL}/search?query=${encodeURIComponent(query)}`;
-      let useMultipleEndpoint = false;
+      setLoading(true);
+      setError(null);
 
-      // If specific indexers are selected and search mode is 'selected'
-      if (
-        indexerSelection.searchMode === "selected" &&
-        indexerSelection.selectedIndexers.length > 0
-      ) {
-        if (indexerSelection.selectedIndexers.length === 1) {
-          // Single indexer - use the existing single indexer endpoint
-          const indexerId = indexerSelection.selectedIndexers[0];
-          searchUrl = `${import.meta.env.VITE_JACKETT_API_URL}/search/${indexerId}?query=${encodeURIComponent(query)}`;
+      // Initialize per-indexer status entries
+      const initialIds =
+        targetMode === "selected" && targetIndexers.length > 0
+          ? targetIndexers
+          : indexers.map((idx) => idx.id);
+
+      setIndexerStatuses((prev) => {
+        const next: Record<string, IndexerSearchStatus> = mergeWithExisting
+          ? { ...prev }
+          : {};
+        for (const id of initialIds) {
+          next[id] = {
+            indexerId: id,
+            status: "pending",
+            resultCount: 0,
+          };
+        }
+        return next;
+      });
+
+      const baseUrl = getApiBaseUrl();
+      let searchUrl = `${baseUrl}/search?query=${encodeURIComponent(query)}`;
+      let method: "GET" | "POST" = "GET";
+      let body: unknown = undefined;
+
+      if (targetMode === "selected" && targetIndexers.length > 0) {
+        if (targetIndexers.length === 1) {
+          const singleId = targetIndexers[0];
+          searchUrl = `${baseUrl}/search/${encodeURIComponent(singleId!)}?query=${encodeURIComponent(query)}`;
         } else {
-          // Multiple indexers - use the new multiple endpoint
-          searchUrl = `${import.meta.env.VITE_JACKETT_API_URL}/search/multiple?query=${encodeURIComponent(query)}`;
-          useMultipleEndpoint = true;
+          searchUrl = `${baseUrl}/search/multiple?query=${encodeURIComponent(query)}`;
+          method = "POST";
+          body = { indexer_ids: targetIndexers };
         }
       }
 
-      if (useMultipleEndpoint) {
-        // For multiple indexers, we need to make a POST request with indexer_ids in the body
-        // Since EventSource doesn't support POST, we'll use fetch with streaming
-        const requestBody = {
-          indexer_ids: indexerSelection.selectedIndexers,
-        };
+      let completedCleanly = false;
+      let streamErrored = false;
+      const failedIndexerIds = new Set<string>();
 
-        // Show specific info for multiple indexer search
+      const handleFrame = (frame: SSEFrame) => {
+        if (currentSearchId !== searchIdRef.current) return;
+
+        const eventName = frame.event;
+        const rawData = frame.data;
+
+        if (eventName === "message" || eventName === "result") {
+          const trimmed = rawData.trim();
+          if (!trimmed || trimmed === "[DONE]") {
+            return;
+          }
+          try {
+            const parsed: unknown = JSON.parse(trimmed);
+            const normalized = normalizeSearchResult(parsed);
+            if (normalized) {
+              accumulatedResultsRef.current.push(normalized);
+              addResultToBatch(normalized);
+
+              if (normalized.IndexerId) {
+                setIndexerStatuses((prev) => {
+                  const existing = prev[normalized.IndexerId];
+                  const nextCount = (existing?.resultCount ?? 0) + 1;
+                  return {
+                    ...prev,
+                    [normalized.IndexerId]: {
+                      indexerId: normalized.IndexerId,
+                      status:
+                        existing?.status === "complete"
+                          ? "complete"
+                          : "pending",
+                      resultCount: nextCount,
+                    },
+                  };
+                });
+              }
+            }
+          } catch (jsonError) {
+            console.error("Failed to parse SSE result frame:", jsonError);
+          }
+          return;
+        }
+
+        if (eventName === "indexer_complete") {
+          const indexerId = rawData.trim();
+          if (indexerId) {
+            setIndexerStatuses((prev) => {
+              const existing = prev[indexerId];
+              const count = existing?.resultCount ?? 0;
+              return {
+                ...prev,
+                [indexerId]: {
+                  indexerId,
+                  status: count > 0 ? "complete" : "empty",
+                  resultCount: count,
+                },
+              };
+            });
+          }
+          return;
+        }
+
+        if (eventName === "indexer_error") {
+          const { indexerId, errorMessage } = parseIndexerErrorPayload(rawData);
+          if (indexerId) {
+            failedIndexerIds.add(indexerId);
+            setIndexerStatuses((prev) => {
+              const existing = prev[indexerId];
+              return {
+                ...prev,
+                [indexerId]: {
+                  indexerId,
+                  status: "failed",
+                  resultCount: existing?.resultCount ?? 0,
+                  error: errorMessage,
+                },
+              };
+            });
+          }
+          return;
+        }
+
+        if (eventName === "error") {
+          streamErrored = true;
+          const message = rawData.trim() || "An error occurred during search";
+          processBatch();
+          setError(message);
+          setLoading(false);
+          controller.abort();
+          return;
+        }
+
+        if (eventName === "search_complete" || eventName === "close") {
+          completedCleanly = true;
+
+          let summary: SearchCompleteSummary | null = null;
+          const trimmed = rawData.trim();
+          if (trimmed.startsWith("{")) {
+            try {
+              summary = JSON.parse(trimmed) as SearchCompleteSummary;
+            } catch {
+              // Ignore malformed/non-JSON summary payloads (e.g. legacy close)
+            }
+          }
+
+          if (summary) {
+            for (const entry of extractFailedEntries(summary)) {
+              failedIndexerIds.add(entry.indexerId);
+            }
+          }
+
+          setIndexerStatuses((prev) => {
+            const next: Record<string, IndexerSearchStatus> = { ...prev };
+
+            if (summary?.completed) {
+              for (const id of summary.completed) {
+                const existing = next[id];
+                const count = existing?.resultCount ?? 0;
+                next[id] = {
+                  indexerId: id,
+                  status: count > 0 ? "complete" : "empty",
+                  resultCount: count,
+                };
+              }
+            }
+
+            if (summary) {
+              for (const entry of extractFailedEntries(summary)) {
+                const existing = next[entry.indexerId];
+                next[entry.indexerId] = {
+                  indexerId: entry.indexerId,
+                  status: "failed",
+                  resultCount: existing?.resultCount ?? 0,
+                  error:
+                    entry.error ??
+                    existing?.error ??
+                    "Indexer failed to respond",
+                };
+              }
+
+              if (summary.indexer && summary.status) {
+                const existing = next[summary.indexer];
+                const count =
+                  existing?.resultCount ?? summary.results_count ?? 0;
+                if (summary.status === "failed" || summary.status === "error") {
+                  failedIndexerIds.add(summary.indexer);
+                  next[summary.indexer] = {
+                    indexerId: summary.indexer,
+                    status: "failed",
+                    resultCount: count,
+                    error:
+                      summary.message ??
+                      existing?.error ??
+                      "Indexer search failed",
+                  };
+                } else {
+                  next[summary.indexer] = {
+                    indexerId: summary.indexer,
+                    status: count > 0 ? "complete" : "empty",
+                    resultCount: count,
+                  };
+                }
+              }
+            }
+
+            // Reconcile any still-pending indexers as finished
+            for (const [id, entry] of Object.entries(next)) {
+              if (entry.status === "pending") {
+                next[id] = {
+                  indexerId: id,
+                  status: entry.resultCount > 0 ? "complete" : "empty",
+                  resultCount: entry.resultCount,
+                };
+              }
+            }
+
+            return next;
+          });
+
+          processBatch();
+          setLoading(false);
+
+          if (failedIndexerIds.size > 0) {
+            const failedList = Array.from(failedIndexerIds).join(", ");
+            setInfo(
+              `Search completed with ${failedIndexerIds.size} failed indexer${failedIndexerIds.size > 1 ? "s" : ""}: ${failedList}`
+            );
+          } else {
+            setInfo(null);
+            if (
+              !mergeWithExisting &&
+              cacheKey &&
+              accumulatedResultsRef.current.length > 0
+            ) {
+              setCachedResults(cacheKey, accumulatedResultsRef.current);
+            }
+          }
+
+          controller.abort();
+        }
+      };
+
+      try {
+        await streamSSE({
+          url: searchUrl,
+          method,
+          body,
+          signal: controller.signal,
+          inactivityTimeoutMs,
+          onEvent: handleFrame,
+        });
+
+        if (
+          currentSearchId === searchIdRef.current &&
+          !completedCleanly &&
+          !streamErrored &&
+          !controller.signal.aborted
+        ) {
+          processBatch();
+          setLoading(false);
+          setError(
+            "Search connection interrupted before completion. Please retry."
+          );
+        }
+      } catch (err) {
+        if (currentSearchId !== searchIdRef.current) {
+          return;
+        }
+
+        if (completedCleanly || streamErrored) {
+          return;
+        }
+
+        if (err instanceof SSETimeoutError) {
+          processBatch();
+          setLoading(false);
+          setInfo(err.message);
+          return;
+        }
+
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+
+        const errorMessage =
+          err instanceof Error ? err.message : "Error fetching search results";
+        console.error("Search stream error:", err);
+        processBatch();
+        setError(errorMessage);
+        setLoading(false);
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+      }
+    },
+    [
+      abortActiveStream,
+      addResultToBatch,
+      cleanupBatches,
+      inactivityTimeoutMs,
+      indexers,
+      processBatch,
+      setCachedResults,
+      setError,
+      setInfo,
+      setLoading,
+      setResults,
+    ]
+  );
+
+  // Function to fetch data from Jackett
+  const fetchDataJackett = useCallback(
+    (query: string): void => {
+      const trimmedQuery = query.trim();
+      if (!trimmedQuery) return;
+
+      // Always close any active stream and clear pending batches first
+      abortActiveStream();
+      cleanupBatches();
+
+      const useSelected =
+        indexerSelection.searchMode === "selected" &&
+        indexerSelection.selectedIndexers.length > 0;
+
+      // Sort a shallow copy so React state is never mutated in place
+      const cacheKey = useSelected
+        ? `${trimmedQuery}-${[...indexerSelection.selectedIndexers].sort().join(",")}`
+        : trimmedQuery;
+
+      setError(null);
+      setInfo(null);
+
+      // Check 5-minute client cache
+      const cachedResults = getCachedResults(cacheKey);
+      if (cachedResults && cachedResults.length > 0) {
+        accumulatedResultsRef.current = [...cachedResults];
+        setResults(cachedResults);
+        const cachedStatuses: Record<string, IndexerSearchStatus> = {};
+        for (const item of cachedResults) {
+          const existing = cachedStatuses[item.IndexerId];
+          cachedStatuses[item.IndexerId] = {
+            indexerId: item.IndexerId,
+            status: "complete",
+            resultCount: (existing?.resultCount ?? 0) + 1,
+          };
+        }
+        setIndexerStatuses(cachedStatuses);
+        setLoading(false);
+        return;
+      }
+
+      if (useSelected && indexerSelection.selectedIndexers.length > 1) {
         setInfo(
           `Searching ${indexerSelection.selectedIndexers.length} indexers: ${indexerSelection.selectedIndexers.join(", ")}...`
         );
-
-        // Use fetch with streaming instead of EventSource for POST requests
-        const controller = new AbortController();
-        eventSourceRef.current = {
-          close: () => controller.abort(),
-        } as EventSource;
-
-        // Set up timeout for the fetch request
-        const timeoutId = setTimeout(() => {
-          controller.abort();
-          setLoading(false);
-          setInfo("Search timed out after 1 minute");
-        }, timeout);
-
-        setTimeoutId(timeoutId);
-
-        fetch(searchUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-          },
-          body: JSON.stringify(requestBody),
-          signal: controller.signal,
-        })
-          .then(async (response) => {
-            if (!response.ok) {
-              throw new Error(`HTTP error! status: ${response.status}`);
-            }
-
-            if (!response.body) {
-              throw new Error("No response body");
-            }
-
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = "";
-
-            try {
-              while (true) {
-                const { done, value } = await reader.read();
-
-                if (done) {
-                  // Clear timeout since request completed successfully
-                  clearTimeoutId();
-
-                  // Process any remaining batch and cache results
-                  processBatch();
-
-                  // Note: The actual results are set by the batch processing hook
-                  // We just need to ensure the batch is processed before we finish
-
-                  setLoading(false);
-                  setInfo(null); // Clear the searching info message
-                  break;
-                }
-
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split("\n");
-                buffer = lines.pop() || ""; // Keep the last incomplete line in buffer
-
-                for (const line of lines) {
-                  if (line.startsWith("data: ")) {
-                    try {
-                      const jsonData = line.slice(6); // Remove 'data: ' prefix
-                      if (jsonData.trim() && jsonData !== "[DONE]") {
-                        const parsedResult: JackettSearchResult =
-                          JSON.parse(jsonData);
-                        addResultToBatch(parsedResult);
-                      }
-                    } catch (jsonError) {
-                      console.error(
-                        "JSON parsing error:",
-                        jsonError,
-                        "Data:",
-                        line
-                      );
-                    }
-                  }
-                }
-              }
-            } finally {
-              reader.releaseLock();
-            }
-          })
-          .catch((error) => {
-            if (error.name === "AbortError") {
-              return;
-            }
-
-            console.error("Fetch error:", error);
-            setError(`Error fetching data: ${error.message}`);
-            setLoading(false);
-
-            // Process any remaining batch before closing
-            processBatch();
-          });
-      } else {
-        // Use EventSource for GET requests (all indexers or single indexer)
-        const eventSource = new EventSource(searchUrl);
-        eventSourceRef.current = eventSource;
-
-        eventSource.onmessage = (event) => {
-          try {
-            const parsedResult: JackettSearchResult = JSON.parse(event.data);
-            addResultToBatch(parsedResult);
-          } catch (jsonError) {
-            console.error("JSON parsing error:", jsonError);
-          }
-        };
-
-        eventSource.onerror = (error) => {
-          console.error("EventSource error:", error);
-          eventSource.close();
-
-          // Process any remaining batch before closing
-          processBatch();
-
-          setLoading(false);
-          if (eventSourceRef.current === eventSource) {
-            eventSourceRef.current = null;
-          }
-        };
-
-        eventSource.addEventListener("close", () => {
-          processBatch();
-
-          setLoading(false);
-        });
-
-        // Set up timeout for the fetch request
-        const timeoutId = setTimeout(() => {
-          if (eventSourceRef.current) {
-            eventSourceRef.current.close();
-          }
-          setLoading(false);
-          setInfo("Search timed out after 1 minute");
-        }, timeout);
-
-        setTimeoutId(timeoutId);
       }
-    } catch (error) {
-      console.error("Error fetching data:", error);
-      setError("Error fetching data");
-      setLoading(false);
-    }
-  };
+
+      void executeStream({
+        query: trimmedQuery,
+        targetMode: useSelected ? "selected" : "all",
+        targetIndexers: useSelected
+          ? [...indexerSelection.selectedIndexers]
+          : [],
+        cacheKey,
+        mergeWithExisting: false,
+      });
+    },
+    [
+      abortActiveStream,
+      cleanupBatches,
+      executeStream,
+      getCachedResults,
+      indexerSelection,
+      setError,
+      setInfo,
+      setLoading,
+      setResults,
+    ]
+  );
+
+  const retryFailedIndexers = useCallback(
+    (query: string, failedIds: string[]): void => {
+      const trimmedQuery = query.trim();
+      if (!trimmedQuery || failedIds.length === 0) return;
+
+      setInfo(
+        `Retrying ${failedIds.length} failed indexer${failedIds.length > 1 ? "s" : ""}: ${failedIds.join(", ")}...`
+      );
+
+      void executeStream({
+        query: trimmedQuery,
+        targetMode: "selected",
+        targetIndexers: [...failedIds],
+        cacheKey: null,
+        mergeWithExisting: true,
+      });
+    },
+    [executeStream, setInfo]
+  );
 
   // Function to cancel ongoing search
-  const cancelSearch = (): void => {
-    // Close EventSource connection
-    closeEventSource();
-
-    // Clear the search timeout
-    clearTimeoutId();
-
-    // Clear any pending batches using the hook function
+  const cancelSearch = useCallback((): void => {
+    searchIdRef.current++;
+    abortActiveStream();
     cleanupBatches();
-
-    // Reset loading state
+    accumulatedResultsRef.current = [];
     setLoading(false);
     setInfo("Search cancelled by user");
-  };
+  }, [abortActiveStream, cleanupBatches, setInfo, setLoading]);
 
-  // Cleanup effect
-  const cleanupSearch = (): void => {
-    // Clean up any pending batches and timeouts on unmount
+  // Cleanup effect for unmount
+  const cleanupSearch = useCallback((): void => {
+    searchIdRef.current++;
+    abortActiveStream();
     cleanupBatches();
-    cleanupEventSource();
-  };
+    accumulatedResultsRef.current = [];
+  }, [abortActiveStream, cleanupBatches]);
 
   return {
     fetchDataJackett,
+    retryFailedIndexers,
     cancelSearch,
     cleanupSearch,
-    eventSourceRef,
-    timeoutIdRef,
+    indexerStatuses,
   };
 }

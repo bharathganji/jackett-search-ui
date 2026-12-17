@@ -1,6 +1,13 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 
-import { Check, ChevronDown, Globe, Search } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  Globe,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +25,7 @@ interface IndexerSelectorProps {
   error: string | null;
   selectionState: IndexerSelectionState;
   onSelectionChange: (state: IndexerSelectionState) => void;
-  onRefetch: () => void;
+  onRefetch: (refresh?: boolean) => void;
 }
 
 const sortGroups = (groups: Iterable<string>): string[] =>
@@ -39,7 +46,7 @@ const getIndexerGroups = (indexer: Indexer): string[] => {
   );
 };
 
-export function IndexerSelector({
+export const IndexerSelector = memo(function IndexerSelector({
   indexers,
   loading,
   error,
@@ -88,6 +95,7 @@ export function IndexerSelector({
     onSelectionChange({
       ...selectionState,
       selectedIndexers: newSelected,
+      searchMode: newSelected.length === 0 ? "all" : selectionState.searchMode,
     });
   };
 
@@ -119,6 +127,7 @@ export function IndexerSelector({
     onSelectionChange({
       ...selectionState,
       selectedIndexers: newSelected,
+      searchMode: newSelected.length === 0 ? "all" : selectionState.searchMode,
     });
   };
 
@@ -129,12 +138,12 @@ export function IndexerSelector({
     });
   };
 
-  if (loading) {
+  if (loading && indexers.length === 0) {
     return <LoadingState message="Loading indexers..." />;
   }
 
-  if (error) {
-    return <ErrorDisplay error={error} onRetry={onRefetch} />;
+  if (error && indexers.length === 0) {
+    return <ErrorDisplay error={error} onRetry={() => onRefetch(true)} />;
   }
 
   return (
@@ -149,29 +158,70 @@ export function IndexerSelector({
               Indexers ({indexers.length})
             </span>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setIsExpanded(!isExpanded)}
-            aria-expanded={isExpanded}
-            aria-label={
-              isExpanded
-                ? "Collapse indexer selection"
-                : "Expand indexer selection"
-            }
-            className="h-9 w-9 p-0 rounded-full hover:bg-primary/10 transition-colors focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <ChevronDown
-              className={`h-4 w-4 transition-transform duration-500 ${
-                isExpanded ? "rotate-180" : ""
-              }`}
-            />
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={loading}
+              onClick={() => onRefetch(true)}
+              aria-label="Refresh indexers"
+              title="Refresh indexers from Jackett"
+              className="h-9 w-9 p-0 rounded-full hover:bg-primary/10 transition-colors focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+              />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsExpanded(!isExpanded)}
+              aria-expanded={isExpanded}
+              aria-label={
+                isExpanded
+                  ? "Collapse indexer selection"
+                  : "Expand indexer selection"
+              }
+              className="h-9 w-9 p-0 rounded-full hover:bg-primary/10 transition-colors focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <ChevronDown
+                className={`h-4 w-4 transition-transform duration-500 ${
+                  isExpanded ? "rotate-180" : ""
+                }`}
+              />
+            </Button>
+          </div>
         </div>
+
+        {/* Inline refresh error banner while preserving previously loaded indexers */}
+        {error && indexers.length > 0 && (
+          <div
+            role="alert"
+            className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span className="truncate">{error}</span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onRefetch(true)}
+              className="h-7 px-2.5 text-xs shrink-0"
+            >
+              <RefreshCw className="h-3 w-3 mr-1" />
+              Retry
+            </Button>
+          </div>
+        )}
 
         {/* Search Mode Toggle */}
         <div className="flex gap-2">
           <Button
+            type="button"
             variant={
               selectionState.searchMode === "all" ? "default" : "outline"
             }
@@ -187,6 +237,7 @@ export function IndexerSelector({
             <span className="text-xs">All Indexers</span>
           </Button>
           <Button
+            type="button"
             variant={
               selectionState.searchMode === "selected" ? "default" : "outline"
             }
@@ -227,6 +278,7 @@ export function IndexerSelector({
               </div>
               <div className="flex gap-2">
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
                   onClick={handleSelectAll}
@@ -237,6 +289,7 @@ export function IndexerSelector({
                     : "All"}
                 </Button>
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
                   onClick={handleSelectNone}
@@ -407,4 +460,4 @@ export function IndexerSelector({
       </div>
     </Card>
   );
-}
+});

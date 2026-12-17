@@ -1,4 +1,3 @@
-```markdown
 # Jackett Search UI
 
 A modern, responsive React-based UI for searching torrents using Jackett with real-time streaming results, advanced filtering, and efficient caching.
@@ -9,17 +8,16 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 - **Modern UI**: Built with React 19, TypeScript, and Tailwind CSS
 - **Responsive Design**: Mobile-first design that works on all devices
 - **Advanced Filtering**: Filter results by size, seeders, and indexer
-- **Virtualized Results**: Efficient rendering of large result sets using TanStack Virtual
+- **Virtualized Results**: Efficient rendering of large result sets using react-virtuoso
 - **Dark/Light Theme**: Toggle between themes with next-themes
 - **Copy to Clipboard**: Easy copying of magnet links and source URLs
 - **Modern Components**: Built with shadcn/ui components
-```
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 
-- Node.js >= 18
+- Node.js >= 22.14.0
 - npm >= 9
 
 ### Installation
@@ -45,10 +43,12 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
    cp .env.example .env
    ```
 
-   Edit `.env` and add your Jackett API URL:
+   Edit `.env` and add your Jackett API URL (and optional Bearer auth token if your backend requires authentication):
 
    ```env
    VITE_JACKETT_API_URL=https://your-jackett-python-endpoint.com
+   # Optional:
+   # VITE_API_AUTH_TOKEN=your-bearer-token
    ```
 
    Replace `https://your-jackett-python-endpoint.com` with your actual Jackett Python API URL.
@@ -80,8 +80,11 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 - `npm run preview` - Preview production build
 - `npm run lint` - Run ESLint
 - `npm run lint:fix` - Fix ESLint issues
+- `npm run typecheck` - Run TypeScript typechecking (`tsc -b --noEmit`)
 - `npm run format` - Format code with Prettier
 - `npm run format:check` - Check code formatting
+- `npm run test` - Run Vitest in watch mode
+- `npm run test:run` - Run Vitest unit tests once
 - `npm run release` - Create a new release
 
 ## 🛠️ Tech Stack
@@ -102,7 +105,7 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 
 ### Performance & UX
 
-- **TanStack Virtual** - Virtualized scrolling for large lists
+- **react-virtuoso** - Virtualized scrolling for large lists
 - **Sonner** - Toast notifications
 - **Class Variance Authority** - Component variants
 
@@ -110,6 +113,7 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 
 - **ESLint** - Code linting
 - **Prettier** - Code formatting
+- **Vitest** - Unit and component testing
 - **Husky** - Git hooks
 - **Commitlint** - Conventional commits
 - **Standard Version** - Automated versioning
@@ -123,7 +127,7 @@ Contributions are welcome! Please follow these steps:
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
 3. Make your changes
-4. Run the linter and formatter (`npm run lint:fix && npm run format`)
+4. Run the linter, typecheck, formatter, and tests (`npm run lint && npm run typecheck && npm run format:check && npm run test:run`)
 5. Commit your changes using conventional commits
 6. Push to the branch (`git push origin feature/amazing-feature`)
 7. Open a Pull Request
@@ -131,8 +135,7 @@ Contributions are welcome! Please follow these steps:
 ### Development Guidelines
 
 - Follow the existing code style
-- Write meaningful commit messages using [Conventional Comm
-  ps://conventionalcommits.org/)
+- Write meaningful commit messages using [Conventional Commits](https://www.conventionalcommits.org/)
 - Add tests for new features
 - Update documentation as needed
 
