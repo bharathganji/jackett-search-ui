@@ -164,7 +164,13 @@ export const useJackettSearch = () => {
     facetFilters,
   };
 
-  const { addResultToBatch, processBatch, cleanupBatches } = useResultBatching({
+  const {
+    addResultToBatch,
+    processBatch,
+    cleanupBatches,
+    getGroupedResults,
+    seedGroupedResults,
+  } = useResultBatching({
     setResults,
   });
 
@@ -186,6 +192,8 @@ export const useJackettSearch = () => {
     processBatch,
     addResultToBatch,
     cleanupBatches,
+    getGroupedResults,
+    seedGroupedResults,
   });
 
   const buildUrlState = useCallback(

@@ -2,6 +2,7 @@ import Fuse from "fuse.js";
 
 import type {
   JackettSearchResult,
+  SizePreset,
   StructuredFacetFilters,
 } from "../types/search";
 import { getResultMirrors } from "./mirrorGrouping";
@@ -17,7 +18,9 @@ export {
   normalizeSearchResult,
 } from "./resultNormalizer";
 export {
+  createIncrementalMirrorGrouper,
   getResultMirrors,
+  IncrementalMirrorGrouper,
   mergeGroupedResults,
   promoteMatchingMirror,
   rankMirrors,
@@ -146,6 +149,10 @@ let fuseBuildCount = 0;
 let lastSearchFilter: string | null = null;
 let lastSearchTerms: ProcessedTerm[] = [];
 let lastScoredMatches: JackettSearchResult[] = [];
+let lastScoredSourceMap = new WeakMap<
+  JackettSearchResult,
+  JackettSearchResult
+>();
 let lastUsedFallback = false;
 
 let lastEmptyFilterSnapshot: JackettSearchResult[] = [];
@@ -199,28 +206,55 @@ function scoreFallbackItems(
     const score = terms.length > 0 ? matchedCount / terms.length : 0;
     const relevance = score > 0 ? calculateRelevance(r, terms, 1 - score) : 0;
     if (relevance > 0.1) {
-      matched.push({
+      const scoredItem: JackettSearchResult = {
         ...r,
         Relevance: relevance,
-      });
+      };
+      lastScoredSourceMap.set(scoredItem, r);
+      matched.push(scoredItem);
     }
   }
   return matched;
 }
 
-function isAppendOnlyExtension(
+interface ArrayDelta {
+  replacedIndices: number[];
+  appendStart: number;
+}
+
+/**
+ * Analyzes the difference between a previous snapshot and the next array.
+ * Returns a delta descriptor if `next` is an append-only extension or has sparse
+ * in-place replacements (e.g., incremental mirror grouping updating a subset of groups),
+ * or `null` when a full rebuild is required (empty previous, shrunk array, or non-sparse replacement).
+ */
+function analyzeArrayDelta(
   prev: JackettSearchResult[],
   next: JackettSearchResult[]
-): boolean {
+): ArrayDelta | null {
   if (prev.length === 0 || next.length < prev.length) {
-    return false;
+    return null;
   }
+
+  const maxSparseReplacements = Math.floor(prev.length * 0.5);
+  const replacedIndices: number[] = [];
+
   for (let i = 0; i < prev.length; i++) {
     if (prev[i] !== next[i]) {
-      return false;
+      replacedIndices.push(i);
+      if (
+        replacedIndices.length >= prev.length ||
+        replacedIndices.length > maxSparseReplacements
+      ) {
+        return null;
+      }
     }
   }
-  return true;
+
+  return {
+    replacedIndices,
+    appendStart: prev.length,
+  };
 }
 
 /**
@@ -233,6 +267,7 @@ export function resetFuseCache(): void {
   lastSearchFilter = null;
   lastSearchTerms = [];
   lastScoredMatches = [];
+  lastScoredSourceMap = new WeakMap<JackettSearchResult, JackettSearchResult>();
   lastUsedFallback = false;
   lastEmptyFilterSnapshot = [];
   lastEmptyFilterScoring = null;
@@ -333,14 +368,30 @@ export function advancedFuzzySearch(
 
   // 1. If no positive in-table filter is active, do NOT fuzzy-prune; only apply `-term` exclusions if any!
   if (!positiveQuery) {
-    if (
-      lastEmptyFilterScoring === cleanScoring &&
-      isAppendOnlyExtension(lastEmptyFilterSnapshot, results)
-    ) {
-      const start = lastEmptyFilterSnapshot.length;
-      if (start < results.length) {
-        const terms = lastEmptyFilterTerms;
-        for (let i = start; i < results.length; i++) {
+    const emptyDelta =
+      lastEmptyFilterScoring === cleanScoring
+        ? analyzeArrayDelta(lastEmptyFilterSnapshot, results)
+        : null;
+
+    if (emptyDelta) {
+      const terms = lastEmptyFilterTerms;
+      const { replacedIndices, appendStart } = emptyDelta;
+
+      for (let i = 0; i < replacedIndices.length; i++) {
+        const idx = replacedIndices[i]!;
+        const r = results[idx];
+        if (!r) continue;
+        lastEmptyFilterSnapshot[idx] = r;
+        lastEmptyFilterScored[idx] = {
+          ...r,
+          Relevance: cleanScoring
+            ? calculateRelevance(r, terms, 1)
+            : Math.min(1, (Number(r.Seeders) || 0) / 1000),
+        };
+      }
+
+      if (appendStart < results.length) {
+        for (let i = appendStart; i < results.length; i++) {
           const r = results[i];
           if (!r) continue;
           lastEmptyFilterSnapshot.push(r);
@@ -371,45 +422,99 @@ export function advancedFuzzySearch(
   }
 
   // 2. An explicit positive filter IS active -> filter results using Fuse.js
-  const isAppendOnly =
-    lastFuseInstance !== null &&
-    isAppendOnlyExtension(lastFuseSnapshot, results);
+  const fuseDelta =
+    lastFuseInstance !== null
+      ? analyzeArrayDelta(lastFuseSnapshot, results)
+      : null;
 
-  if (isAppendOnly && lastFuseInstance) {
-    const start = lastFuseSnapshot.length;
-    const newItems = results.slice(start);
-    for (let i = 0; i < newItems.length; i++) {
-      const item = newItems[i];
+  if (fuseDelta && lastFuseInstance) {
+    const { replacedIndices, appendStart } = fuseDelta;
+    const replacedOldSet =
+      replacedIndices.length > 0 ? new Set<JackettSearchResult>() : null;
+    const changedItems: JackettSearchResult[] = [];
+
+    if (replacedOldSet) {
+      for (let i = 0; i < replacedIndices.length; i++) {
+        const idx = replacedIndices[i]!;
+        const oldItem = lastFuseSnapshot[idx];
+        const nextItem = results[idx];
+        if (oldItem) {
+          replacedOldSet.add(oldItem);
+        }
+        if (nextItem) {
+          lastFuseSnapshot[idx] = nextItem;
+          changedItems.push(nextItem);
+        }
+      }
+      lastFuseInstance.remove((doc) => replacedOldSet.has(doc));
+    }
+
+    for (let i = appendStart; i < results.length; i++) {
+      const item = results[i];
+      if (item) {
+        lastFuseSnapshot.push(item);
+        changedItems.push(item);
+      }
+    }
+
+    for (let i = 0; i < changedItems.length; i++) {
+      const item = changedItems[i];
       if (item) {
         lastFuseInstance.add(item);
-        lastFuseSnapshot.push(item);
       }
     }
 
     // Delta-only scoring when positive filter query is unchanged
     if (lastSearchFilter === positiveQuery) {
-      if (newItems.length > 0) {
-        const deltaFuse = new Fuse([...newItems], FUSE_OPTIONS);
-        const deltaFuseResults = deltaFuse.search(positiveQuery);
+      if (changedItems.length > 0 || replacedOldSet) {
+        let survivingMatches = lastScoredMatches;
+        if (replacedOldSet) {
+          survivingMatches = lastScoredMatches.filter((entry) => {
+            const source = lastScoredSourceMap.get(entry);
+            return !source || !replacedOldSet.has(source);
+          });
+        }
+
+        const deltaFuse =
+          changedItems.length > 0
+            ? new Fuse([...changedItems], FUSE_OPTIONS)
+            : null;
+        const deltaFuseResults = deltaFuse
+          ? deltaFuse.search(positiveQuery)
+          : [];
 
         if (deltaFuseResults.length > 0) {
-          const deltaScored = deltaFuseResults.map((fr) => ({
-            ...fr.item,
-            Relevance: calculateRelevance(fr.item, lastSearchTerms, fr.score),
-          }));
+          const deltaScored = deltaFuseResults.map((fr) => {
+            const scoredItem: JackettSearchResult = {
+              ...fr.item,
+              Relevance: calculateRelevance(fr.item, lastSearchTerms, fr.score),
+            };
+            lastScoredSourceMap.set(scoredItem, fr.item);
+            return scoredItem;
+          });
 
           if (lastUsedFallback) {
             // Transition from fallback to Fuse matches: discard prior fallback matches
             lastUsedFallback = false;
             lastScoredMatches = deltaScored;
           } else {
-            lastScoredMatches = [...lastScoredMatches, ...deltaScored];
+            lastScoredMatches = [...survivingMatches, ...deltaScored];
           }
         } else if (lastUsedFallback) {
-          const deltaFallback = scoreFallbackItems(newItems, lastSearchTerms);
-          if (deltaFallback.length > 0) {
-            lastScoredMatches = [...lastScoredMatches, ...deltaFallback];
-          }
+          const deltaFallback = scoreFallbackItems(
+            changedItems,
+            lastSearchTerms
+          );
+          lastScoredMatches =
+            deltaFallback.length > 0
+              ? [...survivingMatches, ...deltaFallback]
+              : survivingMatches;
+        } else if (survivingMatches.length === 0 && replacedOldSet) {
+          // All previous Fuse matches were replaced by non-matching items -> recompute fallback
+          lastUsedFallback = true;
+          lastScoredMatches = scoreFallbackItems(results, lastSearchTerms);
+        } else {
+          lastScoredMatches = survivingMatches;
         }
       }
 
@@ -421,7 +526,7 @@ export function advancedFuzzySearch(
           );
     }
 
-    // Filter changed on append-only dataset: reuse existing Fuse instance without rebuild
+    // Filter changed on incremental dataset: reuse existing Fuse instance without rebuild
     const terms = compileTerms(positiveQuery);
     const fuseResults = lastFuseInstance.search(positiveQuery);
     lastSearchFilter = positiveQuery;
@@ -429,10 +534,14 @@ export function advancedFuzzySearch(
 
     if (fuseResults.length > 0) {
       lastUsedFallback = false;
-      lastScoredMatches = fuseResults.map((fr) => ({
-        ...fr.item,
-        Relevance: calculateRelevance(fr.item, terms, fr.score),
-      }));
+      lastScoredMatches = fuseResults.map((fr) => {
+        const scoredItem: JackettSearchResult = {
+          ...fr.item,
+          Relevance: calculateRelevance(fr.item, terms, fr.score),
+        };
+        lastScoredSourceMap.set(scoredItem, fr.item);
+        return scoredItem;
+      });
     } else {
       lastUsedFallback = true;
       lastScoredMatches = scoreFallbackItems(results, terms);
@@ -459,10 +568,14 @@ export function advancedFuzzySearch(
 
   if (fuseResults.length > 0) {
     lastUsedFallback = false;
-    lastScoredMatches = fuseResults.map((fr) => ({
-      ...fr.item,
-      Relevance: calculateRelevance(fr.item, terms, fr.score),
-    }));
+    lastScoredMatches = fuseResults.map((fr) => {
+      const scoredItem: JackettSearchResult = {
+        ...fr.item,
+        Relevance: calculateRelevance(fr.item, terms, fr.score),
+      };
+      lastScoredSourceMap.set(scoredItem, fr.item);
+      return scoredItem;
+    });
   } else {
     lastUsedFallback = true;
     lastScoredMatches = scoreFallbackItems(results, terms);
@@ -580,6 +693,93 @@ export function getEffectiveResultYear(
   return null;
 }
 
+const QUALITY_KEYS = ["2160p", "1080p", "720p"] as const;
+const CODEC_KEYS = ["HEVC", "x264", "REMUX"] as const;
+
+export interface CachedFacetMetadata {
+  seeders: number;
+  bytes: number;
+  sizePreset: SizePreset;
+  year: number | null;
+  qualities: ReadonlySet<string>;
+  codecs: ReadonlySet<string>;
+  source: string | null;
+  hdr: readonly string[];
+  hasFreeleech: boolean;
+}
+
+const facetMetadataCache = new WeakMap<
+  JackettSearchResult,
+  CachedFacetMetadata
+>();
+
+/**
+ * Computes and caches per-result structured facet attributes in a WeakMap keyed by
+ * result object identity. Preserves exact QUALITY_PATTERNS and CODEC_PATTERNS rules
+ * (including REMUX in codecs and 1080p without 1080i drift).
+ */
+export function getResultFacetMetadata(
+  result: JackettSearchResult
+): CachedFacetMetadata {
+  const cached = facetMetadataCache.get(result);
+  if (cached) {
+    return cached;
+  }
+
+  const seeders = Number(result.Seeders) || 0;
+  const bytes = parseSizeBytes(result.Size);
+  const sizePreset: SizePreset =
+    bytes < 2 * BYTES_PER_GB
+      ? "lt2"
+      : bytes <= 10 * BYTES_PER_GB
+        ? "2to10"
+        : "gt10";
+
+  const qualities = new Set<string>();
+  for (let i = 0; i < QUALITY_KEYS.length; i++) {
+    const key = QUALITY_KEYS[i]!;
+    const pattern = QUALITY_PATTERNS[key];
+    if (pattern && pattern.test(result.Title)) {
+      qualities.add(key);
+    }
+  }
+
+  const codecs = new Set<string>();
+  for (let i = 0; i < CODEC_KEYS.length; i++) {
+    const key = CODEC_KEYS[i]!;
+    const pattern = CODEC_PATTERNS[key];
+    if (pattern && pattern.test(result.Title)) {
+      codecs.add(key);
+    }
+  }
+
+  const parsed = getParsedRelease(result);
+  const year = getEffectiveResultYear(result);
+  const mirrors = getResultMirrors(result);
+  let hasFreeleech = false;
+  for (let i = 0; i < mirrors.length; i++) {
+    if (mirrors[i]?.DownloadVolumeFactor === 0) {
+      hasFreeleech = true;
+      break;
+    }
+  }
+
+  const metadata: CachedFacetMetadata = {
+    seeders,
+    bytes,
+    sizePreset,
+    year,
+    qualities,
+    codecs,
+    source: parsed.source,
+    hdr: parsed.hdr,
+    hasFreeleech,
+  };
+
+  facetMetadataCache.set(result, metadata);
+  return metadata;
+}
+
 /**
  * Evaluates structured facet filters against a single result.
  */
@@ -587,81 +787,71 @@ export function matchesStructuredFacets(
   result: JackettSearchResult,
   facets: StructuredFacetFilters
 ): boolean {
-  const seeders = Number(result.Seeders) || 0;
+  const meta = getResultFacetMetadata(result);
 
-  if (facets.hideDead && seeders <= 0) {
+  if (facets.hideDead && meta.seeders <= 0) {
     return false;
   }
 
-  if (facets.minSeeders !== null && seeders < facets.minSeeders) {
+  if (facets.minSeeders !== null && meta.seeders < facets.minSeeders) {
     return false;
   }
 
-  if (facets.sizePreset !== null) {
-    const bytes = parseSizeBytes(result.Size);
-    if (facets.sizePreset === "lt2" && bytes >= 2 * BYTES_PER_GB) {
-      return false;
-    }
-    if (
-      facets.sizePreset === "2to10" &&
-      (bytes < 2 * BYTES_PER_GB || bytes > 10 * BYTES_PER_GB)
-    ) {
-      return false;
-    }
-    if (facets.sizePreset === "gt10" && bytes <= 10 * BYTES_PER_GB) {
-      return false;
-    }
+  if (facets.sizePreset !== null && meta.sizePreset !== facets.sizePreset) {
+    return false;
   }
 
   if (facets.qualities.length > 0) {
-    const matchesAnyQuality = facets.qualities.some((q) => {
-      const pattern = QUALITY_PATTERNS[q];
-      return pattern ? pattern.test(result.Title) : false;
-    });
+    let matchesAnyQuality = false;
+    for (let i = 0; i < facets.qualities.length; i++) {
+      if (meta.qualities.has(facets.qualities[i]!)) {
+        matchesAnyQuality = true;
+        break;
+      }
+    }
     if (!matchesAnyQuality) {
       return false;
     }
   }
 
   if (facets.codecs.length > 0) {
-    const matchesAnyCodec = facets.codecs.some((c) => {
-      const pattern = CODEC_PATTERNS[c];
-      return pattern ? pattern.test(result.Title) : false;
-    });
+    let matchesAnyCodec = false;
+    for (let i = 0; i < facets.codecs.length; i++) {
+      if (meta.codecs.has(facets.codecs[i]!)) {
+        matchesAnyCodec = true;
+        break;
+      }
+    }
     if (!matchesAnyCodec) {
       return false;
     }
   }
 
   if (facets.sources && facets.sources.length > 0) {
-    const parsed = getParsedRelease(result);
-    if (!parsed.source || !facets.sources.includes(parsed.source)) {
+    if (!meta.source || !facets.sources.includes(meta.source)) {
       return false;
     }
   }
 
   if (facets.hdr && facets.hdr.length > 0) {
-    const parsed = getParsedRelease(result);
-    const matchesAnyHdr = facets.hdr.some((h) => parsed.hdr.includes(h));
+    let matchesAnyHdr = false;
+    for (let i = 0; i < facets.hdr.length; i++) {
+      if (meta.hdr.includes(facets.hdr[i]!)) {
+        matchesAnyHdr = true;
+        break;
+      }
+    }
     if (!matchesAnyHdr) {
       return false;
     }
   }
 
-  if (facets.year !== null) {
-    const resultYear = getEffectiveResultYear(result);
-    if (resultYear !== facets.year) {
-      return false;
-    }
+  if (facets.year !== null && meta.year !== facets.year) {
+    return false;
   }
 
-  if (facets.freeleechOnly) {
-    const hasFreeleechMirror = getResultMirrors(result).some(
-      (mirror) => mirror.DownloadVolumeFactor === 0
-    );
-    if (!hasFreeleechMirror) {
-      return false;
-    }
+  if (facets.freeleechOnly && !meta.hasFreeleech) {
+    return false;
   }
 
   return true;

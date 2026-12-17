@@ -2,7 +2,10 @@ import { useCallback, useRef } from "react";
 
 import type { JackettSearchResult } from "@/types/search";
 
-import { mergeGroupedResults } from "../lib/mirrorGrouping";
+import {
+  type IncrementalMirrorGrouper,
+  createIncrementalMirrorGrouper,
+} from "../lib/mirrorGrouping";
 import {
   filterValidSearchResults,
   isValidSearchResult,
@@ -12,6 +15,10 @@ interface UseResultBatchingProps {
   setResults: (
     updater: (prevResults: JackettSearchResult[]) => JackettSearchResult[]
   ) => void;
+}
+
+export interface CleanupBatchesOptions {
+  preserveGrouped?: boolean;
 }
 
 function getAdaptiveBatchThresholds(accumulatedCount: number): {
@@ -36,6 +43,14 @@ export function useResultBatching({ setResults }: UseResultBatchingProps) {
   const batchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const processingBatchRef = useRef<boolean>(false);
   const accumulatedCountRef = useRef<number>(0);
+  const grouperRef = useRef<IncrementalMirrorGrouper | null>(null);
+
+  const getGrouper = useCallback((): IncrementalMirrorGrouper => {
+    if (!grouperRef.current) {
+      grouperRef.current = createIncrementalMirrorGrouper();
+    }
+    return grouperRef.current;
+  }, []);
 
   // Optimized batch processing function with race condition protection
   const processBatch = useCallback(() => {
@@ -55,13 +70,12 @@ export function useResultBatching({ setResults }: UseResultBatchingProps) {
     const validBatchResults = filterValidSearchResults(batchToProcess);
     if (validBatchResults.length > 0) {
       accumulatedCountRef.current += validBatchResults.length;
-      setResults((prevResults) =>
-        mergeGroupedResults(prevResults, validBatchResults)
-      );
+      const nextGrouped = getGrouper().addBatch(validBatchResults);
+      setResults(() => nextGrouped);
     }
 
     processingBatchRef.current = false;
-  }, [setResults]);
+  }, [getGrouper, setResults]);
 
   // Add result to batch with adaptive batch sizing and debouncing
   const addResultToBatch = useCallback(
@@ -92,21 +106,43 @@ export function useResultBatching({ setResults }: UseResultBatchingProps) {
     [processBatch]
   );
 
+  // Seed incremental grouper from an existing grouped results snapshot (e.g. cache hit or retry)
+  const seedGroupedResults = useCallback(
+    (existing: JackettSearchResult[]) => {
+      getGrouper().reset(existing);
+      accumulatedCountRef.current = existing.length;
+    },
+    [getGrouper]
+  );
+
+  // Return the current grouped snapshot without re-grouping
+  const getGroupedResults = useCallback((): JackettSearchResult[] => {
+    return getGrouper().getSnapshot();
+  }, [getGrouper]);
+
   // Cleanup function for batches
-  const cleanupBatches = useCallback(() => {
-    batchRef.current = [];
-    accumulatedCountRef.current = 0;
-    processingBatchRef.current = false;
-    if (batchTimeoutRef.current) {
-      clearTimeout(batchTimeoutRef.current);
-      batchTimeoutRef.current = null;
-    }
-  }, []);
+  const cleanupBatches = useCallback(
+    (options?: CleanupBatchesOptions) => {
+      batchRef.current = [];
+      processingBatchRef.current = false;
+      if (batchTimeoutRef.current) {
+        clearTimeout(batchTimeoutRef.current);
+        batchTimeoutRef.current = null;
+      }
+      if (!options?.preserveGrouped) {
+        accumulatedCountRef.current = 0;
+        getGrouper().reset();
+      }
+    },
+    [getGrouper]
+  );
 
   return {
     addResultToBatch,
     processBatch,
     cleanupBatches,
+    seedGroupedResults,
+    getGroupedResults,
     batchRef,
     batchTimeoutRef,
     processingBatchRef,

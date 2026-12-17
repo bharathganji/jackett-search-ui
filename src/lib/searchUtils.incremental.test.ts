@@ -4,7 +4,9 @@ import type { JackettSearchResult } from "@/types/search";
 
 import {
   advancedFuzzySearch,
+  createIncrementalMirrorGrouper,
   getFuseBuildCount,
+  getResultFacetMetadata,
   normalizeSearchResult,
   resetFuseCache,
 } from "./searchUtils";
@@ -216,5 +218,118 @@ describe("advancedFuzzySearch incremental indexing and Year handling", () => {
     expect(outFedora[1]?.Relevance).toBeGreaterThan(
       outFedora[0]?.Relevance ?? 0
     );
+  });
+
+  it("streams 28 adaptive batches with incremental mirror grouping and keeps Fuse rebuild count at 1", () => {
+    const grouper = createIncrementalMirrorGrouper();
+    const totalRaw = 2000;
+    const rawItems: JackettSearchResult[] = [];
+
+    // 25% mirror rate, 30% hashless
+    for (let i = 0; i < totalRaw; i++) {
+      const isMirror = i >= 200 && i % 4 === 0;
+      const baseId = isMirror ? i - 100 : i;
+      const isHashless = baseId % 10 < 3;
+      const res = baseId % 2 === 0 ? "1080p" : "2160p";
+      rawItems.push(
+        makeResult(i, {
+          Title: `Movie Title ${baseId} 2024 ${res} BluRay x265-GRP`,
+          InfoHash: isHashless ? null : `hash-${baseId}`,
+          IndexerId: isMirror ? "tracker-b" : "tracker-a",
+          Seeders: isMirror ? 250 + (i % 50) : 50 + (i % 50),
+          Size: 4_000_000_000,
+          Link: `magnet:?xt=urn:btih:${baseId}-${isMirror ? "b" : "a"}`,
+        })
+      );
+    }
+
+    // Adaptive batch sizes matching useResultBatching: 10, 25, 50, 100
+    const batchSizes: number[] = [];
+    let acc = 0;
+    while (acc < totalRaw) {
+      const size = acc < 10 ? 10 : acc < 100 ? 25 : acc < 500 ? 50 : 100;
+      batchSizes.push(Math.min(size, totalRaw - acc));
+      acc += size;
+    }
+    expect(batchSizes).toHaveLength(28);
+
+    let offset = 0;
+    let prevSnapshot: JackettSearchResult[] = [];
+    let lastOut: JackettSearchResult[] = [];
+
+    for (const size of batchSizes) {
+      const slice = rawItems.slice(offset, offset + size);
+      offset += size;
+      const nextSnapshot = grouper.addBatch(slice);
+
+      // Verify all untouched groups kept identical object references
+      for (let j = 0; j < prevSnapshot.length; j++) {
+        const prevItem = prevSnapshot[j]!;
+        const nextItem = nextSnapshot[j]!;
+        if (
+          (prevItem.mirrors?.length ?? 1) === (nextItem.mirrors?.length ?? 1)
+        ) {
+          expect(nextItem).toBe(prevItem);
+        }
+      }
+
+      prevSnapshot = nextSnapshot;
+      lastOut = advancedFuzzySearch(nextSnapshot, "1080p", "movie");
+    }
+
+    expect(getFuseBuildCount()).toBe(1);
+
+    // Compare against fresh full search on the final snapshot
+    resetFuseCache();
+    const freshOut = advancedFuzzySearch(prevSnapshot, "1080p", "movie");
+    expect(lastOut).toHaveLength(freshOut.length);
+    expect(lastOut.map((r) => r.Title)).toEqual(freshOut.map((r) => r.Title));
+  });
+
+  it("handles sparse in-place replacements in both positive-filter and empty-filter paths", () => {
+    const item1 = makeResult(1, { Title: "Alpha 1080p x265", Seeders: 20 });
+    const item2 = makeResult(2, { Title: "Beta 720p x264", Seeders: 30 });
+    const item3 = makeResult(3, { Title: "Gamma 1080p x265", Seeders: 40 });
+    const batch1 = [item1, item2, item3];
+
+    // Empty-filter path
+    const empty1 = advancedFuzzySearch(batch1, "", "alpha", { skipSort: true });
+    expect(empty1).toHaveLength(3);
+
+    const item1Updated = { ...item1, Seeders: 900 };
+    const batch2 = [item1Updated, item2, item3, makeResult(4)];
+    const empty2 = advancedFuzzySearch(batch2, "", "alpha", { skipSort: true });
+    expect(empty2).toHaveLength(4);
+    expect(empty2[0]?.Seeders).toBe(900);
+    expect(empty2[0]?.Relevance).toBeGreaterThan(empty1[0]?.Relevance ?? 0);
+
+    // Positive-filter Fuse path
+    resetFuseCache();
+    const fuse1 = advancedFuzzySearch(batch1, "1080p");
+    expect(getFuseBuildCount()).toBe(1);
+    expect(fuse1).toHaveLength(2);
+
+    const fuse2 = advancedFuzzySearch(batch2, "1080p");
+    expect(getFuseBuildCount()).toBe(1);
+    expect(fuse2).toHaveLength(3);
+    expect(fuse2.find((r) => r.InfoHash === "hash-1")?.Seeders).toBe(900);
+  });
+
+  it("caches facet metadata per object reference and preserves exact QUALITY_PATTERNS and CODEC_PATTERNS", () => {
+    const interlaced = makeResult(1, {
+      Title: "Concert.2023.1080i.BluRay.REMUX.AVC-GRP",
+      Size: 15 * 1024 ** 3,
+      Seeders: 25,
+    });
+    const meta1 = getResultFacetMetadata(interlaced);
+    const meta2 = getResultFacetMetadata(interlaced);
+
+    expect(meta2).toBe(meta1);
+    // 1080i must NOT match 1080p quality pattern
+    expect(meta1.qualities.has("1080p")).toBe(false);
+    // REMUX must match CODEC_PATTERNS
+    expect(meta1.codecs.has("REMUX")).toBe(true);
+    expect(meta1.codecs.has("x264")).toBe(true);
+    expect(meta1.sizePreset).toBe("gt10");
   });
 });

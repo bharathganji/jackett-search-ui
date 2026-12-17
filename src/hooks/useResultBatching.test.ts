@@ -83,4 +83,96 @@ describe("useResultBatching", () => {
     expect(setResults).toHaveBeenCalledTimes(1);
     expect(results).toHaveLength(10);
   });
+
+  it("preserves exact object references for untouched groups across batches and exposes grouped snapshot", () => {
+    vi.useFakeTimers();
+    let results: JackettSearchResult[] = [];
+    const setResults = vi.fn(
+      (updater: (prev: JackettSearchResult[]) => JackettSearchResult[]) => {
+        results = updater(results);
+      }
+    );
+
+    const { result } = renderHook(() => useResultBatching({ setResults }));
+
+    // Batch 1: 2 multi-mirror groups + 1 single group
+    act(() => {
+      result.current.addResultToBatch(makeResult(1));
+      result.current.addResultToBatch({
+        ...makeResult(1),
+        IndexerId: "tracker-b",
+        Seeders: 99,
+        Link: "magnet:?xt=urn:btih:1-b",
+      });
+      result.current.addResultToBatch(makeResult(2));
+      result.current.processBatch();
+    });
+
+    expect(results).toHaveLength(2);
+    const snapshot1 = results;
+    expect(result.current.getGroupedResults()).toBe(snapshot1);
+
+    // Batch 2: adds a new group (3) and a mirror to group 2, leaving group 1 untouched
+    act(() => {
+      result.current.addResultToBatch({
+        ...makeResult(2),
+        IndexerId: "tracker-c",
+        Seeders: 200,
+        Link: "magnet:?xt=urn:btih:2-c",
+      });
+      result.current.addResultToBatch(makeResult(3));
+      result.current.processBatch();
+    });
+
+    expect(results).toHaveLength(3);
+    // Untouched multi-mirror group 0 keeps identical object reference
+    expect(results[0]).toBe(snapshot1[0]);
+    // Modified group 1 gets a new object reference without mutating snapshot1[1]
+    expect(results[1]).not.toBe(snapshot1[1]);
+    expect(results[1]?.mirrors).toHaveLength(2);
+    expect(snapshot1[1]?.mirrors).toBeUndefined();
+    expect(result.current.getGroupedResults()).toBe(results);
+  });
+
+  it("preserves grouped state when cleanupBatches is called with preserveGrouped and supports seedGroupedResults", () => {
+    let results: JackettSearchResult[] = [];
+    const setResults = vi.fn(
+      (updater: (prev: JackettSearchResult[]) => JackettSearchResult[]) => {
+        results = updater(results);
+      }
+    );
+
+    const { result } = renderHook(() => useResultBatching({ setResults }));
+
+    act(() => {
+      result.current.addResultToBatch(makeResult(1));
+      result.current.processBatch();
+    });
+
+    const firstSnapshot = results;
+    expect(firstSnapshot).toHaveLength(1);
+
+    // Retry cleanup preserves grouped state
+    act(() => {
+      result.current.cleanupBatches({ preserveGrouped: true });
+      result.current.addResultToBatch({
+        ...makeResult(1),
+        IndexerId: "retry-tracker",
+        Seeders: 500,
+        Link: "magnet:?xt=urn:btih:1-retry",
+      });
+      result.current.processBatch();
+    });
+
+    expect(results).toHaveLength(1);
+    expect(results[0]?.IndexerId).toBe("retry-tracker");
+    expect(results[0]?.mirrors).toHaveLength(2);
+
+    // Seed from an external snapshot (e.g. cache hit)
+    const seeded = [makeResult(10)];
+    act(() => {
+      result.current.seedGroupedResults(seeded);
+    });
+    expect(result.current.getGroupedResults()).toEqual(seeded);
+  });
 });

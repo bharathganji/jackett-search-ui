@@ -28,7 +28,9 @@ interface UseSearchProps {
   setCachedResults: (cacheKey: string, results: JackettSearchResult[]) => void;
   processBatch: () => void;
   addResultToBatch: (result: JackettSearchResult) => void;
-  cleanupBatches: () => void;
+  cleanupBatches: (options?: { preserveGrouped?: boolean }) => void;
+  getGroupedResults?: () => JackettSearchResult[];
+  seedGroupedResults?: (results: JackettSearchResult[]) => void;
   inactivityTimeoutMs?: number;
 }
 
@@ -127,6 +129,8 @@ export function useSearch({
   processBatch,
   addResultToBatch,
   cleanupBatches,
+  getGroupedResults,
+  seedGroupedResults,
   inactivityTimeoutMs = DEFAULT_SSE_INACTIVITY_TIMEOUT_MS,
 }: UseSearchProps) {
   const { announcePolite, announceAssertive } = useAnnouncer();
@@ -198,7 +202,11 @@ export function useSearch({
       mergeWithExisting: boolean;
     }) => {
       abortActiveStream();
-      cleanupBatches();
+      if (mergeWithExisting) {
+        cleanupBatches({ preserveGrouped: true });
+      } else {
+        cleanupBatches();
+      }
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -504,10 +512,12 @@ export function useSearch({
               cacheKey &&
               accumulatedResultsRef.current.length > 0
             ) {
-              setCachedResults(
-                cacheKey,
-                mergeGroupedResults([], accumulatedResultsRef.current)
-              );
+              const groupedSnapshot = getGroupedResults
+                ? getGroupedResults()
+                : mergeGroupedResults([], accumulatedResultsRef.current);
+              if (groupedSnapshot.length > 0) {
+                setCachedResults(cacheKey, groupedSnapshot);
+              }
             }
             if (accumulatedResultsRef.current.length === 0) {
               announcePolite("Search finished with 0 results.");
@@ -584,6 +594,7 @@ export function useSearch({
       announceAssertive,
       announcePolite,
       cleanupBatches,
+      getGroupedResults,
       inactivityTimeoutMs,
       indexers,
       processBatch,
@@ -643,6 +654,7 @@ export function useSearch({
         // Invalidate any queued microtasks from a previously aborted stream
         searchIdRef.current++;
         accumulatedResultsRef.current = [...cachedResults];
+        seedGroupedResults?.(cachedResults);
         setResults(cachedResults);
         const cachedStatuses: Record<string, IndexerSearchStatus> = {};
         indexerResultCountsRef.current.clear();
@@ -695,6 +707,7 @@ export function useSearch({
       executeStream,
       getCachedResults,
       indexerSelection,
+      seedGroupedResults,
       setError,
       setInfo,
       setLoading,
