@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Loader2,
   RefreshCw,
+  RotateCcw,
   XCircle,
 } from "lucide-react";
 
@@ -196,6 +197,8 @@ const JackettSearch = memo(() => {
 
   const showZeroResults =
     hasSearched && !loading && !error && results.length === 0;
+  const isSearchActive =
+    hasSearched || loading || results.length > 0 || Boolean(error);
 
   return (
     <div className="relative min-h-[100dvh] bg-background selection:bg-primary/20">
@@ -208,6 +211,8 @@ const JackettSearch = memo(() => {
       <div className="flex flex-col w-full max-w-7xl mx-auto gap-5 sm:gap-7 p-3 sm:p-6 animate-fadeIn">
         <div className="w-full max-w-4xl mx-auto">
           <Header
+            onResetHome={handleClearSearch}
+            showHomeAction={isSearchActive}
             savedCount={savedTorrentsState.savedTorrents.length}
             onOpenSaved={handleOpenSaved}
             savedButtonRef={savedButtonRef}
@@ -307,25 +312,40 @@ const JackettSearch = memo(() => {
                     )}
                   </div>
 
-                  {statusSummary.failed.length > 0 && !loading && (
+                  <div className="flex items-center gap-2">
+                    {statusSummary.failed.length > 0 && !loading && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
+                        onClick={() =>
+                          handleRetryFailedIndexers(
+                            statusSummary.failed.map((f) => f.indexerId)
+                          )
+                        }
+                      >
+                        <RefreshCw
+                          className="h-3 w-3 mr-1.5"
+                          aria-hidden="true"
+                        />
+                        Retry failed
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
-                      onClick={() =>
-                        handleRetryFailedIndexers(
-                          statusSummary.failed.map((f) => f.indexerId)
-                        )
-                      }
+                      className="h-7 px-2.5 text-xs"
+                      onClick={handleClearSearch}
                     >
-                      <RefreshCw
+                      <RotateCcw
                         className="h-3 w-3 mr-1.5"
                         aria-hidden="true"
                       />
-                      Retry failed
+                      New search
                     </Button>
-                  )}
+                  </div>
                 </div>
 
                 {statusSummary.failed.length > 0 && (

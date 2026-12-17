@@ -767,6 +767,18 @@ export function useSearch({
     setLoading,
   ]);
 
+  // Reset search stream and per-indexer statuses cleanly (used when returning home / clearing search)
+  const resetSearch = useCallback((): void => {
+    searchIdRef.current++;
+    abortActiveStream();
+    cleanupBatches();
+    indexerResultCountsRef.current.clear();
+    trackedIndexerIdsRef.current.clear();
+    accumulatedResultsRef.current = [];
+    setIndexerStatuses({});
+    setLoading(false);
+  }, [abortActiveStream, cleanupBatches, setLoading]);
+
   // Cleanup effect for unmount
   const cleanupSearch = useCallback((): void => {
     searchIdRef.current++;
@@ -782,6 +794,7 @@ export function useSearch({
     fetchDataJackett,
     retryFailedIndexers,
     cancelSearch,
+    resetSearch,
     cleanupSearch,
     indexerStatuses,
   };

@@ -284,4 +284,112 @@ describe("JackettSearch integration", () => {
       await screen.findByRole("dialog", { name: /saved torrents/i })
     ).toBeInTheDocument();
   });
+
+  it("returns to the clean homepage landing state and clears URL search params via header logo, Home, and New search controls", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    window.history.replaceState({}, "", "/");
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/downloads/clients")) {
+        return new Response(JSON.stringify({ clients: [] }), { status: 200 });
+      }
+      if (url.includes("/indexers")) {
+        return new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'data: {"Title":"Ubuntu 24.04 LTS","Link":"magnet:?xt=urn:btih:abc","InfoHash":"abc","Seeders":42,"Leechers":3,"Size":2147483648,"IndexerId":"1337x","Year":2024,"Details":"https://1337x.to/torrent/1"}\n\n' +
+                  'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+              )
+            );
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } }
+      );
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    render(<JackettSearch />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Indexers \(1\)/i)).toBeInTheDocument()
+    );
+
+    // Home action button is hidden on initial landing state
+    expect(
+      screen.queryByRole("button", { name: /^home$/i })
+    ).not.toBeInTheDocument();
+
+    // Perform a search
+    const input = screen.getByPlaceholderText(/search for movies/i);
+    await user.type(input, "ubuntu{Enter}");
+
+    await waitFor(() =>
+      expect(screen.getByText(/Search finished/i)).toBeInTheDocument()
+    );
+    expect(window.location.search).toContain("q=ubuntu");
+    expect(screen.getByRole("button", { name: /^home$/i })).toBeInTheDocument();
+    const newSearchBtn = screen.getByRole("button", { name: /new search/i });
+    expect(newSearchBtn).toBeInTheDocument();
+    expect(newSearchBtn.closest('[role="status"]')).toBeNull();
+
+    // 1. Click header logo/title link to return to homepage
+    await user.click(
+      screen.getByRole("link", {
+        name: /jackett search — return to homepage/i,
+      })
+    );
+
+    await waitFor(() => {
+      expect(window.location.search).toBe("");
+      expect(screen.queryByText(/Search finished/i)).not.toBeInTheDocument();
+    });
+    expect(input).toHaveValue("");
+    expect(document.activeElement).toBe(input);
+    expect(
+      screen.queryByRole("button", { name: /^home$/i })
+    ).not.toBeInTheDocument();
+
+    // 2. Search again and reset via the header "Home" button
+    await user.type(input, "ubuntu{Enter}");
+    await waitFor(() =>
+      expect(screen.getByText(/Search finished/i)).toBeInTheDocument()
+    );
+    expect(window.location.search).toContain("q=ubuntu");
+
+    await user.click(screen.getByRole("button", { name: /^home$/i }));
+    await waitFor(() => {
+      expect(window.location.search).toBe("");
+      expect(screen.queryByText(/Search finished/i)).not.toBeInTheDocument();
+    });
+    expect(input).toHaveValue("");
+    expect(document.activeElement).toBe(input);
+
+    // 3. Search again and reset via the status bar "New search" button
+    await user.type(input, "ubuntu{Enter}");
+    await waitFor(() =>
+      expect(screen.getByText(/Search finished/i)).toBeInTheDocument()
+    );
+    expect(window.location.search).toContain("q=ubuntu");
+
+    await user.click(screen.getByRole("button", { name: /new search/i }));
+    await waitFor(() => {
+      expect(window.location.search).toBe("");
+      expect(screen.queryByText(/Search finished/i)).not.toBeInTheDocument();
+    });
+    expect(input).toHaveValue("");
+    expect(document.activeElement).toBe(input);
+  });
 });

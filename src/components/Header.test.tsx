@@ -1,0 +1,63 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { Header } from "./Header";
+
+describe("Header", () => {
+  it("renders the brand logo/title as a clickable homepage link that preserves h1 and invokes onResetHome", async () => {
+    const onResetHome = vi.fn();
+    const user = userEvent.setup();
+
+    render(<Header onResetHome={onResetHome} />);
+
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: /jackett search/i,
+    });
+    expect(heading).toBeInTheDocument();
+
+    const homeLink = screen.getByRole("link", {
+      name: /jackett search — return to homepage/i,
+    });
+    expect(homeLink).toHaveAttribute("href", "/");
+    expect(homeLink).toContainElement(heading);
+
+    await user.click(homeLink);
+    expect(onResetHome).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not intercept modified clicks (Ctrl/Cmd+click) on the homepage link", () => {
+    const onResetHome = vi.fn();
+    render(<Header onResetHome={onResetHome} />);
+
+    const homeLink = screen.getByRole("link", {
+      name: /jackett search — return to homepage/i,
+    });
+
+    fireEvent.click(homeLink, { ctrlKey: true });
+    fireEvent.click(homeLink, { metaKey: true });
+    expect(onResetHome).not.toHaveBeenCalled();
+  });
+
+  it("renders the Home action button only when showHomeAction is true and invokes onResetHome", async () => {
+    const onResetHome = vi.fn();
+    const user = userEvent.setup();
+
+    const { rerender } = render(
+      <Header onResetHome={onResetHome} showHomeAction={false} />
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /^home$/i })
+    ).not.toBeInTheDocument();
+
+    rerender(<Header onResetHome={onResetHome} showHomeAction={true} />);
+
+    const homeButton = screen.getByRole("button", { name: /^home$/i });
+    expect(homeButton).toBeInTheDocument();
+
+    await user.click(homeButton);
+    expect(onResetHome).toHaveBeenCalledTimes(1);
+  });
+});
