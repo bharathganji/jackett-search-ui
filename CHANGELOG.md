@@ -1,3 +1,7 @@
+## 1.14.0 (2026-12-17)
+
+* feat: Wave 6 P2 product and UX features (mirror grouping, download bridge, release facets, mobile pa ([a900807](https://github.com/bharathganji/jackett-search-ui/commit/a900807)), closes [#59](https://github.com/bharathganji/jackett-search-ui/issues/59)
+
 ## <small>1.13.1 (2026-12-17)</small>
 
 * perf: Wave 5 performance, bundle splitting, StrictMode purity, and code health (#58) ([40be9d9](https://github.com/bharathganji/jackett-search-ui/commit/40be9d9)), closes [#58](https://github.com/bharathganji/jackett-search-ui/issues/58)
