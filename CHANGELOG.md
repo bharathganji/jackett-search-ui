@@ -1,3 +1,7 @@
+## <small>1.13.1 (2026-12-17)</small>
+
+* perf: Wave 5 performance, bundle splitting, StrictMode purity, and code health (#58) ([40be9d9](https://github.com/bharathganji/jackett-search-ui/commit/40be9d9)), closes [#58](https://github.com/bharathganji/jackett-search-ui/issues/58)
+
 # Changelog
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
