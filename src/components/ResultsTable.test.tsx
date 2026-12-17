@@ -1,6 +1,13 @@
 import { type ReactNode, StrictMode } from "react";
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -632,5 +639,96 @@ describe("ResultsTable", () => {
     // No React duplicate-key warnings
     expect(consoleErrorSpy).not.toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
+  });
+
+  it("supports toggling single-key shortcuts off/on (WCAG 2.1.4), roving tabIndex without aria-selected on tr, proxied keyboard download, and batchSending state", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+
+    const torrentOnlyResult: JackettSearchResult = {
+      ...sampleResults[0]!,
+      MagnetUri: null,
+      Link: "https://tracker.example/file.torrent",
+      DownloadLink: "https://tracker.example/file.torrent",
+    };
+
+    const { rerender } = render(
+      <ResultsTable
+        results={[torrentOnlyResult, sampleResults[1]!]}
+        onCopy={vi.fn()}
+        selectedIndexerFilters={[]}
+        searchQuery="ubuntu"
+        onClearIndexerFilters={vi.fn()}
+        onBulkSendToClient={vi.fn()}
+        activeClientName="qBittorrent"
+        batchSending={false}
+      />
+    );
+
+    const table = screen.getByRole("table", { name: /search results/i });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows[0]).not.toHaveAttribute("aria-selected");
+    expect(rows[0]).toHaveAttribute("tabindex", "-1");
+    expect(rows[1]).toHaveAttribute("tabindex", "-1");
+
+    // Pressing 'j' moves roving tabIndex & real DOM focus to row 0, and 'Enter' opens proxied torrent URL
+    await user.keyboard("j");
+    expect(rows[0]).toHaveAttribute("tabindex", "0");
+    expect(rows[1]).toHaveAttribute("tabindex", "-1");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(rows[0]);
+    });
+    await user.keyboard("{Enter}");
+    expect(openSpy).toHaveBeenCalledWith(
+      "/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2Ffile.torrent&filename=Ubuntu+24.04+LTS",
+      "_blank",
+      "noopener,noreferrer"
+    );
+
+    // Open KeyboardShortcutsModal with '?' and disable single-key shortcuts
+    await user.keyboard("?");
+    const dialog = await screen.findByRole("dialog", {
+      name: /keyboard shortcuts/i,
+    });
+    const toggle = within(dialog).getByRole("switch", {
+      name: /enable single-key shortcuts/i,
+    });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(
+      window.localStorage.getItem("jackett-single-key-shortcuts-enabled")
+    ).toBe("false");
+
+    await user.keyboard("{Escape}");
+
+    // With single-key shortcuts disabled, '/' must not focus filter input
+    const filterInput = screen.getByLabelText(/fuzzy filter search results/i);
+    await user.keyboard("/");
+    expect(document.activeElement).not.toBe(filterInput);
+
+    // Select a row and verify batchSending disables bulk send button
+    await user.click(
+      screen.getByRole("checkbox", { name: /select Ubuntu 24\.04 LTS/i })
+    );
+    rerender(
+      <ResultsTable
+        results={[torrentOnlyResult, sampleResults[1]!]}
+        onCopy={vi.fn()}
+        selectedIndexerFilters={[]}
+        searchQuery="ubuntu"
+        onClearIndexerFilters={vi.fn()}
+        onBulkSendToClient={vi.fn()}
+        activeClientName="qBittorrent"
+        batchSending={true}
+      />
+    );
+    const sendingBtn = screen.getByRole("button", { name: /sending/i });
+    expect(sendingBtn).toBeDisabled();
+    expect(sendingBtn).toHaveAttribute("aria-busy", "true");
+
+    openSpy.mockRestore();
+    window.localStorage.clear();
   });
 });

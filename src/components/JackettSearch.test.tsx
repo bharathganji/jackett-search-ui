@@ -7,11 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IndexerSelector as IndexerSelectorType } from "./IndexerSelector";
 import JackettSearch from "./JackettSearch";
 
-// Mock react-github-btn to avoid external script network calls in jsdom
-vi.mock("react-github-btn", () => ({
-  default: () => <div data-testid="github-btn" />,
-}));
-
 let indexerSelectorRenderCount = 0;
 
 vi.mock("./IndexerSelector", async (importOriginal) => {

@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 
-import { Bookmark, Clock, Info, Search, Trash2, X } from "lucide-react";
+import { Bookmark, Clock, Info, Trash2, X } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
 import { getTorznabCategoryLabel } from "@/types/search";
@@ -75,47 +76,54 @@ export function SearchSuggestions({
   const savedHeadingId = useId();
   const tipHeadingId = useId();
   const recentHeadingId = useId();
-  const trendingHeadingId = useId();
 
   const recentChipRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const firstTrendingChipRef = useRef<HTMLButtonElement | null>(null);
-  const pendingFocusIndexRef = useRef<number | null>(null);
+  const savedSearchRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const { restoreFocus } = useFocusRestoration();
 
-  useEffect(() => {
-    if (pendingFocusIndexRef.current === null) return;
-    const targetIndex = pendingFocusIndexRef.current;
-    pendingFocusIndexRef.current = null;
-
-    if (recentSearches.length > 0) {
-      const clampedIndex = Math.min(targetIndex, recentSearches.length - 1);
-      recentChipRefs.current[clampedIndex]?.focus();
-    } else {
-      firstTrendingChipRef.current?.focus();
-    }
-  }, [recentSearches]);
-
-  // Popular search suggestions
-  const popularSuggestions = [
-    "Batman",
-    "Marvel",
-    "Game of Thrones",
-    "The Office",
-    "Breaking Bad",
-    "Ubuntu",
-    "Windows 11",
-    "Adobe",
-    "4K movies",
-    "REMUX",
-  ];
+  const getSearchInputFallback = (): HTMLElement | null =>
+    document.querySelector<HTMLInputElement>('input[role="combobox"]');
 
   const handleSuggestionClick = (suggestion: string) => {
     onSuggestionClick(suggestion);
   };
 
   const handleRemoveRecent = (search: string, index: number) => {
-    pendingFocusIndexRef.current = index;
     removeFromRecentSearches(search);
+    restoreFocus(() => {
+      const remaining = recentChipRefs.current.filter(
+        (el): el is HTMLButtonElement => Boolean(el && el.isConnected)
+      );
+      if (remaining.length > 0) {
+        return remaining[Math.min(index, remaining.length - 1)] ?? null;
+      }
+      const firstSaved = savedSearchRefs.current.find(
+        (el): el is HTMLButtonElement => Boolean(el && el.isConnected)
+      );
+      return firstSaved ?? getSearchInputFallback();
+    });
   };
+
+  const handleDeleteSaved = (id: string, index: number) => {
+    if (!onDeleteSavedSearch) return;
+    onDeleteSavedSearch(id);
+    restoreFocus(() => {
+      const remaining = savedSearchRefs.current.filter(
+        (el): el is HTMLButtonElement => Boolean(el && el.isConnected)
+      );
+      if (remaining.length > 0) {
+        return remaining[Math.min(index, remaining.length - 1)] ?? null;
+      }
+      const firstRecent = recentChipRefs.current.find(
+        (el): el is HTMLButtonElement => Boolean(el && el.isConnected)
+      );
+      return firstRecent ?? getSearchInputFallback();
+    });
+  };
+
+  // Keep refs trimmed to current list lengths
+  recentChipRefs.current.length = recentSearches.length;
+  savedSearchRefs.current.length = savedSearches.length;
 
   return (
     <Card
@@ -137,7 +145,7 @@ export function SearchSuggestions({
                 Saved Searches
               </SectionHeading>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {savedSearches.map((recipe) => {
+                {savedSearches.map((recipe, index) => {
                   const summary = summarizeRecipe(recipe.state);
                   return (
                     <div
@@ -145,6 +153,9 @@ export function SearchSuggestions({
                       className="group relative flex items-start justify-between gap-2 rounded-xl border border-border/70 bg-secondary/20 hover:bg-primary/5 hover:border-primary/40 transition-all p-3"
                     >
                       <button
+                        ref={(el) => {
+                          savedSearchRefs.current[index] = el;
+                        }}
                         type="button"
                         onClick={() => onApplySavedSearch(recipe.state)}
                         className="text-left flex-1 min-w-0 space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
@@ -175,8 +186,8 @@ export function SearchSuggestions({
                         <button
                           type="button"
                           aria-label={`Delete saved search ${recipe.name}`}
-                          onClick={() => onDeleteSavedSearch(recipe.id)}
-                          className="h-7 w-7 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0 transition-colors"
+                          onClick={() => handleDeleteSaved(recipe.id, index)}
+                          className="h-7 w-7 min-h-6 min-w-6 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0 transition-colors"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -266,33 +277,6 @@ export function SearchSuggestions({
               </div>
             </section>
           )}
-
-          {/* Popular Suggestions section */}
-          <section aria-labelledby={trendingHeadingId}>
-            <SectionHeading
-              id={trendingHeadingId}
-              as="h2"
-              showDivider
-              className="mb-4 group/header"
-              iconContainerClassName="p-2 bg-muted rounded-lg group-hover/header:bg-muted transition-colors duration-300"
-              icon={<Search className="h-4 w-4 text-foreground" />}
-            >
-              Trending Topics
-            </SectionHeading>
-            <div className="flex flex-wrap gap-2.5">
-              {popularSuggestions.map((suggestion, index) => (
-                <Chip
-                  key={suggestion}
-                  buttonRef={index === 0 ? firstTrendingChipRef : undefined}
-                  variant="trending"
-                  onClick={() => handleSuggestionClick(suggestion)}
-                  buttonClassName="text-sm font-medium text-foreground"
-                >
-                  {suggestion}
-                </Chip>
-              ))}
-            </div>
-          </section>
         </div>
       </CardContent>
     </Card>

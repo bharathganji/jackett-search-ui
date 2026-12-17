@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 
 import { dismissToast, getToastsSnapshot, subscribeToasts } from "@/lib/toast";
 
+import { Button } from "./button";
+
 export function Toaster() {
   const toasts = useSyncExternalStore(
     subscribeToasts,
@@ -10,23 +12,18 @@ export function Toaster() {
   );
 
   return (
-    <div
-      aria-live="polite"
-      aria-atomic="false"
-      className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2"
-    >
+    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2">
       {toasts.map((item) => {
         const isError = item.type === "error";
         const isSuccess = item.type === "success";
         return (
           <div
             key={item.id}
-            role={isError ? "alert" : "status"}
             className={`pointer-events-auto flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm shadow-lg transition-all ${
               isError
                 ? "border-destructive/40 bg-background text-destructive"
                 : isSuccess
-                  ? "border-emerald-500/40 bg-background text-foreground"
+                  ? "border-badge-success-soft-border bg-background text-foreground"
                   : "border-border bg-background text-foreground"
             }`}
           >
@@ -36,23 +33,25 @@ export function Toaster() {
                 isError
                   ? "bg-destructive"
                   : isSuccess
-                    ? "bg-emerald-500"
+                    ? "bg-badge-success"
                     : "bg-primary"
               }`}
             />
             <span className="flex-1 font-medium leading-snug">
               {item.message}
             </span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="minIcon"
               onClick={() => dismissToast(item.id)}
               aria-label="Dismiss notification"
-              className="ml-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="ml-1 shrink-0 text-muted-foreground hover:text-foreground"
             >
               <span aria-hidden="true" className="block text-xs leading-none">
                 ✕
               </span>
-            </button>
+            </Button>
           </div>
         );
       })}

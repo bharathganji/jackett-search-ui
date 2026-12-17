@@ -51,17 +51,42 @@ function extractDetailFromJson(payload: unknown): string | null {
   return null;
 }
 
+const MAX_PLAIN_TEXT_ERROR_LENGTH = 200;
+const HTML_BODY_START_PATTERN = /^<(?:!doctype|html|head|body|title)\b/i;
+
+function isHtmlErrorResponse(
+  contentType: string | null,
+  trimmedBody: string
+): boolean {
+  const lowerType = (contentType ?? "").toLowerCase();
+  if (
+    lowerType.includes("text/html") ||
+    lowerType.includes("application/xhtml+xml")
+  ) {
+    return true;
+  }
+  return HTML_BODY_START_PATTERN.test(trimmedBody);
+}
+
 export async function parseApiError(response: Response): Promise<string> {
   let detail: string | null = null;
 
   try {
     const text = await response.text();
-    if (text.trim()) {
+    const trimmed = text.trim();
+    if (trimmed) {
       try {
-        const parsed: unknown = JSON.parse(text);
+        const parsed: unknown = JSON.parse(trimmed);
         detail = extractDetailFromJson(parsed);
       } catch {
-        detail = text.trim();
+        const contentType = response.headers?.get("Content-Type") ?? null;
+        if (!isHtmlErrorResponse(contentType, trimmed)) {
+          const normalized = trimmed.replace(/\s+/g, " ");
+          detail =
+            normalized.length > MAX_PLAIN_TEXT_ERROR_LENGTH
+              ? `${normalized.slice(0, MAX_PLAIN_TEXT_ERROR_LENGTH - 1)}…`
+              : normalized;
+        }
       }
     }
   } catch {
@@ -88,6 +113,14 @@ export async function parseApiError(response: Response): Promise<string> {
 
   if (detail) {
     return detail;
+  }
+
+  if (response.status === 502) {
+    return "Bad gateway (502): Upstream API service is unreachable";
+  }
+
+  if (response.status === 504) {
+    return "Gateway timeout (504): Upstream API took too long to respond";
   }
 
   return `HTTP error! status: ${response.status}`;

@@ -24,6 +24,19 @@
     --input: 220 15% 54%;
     --ring: 250 65% 42%;
     --radius: 1rem;
+    --badge-info: 214 95% 93%;
+    --badge-info-foreground: 224 76% 32%;
+    --badge-info-border: 213 94% 68%;
+    --badge-success-soft: 152 76% 91%;
+    --badge-success-soft-foreground: 163 94% 20%;
+    --badge-success-soft-border: 156 72% 58%;
+    --badge-success: 161 94% 24%;
+    --badge-success-foreground: 0 0% 100%;
+    --badge-warning: 32 95% 32%;
+    --badge-warning-foreground: 0 0% 100%;
+    --badge-warning-soft: 48 96% 89%;
+    --badge-warning-soft-foreground: 28 84% 26%;
+    --badge-warning-soft-border: 43 96% 56%;
   }
 
   .dark {
@@ -46,6 +59,19 @@
     --border: 224 15% 48%;
     --input: 224 15% 48%;
     --ring: 250 85% 72%;
+    --badge-info: 221 55% 22%;
+    --badge-info-foreground: 213 97% 87%;
+    --badge-info-border: 217 70% 45%;
+    --badge-success-soft: 162 55% 18%;
+    --badge-success-soft-foreground: 152 81% 85%;
+    --badge-success-soft-border: 160 65% 38%;
+    --badge-success: 158 64% 52%;
+    --badge-success-foreground: 224 25% 8%;
+    --badge-warning: 43 96% 56%;
+    --badge-warning-foreground: 224 25% 8%;
+    --badge-warning-soft: 34 55% 20%;
+    --badge-warning-soft-foreground: 48 96% 85%;
+    --badge-warning-soft-border: 38 70% 42%;
   }
 }
 
@@ -67,6 +93,26 @@
   .touch-target {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  .target-min {
+    min-height: 24px;
+    min-width: 24px;
+  }
+
+  .target-min-hit {
+    position: relative;
+  }
+
+  .target-min-hit::before {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    min-width: 24px;
+    min-height: 24px;
+    width: 100%;
+    height: 100%;
   }
 
   .scrollbar-hide {

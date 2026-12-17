@@ -236,4 +236,84 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     expect(torrentRes.headers.get("Cache-Control")).toBe("no-store");
     expect(torrentRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
+
+  it("enforces manual redirects (502 on 3xx), handles upstream fetch errors (502) and aborts (499), forwards Retry-After, and sets security headers", async () => {
+    const env = {
+      JACKETT_API_URL: "https://backend.example.com",
+      APP_AUTH_TOKEN: "server-secret-token",
+    };
+
+    // 1. Upstream 302 redirect -> 502 without leaking Location
+    const redirectFetch = vi.fn().mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { Location: "https://internal.local/secret" },
+      })
+    );
+    vi.stubGlobal("fetch", redirectFetch);
+
+    const redirectRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(redirectRes.status).toBe(502);
+    expect(redirectRes.headers.get("Location")).toBeNull();
+    expect(redirectRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(redirectRes.headers.get("Cache-Control")).toBe("no-store");
+    const [, init] = redirectFetch.mock.calls[0] as [string, RequestInit];
+    expect(init.redirect).toBe("manual");
+
+    // 2. Upstream network error -> 502 JSON
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValueOnce(new TypeError("Connection refused"))
+    );
+    const networkErrRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(networkErrRes.status).toBe(502);
+    expect(networkErrRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(await networkErrRes.json()).toEqual({
+      detail: "API proxy could not reach upstream service",
+    });
+
+    // 3. Client abort -> 499 JSON
+    const abortErr = new DOMException(
+      "The operation was aborted",
+      "AbortError"
+    );
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(abortErr));
+    const abortRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(abortRes.status).toBe(499);
+    expect(await abortRes.json()).toEqual({ detail: "Request cancelled" });
+
+    // 4. Upstream 429 with Retry-After -> forwarded
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Rate limited" }), {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "Retry-After": "30",
+          },
+        })
+      )
+    );
+    const rateLimitRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers"),
+      env,
+      params: { path: ["indexers"] },
+    });
+    expect(rateLimitRes.status).toBe(429);
+    expect(rateLimitRes.headers.get("Retry-After")).toBe("30");
+    expect(rateLimitRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
 });

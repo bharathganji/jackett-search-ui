@@ -221,4 +221,60 @@ describe("useJackettSearch", () => {
     );
     expect(result.current.indexerSelection.searchMode).toBe("selected");
   });
+
+  it("hydrates initial ?q= URL search cleanly under React StrictMode without hanging in loading state", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    window.history.replaceState({}, "", "/?q=ubuntu");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/downloads/clients")) {
+          return new Response(JSON.stringify({ clients: [] }), { status: 200 });
+        }
+        if (url.includes("/indexers")) {
+          return new Response(
+            JSON.stringify({
+              indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+              total: 1,
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(
+                  'data: {"Title":"Ubuntu 24.04","Link":"magnet:?xt=1","InfoHash":"h1","Seeders":10,"Leechers":1,"Size":100,"IndexerId":"1337x","Year":2024,"Details":"https://e.com"}\n\n' +
+                    'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+                )
+              );
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } }
+        );
+      })
+    );
+
+    const StrictWrapper = ({ children }: { children: ReactNode }) =>
+      createElement(
+        StrictMode,
+        null,
+        createElement(LiveAnnouncerProvider, null, children)
+      );
+
+    const { result } = renderHook(() => useJackettSearch(), {
+      wrapper: StrictWrapper,
+    });
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+      expect(result.current.results).toHaveLength(1);
+    });
+    expect(result.current.results[0]?.Title).toBe("Ubuntu 24.04");
+    window.history.replaceState({}, "", "/");
+  });
 });

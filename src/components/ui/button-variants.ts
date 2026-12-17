@@ -15,12 +15,15 @@ export const buttonVariants = cva(
           "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
+        success:
+          "bg-badge-success text-badge-success-foreground shadow-sm hover:bg-badge-success/90",
       },
       size: {
         default: "h-9 px-4 py-2",
         sm: "h-8 rounded-md px-3 text-xs",
         lg: "h-10 rounded-md px-8",
         icon: "h-9 w-9",
+        minIcon: "min-h-6 min-w-6 h-6 w-6 p-0",
       },
     },
     defaultVariants: {

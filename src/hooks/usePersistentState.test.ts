@@ -112,4 +112,38 @@ describe("usePersistentState", () => {
     errorSpy.mockRestore();
     warnSpy.mockRestore();
   });
+
+  it("caches parsed snapshots across re-renders and re-reads storage after full unmount/remount", () => {
+    localStorage.setItem("cached-key", JSON.stringify(["alpha", "beta"]));
+    const getItemSpy = vi.spyOn(Storage.prototype, "getItem");
+
+    const { result, rerender, unmount } = renderHook(() =>
+      usePersistentState<string[]>("cached-key", [])
+    );
+
+    expect(result.current[0]).toEqual(["alpha", "beta"]);
+    const initialReads = getItemSpy.mock.calls.filter(
+      ([k]) => k === "cached-key"
+    ).length;
+    expect(initialReads).toBe(1);
+
+    // Re-rendering while subscribed should NOT re-read localStorage
+    rerender();
+    rerender();
+    const afterRerenderReads = getItemSpy.mock.calls.filter(
+      ([k]) => k === "cached-key"
+    ).length;
+    expect(afterRerenderReads).toBe(1);
+
+    // After unmounting all subscribers, an external mutation is picked up on remount
+    unmount();
+    localStorage.setItem("cached-key", JSON.stringify(["gamma"]));
+
+    const remounted = renderHook(() =>
+      usePersistentState<string[]>("cached-key", [])
+    );
+    expect(remounted.result.current[0]).toEqual(["gamma"]);
+
+    getItemSpy.mockRestore();
+  });
 });

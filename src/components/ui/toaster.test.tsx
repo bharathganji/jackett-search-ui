@@ -1,7 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LiveAnnouncerProvider } from "@/components/LiveAnnouncer";
 import { clearToasts, toast } from "@/lib/toast";
 
 import { Toaster } from "./toaster";
@@ -12,25 +13,51 @@ describe("Toaster & toast store", () => {
     vi.useRealTimers();
   });
 
-  it("renders success, info, and error toasts with appropriate ARIA roles and dismisses manually", async () => {
+  it("renders visual-only toasts without duplicate live roles and delegates announcements to LiveAnnouncerProvider", async () => {
     const user = userEvent.setup();
-    render(<Toaster />);
+    render(
+      <LiveAnnouncerProvider>
+        <Toaster />
+      </LiveAnnouncerProvider>
+    );
 
     act(() => {
       toast.success("Magnet link copied!");
+    });
+
+    // Single centralized status & alert live regions come from LiveAnnouncerProvider
+    const statusRegions = screen.getAllByRole("status");
+    const alertRegions = screen.getAllByRole("alert");
+    expect(statusRegions).toHaveLength(1);
+    expect(alertRegions).toHaveLength(1);
+
+    await waitFor(() => {
+      expect(statusRegions[0]).toHaveTextContent("Magnet link copied!");
+    });
+
+    act(() => {
       toast.error("Copy failed");
     });
 
-    expect(screen.getByRole("status")).toHaveTextContent("Magnet link copied!");
-    expect(screen.getByRole("alert")).toHaveTextContent("Copy failed");
+    await waitFor(() => {
+      expect(alertRegions[0]).toHaveTextContent("Copy failed");
+    });
+
+    // Visual toast items render text and dismiss buttons
+    expect(screen.getAllByText("Magnet link copied!").length).toBeGreaterThan(
+      0
+    );
+    expect(screen.getAllByText("Copy failed").length).toBeGreaterThan(0);
 
     const dismissButtons = screen.getAllByRole("button", {
       name: /dismiss notification/i,
     });
+    expect(dismissButtons).toHaveLength(2);
     await user.click(dismissButtons[0]!);
 
-    expect(screen.queryByText("Magnet link copied!")).not.toBeInTheDocument();
-    expect(screen.getByText("Copy failed")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /dismiss notification/i })
+    ).toHaveLength(1);
   });
 
   it("auto-dismisses toasts after their duration expires", () => {

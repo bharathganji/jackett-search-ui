@@ -609,41 +609,37 @@ export const useJackettSearch = () => {
     []
   );
 
-  const handleBulkCopyMagnets = useCallback(
-    (items: JackettSearchResult[]) => {
-      const magnets: string[] = [];
-      let skipped = 0;
-      for (const item of items) {
-        const magnet = getPrimaryMagnetUri(item);
-        if (magnet) {
-          magnets.push(magnet);
-        } else {
-          skipped++;
-        }
+  const handleBulkCopyMagnets = useCallback((items: JackettSearchResult[]) => {
+    const magnets: string[] = [];
+    let skipped = 0;
+    for (const item of items) {
+      const magnet = getPrimaryMagnetUri(item);
+      if (magnet) {
+        magnets.push(magnet);
+      } else {
+        skipped++;
       }
+    }
 
-      if (magnets.length === 0) {
-        toast.error("No magnet links available in selected items");
-        return;
+    if (magnets.length === 0) {
+      toast.error("No magnet links available in selected items");
+      return;
+    }
+
+    navigator.clipboard.writeText(magnets.join("\n")).then(
+      () => {
+        const skippedSuffix =
+          skipped > 0
+            ? ` (${skipped} non-magnet item${skipped === 1 ? "" : "s"} skipped)`
+            : "";
+        const msg = `Copied ${magnets.length} magnet link${magnets.length === 1 ? "" : "s"}${skippedSuffix}`;
+        toast.success(msg);
+      },
+      () => {
+        toast.error("Failed to copy magnet links to clipboard");
       }
-
-      navigator.clipboard.writeText(magnets.join("\n")).then(
-        () => {
-          const skippedSuffix =
-            skipped > 0
-              ? ` (${skipped} non-magnet item${skipped === 1 ? "" : "s"} skipped)`
-              : "";
-          const msg = `Copied ${magnets.length} magnet link${magnets.length === 1 ? "" : "s"}${skippedSuffix}`;
-          toast.success(msg);
-          announcePolite(msg);
-        },
-        () => {
-          toast.error("Failed to copy magnet links to clipboard");
-        }
-      );
-    },
-    [announcePolite]
-  );
+    );
+  }, []);
 
   const handleExportMagnetsTxt = useCallback(
     (items: JackettSearchResult[], filename = "jackett-magnets.txt") => {
@@ -701,6 +697,7 @@ export const useJackettSearch = () => {
   // Only clean up the active search stream and batches on component unmount
   useEffect(() => {
     return () => {
+      initialMountRanRef.current = false;
       cleanupSearch();
     };
   }, [cleanupSearch]);

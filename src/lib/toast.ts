@@ -12,6 +12,7 @@ const MAX_TOASTS = 4;
 let nextToastId = 1;
 let toasts: ToastItem[] = [];
 const listeners = new Set<() => void>();
+const createdListeners = new Set<(item: ToastItem) => void>();
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 
 function emit() {
@@ -50,7 +51,8 @@ function addToast(
   durationMs: number = DEFAULT_DURATION_MS
 ): number {
   const id = nextToastId++;
-  const next = [...toasts, { id, type, message }];
+  const createdItem: ToastItem = { id, type, message };
+  const next = [...toasts, createdItem];
   if (next.length > MAX_TOASTS) {
     const evicted = next.splice(0, next.length - MAX_TOASTS);
     for (const item of evicted) {
@@ -63,6 +65,9 @@ function addToast(
   }
   toasts = next;
   emit();
+  for (const listener of createdListeners) {
+    listener(createdItem);
+  }
 
   if (durationMs > 0) {
     const timer = setTimeout(() => {
@@ -78,6 +83,15 @@ export function subscribeToasts(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+  };
+}
+
+export function subscribeToastCreated(
+  listener: (item: ToastItem) => void
+): () => void {
+  createdListeners.add(listener);
+  return () => {
+    createdListeners.delete(listener);
   };
 }
 

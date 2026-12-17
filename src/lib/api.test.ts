@@ -102,6 +102,20 @@ describe("api helpers", () => {
 
       const rEmpty = new Response("", { status: 500 });
       expect(await parseApiError(rEmpty)).toBe("HTTP error! status: 500");
+
+      const rHtml = new Response(
+        "<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head><body><h1>502</h1></body></html>",
+        { status: 502, headers: { "Content-Type": "text/html" } }
+      );
+      expect(await parseApiError(rHtml)).toBe(
+        "Bad gateway (502): Upstream API service is unreachable"
+      );
+
+      const longText = "E".repeat(250);
+      const rLong = new Response(longText, { status: 500 });
+      const parsedLong = await parseApiError(rLong);
+      expect(parsedLong.length).toBeLessThanOrEqual(201);
+      expect(parsedLong.endsWith("…")).toBe(true);
     });
   });
 

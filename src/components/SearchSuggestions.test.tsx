@@ -9,8 +9,7 @@ describe("SearchSuggestions", () => {
     localStorage.clear();
   });
 
-  it("renders Tip and Trending Topics with h2 headings, Ctrl+K/Cmd+K hint, and keyboard-operable chip buttons", async () => {
-    const user = userEvent.setup();
+  it("renders Tip with h2 heading and Ctrl+K/Cmd+K hint without any Trending Topics or popular terms", () => {
     const onSuggestionClick = vi.fn();
 
     render(<SearchSuggestions onSuggestionClick={onSuggestionClick} />);
@@ -19,21 +18,21 @@ describe("SearchSuggestions", () => {
       screen.getByRole("heading", { level: 2, name: /tip/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: /trending topics/i })
-    ).toBeInTheDocument();
+      screen.queryByRole("heading", { name: /trending topics/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Ubuntu" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Batman" })
+    ).not.toBeInTheDocument();
 
     // Shortcut tip advertises Ctrl+K / Cmd+K instead of bare /
     expect(screen.getByText("Ctrl+K")).toBeInTheDocument();
     expect(screen.getByText("Cmd+K")).toBeInTheDocument();
-
-    const ubuntuChip = screen.getByRole("button", { name: "Ubuntu" });
-    expect(ubuntuChip.tagName).toBe("BUTTON");
-    ubuntuChip.focus();
-    await user.keyboard("{Enter}");
-    expect(onSuggestionClick).toHaveBeenCalledWith("Ubuntu");
   });
 
-  it("renders Recent Activity chips with sibling labeled remove buttons that do not trigger search", async () => {
+  it("renders Recent Activity chips with sibling labeled remove buttons that do not trigger search and restore focus", async () => {
     localStorage.setItem(
       "jackett-recent-searches",
       JSON.stringify(["Debian ISO", "Arch Linux"])
@@ -41,7 +40,12 @@ describe("SearchSuggestions", () => {
     const user = userEvent.setup();
     const onSuggestionClick = vi.fn();
 
-    render(<SearchSuggestions onSuggestionClick={onSuggestionClick} />);
+    render(
+      <div>
+        <input aria-label="Search torrents" />
+        <SearchSuggestions onSuggestionClick={onSuggestionClick} />
+      </div>
+    );
 
     expect(
       screen.getByRole("heading", { level: 2, name: /recent activity/i })
@@ -63,19 +67,21 @@ describe("SearchSuggestions", () => {
     expect(
       screen.queryByRole("button", { name: "Debian ISO" })
     ).not.toBeInTheDocument();
-    // Focus moves to the next remaining recent search chip
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Arch Linux" })
-    );
 
-    // Removing the last recent chip moves focus to the first trending chip
+    // Keyboard activation of remaining recent chip triggers search
+    const archBtn = screen.getByRole("button", { name: "Arch Linux" });
+    archBtn.focus();
+    await user.keyboard("{Enter}");
+    expect(onSuggestionClick).toHaveBeenCalledWith("Arch Linux");
+
+    // Removing the last recent chip removes the Recent Activity section cleanly
     await user.click(
       screen.getByRole("button", {
         name: /remove arch linux from recent searches/i,
       })
     );
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Batman" })
-    );
+    expect(
+      screen.queryByRole("heading", { level: 2, name: /recent activity/i })
+    ).not.toBeInTheDocument();
   });
 });

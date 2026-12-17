@@ -8,12 +8,18 @@ import { badgeVariants } from "./badge-variants";
 
 export interface BadgeProps
   extends
-    React.HTMLAttributes<HTMLDivElement>,
-    VariantProps<typeof badgeVariants> {}
+    React.HTMLAttributes<HTMLElement>,
+    VariantProps<typeof badgeVariants> {
+  as?: "div" | "span" | undefined;
+}
 
-function Badge({ className, variant, ...props }: BadgeProps) {
+function Badge({ className, variant, as = "div", ...props }: BadgeProps) {
+  const Component = as;
   return (
-    <div className={cn(badgeVariants({ variant }), className)} {...props} />
+    <Component
+      className={cn(badgeVariants({ variant }), className)}
+      {...props}
+    />
   );
 }
 

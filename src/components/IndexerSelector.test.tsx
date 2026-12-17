@@ -34,7 +34,7 @@ describe("IndexerSelector", () => {
     await user.click(
       screen.getByRole("button", { name: /expand indexer selection/i })
     );
-    await user.click(screen.getByRole("button", { name: /^none$/i }));
+    await user.click(await screen.findByRole("button", { name: /^none$/i }));
 
     expect(onSelectionChange).toHaveBeenCalledWith({
       searchMode: "all",
@@ -67,7 +67,7 @@ describe("IndexerSelector", () => {
     expect(onRefetch).toHaveBeenCalledWith(true);
   });
 
-  it("marks collapsed panel inert, aria-hidden, and invisible and links toggle via aria-controls", async () => {
+  it("lazily mounts panel on first expand, omits dangling aria-controls before mount, and marks re-collapsed panel inert", async () => {
     const user = userEvent.setup();
 
     render(
@@ -85,21 +85,26 @@ describe("IndexerSelector", () => {
       name: /expand indexer selection/i,
     });
     expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+    expect(toggleButton).not.toHaveAttribute("aria-controls");
+
+    await user.click(toggleButton);
+
+    expect(toggleButton).toHaveAttribute("aria-expanded", "true");
     const panelId = toggleButton.getAttribute("aria-controls");
     expect(panelId).toBeTruthy();
 
     const panel = document.getElementById(panelId!);
     expect(panel).not.toBeNull();
-    expect(panel).toHaveAttribute("inert");
-    expect(panel).toHaveAttribute("aria-hidden", "true");
-    expect(panel).toHaveClass("invisible");
-
-    await user.click(toggleButton);
-
-    expect(toggleButton).toHaveAttribute("aria-expanded", "true");
     expect(panel).not.toHaveAttribute("inert");
     expect(panel).toHaveAttribute("aria-hidden", "false");
     expect(panel).toHaveClass("visible");
+
+    // Re-collapsing keeps the loaded panel mounted but marks it inert & hidden
+    await user.click(toggleButton);
+    expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+    expect(panel).toHaveAttribute("inert");
+    expect(panel).toHaveAttribute("aria-hidden", "true");
+    expect(panel).toHaveClass("invisible");
   });
 
   it("renders sibling native checkboxes and external website links without nested interactive controls", async () => {

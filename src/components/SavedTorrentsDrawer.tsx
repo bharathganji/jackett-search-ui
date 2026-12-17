@@ -14,7 +14,10 @@ import {
   X,
 } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ModalDialog } from "@/components/ui/modal-dialog";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import { buildProxiedTorrentUrl } from "@/lib/api";
 import {
@@ -42,6 +45,7 @@ interface SavedTorrentsDrawerProps {
   activeClientName?: string | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
+  batchSending?: boolean | undefined;
   restoreFocusTo?: HTMLElement | null;
 }
 
@@ -59,52 +63,55 @@ export function SavedTorrentsDrawer({
   activeClientName,
   sendingKeys,
   sentKeys,
+  batchSending = false,
   restoreFocusTo,
 }: SavedTorrentsDrawerProps) {
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const compareBtnRef = useRef<HTMLButtonElement>(null);
+  const removeBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  const { restoreFocus } = useFocusRestoration();
 
   useEffect(() => {
     if (!open) {
       setCompareOpen(false);
-      return;
     }
-    closeBtnRef.current?.focus();
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !compareOpen) {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      if (!compareOpen) {
-        restoreFocusTo?.focus();
-      }
-    };
-  }, [open, onClose, restoreFocusTo, compareOpen]);
+  }, [open]);
 
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Backdrop */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
-        onClick={onClose}
-      />
+  const handleClearAllClick = () => {
+    onClearAll();
+    restoreFocus(() => closeBtnRef.current);
+  };
 
-      {/* Drawer panel */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative z-10 flex flex-col w-full max-w-md h-full bg-background border-l border-border shadow-2xl animate-in slide-in-from-right duration-200"
+  const handleRemoveItemClick = (savedKey: string, index: number) => {
+    onRemove(savedKey);
+    restoreFocus(() => {
+      const remaining = removeBtnRefs.current.filter(
+        (el): el is HTMLButtonElement => Boolean(el && el.isConnected)
+      );
+      if (remaining.length > 0) {
+        return remaining[Math.min(index, remaining.length - 1)] ?? null;
+      }
+      return closeBtnRef.current;
+    });
+  };
+
+  removeBtnRefs.current.length = savedTorrents.length;
+
+  return (
+    <>
+      <ModalDialog
+        open={open}
+        onClose={onClose}
+        labelledBy={titleId}
+        initialFocusRef={closeBtnRef}
+        restoreFocusTo={restoreFocusTo}
+        containerClassName="justify-end items-stretch p-0"
+        backdropClassName="bg-black/40 backdrop-blur-[1px]"
+        panelClassName="flex flex-col w-full max-w-md h-full bg-background border-l border-border shadow-2xl animate-in slide-in-from-right duration-200"
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border/60">
           <div className="flex items-center gap-2.5">
@@ -144,14 +151,25 @@ export function SavedTorrentsDrawer({
                 type="button"
                 variant="default"
                 size="sm"
+                disabled={batchSending}
+                aria-busy={batchSending || undefined}
                 className="rounded-full h-8 px-3 text-xs font-semibold"
                 onClick={() => onBulkSendToClient(savedTorrents)}
               >
-                <HardDriveDownload
-                  className="h-3.5 w-3.5 mr-1.5"
-                  aria-hidden="true"
-                />
-                Send all to {activeClientName ?? "client"}
+                {batchSending ? (
+                  <Loader2
+                    className="h-3.5 w-3.5 mr-1.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <HardDriveDownload
+                    className="h-3.5 w-3.5 mr-1.5"
+                    aria-hidden="true"
+                  />
+                )}
+                {batchSending
+                  ? `Sending to ${activeClientName ?? "client"}...`
+                  : `Send all to ${activeClientName ?? "client"}`}
               </Button>
             )}
             {savedTorrents.length >= 2 && (
@@ -194,7 +212,7 @@ export function SavedTorrentsDrawer({
               variant="ghost"
               size="sm"
               className="rounded-full h-8 px-3 text-xs font-semibold text-destructive hover:bg-destructive/10 ml-auto"
-              onClick={onClearAll}
+              onClick={handleClearAllClick}
             >
               <Trash2 className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
               Clear all
@@ -216,7 +234,7 @@ export function SavedTorrentsDrawer({
               </p>
             </div>
           ) : (
-            savedTorrents.map((item) => {
+            savedTorrents.map((item, index) => {
               const magnet = getPrimaryMagnetUri(item);
               const downloadUrl = getPrimaryDownloadLink(item);
               const proxiedDownloadUrl = downloadUrl
@@ -240,21 +258,30 @@ export function SavedTorrentsDrawer({
                       {item.Title}
                     </p>
                     <Button
+                      ref={(el) => {
+                        removeBtnRefs.current[index] = el;
+                      }}
                       type="button"
                       variant="ghost"
                       size="icon"
                       aria-label={`Remove ${item.Title} from saved`}
                       className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
-                      onClick={() => onRemove(item.savedKey)}
+                      onClick={() =>
+                        handleRemoveItemClick(item.savedKey, index)
+                      }
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono tabular-nums text-muted-foreground">
-                    <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold">
+                    <Badge
+                      as="span"
+                      variant="info"
+                      className="rounded-full px-2 py-0.5 text-[11px] font-bold"
+                    >
                       {item.Seeders} seeds
-                    </span>
+                    </Badge>
                     <span className="px-2 py-0.5 rounded-full bg-secondary/60 text-foreground/80">
                       {convertSizeToGB(item.Size)}
                     </span>
@@ -267,14 +294,11 @@ export function SavedTorrentsDrawer({
                     {onSendToClient && (magnet || downloadUrl) && (
                       <Button
                         type="button"
-                        variant={isSent ? "secondary" : "default"}
+                        variant={isSent ? "success" : "default"}
                         size="sm"
                         disabled={isSending}
-                        className={`h-8 px-3 text-xs font-semibold rounded-full ${
-                          isSent
-                            ? "bg-emerald-600 hover:bg-emerald-600 text-white"
-                            : ""
-                        }`}
+                        aria-label={`${isSent ? "Queued" : "Send"} ${item.Title} to ${activeClientName ?? "download client"}`}
+                        className="h-8 px-3 text-xs font-semibold rounded-full"
                         onClick={() => onSendToClient(item)}
                       >
                         {isSending ? (
@@ -303,6 +327,7 @@ export function SavedTorrentsDrawer({
                           type="button"
                           variant="secondary"
                           size="sm"
+                          aria-label={`Copy magnet for ${item.Title}`}
                           className="h-8 px-3 text-xs font-semibold rounded-full flex-1"
                           onClick={() => onCopySingle("magnet", magnet)}
                         >
@@ -337,7 +362,11 @@ export function SavedTorrentsDrawer({
                         size="sm"
                         className="h-8 px-3 text-xs font-semibold rounded-full flex-1"
                       >
-                        <a href={proxiedDownloadUrl} download>
+                        <a
+                          href={proxiedDownloadUrl}
+                          download
+                          aria-label={`Download .torrent for ${item.Title}`}
+                        >
                           <Download
                             className="h-3.5 w-3.5 mr-1.5"
                             aria-hidden="true"
@@ -374,7 +403,7 @@ export function SavedTorrentsDrawer({
             })
           )}
         </div>
-      </div>
+      </ModalDialog>
 
       {compareOpen && (
         <CompareTorrentsModal
@@ -387,6 +416,6 @@ export function SavedTorrentsDrawer({
           restoreFocusTo={compareBtnRef.current}
         />
       )}
-    </div>
+    </>
   );
 }

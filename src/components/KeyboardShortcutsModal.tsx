@@ -1,26 +1,58 @@
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 
 import { Keyboard, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ModalDialog } from "@/components/ui/modal-dialog";
+import { useAnnouncer } from "@/hooks/useAnnouncer";
 
 interface KeyboardShortcutsModalProps {
   open: boolean;
   onClose: () => void;
   restoreFocusTo?: HTMLElement | null;
+  singleKeyShortcutsEnabled?: boolean | undefined;
+  onToggleSingleKeyShortcuts?: (() => void) | undefined;
 }
 
-const SHORTCUT_ITEMS: Array<{ keys: string[]; description: string }> = [
+const SHORTCUT_ITEMS: Array<{
+  keys: string[];
+  description: string;
+  isSingleKey?: boolean;
+}> = [
   { keys: ["Ctrl", "K"], description: "Focus main search input (or Cmd+K)" },
-  { keys: ["/"], description: "Focus fuzzy results filter" },
-  { keys: ["j", "↓"], description: "Move to next result row" },
-  { keys: ["k", "↑"], description: "Move to previous result row" },
+  { keys: ["/"], description: "Focus fuzzy results filter", isSingleKey: true },
+  {
+    keys: ["j", "↓"],
+    description: "Move to next result row",
+    isSingleKey: true,
+  },
+  {
+    keys: ["k", "↑"],
+    description: "Move to previous result row",
+    isSingleKey: true,
+  },
   { keys: ["Home", "End"], description: "Jump to first or last result" },
-  { keys: ["c", "Enter"], description: "Copy magnet or download active row" },
-  { keys: ["o"], description: "Open source details page in new tab" },
-  { keys: ["d"], description: "Open torrent details drawer for active row" },
-  { keys: ["s"], description: "Bookmark / save active row" },
-  { keys: ["?"], description: "Toggle keyboard shortcuts help" },
+  {
+    keys: ["c", "Enter"],
+    description: "Copy magnet or download active row",
+    isSingleKey: true,
+  },
+  {
+    keys: ["o"],
+    description: "Open source details page in new tab",
+    isSingleKey: true,
+  },
+  {
+    keys: ["d"],
+    description: "Open torrent details drawer for active row",
+    isSingleKey: true,
+  },
+  { keys: ["s"], description: "Bookmark / save active row", isSingleKey: true },
+  {
+    keys: ["?"],
+    description: "Toggle keyboard shortcuts help",
+    isSingleKey: true,
+  },
   { keys: ["Esc"], description: "Blur filter, close modal, or clear row" },
 ];
 
@@ -28,74 +60,98 @@ export function KeyboardShortcutsModal({
   open,
   onClose,
   restoreFocusTo,
+  singleKeyShortcutsEnabled = true,
+  onToggleSingleKeyShortcuts,
 }: KeyboardShortcutsModalProps) {
   const titleId = useId();
+  const switchLabelId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    closeBtnRef.current?.focus();
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      restoreFocusTo?.focus();
-    };
-  }, [open, onClose, restoreFocusTo]);
+  const { announcePolite } = useAnnouncer();
 
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 bg-black/40 backdrop-blur-[1px]"
-        onClick={onClose}
-      />
+  const handleToggle = () => {
+    if (!onToggleSingleKeyShortcuts) return;
+    const nextEnabled = !singleKeyShortcutsEnabled;
+    onToggleSingleKeyShortcuts();
+    announcePolite(
+      nextEnabled
+        ? "Single-key shortcuts enabled"
+        : "Single-key shortcuts disabled"
+    );
+  };
 
-      {/* Modal Card */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative z-10 w-full max-w-md rounded-2xl border border-border bg-background shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
-      >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border/60">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-primary/10 text-primary">
-              <Keyboard className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <h2 id={titleId} className="text-base font-bold text-foreground">
-              Keyboard Shortcuts
-            </h2>
+  return (
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      labelledBy={titleId}
+      initialFocusRef={closeBtnRef}
+      restoreFocusTo={restoreFocusTo}
+      backdropClassName="bg-black/40 backdrop-blur-[1px]"
+      panelClassName="w-full max-w-md rounded-2xl border border-border bg-background shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+    >
+      <div className="flex items-center justify-between px-5 py-4 border-b border-border/60">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-lg bg-primary/10 text-primary">
+            <Keyboard className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <h2 id={titleId} className="text-base font-bold text-foreground">
+            Keyboard Shortcuts
+          </h2>
+        </div>
+        <Button
+          ref={closeBtnRef}
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onClose}
+          aria-label="Close keyboard shortcuts"
+          className="h-8 w-8 rounded-full"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+
+      {onToggleSingleKeyShortcuts && (
+        <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-border/40 bg-secondary/20">
+          <div className="min-w-0">
+            <p
+              id={switchLabelId}
+              className="text-xs font-semibold text-foreground"
+            >
+              Enable single-key shortcuts
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Disable to prevent accidental triggers with speech input (arrows,
+              Enter, Esc, and Ctrl/Cmd+K always work)
+            </p>
           </div>
           <Button
-            ref={closeBtnRef}
             type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            aria-label="Close keyboard shortcuts"
-            className="h-8 w-8 rounded-full"
+            role="switch"
+            aria-checked={singleKeyShortcutsEnabled}
+            aria-labelledby={switchLabelId}
+            variant={singleKeyShortcutsEnabled ? "default" : "outline"}
+            size="sm"
+            onClick={handleToggle}
+            className="h-7 px-3 rounded-full text-xs font-semibold shrink-0"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            {singleKeyShortcutsEnabled ? "On" : "Off"}
           </Button>
         </div>
+      )}
 
-        <div className="p-5 max-h-[70vh] overflow-y-auto">
-          <ul className="divide-y divide-border/40 text-sm">
-            {SHORTCUT_ITEMS.map(({ keys, description }) => (
+      <div className="p-5 max-h-[70vh] overflow-y-auto">
+        <ul className="divide-y divide-border/40 text-sm">
+          {SHORTCUT_ITEMS.map(({ keys, description, isSingleKey }) => {
+            const isDimmed = Boolean(isSingleKey && !singleKeyShortcutsEnabled);
+            return (
               <li
                 key={description}
-                className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
+                className={`flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0 transition-opacity ${
+                  isDimmed ? "opacity-50" : ""
+                }`}
               >
                 <span className="text-foreground/90 text-xs sm:text-sm">
                   {description}
@@ -115,10 +171,10 @@ export function KeyboardShortcutsModal({
                   ))}
                 </span>
               </li>
-            ))}
-          </ul>
-        </div>
+            );
+          })}
+        </ul>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

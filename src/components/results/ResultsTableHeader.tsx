@@ -1,5 +1,4 @@
-import { useEffect, useRef } from "react";
-
+import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import type { JackettSearchResult } from "@/types/search";
 
 interface ResultsTableHeaderProps {
@@ -19,14 +18,6 @@ export function ResultsTableHeader({
   someSelected = false,
   onToggleSelectAll,
 }: ResultsTableHeaderProps) {
-  const selectAllRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someSelected && !allSelected;
-    }
-  }, [allSelected, someSelected]);
-
   const getAriaSort = (
     field: keyof JackettSearchResult
   ): "ascending" | "descending" | "none" => {
@@ -40,17 +31,16 @@ export function ResultsTableHeader({
         scope="col"
         className="w-[44px] py-3.5 pl-4 pr-1 text-center bg-secondary"
       >
-        <input
-          ref={selectAllRef}
-          type="checkbox"
+        <SelectionCheckbox
           checked={allSelected}
+          indeterminate={someSelected && !allSelected}
           onChange={() => onToggleSelectAll?.()}
-          aria-label={
+          ariaLabel={
             allSelected
               ? "Deselect all visible results"
               : "Select all visible results"
           }
-          className="h-4 w-4 rounded border-2 border-muted-foreground/80 accent-primary cursor-pointer align-middle"
+          inputClassName="border-2 border-muted-foreground/80 align-middle"
         />
       </th>
       <th

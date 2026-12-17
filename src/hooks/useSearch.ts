@@ -775,7 +775,8 @@ export function useSearch({
     indexerResultCountsRef.current.clear();
     trackedIndexerIdsRef.current.clear();
     accumulatedResultsRef.current = [];
-  }, [abortActiveStream, cleanupBatches]);
+    setLoading(false);
+  }, [abortActiveStream, cleanupBatches, setLoading]);
 
   return {
     fetchDataJackett,
