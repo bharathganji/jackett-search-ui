@@ -175,4 +175,65 @@ describe("useResultBatching", () => {
     });
     expect(result.current.getGroupedResults()).toEqual(seeded);
   });
+
+  it("resynchronizes MirrorGroupIndex when external callers clear results with setResults([]) or restore cached results", () => {
+    let results: JackettSearchResult[] = [];
+    const setResults = vi.fn(
+      (updater: (prev: JackettSearchResult[]) => JackettSearchResult[]) => {
+        results = updater(results);
+      }
+    );
+
+    const { result } = renderHook(() => useResultBatching({ setResults }));
+
+    // Stream batch 1 from search A
+    act(() => {
+      result.current.addResultToBatch(makeResult(1));
+      result.current.processBatch();
+    });
+    expect(results).toHaveLength(1);
+    expect(results[0]?.InfoHash).toBe("hash-1");
+
+    // External caller clears results directly (e.g. setResults([])) without calling cleanupBatches
+    results = [];
+
+    // Stream batch 2 from search B -> must NOT leak stale search A groups
+    act(() => {
+      result.current.addResultToBatch(makeResult(2));
+      result.current.processBatch();
+    });
+    expect(results).toHaveLength(1);
+    expect(results[0]?.InfoHash).toBe("hash-2");
+
+    // External caller restores a cached snapshot directly without calling seedGroupedResults
+    const cachedSnapshot: JackettSearchResult[] = [
+      {
+        ...makeResult(5),
+        Title: "Arrival.2016.1080p.BluRay.x264-SPARKS",
+        Size: 10_000_000_000,
+        InfoHash: "cached-hash-5",
+        IndexerId: "tracker-a",
+        Seeders: 25,
+      },
+    ];
+    results = cachedSnapshot;
+
+    // Retry batch arrives with a matching hashless mirror -> merges into restored cached group
+    act(() => {
+      result.current.addResultToBatch({
+        ...makeResult(5),
+        Title: "Arrival 2016 1080p BluRay x264-SPARKS",
+        Size: 10_040_000_000,
+        InfoHash: null,
+        IndexerId: "tracker-retry",
+        Seeders: 150,
+        Link: "https://retry.example/arrival.torrent",
+      });
+      result.current.processBatch();
+    });
+
+    expect(results).toHaveLength(1);
+    expect(results[0]?.IndexerId).toBe("tracker-retry");
+    expect(results[0]?.mirrors).toHaveLength(2);
+  });
 });

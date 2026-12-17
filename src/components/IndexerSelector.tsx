@@ -15,16 +15,12 @@ import {
   Check,
   ChevronDown,
   Globe,
-  Layers,
-  Plus,
   RefreshCw,
   Search,
-  X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
@@ -33,6 +29,7 @@ import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { Indexer, IndexerSelectionState } from "../types/indexer";
 import { ErrorDisplay } from "./ErrorDisplay";
 import { LoadingState } from "./LoadingState";
+import { SavedProfilesBar } from "./indexers/SavedProfilesBar";
 
 const loadIndexerSelectorPanel = () =>
   import("./IndexerSelectorPanel").then((m) => ({
@@ -265,7 +262,6 @@ export const IndexerSelector = memo(function IndexerSelector({
             </div>
           </div>
 
-          {/* Inline refresh error banner while preserving previously loaded indexers */}
           {error && indexers.length > 0 && (
             <div
               role="alert"
@@ -288,7 +284,6 @@ export const IndexerSelector = memo(function IndexerSelector({
             </div>
           )}
 
-          {/* Search Mode Toggle & Inline Indexer Profiles */}
           <div className="space-y-2.5">
             <div
               role="group"
@@ -336,103 +331,21 @@ export const IndexerSelector = memo(function IndexerSelector({
               </Button>
             </div>
 
-            {/* Inline Saved Profile Pills + Save Profile Trigger */}
-            {(profiles.length > 0 ||
-              (onCreateProfile &&
-                selectionState.selectedIndexers.length > 0)) && (
-              <div
-                role="group"
-                aria-label="Indexer profiles"
-                className="flex flex-wrap items-center gap-1.5"
-              >
-                {profiles.map((profile) => {
-                  const active = isProfileActive(profile);
-                  return (
-                    <button
-                      key={profile.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => handleApplyProfile(profile)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border transition-colors ${
-                        active
-                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                          : "bg-secondary/40 text-foreground/85 border-border/60 hover:border-primary/50 hover:bg-primary/5"
-                      }`}
-                    >
-                      <Layers className="h-3 w-3" aria-hidden="true" />
-                      <span className="truncate max-w-[140px]">
-                        {profile.name}
-                      </span>
-                      <span
-                        className={`text-[10px] font-mono tabular-nums ${
-                          active
-                            ? "text-primary-foreground/80"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        ({profile.indexerIds.length})
-                      </span>
-                    </button>
-                  );
-                })}
-
-                {onCreateProfile &&
-                  selectionState.selectedIndexers.length > 0 &&
-                  !savingProfile && (
-                    <button
-                      ref={saveProfileBtnRef}
-                      type="button"
-                      onClick={() => setSavingProfile(true)}
-                      className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold border border-dashed border-primary/50 text-primary hover:bg-primary/10 transition-colors"
-                    >
-                      <Plus className="h-3 w-3" aria-hidden="true" />
-                      Save profile
-                    </button>
-                  )}
-              </div>
-            )}
-
-            {/* Inline Save Profile Form */}
-            {savingProfile && onCreateProfile && (
-              <form
-                onSubmit={handleSaveProfileSubmit}
-                className="flex items-center gap-2 pt-0.5"
-              >
-                <Input
-                  type="text"
-                  value={newProfileName}
-                  onChange={(e) => setNewProfileName(e.target.value)}
-                  placeholder="Profile name (e.g. Movies 4K, Anime)..."
-                  aria-label="New indexer profile name"
-                  autoFocus
-                  className="h-8 text-xs rounded-full flex-1"
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!newProfileName.trim()}
-                  className="h-8 px-3 text-xs rounded-full font-semibold"
-                >
-                  Save
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleCancelSaveProfile}
-                  aria-label="Cancel saving profile"
-                  className="h-8 w-8 p-0 rounded-full"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-              </form>
-            )}
-
-            {profileNotice && (
-              <p className="text-xs text-badge-warning-soft-foreground bg-badge-warning-soft border border-badge-warning-soft-border rounded-lg px-3 py-1.5">
-                {profileNotice}
-              </p>
-            )}
+            <SavedProfilesBar
+              profiles={profiles}
+              selectedIndexerCount={selectionState.selectedIndexers.length}
+              canCreateProfile={Boolean(onCreateProfile)}
+              savingProfile={savingProfile}
+              newProfileName={newProfileName}
+              profileNotice={profileNotice}
+              saveProfileBtnRef={saveProfileBtnRef}
+              isProfileActive={isProfileActive}
+              onApplyProfile={handleApplyProfile}
+              onStartSaveProfile={() => setSavingProfile(true)}
+              onNewProfileNameChange={setNewProfileName}
+              onSaveProfileSubmit={handleSaveProfileSubmit}
+              onCancelSaveProfile={handleCancelSaveProfile}
+            />
           </div>
         </CardHeader>
 

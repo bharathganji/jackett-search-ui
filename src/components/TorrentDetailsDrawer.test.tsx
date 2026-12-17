@@ -1,0 +1,143 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { JackettSearchResult } from "@/types/search";
+
+import { TorrentDetailsDrawer } from "./TorrentDetailsDrawer";
+
+const sampleResult: JackettSearchResult = {
+  Title: "Dune.Part.Two.2024.2160p.BluRay.REMUX.DV.HDR.HEVC-GROUP",
+  IndexerId: "tracker-fl",
+  Size: 50_000_000_000,
+  Seeders: 120,
+  Leechers: 15,
+  Year: 2024,
+  InfoHash: "ABCDEF1234567890",
+  MagnetUri: "magnet:?xt=urn:btih:abcdef1234567890",
+  Link: "https://tracker-fl.example/download/1.torrent",
+  Details: "https://tracker-fl.example/details/1",
+  DownloadVolumeFactor: 0,
+  UploadVolumeFactor: 2,
+  Grabs: 450,
+  Files: 12,
+  MinimumRatio: 1.0,
+  MinimumSeedTime: 86400,
+  Description: "High bitrate UHD remux release.",
+  Imdb: "15239678",
+  TMDb: 693134,
+  TVDBId: 12345,
+  mirrors: [
+    {
+      Title: "Dune.Part.Two.2024.2160p.BluRay.REMUX.DV.HDR.HEVC-GROUP",
+      IndexerId: "tracker-fl",
+      Size: 50_000_000_000,
+      Seeders: 120,
+      Leechers: 15,
+      Year: 2024,
+      InfoHash: "ABCDEF1234567890",
+      MagnetUri: "magnet:?xt=urn:btih:abcdef1234567890",
+      Link: "https://tracker-fl.example/download/1.torrent",
+      Details: "https://tracker-fl.example/details/1",
+      DownloadVolumeFactor: 0,
+    },
+    {
+      Title: "Dune.Part.Two.2024.2160p.BluRay.REMUX.DV.HDR.HEVC-GROUP",
+      IndexerId: "tracker-fast",
+      Size: 50_000_000_000,
+      Seeders: 350,
+      Leechers: 25,
+      Year: 2024,
+      InfoHash: "ABCDEF1234567890",
+      MagnetUri: "magnet:?xt=urn:btih:abcdef1234567890",
+      Link: "https://tracker-fast.example/download/2.torrent",
+      Details: "https://tracker-fast.example/details/2",
+      DownloadVolumeFactor: 0.5,
+    },
+  ],
+};
+
+describe("TorrentDetailsDrawer", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("renders metadata, stats, external links, and switches active tracker mirrors", () => {
+    const onClose = vi.fn();
+    const onCopy = vi.fn();
+    const onToggleSave = vi.fn();
+    const onSendToClient = vi.fn();
+
+    render(
+      <TorrentDetailsDrawer
+        result={sampleResult}
+        onClose={onClose}
+        onCopy={onCopy}
+        isSaved={false}
+        onToggleSave={onToggleSave}
+        onSendToClient={onSendToClient}
+        activeClientName="qBittorrent"
+      />
+    );
+
+    expect(screen.getByText("Torrent Details")).toBeInTheDocument();
+    expect(screen.getByText("Available Trackers (2)")).toBeInTheDocument();
+    expect(
+      screen.getByText("High bitrate UHD remux release.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("IMDb")).toBeInTheDocument();
+    expect(screen.getByText("TMDb")).toBeInTheDocument();
+    expect(screen.getByText("TVDB")).toBeInTheDocument();
+
+    // Switch to second mirror
+    const fastMirrorBtn = screen
+      .getAllByRole("button", { name: /tracker-fast/i })
+      .find((btn) => btn.hasAttribute("aria-pressed"))!;
+    fireEvent.click(fastMirrorBtn);
+    expect(fastMirrorBtn).toHaveAttribute("aria-pressed", "true");
+
+    // Send active mirror to download client
+    fireEvent.click(
+      screen.getByRole("button", { name: /Send to qBittorrent/i })
+    );
+    expect(onSendToClient).toHaveBeenCalledWith(sampleResult.mirrors![1]);
+
+    // Toggle save
+    fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
+    expect(onToggleSave).toHaveBeenCalledWith(sampleResult);
+  });
+
+  it("clears copy InfoHash and copy Magnet feedback timers on unmount without pending callbacks", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const onCopy = vi.fn();
+
+    const { unmount } = render(
+      <TorrentDetailsDrawer
+        result={sampleResult}
+        onClose={vi.fn()}
+        onCopy={onCopy}
+        isSaved={false}
+        onToggleSave={vi.fn()}
+      />
+    );
+
+    const timersBeforeCopy = vi.getTimerCount();
+    fireEvent.click(screen.getByRole("button", { name: /Copy Hash/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Copy Magnet$/i }));
+
+    expect(onCopy).toHaveBeenCalledWith("infohash", "ABCDEF1234567890");
+    expect(onCopy).toHaveBeenCalledWith(
+      "magnet",
+      "magnet:?xt=urn:btih:abcdef1234567890"
+    );
+    expect(screen.getByText("Copied")).toBeInTheDocument();
+    expect(screen.getByText("Copied Magnet")).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(timersBeforeCopy + 2);
+
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+  });
+});

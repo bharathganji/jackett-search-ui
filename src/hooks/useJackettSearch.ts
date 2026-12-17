@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
-import { getPrimaryMagnetUri } from "@/lib/resultNormalizer";
-import { toast } from "@/lib/toast";
 import {
   DEFAULT_FACET_FILTERS,
   type JackettSearchResult,
@@ -11,8 +9,10 @@ import {
 
 import type { IndexerSelectionState } from "../types/indexer";
 import { useAnnouncer } from "./useAnnouncer";
+import { useClipboardExportActions } from "./useClipboardExportActions";
 import { useDownloadClients } from "./useDownloadClients";
 import { useIndexerProfiles } from "./useIndexerProfiles";
+import { useIndexerReconciliation } from "./useIndexerReconciliation";
 import { useIndexers } from "./useIndexers";
 import { useLocalStorage } from "./usePersistentState";
 import { useRecentSearches } from "./useRecentSearches";
@@ -22,13 +22,16 @@ import { useSavedTorrents } from "./useSavedTorrents";
 import { useSearch } from "./useSearch";
 import { useSearchCache } from "./useSearchCache";
 import {
+  type SearchSyncStateSnapshot,
+  useSearchUrlSync,
+} from "./useSearchUrlSync";
+import {
   DEFAULT_SORT_DIR,
   DEFAULT_SORT_FIELD,
   type SortDirection,
   type SortField,
   type UrlSearchState,
   parseUrlSearchState,
-  useUrlSearchState,
 } from "./useUrlSearchState";
 
 export function shouldFocusSearchOnKeyDown(event: KeyboardEvent): boolean {
@@ -143,19 +146,9 @@ export const useJackettSearch = () => {
   const [activeSearchQuery, setActiveSearchQuery] = useState(initialUrlState.q);
 
   const searchFormRef = useRef<SearchFormHandle | null>(null);
+  const initialMountRanRef = useRef(false);
 
-  // Keep latest state in a ref for clean URL serialization & event callbacks
-  const stateRef = useRef({
-    activeSearchQuery,
-    indexerSelection,
-    selectedCategories,
-    selectedIndexerFilters,
-    filterInput,
-    sortField,
-    sortDirection,
-    facetFilters,
-  });
-  stateRef.current = {
+  const currentSnapshot: SearchSyncStateSnapshot = {
     activeSearchQuery,
     indexerSelection,
     selectedCategories,
@@ -165,6 +158,8 @@ export const useJackettSearch = () => {
     sortDirection,
     facetFilters,
   };
+  const stateRef = useRef<SearchSyncStateSnapshot>(currentSnapshot);
+  stateRef.current = currentSnapshot;
 
   const {
     addResultToBatch,
@@ -172,9 +167,7 @@ export const useJackettSearch = () => {
     cleanupBatches,
     getGroupedResults,
     seedGroupedResults,
-  } = useResultBatching({
-    setResults,
-  });
+  } = useResultBatching({ setResults });
 
   const {
     fetchDataJackett,
@@ -199,217 +192,56 @@ export const useJackettSearch = () => {
     seedGroupedResults,
   });
 
-  const buildUrlState = useCallback(
-    (overrides?: Partial<UrlSearchState>): UrlSearchState => {
-      const s = stateRef.current;
-      const targetIndexers =
-        s.indexerSelection.searchMode === "selected"
-          ? s.indexerSelection.selectedIndexers
-          : [];
-      return {
-        q: overrides?.q ?? s.activeSearchQuery,
-        indexers: overrides?.indexers ?? targetIndexers,
-        categories: overrides?.categories ?? s.selectedCategories,
-        fi: overrides?.fi ?? s.selectedIndexerFilters,
-        f: overrides?.f ?? s.filterInput,
-        sort: overrides?.sort ?? s.sortField,
-        dir: overrides?.dir ?? s.sortDirection,
-        facets: overrides?.facets ?? s.facetFilters,
-      };
-    },
-    []
-  );
-
-  const handlePopState = useCallback(
-    (restored: UrlSearchState) => {
-      resetSearch();
-      setActiveSearchQuery(restored.q);
-      searchFormRef.current?.setQuery(restored.q);
-      setSelectedCategories(restored.categories);
-      setSelectedIndexerFilters(restored.fi);
-      setFilterInputState(restored.f);
-      setSortFieldState(restored.sort);
-      setSortDirectionState(restored.dir);
-      setFacetFiltersState(restored.facets);
-
-      const overrideSel: IndexerSelectionState | null =
-        restored.indexers.length > 0
-          ? { selectedIndexers: restored.indexers, searchMode: "selected" }
-          : null;
-      setUrlIndexerOverride(overrideSel);
-
-      if (restored.q.trim()) {
-        setHasSearched(true);
-        fetchDataJackett(restored.q, {
-          categories: restored.categories,
-          indexerSelectionOverride: overrideSel ?? {
-            selectedIndexers: [],
-            searchMode: "all",
-          },
-        });
-      } else {
-        setHasSearched(false);
-        setResults([]);
-        setError(null);
-        setInfo(null);
-      }
-    },
-    [fetchDataJackett, resetSearch]
-  );
-
-  const { writeUrlState } = useUrlSearchState({ onPopState: handlePopState });
-
-  // Trigger initial search on mount when URL has a non-empty `q` parameter
-  const initialMountRanRef = useRef(false);
-  useEffect(() => {
-    if (initialMountRanRef.current) return;
-    initialMountRanRef.current = true;
-    if (initialUrlState.q.trim()) {
-      addToRecentSearches(initialUrlState.q.trim());
-      fetchDataJackett(initialUrlState.q.trim(), {
-        categories: initialUrlState.categories,
-        indexerSelectionOverride:
-          initialUrlState.indexers.length > 0
-            ? {
-                selectedIndexers: initialUrlState.indexers,
-                searchMode: "selected",
-              }
-            : persistedIndexerSelection,
-      });
-    }
-  }, [
+  const {
+    buildUrlState,
+    writeUrlState,
+    handleIndexerFilterToggle,
+    handleClearIndexerFilters,
+    setFilterInput,
+    handleSortChange,
+    setFacetFilters,
+    handleCategoriesChange,
+  } = useSearchUrlSync({
+    initialUrlState,
+    stateRef,
+    initialMountRanRef,
+    searchFormRef,
+    persistedIndexerSelection,
     addToRecentSearches,
     fetchDataJackett,
-    initialUrlState,
-    persistedIndexerSelection,
-  ]);
+    resetSearch,
+    setActiveSearchQuery,
+    setSelectedCategories,
+    setSelectedIndexerFilters,
+    setFilterInputState,
+    setSortFieldState,
+    setSortDirectionState,
+    setFacetFiltersState,
+    setUrlIndexerOverride,
+    setHasSearched,
+    setResults,
+    setError,
+    setInfo,
+  });
 
-  // Reconcile persisted localStorage indexer selections (and URL overrides) against live /indexers list
-  useEffect(() => {
-    if (indexers.length === 0) return;
-
-    const liveIds = new Set(indexers.map((idx) => idx.id));
-
-    // Reconcile URL indexer filters (`fi`)
-    if (selectedIndexerFilters.length > 0) {
-      const validFi = selectedIndexerFilters.filter((id) => liveIds.has(id));
-      if (validFi.length !== selectedIndexerFilters.length) {
-        setSelectedIndexerFilters(validFi);
-      }
-    }
-
-    // Reconcile URL target indexer override if present
-    if (urlIndexerOverride) {
-      const validOverrideIds = urlIndexerOverride.selectedIndexers.filter(
-        (id) => liveIds.has(id)
-      );
-      if (
-        validOverrideIds.length !== urlIndexerOverride.selectedIndexers.length
-      ) {
-        setUrlIndexerOverride(
-          validOverrideIds.length > 0
-            ? { selectedIndexers: validOverrideIds, searchMode: "selected" }
-            : null
-        );
-      }
-      return;
-    }
-
-    if (persistedIndexerSelection.selectedIndexers.length === 0) {
-      if (persistedIndexerSelection.searchMode === "selected") {
-        setPersistedIndexerSelection({
-          selectedIndexers: [],
-          searchMode: "all",
-        });
-      }
-      return;
-    }
-
-    const validIds = persistedIndexerSelection.selectedIndexers.filter((id) =>
-      liveIds.has(id)
-    );
-    const removedIds = persistedIndexerSelection.selectedIndexers.filter(
-      (id) => !liveIds.has(id)
-    );
-
-    if (removedIds.length === 0) {
-      return;
-    }
-
-    const removedNotice = `Removed unavailable indexer${removedIds.length > 1 ? "s" : ""} from selection: ${removedIds.join(", ")}`;
-    setPersistedIndexerSelection({
-      selectedIndexers: validIds,
-      searchMode:
-        validIds.length === 0 ? "all" : persistedIndexerSelection.searchMode,
-    });
-    setInfo(removedNotice);
-    announcePolite(removedNotice);
-  }, [
-    announcePolite,
+  useIndexerReconciliation({
     indexers,
-    persistedIndexerSelection,
     selectedIndexerFilters,
-    setPersistedIndexerSelection,
+    setSelectedIndexerFilters,
     urlIndexerOverride,
-  ]);
+    setUrlIndexerOverride,
+    persistedIndexerSelection,
+    setPersistedIndexerSelection,
+    setInfo,
+    announcePolite,
+  });
 
-  const handleIndexerFilterToggle = useCallback(
-    (indexerId: string) => {
-      const prev = stateRef.current.selectedIndexerFilters;
-      const next = prev.includes(indexerId)
-        ? prev.filter((id) => id !== indexerId)
-        : [...prev, indexerId];
-      setSelectedIndexerFilters(next);
-      writeUrlState(buildUrlState({ fi: next }), "replace");
-    },
-    [buildUrlState, writeUrlState]
-  );
-
-  const handleClearIndexerFilters = useCallback(() => {
-    setSelectedIndexerFilters([]);
-    writeUrlState(buildUrlState({ fi: [] }), "replace");
-  }, [buildUrlState, writeUrlState]);
-
-  const setFilterInput = useCallback(
-    (next: string) => {
-      setFilterInputState(next);
-      writeUrlState(buildUrlState({ f: next }), "replace", 300);
-    },
-    [buildUrlState, writeUrlState]
-  );
-
-  const handleSortChange = useCallback(
-    (field: SortField, direction: SortDirection) => {
-      setSortFieldState(field);
-      setSortDirectionState(direction);
-      writeUrlState(buildUrlState({ sort: field, dir: direction }), "replace");
-    },
-    [buildUrlState, writeUrlState]
-  );
-
-  const setFacetFilters = useCallback(
-    (
-      updater:
-        | StructuredFacetFilters
-        | ((prev: StructuredFacetFilters) => StructuredFacetFilters)
-    ) => {
-      const prev = stateRef.current.facetFilters;
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      setFacetFiltersState(next);
-      writeUrlState(buildUrlState({ facets: next }), "replace");
-    },
-    [buildUrlState, writeUrlState]
-  );
-
-  const handleCategoriesChange = useCallback(
-    (nextCategories: number[]) => {
-      setSelectedCategories(nextCategories);
-      if (stateRef.current.activeSearchQuery.trim()) {
-        writeUrlState(buildUrlState({ categories: nextCategories }), "replace");
-      }
-    },
-    [buildUrlState, writeUrlState]
-  );
+  const {
+    handleCopy,
+    handleBulkCopyMagnets,
+    handleExportMagnetsTxt,
+    handleCopySearchLink,
+  } = useClipboardExportActions();
 
   const fetchDataJackettWrapper = useCallback(
     (
@@ -572,19 +404,7 @@ export const useJackettSearch = () => {
     setSortFieldState(DEFAULT_SORT_FIELD);
     setSortDirectionState(DEFAULT_SORT_DIR);
     setFacetFiltersState(DEFAULT_FACET_FILTERS);
-    writeUrlState(
-      {
-        q: "",
-        indexers: [],
-        categories: [],
-        fi: [],
-        f: "",
-        sort: DEFAULT_SORT_FIELD,
-        dir: DEFAULT_SORT_DIR,
-        facets: DEFAULT_FACET_FILTERS,
-      },
-      "push"
-    );
+    writeUrlState(parseUrlSearchState(""), "push");
     announcePolite("Returned to homepage");
     searchFormRef.current?.focus();
   }, [announcePolite, resetSearch, writeUrlState]);
@@ -601,108 +421,7 @@ export const useJackettSearch = () => {
     [retryFailedIndexers]
   );
 
-  const handleCopy = useCallback(
-    (type: "magnet" | "source" | "infohash", content: string) => {
-      navigator.clipboard.writeText(content).then(
-        () => {
-          const label = type === "infohash" ? "InfoHash" : `${type} link`;
-          toast.success(`Copied ${label} to clipboard`);
-        },
-        () => {
-          const label = type === "infohash" ? "InfoHash" : `${type} link`;
-          toast.error(`Failed to copy ${label} to clipboard`);
-        }
-      );
-    },
-    []
-  );
-
-  const handleBulkCopyMagnets = useCallback((items: JackettSearchResult[]) => {
-    const magnets: string[] = [];
-    let skipped = 0;
-    for (const item of items) {
-      const magnet = getPrimaryMagnetUri(item);
-      if (magnet) {
-        magnets.push(magnet);
-      } else {
-        skipped++;
-      }
-    }
-
-    if (magnets.length === 0) {
-      toast.error("No magnet links available in selected items");
-      return;
-    }
-
-    navigator.clipboard.writeText(magnets.join("\n")).then(
-      () => {
-        const skippedSuffix =
-          skipped > 0
-            ? ` (${skipped} non-magnet item${skipped === 1 ? "" : "s"} skipped)`
-            : "";
-        const msg = `Copied ${magnets.length} magnet link${magnets.length === 1 ? "" : "s"}${skippedSuffix}`;
-        toast.success(msg);
-      },
-      () => {
-        toast.error("Failed to copy magnet links to clipboard");
-      }
-    );
-  }, []);
-
-  const handleExportMagnetsTxt = useCallback(
-    (items: JackettSearchResult[], filename = "jackett-magnets.txt") => {
-      const magnets: string[] = [];
-      let skipped = 0;
-      for (const item of items) {
-        const magnet = getPrimaryMagnetUri(item);
-        if (magnet) {
-          magnets.push(magnet);
-        } else {
-          skipped++;
-        }
-      }
-
-      if (magnets.length === 0) {
-        toast.error("No magnet links available to export");
-        return;
-      }
-
-      const blob = new Blob([`${magnets.join("\n")}\n`], {
-        type: "text/plain;charset=utf-8",
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      const skippedSuffix = skipped > 0 ? ` (${skipped} skipped)` : "";
-      toast.success(
-        `Exported ${magnets.length} magnet link${magnets.length === 1 ? "" : "s"}${skippedSuffix}`
-      );
-    },
-    []
-  );
-
-  const handleCopySearchLink = useCallback((): Promise<boolean> => {
-    const href = typeof window !== "undefined" ? window.location.href : "";
-    if (!href) return Promise.resolve(false);
-    return navigator.clipboard.writeText(href).then(
-      () => {
-        toast.success("Copied search link to clipboard");
-        return true;
-      },
-      () => {
-        toast.error("Failed to copy search link");
-        return false;
-      }
-    );
-  }, []);
-
-  // Only clean up the active search stream and batches on component unmount
+  // Clean up the active search stream and batches on component unmount
   useEffect(() => {
     return () => {
       initialMountRanRef.current = false;

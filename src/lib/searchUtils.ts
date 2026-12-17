@@ -19,9 +19,11 @@ export {
 } from "./resultNormalizer";
 export {
   createIncrementalMirrorGrouper,
+  createMirrorGroupIndex,
   getResultMirrors,
   IncrementalMirrorGrouper,
   mergeGroupedResults,
+  MirrorGroupIndex,
   promoteMatchingMirror,
   rankMirrors,
 } from "./mirrorGrouping";

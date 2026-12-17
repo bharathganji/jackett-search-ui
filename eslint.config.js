@@ -60,5 +60,15 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": "off", // handled by unused-imports
       "@typescript-eslint/consistent-type-imports": "error",
     },
+  },
+  {
+    files: ["src/components/**/*.{ts,tsx}", "src/hooks/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: {
+      "max-lines": [
+        "error",
+        { max: 450, skipBlankLines: true, skipComments: true },
+      ],
+    },
   }
 );
