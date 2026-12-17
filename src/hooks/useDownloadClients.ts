@@ -259,15 +259,15 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
       if (client.supports_paused && prefs.paused !== null) {
         payload.paused = prefs.paused;
       }
-      if (client.supports_tags && effectiveTags.length > 0) {
-        payload.tags = effectiveTags;
+      if (client.supports_tags && Array.isArray(prefs.tags)) {
+        payload.tags = prefs.tags;
       }
       if (client.supports_save_path && savePath.trim()) {
         payload.save_path = savePath.trim();
       }
       return payload;
     },
-    [effectiveTags, prefs.category, prefs.paused, savePath]
+    [prefs.category, prefs.paused, prefs.tags, savePath]
   );
 
   const sendSingle = useCallback(
