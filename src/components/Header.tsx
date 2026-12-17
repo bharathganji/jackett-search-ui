@@ -7,12 +7,15 @@ import { ThemeToggle } from "./ThemeToggle";
 
 export const Header = memo(function Header() {
   return (
-    <div className="flex flex-col gap-6 sm:gap-8 mb-8">
+    <header className="flex flex-col gap-6 sm:gap-8">
       {/* Main header row */}
       <div className="flex items-center justify-between max-w-5xl mx-auto w-full px-2">
         <div className="flex gap-4 items-center min-w-0 flex-1 group cursor-default">
           <div className="relative">
-            <div className="absolute -inset-2 bg-primary/30 rounded-full blur-md opacity-40 group-hover:opacity-70 transition duration-500"></div>
+            <div
+              aria-hidden="true"
+              className="absolute -inset-2 bg-primary/30 rounded-full blur-md opacity-40 group-hover:opacity-70 transition duration-500"
+            ></div>
             <img
               src={jackettLogo}
               alt="jackett logo"
@@ -46,6 +49,6 @@ export const Header = memo(function Header() {
           <ThemeToggle />
         </div>
       </div>
-    </div>
+    </header>
   );
 });

@@ -1,12 +1,15 @@
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import JackettSearch from "./components/JackettSearch";
+import { LiveAnnouncerProvider } from "./components/LiveAnnouncer";
 
 function App() {
   return (
     <ErrorBoundary>
-      <div className="App">
-        <JackettSearch />
-      </div>
+      <LiveAnnouncerProvider>
+        <div className="App">
+          <JackettSearch />
+        </div>
+      </LiveAnnouncerProvider>
     </ErrorBoundary>
   );
 }

@@ -66,4 +66,80 @@ describe("IndexerSelector", () => {
     await user.click(screen.getByRole("button", { name: /refresh indexers/i }));
     expect(onRefetch).toHaveBeenCalledWith(true);
   });
+
+  it("marks collapsed panel inert, aria-hidden, and invisible and links toggle via aria-controls", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <IndexerSelector
+        indexers={sampleIndexers}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={vi.fn()}
+        onRefetch={vi.fn()}
+      />
+    );
+
+    const toggleButton = screen.getByRole("button", {
+      name: /expand indexer selection/i,
+    });
+    expect(toggleButton).toHaveAttribute("aria-expanded", "false");
+    const panelId = toggleButton.getAttribute("aria-controls");
+    expect(panelId).toBeTruthy();
+
+    const panel = document.getElementById(panelId!);
+    expect(panel).not.toBeNull();
+    expect(panel).toHaveAttribute("inert");
+    expect(panel).toHaveAttribute("aria-hidden", "true");
+    expect(panel).toHaveClass("invisible");
+
+    await user.click(toggleButton);
+
+    expect(toggleButton).toHaveAttribute("aria-expanded", "true");
+    expect(panel).not.toHaveAttribute("inert");
+    expect(panel).toHaveAttribute("aria-hidden", "false");
+    expect(panel).toHaveClass("visible");
+  });
+
+  it("renders sibling native checkboxes and external website links without nested interactive controls", async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+
+    render(
+      <IndexerSelector
+        indexers={sampleIndexers}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={onSelectionChange}
+        onRefetch={vi.fn()}
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /expand indexer selection/i })
+    );
+
+    // Filter input has an associated label
+    expect(screen.getByLabelText(/filter indexers/i)).toBeInTheDocument();
+
+    // Native checkbox and sibling external link
+    const checkbox = screen.getByRole("checkbox", { name: "1337x" });
+    const link = screen.getByRole("link", { name: /visit 1337x website/i });
+
+    expect(checkbox.tagName).toBe("INPUT");
+    expect(checkbox).toHaveAttribute("type", "checkbox");
+    expect(checkbox.contains(link)).toBe(false);
+    expect(link.contains(checkbox)).toBe(false);
+    expect(checkbox.closest("label")?.contains(link)).toBe(false);
+
+    // Toggle checkbox with Space key
+    checkbox.focus();
+    await user.keyboard(" ");
+    expect(onSelectionChange).toHaveBeenCalledWith({
+      searchMode: "all",
+      selectedIndexers: ["1337x"],
+    });
+  });
 });

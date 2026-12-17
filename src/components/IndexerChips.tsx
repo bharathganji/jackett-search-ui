@@ -3,6 +3,7 @@ import { memo, useMemo } from "react";
 import { AlertTriangle, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { getSafeUrl } from "@/lib/utils";
 import type { Indexer } from "@/types/indexer";
 import type { IndexerSearchStatus, JackettSearchResult } from "@/types/search";
@@ -84,54 +85,75 @@ export const IndexerChips = memo(function IndexerChips({
           const isPending = status === "pending";
           const isEmpty = status === "empty" && count === 0;
 
+          const variant = isFailed
+            ? "filterFailed"
+            : isFiltered
+              ? "filterActive"
+              : selectedIndexerFilters.length > 0 && !isFiltered
+                ? "filterDimmed"
+                : isEmpty
+                  ? "filterEmpty"
+                  : "filter";
+
+          const titleText = isFailed
+            ? `${indexerId}: ${error || "Failed"}`
+            : isPending
+              ? `${indexerId}: searching...`
+              : isEmpty
+                ? `${indexerId}: 0 results`
+                : `${indexerId}: ${count} results`;
+
           return (
-            <div
+            <Chip
               key={indexerId}
-              role="button"
-              tabIndex={0}
-              title={
-                isFailed
-                  ? `${indexerId}: ${error || "Failed"}`
-                  : isPending
-                    ? `${indexerId}: searching...`
-                    : isEmpty
-                      ? `${indexerId}: 0 results`
-                      : `${indexerId}: ${count} results`
-              }
-              className={`flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                isFailed
-                  ? "bg-destructive/10 border-destructive/40 text-destructive"
-                  : isFiltered
-                    ? "bg-primary text-primary-foreground border-primary scale-[1.02] shadow-sm"
-                    : selectedIndexerFilters.length > 0 && !isFiltered
-                      ? "bg-secondary/10 border-transparent opacity-40 hover:opacity-100 hover:bg-secondary/30"
-                      : isEmpty
-                        ? "bg-background/60 border-border/40 text-muted-foreground"
-                        : "bg-background border-border/40 hover:border-primary/40 hover:bg-primary/5 shadow-sm"
-              }`}
+              variant={variant}
+              pressed={isFiltered}
+              ariaDisabled={count === 0}
+              title={titleText}
+              buttonClassName="gap-2 py-1.5"
               onClick={() => {
                 if (count > 0) {
                   onToggleFilter(indexerId);
                 }
               }}
-              onKeyDown={(e) => {
-                if ((e.key === "Enter" || e.key === " ") && count > 0) {
-                  e.preventDefault();
-                  onToggleFilter(indexerId);
-                }
-              }}
+              trailingAction={
+                siteLink
+                  ? {
+                      label: `Visit ${indexerId} site`,
+                      title: `Visit ${indexerId} site`,
+                      icon: (
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      ),
+                      onClick: () => {
+                        const safeUrl = getSafeUrl(siteLink);
+                        if (safeUrl !== "#") {
+                          window.open(safeUrl, "_blank", "noopener,noreferrer");
+                        }
+                      },
+                      className: isFiltered
+                        ? "hover:bg-primary-foreground/20 text-primary-foreground/80 hover:text-primary-foreground"
+                        : "hover:bg-primary/10 hover:text-primary text-muted-foreground",
+                    }
+                  : undefined
+              }
             >
               {isPending && (
-                <Loader2
-                  className="h-3 w-3 animate-spin text-primary"
-                  aria-label="Searching"
-                />
+                <>
+                  <Loader2
+                    className="h-3 w-3 animate-spin text-primary"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">Searching</span>
+                </>
               )}
               {isFailed && (
-                <AlertTriangle
-                  className="h-3 w-3 text-destructive"
-                  aria-label="Failed"
-                />
+                <>
+                  <AlertTriangle
+                    className="h-3 w-3 text-destructive"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">Failed</span>
+                </>
               )}
               <span
                 className={`text-xs font-bold tracking-tight ${
@@ -157,23 +179,7 @@ export const IndexerChips = memo(function IndexerChips({
               >
                 {isFailed ? "ERR" : count}
               </span>
-              {siteLink && (
-                <button
-                  type="button"
-                  className={`p-1 transition-colors focus:outline-none rounded-full ${isFiltered ? "hover:bg-primary-foreground/20 text-primary-foreground/80 hover:text-primary-foreground" : "hover:bg-primary/10 hover:text-primary text-muted-foreground"}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const safeUrl = getSafeUrl(siteLink);
-                    if (safeUrl !== "#")
-                      window.open(safeUrl, "_blank", "noopener,noreferrer");
-                  }}
-                  title={`Visit ${indexerId} site`}
-                  aria-label={`Visit ${indexerId} site`}
-                >
-                  <ExternalLink className="h-3 w-3" />
-                </button>
-              )}
-            </div>
+            </Chip>
           );
         })}
       </div>
@@ -187,7 +193,7 @@ export const IndexerChips = memo(function IndexerChips({
             className="text-[10px] h-8 px-3 font-bold uppercase tracking-wider border-destructive/40 text-destructive hover:bg-destructive/10 rounded-full"
             onClick={() => onRetryFailed(failedIds)}
           >
-            <RefreshCw className="h-3 w-3 mr-1.5" />
+            <RefreshCw className="h-3 w-3 mr-1.5" aria-hidden="true" />
             Retry failed ({failedIds.length})
           </Button>
         )}

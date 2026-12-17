@@ -13,6 +13,29 @@ import { useResultBatching } from "./useResultBatching";
 import { useSearch } from "./useSearch";
 import { useSearchCache } from "./useSearchCache";
 
+export function shouldFocusSearchOnKeyDown(event: KeyboardEvent): boolean {
+  if (event.isComposing) {
+    return false;
+  }
+
+  const target = event.target;
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  ) {
+    return false;
+  }
+
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "k"
+  );
+}
+
 export const useJackettSearch = () => {
   const [results, setResults] = useState<JackettSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -160,19 +183,10 @@ export const useJackettSearch = () => {
     searchFormRef.current?.focus();
   }, []);
 
-  // Global "/" keyboard shortcut to focus search input
+  // Global Ctrl+K / Cmd+K keyboard shortcut to focus search input
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement
-      ) {
-        return;
-      }
-      if (e.isComposing) {
-        return;
-      }
-      if (e.key === "/") {
+      if (shouldFocusSearchOnKeyDown(e)) {
         e.preventDefault();
         searchFormRef.current?.focus();
       }

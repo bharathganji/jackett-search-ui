@@ -171,4 +171,60 @@ describe("JackettSearch integration", () => {
 
     errSpy.mockRestore();
   });
+
+  it("renders skip link, semantic landmarks, heading hierarchy, and supports Ctrl+K/Cmd+K focus shortcut", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    const user = userEvent.setup();
+    render(<JackettSearch />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Indexers \(1\)/i)).toBeInTheDocument()
+    );
+
+    const skipLink = screen.getByRole("link", {
+      name: /skip to main content/i,
+    });
+    expect(skipLink).toHaveAttribute("href", "#main-content");
+
+    const banner = screen.getByRole("banner");
+    const main = screen.getByRole("main");
+    const search = screen.getByRole("search", { name: /torrent search/i });
+
+    expect(banner).toBeInTheDocument();
+    expect(main).toHaveAttribute("id", "main-content");
+    expect(main).toHaveAttribute("tabindex", "-1");
+    expect(main.contains(banner)).toBe(false);
+    expect(main.contains(search)).toBe(true);
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: /jackett search/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: /indexers \(1\)/i })
+    ).toBeInTheDocument();
+
+    // Blur search input, verify bare '/' does not steal focus, Ctrl+K does
+    const input = screen.getByLabelText(/search torrents/i);
+    input.blur();
+    expect(document.activeElement).not.toBe(input);
+
+    await user.keyboard("/");
+    expect(document.activeElement).not.toBe(input);
+
+    await user.keyboard("{Control>}k{/Control}");
+    expect(document.activeElement).toBe(input);
+  });
 });
