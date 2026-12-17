@@ -65,20 +65,34 @@ describe("useDownloadClients", () => {
                 clients: [
                   {
                     id: "qbit",
-                    name: "qBittorrent",
                     type: "qbittorrent",
+                    name: "qBittorrent",
+                    configured: true,
+                    reachable: true,
                     categories: ["movies", "tv"],
+                    default_category: "movies",
+                    default_tags: ["jackett"],
+                    default_paused: false,
+                    supports_categories: true,
+                    supports_tags: true,
                     supports_paused: true,
                   },
                   {
                     id: "trans",
-                    name: "Transmission",
                     type: "transmission",
+                    name: "Transmission",
+                    configured: true,
+                    reachable: false,
                     categories: [],
+                    default_category: null,
+                    default_tags: [],
+                    default_paused: true,
+                    supports_categories: false,
+                    supports_tags: false,
                     supports_paused: true,
                   },
                 ],
-                default_client: "qbit",
+                default_client_id: "qbit",
               }),
               { status: 200, headers: { "Content-Type": "application/json" } }
             )
@@ -91,7 +105,15 @@ describe("useDownloadClients", () => {
                 client_id: "qbit",
                 queued: 1,
                 failed: 0,
-                results: [{ index: 0, status: "queued" }],
+                results: [
+                  {
+                    index: 0,
+                    id: "1234567890abcdef1234567890abcdef12345678",
+                    title: "Ubuntu 24.04 LTS",
+                    status: "queued",
+                    error: null,
+                  },
+                ],
               }),
               { status: 200, headers: { "Content-Type": "application/json" } }
             )
@@ -108,6 +130,9 @@ describe("useDownloadClients", () => {
 
     expect(result.current.hasRemoteClient).toBe(true);
     expect(result.current.activeClient?.id).toBe("qbit");
+    expect(result.current.activeClient?.reachable).toBe(true);
+    expect(result.current.activeClient?.default_category).toBe("movies");
+    expect(result.current.paused).toBe(false);
 
     act(() => {
       result.current.setCategory("movies");
@@ -129,10 +154,104 @@ describe("useDownloadClients", () => {
     expect(body.category).toBe("movies");
     expect(body.paused).toBe(true);
     expect(body.items).toHaveLength(1);
+    expect(body.items[0].id).toBeTruthy();
+    expect(body.items[0].title).toBe("Ubuntu 24.04 LTS");
 
     await act(async () => {
       const batchRes = await result.current.sendBatch([sampleResult]);
       expect(batchRes?.queued).toBe(1);
     });
+
+    // Switching to Transmission inherits its default_paused: true
+    act(() => {
+      result.current.setSelectedClientId("trans");
+    });
+    expect(result.current.activeClient?.id).toBe("trans");
+    expect(result.current.activeClient?.reachable).toBe(false);
+    expect(result.current.paused).toBe(true);
+  });
+
+  it("chunks sendBatch into requests of at most 50 items", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.includes("/downloads/clients")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                clients: [
+                  {
+                    id: "qbit",
+                    type: "qbittorrent",
+                    name: "qBittorrent",
+                    configured: true,
+                    reachable: true,
+                    categories: [],
+                    default_category: null,
+                    default_tags: [],
+                    default_paused: false,
+                    supports_categories: true,
+                    supports_tags: true,
+                    supports_paused: true,
+                  },
+                ],
+                default_client_id: "qbit",
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (url.includes("/downloads/send")) {
+          const body = JSON.parse(String(init?.body));
+          const count = body.items.length;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                client_id: "qbit",
+                queued: count,
+                failed: 0,
+                results: body.items.map(
+                  (item: { id?: string; title?: string }, index: number) => ({
+                    index,
+                    id: item.id ?? null,
+                    title: item.title ?? null,
+                    status: "queued",
+                    error: null,
+                  })
+                ),
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        return Promise.resolve(new Response("{}", { status: 404 }));
+      });
+
+    const { result } = renderHook(() => useDownloadClients());
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    const items: JackettSearchResult[] = Array.from({ length: 65 }, (_, i) => ({
+      ...sampleResult,
+      Title: `Release ${i + 1}`,
+      InfoHash: String(i + 1).padStart(40, "0"),
+    }));
+
+    await act(async () => {
+      const batchRes = await result.current.sendBatch(items);
+      expect(batchRes?.queued).toBe(65);
+      expect(batchRes?.failed).toBe(0);
+      expect(batchRes?.results).toHaveLength(65);
+      expect(batchRes?.results[50]?.index).toBe(50);
+    });
+
+    const sendCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes("/downloads/send")
+    );
+    expect(sendCalls).toHaveLength(2);
+    expect(JSON.parse(String(sendCalls[0]?.[1]?.body)).items).toHaveLength(50);
+    expect(JSON.parse(String(sendCalls[1]?.[1]?.body)).items).toHaveLength(15);
   });
 });

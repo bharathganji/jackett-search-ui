@@ -3,7 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type DownloadClientInfo,
   type DownloadSendItem,
+  type DownloadSendItemResult,
+  type DownloadSendRequest,
   type DownloadSendResponse,
+  MAX_DOWNLOAD_SEND_ITEMS,
   fetchDownloadClients,
   sendToDownloadClient,
 } from "@/lib/api";
@@ -21,19 +24,20 @@ import { useLocalStorage } from "./usePersistentState";
 interface DownloadClientPrefs {
   clientId: string;
   category: string;
-  paused: boolean;
+  paused: boolean | null;
 }
 
 const DEFAULT_PREFS: DownloadClientPrefs = {
   clientId: "",
   category: "",
-  paused: false,
+  paused: null,
 };
 
 function toDownloadSendItem(result: JackettSearchResult): DownloadSendItem {
   const magnet = getPrimaryMagnetUri(result);
   const downloadUrl = getPrimaryDownloadLink(result);
   const item: DownloadSendItem = {
+    id: getRowId(result),
     title: result.Title,
   };
   if (magnet) item.magnet_uri = magnet;
@@ -64,7 +68,7 @@ export function useDownloadClients() {
     fetchDownloadClients(controller.signal).then((res) => {
       if (!mountedRef.current) return;
       setClients(res.clients);
-      setDefaultClientId(res.default_client ?? null);
+      setDefaultClientId(res.default_client_id ?? null);
       setLoading(false);
     });
 
@@ -87,12 +91,15 @@ export function useDownloadClients() {
     return clients[0] ?? null;
   }, [clients, defaultClientId, prefs.clientId]);
 
+  const effectivePaused = prefs.paused ?? activeClient?.default_paused ?? false;
+
   const setSelectedClientId = useCallback(
     (clientId: string) => {
       setPrefs((prev) => ({
         ...prev,
         clientId,
         category: "",
+        paused: null,
       }));
     },
     [setPrefs]
@@ -110,6 +117,23 @@ export function useDownloadClients() {
       setPrefs((prev) => ({ ...prev, paused }));
     },
     [setPrefs]
+  );
+
+  const buildSendPayload = useCallback(
+    (client: DownloadClientInfo, items: DownloadSendItem[]) => {
+      const payload: DownloadSendRequest = {
+        client_id: client.id,
+        items,
+      };
+      if (client.supports_categories && prefs.category) {
+        payload.category = prefs.category;
+      }
+      if (client.supports_paused && prefs.paused !== null) {
+        payload.paused = prefs.paused;
+      }
+      return payload;
+    },
+    [prefs.category, prefs.paused]
   );
 
   const sendSingle = useCallback(
@@ -136,15 +160,7 @@ export function useDownloadClients() {
       });
 
       try {
-        const payload = {
-          client_id: activeClient.id,
-          ...(prefs.category ? { category: prefs.category } : {}),
-          ...(activeClient.supports_paused !== false && prefs.paused
-            ? { paused: true }
-            : {}),
-          items: [item],
-        };
-
+        const payload = buildSendPayload(activeClient, [item]);
         const response: DownloadSendResponse =
           await sendToDownloadClient(payload);
 
@@ -179,7 +195,7 @@ export function useDownloadClients() {
         }
       }
     },
-    [activeClient, announcePolite, prefs.category, prefs.paused]
+    [activeClient, announcePolite, buildSendPayload]
   );
 
   const sendBatch = useCallback(
@@ -203,16 +219,37 @@ export function useDownloadClients() {
 
       setBatchSending(true);
       try {
-        const payload = {
-          client_id: activeClient.id,
-          ...(prefs.category ? { category: prefs.category } : {}),
-          ...(activeClient.supports_paused !== false && prefs.paused
-            ? { paused: true }
-            : {}),
-          items,
+        let totalQueued = 0;
+        let totalFailed = 0;
+        const aggregatedResults: DownloadSendItemResult[] = [];
+        let responseClientId = activeClient.id;
+
+        for (
+          let offset = 0;
+          offset < items.length;
+          offset += MAX_DOWNLOAD_SEND_ITEMS
+        ) {
+          const chunk = items.slice(offset, offset + MAX_DOWNLOAD_SEND_ITEMS);
+          const payload = buildSendPayload(activeClient, chunk);
+          const chunkResponse = await sendToDownloadClient(payload);
+          responseClientId = chunkResponse.client_id || responseClientId;
+          totalQueued += chunkResponse.queued;
+          totalFailed += chunkResponse.failed;
+          for (const itemResult of chunkResponse.results ?? []) {
+            aggregatedResults.push({
+              ...itemResult,
+              index: itemResult.index + offset,
+            });
+          }
+        }
+
+        const response: DownloadSendResponse = {
+          client_id: responseClientId,
+          queued: totalQueued,
+          failed: totalFailed,
+          results: aggregatedResults,
         };
 
-        const response = await sendToDownloadClient(payload);
         if (response.queued > 0 && response.failed === 0) {
           const msg = `Queued ${response.queued} torrent${response.queued === 1 ? "" : "s"} in ${activeClient.name}`;
           toast.success(msg);
@@ -241,7 +278,7 @@ export function useDownloadClients() {
         }
       }
     },
-    [activeClient, announcePolite, prefs.category, prefs.paused]
+    [activeClient, announcePolite, buildSendPayload]
   );
 
   return {
@@ -253,7 +290,7 @@ export function useDownloadClients() {
     setSelectedClientId,
     category: prefs.category,
     setCategory,
-    paused: prefs.paused,
+    paused: effectivePaused,
     setPaused,
     sendingKeys,
     sentKeys,

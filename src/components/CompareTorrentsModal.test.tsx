@@ -61,6 +61,7 @@ describe("CompareTorrentsModal", () => {
     expect(torrentLink.getAttribute("href")).toContain(
       "/api/downloads/torrent?"
     );
+    expect(torrentLink.getAttribute("href")).toContain("filename=Release.1");
   });
 
   it("caps displayed items at 4 with a truncation notice and closes on Escape", () => {

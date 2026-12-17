@@ -97,7 +97,7 @@ describe("ResultsMobileCard", () => {
       screen.getByRole("link", { name: /download torrent for Fedora/i })
     ).toHaveAttribute(
       "href",
-      "/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2Ffedora.torrent&title=Fedora+40+Workstation"
+      "/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2Ffedora.torrent&filename=Fedora+40+Workstation"
     );
   });
 });

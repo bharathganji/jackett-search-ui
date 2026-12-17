@@ -199,6 +199,13 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
     responseHeaders.set("Content-Length", contentLength);
   }
 
+  const xContentTypeOptions = upstreamResponse.headers.get(
+    "X-Content-Type-Options"
+  );
+  if (xContentTypeOptions) {
+    responseHeaders.set("X-Content-Type-Options", xContentTypeOptions);
+  }
+
   const isEventStream = upstreamContentType
     ?.toLowerCase()
     .includes("text/event-stream");

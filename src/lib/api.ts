@@ -93,41 +93,51 @@ export async function parseApiError(response: Response): Promise<string> {
   return `HTTP error! status: ${response.status}`;
 }
 
+export type DownloadClientType = "qbittorrent" | "transmission";
+
+export const MAX_DOWNLOAD_SEND_ITEMS = 50;
+
 export interface DownloadClientInfo {
   id: string;
+  type: DownloadClientType;
   name: string;
-  type: string;
-  enabled: boolean;
-  default?: boolean;
-  categories?: string[];
-  supports_paused?: boolean;
-  supports_tags?: boolean;
+  configured: boolean;
+  reachable: boolean;
+  categories: string[];
+  default_category: string | null;
+  default_tags: string[];
+  default_paused: boolean;
+  supports_categories: boolean;
+  supports_tags: boolean;
+  supports_paused: boolean;
 }
 
 export interface DownloadClientsResponse {
   clients: DownloadClientInfo[];
-  default_client?: string | null;
+  default_client_id: string | null;
 }
 
 export interface DownloadSendItem {
-  title: string;
+  id?: string | null;
+  title?: string | null;
   magnet_uri?: string | null;
   download_url?: string | null;
 }
 
 export interface DownloadSendRequest {
-  client_id?: string;
-  category?: string;
-  tags?: string[];
-  paused?: boolean;
+  client_id?: string | null;
+  category?: string | null;
+  tags?: string[] | null;
+  paused?: boolean | null;
   items: DownloadSendItem[];
 }
 
 export interface DownloadSendItemResult {
   index: number;
-  title: string;
-  status: "queued" | "error" | string;
-  error?: string | null;
+  id: string | null;
+  title: string | null;
+  status: "queued" | "failed";
+  error: string | null;
 }
 
 export interface DownloadSendResponse {
@@ -135,6 +145,18 @@ export interface DownloadSendResponse {
   queued: number;
   failed: number;
   results: DownloadSendItemResult[];
+}
+
+function isDownloadClientType(value: unknown): value is DownloadClientType {
+  return value === "qbittorrent" || value === "transmission";
+}
+
+function normalizeStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is string =>
+      typeof entry === "string" && entry.trim().length > 0
+  );
 }
 
 export async function fetchDownloadClients(
@@ -149,16 +171,16 @@ export async function fetchDownloadClients(
     });
 
     if (response.status === 404 || response.status === 501) {
-      return { clients: [], default_client: null };
+      return { clients: [], default_client_id: null };
     }
 
     if (!response.ok) {
-      return { clients: [], default_client: null };
+      return { clients: [], default_client_id: null };
     }
 
     const data: unknown = await response.json();
     if (!data || typeof data !== "object") {
-      return { clients: [], default_client: null };
+      return { clients: [], default_client_id: null };
     }
 
     const record = data as Record<string, unknown>;
@@ -169,40 +191,45 @@ export async function fetchDownloadClients(
           Boolean(c) &&
           typeof c === "object" &&
           typeof (c as Record<string, unknown>).id === "string" &&
-          typeof (c as Record<string, unknown>).name === "string"
+          typeof (c as Record<string, unknown>).name === "string" &&
+          isDownloadClientType((c as Record<string, unknown>).type)
       )
       .map((c) => {
-        const info: DownloadClientInfo = {
+        const categories = normalizeStringArray(c.categories);
+        const defaultCategory =
+          typeof c.default_category === "string" && c.default_category.trim()
+            ? c.default_category.trim()
+            : null;
+
+        return {
           id: String(c.id),
+          type: c.type as DownloadClientType,
           name: String(c.name),
-          type: typeof c.type === "string" ? c.type : "unknown",
-          enabled: c.enabled !== false,
+          configured: c.configured !== false,
+          reachable: c.reachable !== false,
+          categories,
+          default_category: defaultCategory,
+          default_tags: normalizeStringArray(c.default_tags),
+          default_paused: c.default_paused === true,
+          supports_categories:
+            typeof c.supports_categories === "boolean"
+              ? c.supports_categories
+              : categories.length > 0,
+          supports_tags: c.supports_tags === true,
+          supports_paused: c.supports_paused === true,
         };
-        if (typeof c.default === "boolean") info.default = c.default;
-        if (Array.isArray(c.categories)) {
-          info.categories = c.categories.filter(
-            (cat): cat is string =>
-              typeof cat === "string" && cat.trim().length > 0
-          );
-        }
-        if (typeof c.supports_paused === "boolean") {
-          info.supports_paused = c.supports_paused;
-        }
-        if (typeof c.supports_tags === "boolean") {
-          info.supports_tags = c.supports_tags;
-        }
-        return info;
       })
-      .filter((c) => c.enabled);
+      .filter((c) => c.configured);
 
-    const defaultClient =
-      typeof record.default_client === "string" && record.default_client.trim()
-        ? record.default_client.trim()
-        : (clients.find((c) => c.default)?.id ?? clients[0]?.id ?? null);
+    const defaultClientId =
+      typeof record.default_client_id === "string" &&
+      record.default_client_id.trim()
+        ? record.default_client_id.trim()
+        : (clients[0]?.id ?? null);
 
-    return { clients, default_client: defaultClient };
+    return { clients, default_client_id: defaultClientId };
   } catch {
-    return { clients: [], default_client: null };
+    return { clients: [], default_client_id: null };
   }
 }
 
@@ -229,12 +256,12 @@ export async function sendToDownloadClient(
 
 export function buildProxiedTorrentUrl(
   downloadUrl: string,
-  title?: string | null
+  filename?: string | null
 ): string {
   const params = new URLSearchParams();
   params.set("url", downloadUrl);
-  if (title && title.trim()) {
-    params.set("title", title.trim());
+  if (filename && filename.trim()) {
+    params.set("filename", filename.trim());
   }
   return `${getApiBaseUrl()}/downloads/torrent?${params.toString()}`;
 }

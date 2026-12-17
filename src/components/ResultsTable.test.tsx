@@ -263,7 +263,7 @@ describe("ResultsTable", () => {
     });
     expect(downloadLink).toHaveAttribute(
       "href",
-      "/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2Fdownload%2Farch.torrent&title=Arch+Linux+ISO"
+      "/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2Fdownload%2Farch.torrent&filename=Arch+Linux+ISO"
     );
     expect(downloadLink).toHaveAttribute("download");
 
@@ -526,7 +526,7 @@ describe("ResultsTable", () => {
       within(drawer).getByRole("link", { name: /download \.torrent/i })
     ).toHaveAttribute(
       "href",
-      "/api/downloads/torrent?url=https%3A%2F%2Fexample.com%2Fubuntu.torrent&title=Ubuntu+24.04+LTS"
+      "/api/downloads/torrent?url=https%3A%2F%2Fexample.com%2Fubuntu.torrent&filename=Ubuntu+24.04+LTS"
     );
 
     // Escape closes details drawer

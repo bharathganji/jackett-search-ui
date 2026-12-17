@@ -145,7 +145,7 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ clients: [], default_client: null }), {
+        new Response(JSON.stringify({ clients: [], default_client_id: null }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         })
@@ -156,7 +156,15 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
             client_id: "qbit",
             queued: 1,
             failed: 0,
-            results: [],
+            results: [
+              {
+                index: 0,
+                id: "item-1",
+                title: "Ubuntu 24.04",
+                status: "queued",
+                error: null,
+              },
+            ],
           }),
           {
             status: 200,
@@ -171,6 +179,8 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
             "Content-Type": "application/x-bittorrent",
             "Content-Disposition": 'attachment; filename="ubuntu.torrent"',
             "Content-Length": "24",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
           },
         })
       );
@@ -192,7 +202,16 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
       request: new Request("https://ui.example.com/api/downloads/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ client_id: "qbit", items: [] }),
+        body: JSON.stringify({
+          client_id: "qbit",
+          items: [
+            {
+              id: "item-1",
+              title: "Ubuntu 24.04",
+              magnet_uri: "magnet:?xt=urn:btih:1234",
+            },
+          ],
+        }),
       }),
       env,
       params: { path: ["downloads", "send"] },
@@ -201,7 +220,7 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
 
     const torrentRes = await onRequest({
       request: new Request(
-        "https://ui.example.com/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2F1.torrent"
+        "https://ui.example.com/api/downloads/torrent?url=https%3A%2F%2Ftracker.example%2F1.torrent&filename=ubuntu"
       ),
       env,
       params: { path: ["downloads", "torrent"] },
@@ -214,5 +233,7 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
       'attachment; filename="ubuntu.torrent"'
     );
     expect(torrentRes.headers.get("Content-Length")).toBe("24");
+    expect(torrentRes.headers.get("Cache-Control")).toBe("no-store");
+    expect(torrentRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
 });
