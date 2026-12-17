@@ -97,7 +97,11 @@ export function SearchSuggestions({
                   Use fuzzy terms like{" "}
                   <span className="font-medium text-foreground">720p</span> or a{" "}
                   <span className="font-medium text-foreground">year</span> to
-                  filter results
+                  filter results, or press{" "}
+                  <kbd className="px-1.5 py-0.5 text-xs font-mono bg-background border border-border rounded">
+                    ?
+                  </kbd>{" "}
+                  for keyboard shortcuts
                 </p>
               </div>
             </section>

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 
 import {
   AlertTriangle,
@@ -17,9 +17,11 @@ import { IndexerChips } from "./IndexerChips";
 import { IndexerSelector } from "./IndexerSelector";
 import { InfoDisplay } from "./InfoDisplay";
 import { ResultsTable } from "./ResultsTable";
+import { SavedTorrentsDrawer } from "./SavedTorrentsDrawer";
 import { SearchForm } from "./SearchForm";
 import { SearchSuggestions } from "./SearchSuggestions";
 import { SkeletonLoader } from "./SkeletonLoader";
+import { ZeroResultsState } from "./ZeroResultsState";
 
 // JackettSearch component for searching and displaying results
 const JackettSearch = memo(() => {
@@ -30,8 +32,11 @@ const JackettSearch = memo(() => {
     info,
     hasSearched,
     activeSearchQuery,
+    initialQuery,
     indexerSelection,
     setIndexerSelection,
+    selectedCategories,
+    setSelectedCategories,
     indexers,
     indexersLoading,
     indexersError,
@@ -40,12 +45,28 @@ const JackettSearch = memo(() => {
     selectedIndexerFilters,
     handleIndexerFilterToggle,
     handleClearIndexerFilters,
+    filterInput,
+    setFilterInput,
+    sortField,
+    sortDirection,
+    handleSortChange,
+    facetFilters,
+    setFacetFilters,
     fetchDataJackettWrapper,
+    handleSearchAllIndexers,
+    handleClearSearch,
     handleRetryFailedIndexers,
     cancelSearch,
     handleCopy,
+    handleBulkCopyMagnets,
+    handleExportMagnetsTxt,
+    handleCopySearchLink,
+    savedTorrentsState,
     searchFormRef,
   } = useJackettSearch();
+
+  const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
+  const savedButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const handleRetrySearch = useCallback(() => {
     fetchDataJackettWrapper();
@@ -58,6 +79,13 @@ const JackettSearch = memo(() => {
     },
     [fetchDataJackettWrapper, searchFormRef]
   );
+
+  const handleClearCategoryAndSearch = useCallback(() => {
+    setSelectedCategories([]);
+    if (activeSearchQuery.trim()) {
+      fetchDataJackettWrapper(activeSearchQuery, { categoriesOverride: [] });
+    }
+  }, [activeSearchQuery, fetchDataJackettWrapper, setSelectedCategories]);
 
   const statusSummary = useMemo(() => {
     const entries = Object.values(indexerStatuses);
@@ -98,6 +126,9 @@ const JackettSearch = memo(() => {
     };
   }, [indexerStatuses]);
 
+  const showZeroResults =
+    hasSearched && !loading && !error && results.length === 0;
+
   return (
     <div className="min-h-screen bg-background selection:bg-primary/20">
       <a
@@ -106,23 +137,30 @@ const JackettSearch = memo(() => {
       >
         Skip to main content
       </a>
-      <div className="flex flex-col w-full max-w-7xl mx-auto gap-6 sm:gap-12 p-3 sm:p-8 animate-fadeIn">
+      <div className="flex flex-col w-full max-w-7xl mx-auto gap-6 sm:gap-10 p-3 sm:p-8 animate-fadeIn">
         <div className="w-full max-w-4xl mx-auto">
-          <Header />
+          <Header
+            savedCount={savedTorrentsState.savedTorrents.length}
+            onOpenSaved={() => setSavedDrawerOpen(true)}
+            savedButtonRef={savedButtonRef}
+          />
         </div>
 
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex flex-col w-full gap-6 sm:gap-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
+          className="flex flex-col w-full gap-6 sm:gap-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
         >
           {/* Unified Search Console */}
-          <div className="flex flex-col w-full max-w-4xl mx-auto gap-4 sm:gap-8">
+          <div className="flex flex-col w-full max-w-4xl mx-auto gap-4 sm:gap-6">
             <SearchForm
               ref={searchFormRef}
+              initialValue={initialQuery}
               onSubmit={fetchDataJackettWrapper}
               onCancel={cancelSearch}
               loading={loading}
+              selectedCategories={selectedCategories}
+              onCategoriesChange={setSelectedCategories}
             />
 
             {error && (
@@ -248,17 +286,9 @@ const JackettSearch = memo(() => {
           )}
 
           {results.length > 0 ? (
-            <div className="space-y-6 sm:space-y-8">
-              <ResultsTable
-                results={results}
-                onCopy={handleCopy}
-                indexers={indexers}
-                selectedIndexerFilters={selectedIndexerFilters}
-                searchQuery={activeSearchQuery}
-                onClearIndexerFilters={handleClearIndexerFilters}
-                isStreaming={loading}
-              />
-              <div className="max-w-4xl mx-auto w-full">
+            <div className="space-y-4 sm:space-y-5">
+              {/* Relocated IndexerChips directly above ResultsTable */}
+              <div className="w-full">
                 <IndexerChips
                   results={results}
                   indexers={indexers}
@@ -270,6 +300,44 @@ const JackettSearch = memo(() => {
                   loading={loading}
                 />
               </div>
+
+              <ResultsTable
+                results={results}
+                onCopy={handleCopy}
+                indexers={indexers}
+                selectedIndexerFilters={selectedIndexerFilters}
+                searchQuery={activeSearchQuery}
+                onClearIndexerFilters={handleClearIndexerFilters}
+                isStreaming={loading}
+                filterInput={filterInput}
+                onFilterInputChange={setFilterInput}
+                sortField={sortField}
+                sortDirection={sortDirection}
+                onSortChange={handleSortChange}
+                facetFilters={facetFilters}
+                onFacetFiltersChange={setFacetFilters}
+                savedKeys={savedTorrentsState.savedKeys}
+                onToggleSave={savedTorrentsState.toggleSave}
+                onSaveMany={savedTorrentsState.saveMany}
+                onBulkCopyMagnets={handleBulkCopyMagnets}
+                onExportMagnetsTxt={handleExportMagnetsTxt}
+                onCopySearchLink={handleCopySearchLink}
+              />
+            </div>
+          ) : showZeroResults ? (
+            <div className="max-w-4xl mx-auto w-full animate-fadeIn">
+              <ZeroResultsState
+                query={activeSearchQuery}
+                searchMode={indexerSelection.searchMode}
+                selectedIndexerCount={indexerSelection.selectedIndexers.length}
+                selectedCategories={selectedCategories}
+                failedIndexers={statusSummary?.failed ?? []}
+                onBroadenQuery={handleSuggestionClick}
+                onSearchAllIndexers={handleSearchAllIndexers}
+                onRetryFailed={handleRetryFailedIndexers}
+                onClearSearch={handleClearSearch}
+                onClearCategory={handleClearCategoryAndSearch}
+              />
             </div>
           ) : (
             !loading && (
@@ -280,6 +348,19 @@ const JackettSearch = memo(() => {
           )}
         </main>
       </div>
+
+      {/* Persistent Saved Torrents Drawer */}
+      <SavedTorrentsDrawer
+        open={savedDrawerOpen}
+        onClose={() => setSavedDrawerOpen(false)}
+        savedTorrents={savedTorrentsState.savedTorrents}
+        onRemove={savedTorrentsState.removeSaved}
+        onClearAll={savedTorrentsState.clearSaved}
+        onCopySingle={handleCopy}
+        onCopyAllMagnets={handleBulkCopyMagnets}
+        onExportTxt={handleExportMagnetsTxt}
+        restoreFocusTo={savedButtonRef.current}
+      />
     </div>
   );
 });

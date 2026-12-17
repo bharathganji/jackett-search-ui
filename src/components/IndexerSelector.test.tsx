@@ -183,4 +183,60 @@ describe("IndexerSelector", () => {
     expect(filterInput).toHaveValue("");
     expect(document.activeElement).toBe(filterInput);
   });
+
+  it("displays indexer name, type badge, and live circuit-breaker health badges", async () => {
+    const user = userEvent.setup();
+    const richIndexers: Indexer[] = [
+      {
+        id: "1337x",
+        name: "1337x Torrents",
+        type: "public",
+        site_link: "https://1337x.to",
+        circuit_state: "closed",
+        consecutive_failures: 0,
+      },
+      {
+        id: "private-hd",
+        name: "Private HD",
+        type: "private",
+        site_link: "https://private.example",
+        circuit_state: "open",
+        cooldown_remaining_s: 42,
+        last_error: "Cloudflare 403 challenge",
+        consecutive_failures: 3,
+      },
+      {
+        id: "probe-idx",
+        name: "Probing Tracker",
+        type: "semi-private",
+        site_link: "https://probe.example",
+        circuit_state: "half_open",
+      },
+    ];
+
+    render(
+      <IndexerSelector
+        indexers={richIndexers}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={vi.fn()}
+        onRefetch={vi.fn()}
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /expand indexer selection/i })
+    );
+
+    expect(screen.getByText("1337x Torrents")).toBeInTheDocument();
+    expect(screen.getByText("Private HD")).toBeInTheDocument();
+    expect(screen.getByText("private")).toBeInTheDocument();
+    expect(screen.getByText("Healthy")).toBeInTheDocument();
+
+    const cooldownBadge = screen.getByText("Cooldown 42s");
+    expect(cooldownBadge).toBeInTheDocument();
+    expect(cooldownBadge).toHaveAttribute("title", "Cloudflare 403 challenge");
+    expect(screen.getByText("Probing")).toBeInTheDocument();
+  });
 });

@@ -101,7 +101,11 @@ export const IndexerSelector = memo(function IndexerSelector({
   const filteredIndexers = useMemo(() => {
     const query = searchFilter.trim().toLowerCase();
     return indexers.filter((indexer) => {
-      const matchesText = !query || indexer.id.toLowerCase().includes(query);
+      const displayName = (indexer.name || "").toLowerCase();
+      const matchesText =
+        !query ||
+        indexer.id.toLowerCase().includes(query) ||
+        displayName.includes(query);
       const matchesCategory =
         !selectedCategory ||
         getIndexerGroups(indexer).includes(selectedCategory);
@@ -399,6 +403,58 @@ export const IndexerSelector = memo(function IndexerSelector({
                     );
                     const groups = getIndexerGroups(indexer);
                     const fullCategoryTitle = groups.join(", ");
+                    const displayName = indexer.name?.trim() || indexer.id;
+                    const trackerType = indexer.type?.trim();
+                    const circuitState = indexer.circuit_state;
+                    const cooldownSec =
+                      typeof indexer.cooldown_remaining_s === "number" &&
+                      indexer.cooldown_remaining_s > 0
+                        ? Math.ceil(indexer.cooldown_remaining_s)
+                        : null;
+                    const hasError =
+                      Boolean(indexer.last_error?.trim()) ||
+                      (typeof indexer.consecutive_failures === "number" &&
+                        indexer.consecutive_failures > 0);
+
+                    let healthBadge: {
+                      label: string;
+                      className: string;
+                      title?: string;
+                    } | null = null;
+                    if (circuitState === "open") {
+                      healthBadge = {
+                        label: cooldownSec
+                          ? `Cooldown ${cooldownSec}s`
+                          : "Cooldown",
+                        className:
+                          "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+                        title:
+                          indexer.last_error?.trim() || "Circuit breaker open",
+                      };
+                    } else if (circuitState === "half_open") {
+                      healthBadge = {
+                        label: "Probing",
+                        className:
+                          "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+                        title:
+                          indexer.last_error?.trim() ||
+                          "Circuit breaker half-open",
+                      };
+                    } else if (hasError) {
+                      healthBadge = {
+                        label: "Error",
+                        className:
+                          "bg-destructive/15 text-destructive border-destructive/30",
+                        title: indexer.last_error?.trim() || "Indexer error",
+                      };
+                    } else if (circuitState === "closed") {
+                      healthBadge = {
+                        label: "Healthy",
+                        className:
+                          "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+                      };
+                    }
+
                     return (
                       <div
                         key={indexer.id}
@@ -433,20 +489,42 @@ export const IndexerSelector = memo(function IndexerSelector({
                             </span>
                             <span
                               className={`text-sm font-semibold truncate ${isSelected ? "text-primary" : "text-foreground/80"}`}
+                              title={displayName}
                             >
-                              {indexer.id}
+                              {displayName}
                             </span>
                           </label>
                           <a
                             href={getSafeUrl(indexer.site_link)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            aria-label={`Visit ${indexer.id} website`}
+                            aria-label={`Visit ${displayName} website`}
                             className="text-muted-foreground hover:text-primary hover:bg-primary/10 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-all focus-visible:ring-2 focus-visible:ring-primary shrink-0"
                           >
                             <Globe className="h-4 w-4" aria-hidden="true" />
                           </a>
                         </div>
+                        {(trackerType || healthBadge) && (
+                          <div className="flex flex-wrap items-center gap-1.5 pl-8">
+                            {trackerType && (
+                              <Badge
+                                variant="outline"
+                                className="px-1.5 py-0 text-[10px] font-semibold leading-4 rounded-md capitalize"
+                              >
+                                {trackerType}
+                              </Badge>
+                            )}
+                            {healthBadge && (
+                              <Badge
+                                variant="outline"
+                                title={healthBadge.title}
+                                className={`px-1.5 py-0 text-[10px] font-semibold leading-4 rounded-md ${healthBadge.className}`}
+                              >
+                                {healthBadge.label}
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                         {groups.length > 0 && (
                           <div
                             className="flex flex-wrap gap-1 pl-8"

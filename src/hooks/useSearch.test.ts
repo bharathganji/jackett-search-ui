@@ -618,4 +618,74 @@ describe("useSearch", () => {
 
     expect(addResultToBatch.mock.calls.length).toBe(batchCountBeforeCacheHit);
   });
+
+  it("forwards categories query parameter, isolates cache keys by categories, and sends force=true on retryFailedIndexers", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        sseResponse(
+          'data: {"Title":"Movie Result","Link":"magnet:?xt=1","InfoHash":"h1","Seeders":10,"Leechers":1,"Size":100,"IndexerId":"1337x","Year":2024,"Details":"https://e.com"}\n\n' +
+            'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+        )
+      )
+      .mockResolvedValueOnce(
+        sseResponse(
+          'data: {"Title":"TV Result","Link":"magnet:?xt=2","InfoHash":"h2","Seeders":20,"Leechers":2,"Size":200,"IndexerId":"1337x","Year":2024,"Details":"https://e.com"}\n\n' +
+            'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+        )
+      )
+      .mockResolvedValueOnce(
+        sseResponse(
+          'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const setLoading = vi.fn();
+    const { result } = renderHook(() => {
+      const cache = useSearchCache();
+      return useSearch({
+        indexerSelection: { searchMode: "all", selectedIndexers: [] },
+        setResults: vi.fn(),
+        setLoading,
+        setError: vi.fn(),
+        setInfo: vi.fn(),
+        getCachedResults: cache.getCachedResults,
+        setCachedResults: cache.setCachedResults,
+        processBatch: vi.fn(),
+        addResultToBatch: vi.fn(),
+        cleanupBatches: vi.fn(),
+      });
+    });
+
+    await act(async () => {
+      result.current.fetchDataJackett("dune", { categories: [2000] });
+    });
+    await waitFor(() => expect(setLoading).toHaveBeenLastCalledWith(false));
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://api.example.com/search?query=dune&categories=2000"
+    );
+
+    // Different category must miss cache and call backend with categories=5000
+    await act(async () => {
+      result.current.fetchDataJackett("dune", { categories: [5000] });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      "https://api.example.com/search?query=dune&categories=5000"
+    );
+
+    // retryFailedIndexers sends force=true and forwards categories
+    await act(async () => {
+      result.current.retryFailedIndexers("dune", ["1337x"], {
+        categories: [2000],
+      });
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(
+      "https://api.example.com/search/1337x?query=dune&categories=2000&force=true"
+    );
+  });
 });

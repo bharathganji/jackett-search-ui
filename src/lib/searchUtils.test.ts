@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import type { JackettSearchResult } from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/types/search";
 
 import { testData } from "../test-data";
 import {
   advancedFuzzySearch,
   compareSearchResults,
   filterValidSearchResults,
+  formatRelativeAge,
+  matchesStructuredFacets,
+  normalizeSearchResult,
   scheduleIdle,
+  tokenizeHighlight,
 } from "./searchUtils";
 
 // Type assertion for test data to match interface
@@ -629,5 +634,127 @@ describe("scheduleIdle", () => {
     cancel();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(executed).toBe(false);
+  });
+});
+
+describe("Wave 4 rich metadata, facets, and highlight helpers", () => {
+  it("normalizes rich metadata fields, maps Peers to Leechers fallback, and tolerates legacy 9-field payloads", () => {
+    const legacy = normalizeSearchResult({
+      Title: "Legacy Item",
+      Link: "magnet:?xt=urn:btih:abc",
+      InfoHash: "abc",
+      Seeders: 10,
+      Leechers: 2,
+      Size: 1024,
+      IndexerId: "1337x",
+      Year: 2023,
+      Details: "https://example.com",
+    });
+    expect(legacy).not.toBeNull();
+    expect(legacy!.Title).toBe("Legacy Item");
+    expect(legacy!.Leechers).toBe(2);
+    expect(legacy!.PublishDate).toBeUndefined();
+
+    const rich = normalizeSearchResult({
+      Title: "Rich Item",
+      Link: "https://example.com/file.torrent",
+      MagnetUri: "magnet:?xt=urn:btih:def",
+      DownloadLink: "https://example.com/file.torrent",
+      InfoHash: "def",
+      Seeders: 40,
+      Peers: 7,
+      Size: 2048,
+      IndexerId: "yts",
+      year: 2024,
+      Details: "https://example.com/d",
+      PublishDate: "2026-01-15T12:00:00Z",
+      Category: [2000, 2040],
+      CategoryDesc: "Movies/HD",
+      Grabs: 120,
+      DownloadVolumeFactor: 0,
+      UploadVolumeFactor: 2,
+    });
+    expect(rich).not.toBeNull();
+    expect(rich!.Leechers).toBe(7);
+    expect(rich!.Year).toBe(2024);
+    expect(rich!.Category).toEqual([2000, 2040]);
+    expect(rich!.CategoryDesc).toBe("Movies/HD");
+    expect(rich!.Grabs).toBe(120);
+    expect(rich!.DownloadVolumeFactor).toBe(0);
+    expect(rich!.UploadVolumeFactor).toBe(2);
+    expect(rich!.MagnetUri).toBe("magnet:?xt=urn:btih:def");
+  });
+
+  it("matches structured facets accurately", () => {
+    const item: JackettSearchResult = {
+      Title: "Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX.HEVC",
+      Link: "magnet:?xt=1",
+      InfoHash: "1",
+      Seeders: 55,
+      Leechers: 8,
+      Size: 15 * 1024 ** 3,
+      IndexerId: "1337x",
+      Year: 2024,
+      Details: "https://example.com",
+      DownloadVolumeFactor: 0,
+    };
+
+    expect(
+      matchesStructuredFacets(item, {
+        ...DEFAULT_FACET_FILTERS,
+        hideDead: true,
+        minSeeders: 50,
+        sizePreset: "gt10",
+        qualities: ["2160p"],
+        codecs: ["HEVC", "REMUX"],
+        year: 2024,
+        freeleechOnly: true,
+      })
+    ).toBe(true);
+
+    expect(
+      matchesStructuredFacets(item, {
+        ...DEFAULT_FACET_FILTERS,
+        sizePreset: "lt2",
+      })
+    ).toBe(false);
+  });
+
+  it("tokenizes highlights safely with regex special characters escaped", () => {
+    const tokens = tokenizeHighlight("Movie (2024) [1080p] C++", [
+      "c++ [1080p]",
+    ]);
+    const highlighted = tokens.filter((t) => t.highlighted).map((t) => t.text);
+    expect(highlighted).toEqual(["[1080p]", "C++"]);
+    expect(tokens.map((t) => t.text).join("")).toBe("Movie (2024) [1080p] C++");
+  });
+
+  it("formats relative ages and sorts by PublishDate", () => {
+    const now = Date.parse("2026-06-15T12:00:00Z");
+    expect(formatRelativeAge("2026-06-15T09:00:00Z", now)).toBe("3h ago");
+    expect(formatRelativeAge("2026-06-12T12:00:00Z", now)).toBe("3d ago");
+    expect(formatRelativeAge("invalid-date", now)).toBeNull();
+
+    const older: JackettSearchResult = {
+      Title: "Older",
+      Link: "magnet:?xt=1",
+      InfoHash: "1",
+      Seeders: 10,
+      Leechers: 1,
+      Size: 100,
+      IndexerId: "1337x",
+      Year: 2023,
+      Details: "",
+      PublishDate: "2025-01-01T00:00:00Z",
+    };
+    const newer: JackettSearchResult = {
+      ...older,
+      Title: "Newer",
+      PublishDate: "2026-01-01T00:00:00Z",
+    };
+
+    expect(
+      compareSearchResults(newer, older, "PublishDate", "desc")
+    ).toBeLessThan(0);
   });
 });
