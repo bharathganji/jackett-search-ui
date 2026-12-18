@@ -1,4 +1,4 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useState } from "react";
 
 import {
   Bookmark,
@@ -10,18 +10,25 @@ import {
   Scale,
 } from "lucide-react";
 
+import { BatchRoutingPreviewControl } from "@/components/downloads/SendDestinationOverride";
 import { Button } from "@/components/ui/button";
 import type { DownloadSendResponse } from "@/lib/api";
+import type {
+  BatchSendOverride,
+  DownloadRoutingContext,
+} from "@/lib/downloadRouting";
 import type { JackettSearchResult } from "@/types/search";
 
 interface BulkActionBarProps {
   selectedVisibleResults: JackettSearchResult[];
   batchSending: boolean;
   activeClientName?: string | undefined;
+  downloadRouting?: DownloadRoutingContext | undefined;
   compareBtnRef: RefObject<HTMLButtonElement | null>;
   onBulkSendToClient?:
     | ((
-        results: JackettSearchResult[]
+        results: JackettSearchResult[],
+        batchOverride?: BatchSendOverride
       ) => Promise<DownloadSendResponse | null> | void)
     | undefined;
   onOpenCompare: () => void;
@@ -37,6 +44,7 @@ export function BulkActionBar({
   selectedVisibleResults,
   batchSending,
   activeClientName,
+  downloadRouting,
   compareBtnRef,
   onBulkSendToClient,
   onOpenCompare,
@@ -47,7 +55,16 @@ export function BulkActionBar({
   onClearSelection,
   announcePolite,
 }: BulkActionBarProps) {
+  const [batchOverride, setBatchOverride] = useState<
+    BatchSendOverride | undefined
+  >(undefined);
   const selectedVisibleCount = selectedVisibleResults.length;
+
+  useEffect(() => {
+    if (selectedVisibleCount === 0) {
+      setBatchOverride(undefined);
+    }
+  }, [selectedVisibleCount]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -73,9 +90,22 @@ export function BulkActionBar({
       aria-label="Bulk selection actions"
       className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-2.5 border-t border-primary/30 bg-background/95 backdrop-blur-sm px-4 py-3 shadow-lg"
     >
-      <span className="text-xs font-bold text-foreground font-mono tabular-nums">
-        {selectedVisibleCount} selected
-      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold text-foreground font-mono tabular-nums">
+          {selectedVisibleCount} selected
+        </span>
+        {onBulkSendToClient && downloadRouting && (
+          <BatchRoutingPreviewControl
+            results={selectedVisibleResults}
+            activeClient={downloadRouting.activeClient}
+            prefs={downloadRouting.prefs}
+            routingRules={downloadRouting.routingRules}
+            batchOverride={batchOverride}
+            onBatchOverrideChange={setBatchOverride}
+            align="left"
+          />
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {onBulkSendToClient && (
           <Button
@@ -85,7 +115,11 @@ export function BulkActionBar({
             disabled={batchSending}
             aria-busy={batchSending || undefined}
             className="rounded-full h-8 px-3.5 text-xs font-semibold"
-            onClick={() => onBulkSendToClient(selectedVisibleResults)}
+            onClick={() =>
+              batchOverride
+                ? onBulkSendToClient(selectedVisibleResults, batchOverride)
+                : onBulkSendToClient(selectedVisibleResults)
+            }
           >
             {batchSending ? (
               <Loader2

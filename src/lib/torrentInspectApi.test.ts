@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  EXTENSIONLESS_SENTINEL,
   buildFileTree,
   flattenVisibleFileTree,
   getFileExtension,
   inspectTorrent,
   isSuspiciousFilePath,
+  normalizeExtensionKey,
 } from "@/lib/torrentInspectApi";
 
 describe("torrentInspectApi", () => {
@@ -69,11 +71,15 @@ describe("torrentInspectApi", () => {
     expect(isSuspiciousFilePath("Release/Codec_Install.exe")).toBe(true);
     expect(isSuspiciousFilePath("Release/run.BAT")).toBe(true);
     expect(isSuspiciousFilePath("Release/movie.mkv.lnk")).toBe(true);
+    expect(isSuspiciousFilePath("Release/payload.jar")).toBe(true);
+    expect(isSuspiciousFilePath("Release/install.SH")).toBe(true);
     expect(isSuspiciousFilePath("Release/movie.mkv")).toBe(false);
     expect(isSuspiciousFilePath("README")).toBe(false);
 
     expect(getFileExtension("Dune/movie.MKV")).toBe(".mkv");
     expect(getFileExtension("Dune/README")).toBe("");
+    expect(normalizeExtensionKey(EXTENSIONLESS_SENTINEL)).toBe("");
+    expect(normalizeExtensionKey(".MKV")).toBe(".mkv");
   });
 
   it("builds a hierarchical folder tree sorted by folders first then name asc", () => {

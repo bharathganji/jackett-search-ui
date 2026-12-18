@@ -18,6 +18,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { Select } from "@/components/ui/select";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import { QUALITY_PRESETS, type QualityProfile } from "@/lib/qualityProfiles";
 import type { QualityPresetId } from "@/types/search";
@@ -142,20 +143,21 @@ export function ResultsToolbarHeader({
             </button>
             {sortField === "BestMatch" && onQualityPresetChange && (
               <>
-                <select
+                <Select
+                  size="pill"
                   aria-label="Quality ranking preset"
                   value={qualityPreset}
                   onChange={(e) =>
                     onQualityPresetChange(e.target.value as QualityPresetId)
                   }
-                  className="h-6 rounded-full border border-primary/40 bg-primary/5 pl-2.5 pr-6 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
+                  className="h-6 border-primary/40 bg-primary/5 py-0"
                 >
                   {(qualityProfiles ?? QUALITY_PRESETS).map((preset) => (
                     <option key={preset.id} value={preset.id}>
                       {preset.label}
                     </option>
                   ))}
-                </select>
+                </Select>
                 {onOpenStudio && (
                   <button
                     type="button"

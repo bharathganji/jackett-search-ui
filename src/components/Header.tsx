@@ -26,6 +26,10 @@ import type {
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
 import type { DownloadClientInfo } from "@/lib/api";
+import type {
+  ClientRoutingRules,
+  DownloadRoutingRule,
+} from "@/lib/downloadRouting";
 
 import jackettLogo from "../assets/jackett-icon.png";
 import { SavedSearchesPopover } from "./SavedSearchesPopover";
@@ -64,6 +68,12 @@ interface HeaderProps {
   onDownloadTagsChange?: (tags: string[]) => void;
   downloadSavePath?: string;
   onDownloadSavePathChange?: (savePath: string) => void;
+  downloadRoutingRules?: ClientRoutingRules;
+  onSetDownloadRoutingRule?: (
+    parentGroupId: number,
+    rule: DownloadRoutingRule | null
+  ) => void;
+  onClearAllDownloadRoutingRules?: () => void;
   downloadClientsRefreshing?: boolean;
   downloadClientsError?: string | null;
   onRefreshDownloadClients?: () => Promise<boolean> | void;
@@ -99,6 +109,9 @@ export const Header = memo(function Header({
   onDownloadTagsChange,
   downloadSavePath = "",
   onDownloadSavePathChange,
+  downloadRoutingRules,
+  onSetDownloadRoutingRule,
+  onClearAllDownloadRoutingRules,
   downloadClientsRefreshing = false,
   downloadClientsError = null,
   onRefreshDownloadClients,
@@ -238,6 +251,9 @@ export const Header = memo(function Header({
                     onTagsChange={onDownloadTagsChange}
                     savePath={downloadSavePath}
                     onSavePathChange={onDownloadSavePathChange}
+                    routingRules={downloadRoutingRules}
+                    onSetRoutingRule={onSetDownloadRoutingRule}
+                    onClearAllRoutingRules={onClearAllDownloadRoutingRules}
                     refreshing={downloadClientsRefreshing}
                     error={downloadClientsError}
                     onRefresh={onRefreshDownloadClients}

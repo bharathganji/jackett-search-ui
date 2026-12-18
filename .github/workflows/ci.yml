@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js
@@ -42,7 +43,7 @@ jobs:
         run: npm run test:coverage
 
       - name: Check tested module ratio
-        run: npm run check:test-ratio
+        run: node scripts/check-tested-module-ratio.mjs --diff-base origin/${{ github.base_ref }}
 
       - name: Build
         run: npm run build

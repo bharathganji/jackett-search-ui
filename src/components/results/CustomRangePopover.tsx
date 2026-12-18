@@ -5,6 +5,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PopoverDialog } from "@/components/ui/popover-dialog";
+import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
 import type { StructuredFacetFilters } from "@/types/search";
 
 interface CustomRangePopoverProps {
@@ -34,6 +35,7 @@ export function CustomRangePopover({
   const minGbId = useId();
   const maxGbId = useId();
   const minSeedsId = useId();
+  const sizeErrorId = useId();
 
   const [minGbInput, setMinGbInput] = useState(
     facets.minGB !== null && facets.minGB !== undefined
@@ -114,14 +116,14 @@ export function CustomRangePopover({
 
   return (
     <div className="relative shrink-0">
-      <button
+      <PopoverTriggerButton
         ref={triggerRef}
-        type="button"
-        aria-expanded={open}
-        aria-controls={popoverId}
-        aria-pressed={hasCustomSize}
+        open={open}
+        controlsId={popoverId}
+        variant={hasCustomSize ? "default" : "outline"}
+        size="sm"
         onClick={() => setOpen((prev) => !prev)}
-        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+        className={`h-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
           hasCustomSize
             ? "bg-primary text-primary-foreground border-primary shadow-xs"
             : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
@@ -129,7 +131,7 @@ export function CustomRangePopover({
       >
         <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
         <span>{label}</span>
-      </button>
+      </PopoverTriggerButton>
 
       <PopoverDialog
         open={open}
@@ -163,6 +165,7 @@ export function CustomRangePopover({
                 value={minGbInput}
                 onChange={(e) => setMinGbInput(e.target.value)}
                 aria-invalid={isInvalidSizeRange || undefined}
+                aria-describedby={isInvalidSizeRange ? sizeErrorId : undefined}
               />
             </div>
 
@@ -184,12 +187,14 @@ export function CustomRangePopover({
                 value={maxGbInput}
                 onChange={(e) => setMaxGbInput(e.target.value)}
                 aria-invalid={isInvalidSizeRange || undefined}
+                aria-describedby={isInvalidSizeRange ? sizeErrorId : undefined}
               />
             </div>
           </div>
 
           {isInvalidSizeRange && (
             <p
+              id={sizeErrorId}
               role="alert"
               className="text-[11px] font-medium text-destructive"
             >

@@ -22,6 +22,11 @@ import {
   useRecentSearches,
 } from "@/hooks/useRecentSearches";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import {
+  clampSuggestionsGridPosition,
+  resolveSuggestionsKeyDown,
+} from "@/lib/menuNavigation";
+import { toggleTorznabCategoryId } from "@/lib/searchActionHelpers";
 import { buildSearchSuggestions } from "@/lib/structuredSearchDisplay";
 import type { Indexer } from "@/types/indexer";
 import {
@@ -93,7 +98,7 @@ export const SearchForm = memo(
       const [query, setQuery] = useState(initialValue);
       const [dropdownOpen, setDropdownOpen] = useState(false);
       const [activeRow, setActiveRow] = useState(-1);
-      const [activeCol, setActiveCol] = useState<0 | 1>(0);
+      const [activeCol, setActiveCol] = useState<0 | 1 | 2>(0);
       const [catPopoverOpen, setCatPopoverOpen] = useState(false);
 
       const inputRef = useRef<HTMLInputElement | null>(null);
@@ -124,12 +129,27 @@ export const SearchForm = memo(
         [onApplySavedSearch, query, recentEntries, savedSearches]
       );
 
+      const rowHasSaveAction = useCallback(
+        (item: SuggestionItem | undefined) =>
+          Boolean(
+            item &&
+            !(item.kind === "saved" && Boolean(item.recipe)) &&
+            item.recentEntry &&
+            onSaveRecentSearch
+          ),
+        [onSaveRecentSearch]
+      );
+
       useEffect(() => {
-        if (activeRow >= suggestions.length) {
-          setActiveRow(suggestions.length > 0 ? suggestions.length - 1 : -1);
-          if (suggestions.length === 0) setActiveCol(0);
-        }
-      }, [activeRow, suggestions.length]);
+        const clamped = clampSuggestionsGridPosition(
+          activeRow,
+          activeCol,
+          suggestions.length,
+          (r) => (rowHasSaveAction(suggestions[r]) ? 2 : 1)
+        );
+        if (clamped.row !== activeRow) setActiveRow(clamped.row);
+        if (clamped.col !== activeCol) setActiveCol(clamped.col);
+      }, [activeCol, activeRow, rowHasSaveAction, suggestions]);
 
       const closeDropdown = useCallback(() => {
         setDropdownOpen(false);
@@ -167,11 +187,8 @@ export const SearchForm = memo(
           const trimmed = value.trim();
           closeDropdown();
           setCatPopoverOpen(false);
-          if (!trimmed && !canSubmitStructured) {
-            onBrowseLatest?.();
-            return;
-          }
-          onSubmit(trimmed);
+          if (!trimmed && !canSubmitStructured) onBrowseLatest?.();
+          else onSubmit(trimmed);
         },
         [canSubmitStructured, closeDropdown, onBrowseLatest, onSubmit]
       );
@@ -195,12 +212,10 @@ export const SearchForm = memo(
             }
             if (!item.recentEntry.structured)
               onStructuredParamsChange?.(DEFAULT_STRUCTURED_SEARCH_PARAMS);
-            setQuery(item.recentEntry.query);
-            submitQuery(item.recentEntry.query);
-            return;
           }
-          setQuery(item.text);
-          submitQuery(item.text);
+          const nextQuery = item.recentEntry?.query ?? item.text;
+          setQuery(nextQuery);
+          submitQuery(nextQuery);
         },
         [
           closeDropdown,
@@ -232,64 +247,51 @@ export const SearchForm = memo(
       const gridVisible = dropdownOpen && suggestions.length > 0;
 
       const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-          e.preventDefault();
-          const down = e.key === "ArrowDown";
-          if (!dropdownOpen) {
-            setDropdownOpen(true);
-            setActiveRow(
-              suggestions.length > 0 ? (down ? 0 : suggestions.length - 1) : -1
-            );
-            setActiveCol(0);
-          } else if (suggestions.length > 0) {
-            setActiveRow((prev) =>
-              down
-                ? (prev + 1) % suggestions.length
-                : (prev - 1 + suggestions.length) % suggestions.length
-            );
-          }
-          return;
-        }
-        if (
-          (e.key === "ArrowRight" || e.key === "ArrowLeft") &&
-          gridVisible &&
-          activeRow >= 0
-        ) {
-          const nextCol = e.key === "ArrowRight" ? 1 : 0;
-          if (activeCol !== nextCol) {
-            e.preventDefault();
-            setActiveCol(nextCol);
-          }
-          return;
-        }
-        if (e.key === "Escape" && dropdownOpen) {
-          e.preventDefault();
+        const outcome = resolveSuggestionsKeyDown({
+          key: e.key,
+          dropdownOpen,
+          gridVisible,
+          activeRow,
+          activeCol,
+          rowCount: suggestions.length,
+          getMaxCol: (r) => (rowHasSaveAction(suggestions[r]) ? 2 : 1),
+        });
+        if (!outcome) return;
+        e.preventDefault();
+        if (outcome.type === "open") {
+          setDropdownOpen(true);
+          setActiveRow(outcome.row);
+          setActiveCol(0);
+        } else if (outcome.type === "move") {
+          setActiveRow(outcome.row);
+          setActiveCol(outcome.col);
+        } else if (outcome.type === "close") {
           e.stopPropagation();
           closeDropdown();
-          return;
-        }
-        if (
-          (e.key === "Enter" || (e.key === " " && activeCol === 1)) &&
-          gridVisible &&
-          activeRow >= 0
-        ) {
-          const selected = suggestions[activeRow];
-          if (selected) {
-            e.preventDefault();
-            if (activeCol === 1) handleRemoveSuggestion(selected);
-            else handleSelectSuggestion(selected);
-          }
+        } else {
+          const selected = suggestions[outcome.row];
+          if (!selected) return;
+          if (outcome.col === 0) handleSelectSuggestion(selected);
+          else if (
+            rowHasSaveAction(selected) &&
+            outcome.col === 1 &&
+            selected.recentEntry
+          ) {
+            onSaveRecentSearch?.(selected.recentEntry);
+            restoreFocus(() => inputRef.current);
+          } else handleRemoveSuggestion(selected);
         }
       };
 
       const toggleCategory = useCallback(
         (catId: number) => {
           if (!onCategoriesChange) return;
-          if (selectedCategories.includes(catId)) {
-            onCategoriesChange(selectedCategories.filter((id) => id !== catId));
-          } else if (selectedCategories.length < MAX_TORZNAB_CATEGORIES) {
-            onCategoriesChange([...selectedCategories, catId]);
-          }
+          const next = toggleTorznabCategoryId(
+            selectedCategories,
+            catId,
+            MAX_TORZNAB_CATEGORIES
+          );
+          if (next) onCategoriesChange(next);
         },
         [onCategoriesChange, selectedCategories]
       );
@@ -302,12 +304,11 @@ export const SearchForm = memo(
         ) => {
           toggleCategory(catId);
           restoreFocus(() => {
-            const remaining = chipRefs.filter((el): el is HTMLButtonElement =>
-              Boolean(el && el.isConnected)
+            const live = chipRefs.filter((el): el is HTMLButtonElement =>
+              Boolean(el?.isConnected)
             );
             return (
-              remaining[Math.min(index, remaining.length - 1)] ??
-              catTriggerRef.current
+              live[Math.min(index, live.length - 1)] ?? catTriggerRef.current
             );
           });
         },
@@ -350,7 +351,7 @@ export const SearchForm = memo(
                   className="w-full"
                   inputClassName={`relative w-full h-14 pl-6 ${
                     showInFlightSubmit ? "pr-24" : "pr-14"
-                  } bg-background/80 shadow-sm border border-input rounded-full transition-all duration-300 focus:ring-4 focus:ring-ring/20 focus:border-ring text-lg backdrop-blur-sm`}
+                  } bg-background/80 shadow-sm border border-input rounded-full transition-all duration-300 focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring text-lg backdrop-blur-sm`}
                   placeholder="Search for movies, TV shows, or anything..."
                   value={query}
                   onChange={(e) => {

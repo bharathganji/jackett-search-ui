@@ -2,6 +2,11 @@ import type { ReleaseRules } from "@/hooks/useReleaseRules";
 import type { SavedSearchMetaInput } from "@/hooks/useSavedSearches";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import type { DownloadSendResponse, DownloadTorrentItem } from "@/lib/api";
+import type {
+  BatchSendOverride,
+  DownloadRoutingContext,
+  DownloadSendOverride,
+} from "@/lib/downloadRouting";
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import type { QualityProfile } from "@/lib/qualityProfiles";
 import type {
@@ -51,13 +56,21 @@ export interface ResultsTableProps {
   hasSavedSearchBaseline?: boolean | undefined;
   unseenKeys?: ReadonlySet<string> | undefined;
   onMarkSavedSearchSeen?: (() => void) | undefined;
-  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onSendToClient?:
+    | ((
+        result: JackettSearchResult,
+        keyOverride?: string,
+        sendOverride?: DownloadSendOverride
+      ) => void)
+    | undefined;
   onBulkSendToClient?:
     | ((
-        results: JackettSearchResult[]
+        results: JackettSearchResult[],
+        batchOverride?: BatchSendOverride
       ) => Promise<DownloadSendResponse | null> | void)
     | undefined;
   activeClientName?: string | undefined;
+  downloadRouting?: DownloadRoutingContext | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;

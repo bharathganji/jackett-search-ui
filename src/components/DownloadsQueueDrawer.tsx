@@ -20,6 +20,7 @@ import { Virtuoso } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import { useDownloadQueueSelection } from "@/hooks/useDownloadQueueSelection";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
   type DownloadTorrentActionType,
@@ -86,12 +87,20 @@ export function DownloadsQueueDrawer({
   const [activeTab, setActiveTab] = useState<QueueFilterTab>("all");
   const [queueSearch, setQueueSearch] = useState("");
   const [sortKey, setSortKey] = useState<QueueSortKey>("added_desc");
-  const [selectedHashes, setSelectedHashes] = useState<Set<string>>(
-    () => new Set()
-  );
-  const [confirmRemoveHash, setConfirmRemoveHash] = useState<string | null>(
-    null
-  );
+  const {
+    selectedHashes,
+    activeSelectedHashes,
+    confirmRemoveHash,
+    confirmingBulkRemove,
+    toggleSelect: handleToggleSelect,
+    clearSelection,
+    toggleItemConfirmRemove,
+    cancelItemConfirmRemove,
+    toggleBulkConfirmRemove,
+    cancelBulkConfirmRemove,
+    pruneRemovedHash,
+    resetAll,
+  } = useDownloadQueueSelection({ open, clientName, torrents });
   const titleId = useId();
   const tabsPrefix = useId();
   const panelId = `${tabsPrefix}-panel`;
@@ -171,32 +180,15 @@ export function DownloadsQueueDrawer({
     [onAction]
   );
 
-  const handleToggleSelect = useCallback((infoHash: string) => {
-    const key = infoHash.toLowerCase();
-    setSelectedHashes((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
+  const handleClose = useCallback(() => {
+    resetAll();
+    onClose();
+  }, [onClose, resetAll]);
 
-  const liveHashMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const t of torrents) {
-      map.set(t.info_hash.toLowerCase(), t.info_hash);
-    }
-    return map;
-  }, [torrents]);
-
-  const activeSelectedHashes = useMemo(() => {
-    const list: string[] = [];
-    for (const key of selectedHashes) {
-      const raw = liveHashMap.get(key);
-      if (raw) list.push(raw);
-    }
-    return list;
-  }, [liveHashMap, selectedHashes]);
+  const handleClearSelection = useCallback(() => {
+    clearSelection();
+    scheduleFocus(() => closeBtnRef.current);
+  }, [clearSelection, scheduleFocus]);
 
   const handleBulkAction = useCallback(
     async (action: DownloadTorrentActionType, deleteFiles?: boolean) => {
@@ -207,38 +199,45 @@ export function DownloadsQueueDrawer({
             activeSelectedHashes.map((h) => onAction(h, action, deleteFiles))
           ).then((res) => res.some(Boolean));
       if (ok && action === "remove") {
-        setSelectedHashes(new Set());
+        clearSelection();
+        scheduleFocus(() => closeBtnRef.current);
       }
       return ok;
     },
-    [activeSelectedHashes, onAction, onBulkAction]
+    [
+      activeSelectedHashes,
+      clearSelection,
+      onAction,
+      onBulkAction,
+      scheduleFocus,
+    ]
   );
 
   const handleToggleConfirmRemove = useCallback(
-    (hashKey: string, isConfirming: boolean) => {
-      setConfirmRemoveHash(isConfirming ? null : hashKey);
+    (hashKey: string, _isConfirming: boolean) => {
+      toggleItemConfirmRemove(hashKey);
     },
-    []
+    [toggleItemConfirmRemove]
   );
 
   const handleCancelRemove = useCallback(
     (hashKey: string) => {
-      setConfirmRemoveHash(null);
+      cancelItemConfirmRemove();
       scheduleFocus(() => removeBtnRefsByHash.current.get(hashKey) ?? null);
     },
-    [scheduleFocus]
+    [cancelItemConfirmRemove, scheduleFocus]
   );
 
   const handleConfirmRemove = useCallback(
     async (
       infoHash: string,
-      _hashKey: string,
+      hashKey: string,
       deleteFiles: boolean,
       index: number
     ) => {
       const ok = await onAction(infoHash, "remove", deleteFiles);
       if (ok) {
-        setConfirmRemoveHash(null);
+        pruneRemovedHash(hashKey);
         scheduleListFocus(
           () =>
             visibleTorrentsRef.current.map(
@@ -251,7 +250,7 @@ export function DownloadsQueueDrawer({
         );
       }
     },
-    [onAction, scheduleListFocus]
+    [onAction, pruneRemovedHash, scheduleListFocus]
   );
 
   const handleRegisterRemoveButton = useCallback(
@@ -311,11 +310,9 @@ export function DownloadsQueueDrawer({
   return (
     <ModalDialog
       open={open}
-      onClose={() => {
-        setConfirmRemoveHash(null);
-        onClose();
-      }}
+      onClose={handleClose}
       labelledBy={titleId}
+      initialFocusRef={closeBtnRef}
       restoreFocusTo={restoreFocusTo}
       containerClassName="justify-end items-stretch p-0"
       backdropClassName="bg-black/40 backdrop-blur-[1px]"
@@ -362,7 +359,7 @@ export function DownloadsQueueDrawer({
               type="button"
               variant="ghost"
               size="icon"
-              onClick={onClose}
+              onClick={handleClose}
               aria-label="Close downloads queue"
               className="h-8 w-8 rounded-full"
             >
@@ -448,13 +445,18 @@ export function DownloadsQueueDrawer({
         </div>
 
         {/* Sticky Bulk Actions Bar */}
-        <DownloadQueueBulkBar
-          selectedCount={activeSelectedHashes.length}
-          clientName={clientName}
-          disabled={actionPendingHashes.size > 0}
-          onBulkAction={handleBulkAction}
-          onClearSelection={() => setSelectedHashes(new Set())}
-        />
+        {activeSelectedHashes.length > 0 && (
+          <DownloadQueueBulkBar
+            selectedCount={activeSelectedHashes.length}
+            clientName={clientName}
+            disabled={actionPendingHashes.size > 0}
+            confirmingRemove={confirmingBulkRemove}
+            onToggleConfirmRemove={toggleBulkConfirmRemove}
+            onCancelConfirmRemove={cancelBulkConfirmRemove}
+            onBulkAction={handleBulkAction}
+            onClearSelection={handleClearSelection}
+          />
+        )}
       </div>
     </ModalDialog>
   );

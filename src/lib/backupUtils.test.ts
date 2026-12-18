@@ -134,4 +134,59 @@ describe("backupUtils", () => {
       blockedKeywords: ["CAM"],
     });
   });
+
+  it("round-trips downloadClientPrefs with routingRules and omits empty credentials", () => {
+    const payload = buildBackupPayload({
+      indexerProfiles: [],
+      savedSearches: [],
+      savedTorrents: [],
+      qualityPreset: "balanced_1080p",
+      downloadClientPrefs: {
+        clientId: "qbt-main",
+        category: "downloads",
+        tags: ["jackett"],
+        paused: false,
+        savePath: "/data/default",
+        routingRules: {
+          "qbt-main": {
+            "2000": {
+              category: "movies",
+              tags: ["hd"],
+              savePath: "/data/movies",
+              paused: false,
+            },
+            "5000": {
+              category: "tv",
+              paused: true,
+            },
+          },
+        },
+      },
+    });
+
+    const parsed = parseBackupJson(serializeBackupJson(payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.payload.downloadClientPrefs).toEqual({
+      clientId: "qbt-main",
+      category: "downloads",
+      tags: ["jackett"],
+      paused: false,
+      savePath: "/data/default",
+      routingRules: {
+        "qbt-main": {
+          "2000": {
+            category: "movies",
+            tags: ["hd"],
+            savePath: "/data/movies",
+            paused: false,
+          },
+          "5000": {
+            category: "tv",
+            paused: true,
+          },
+        },
+      },
+    });
+  });
 });

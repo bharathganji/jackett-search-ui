@@ -28,6 +28,11 @@ import {
   normalizeCustomQualityProfile,
 } from "@/lib/qualityProfiles";
 import {
+  type DownloadClientPrefs,
+  isPlainObject,
+  sanitizeDownloadClientPrefs,
+} from "@/lib/storageSanitizers";
+import {
   DEFAULT_QUALITY_PRESET,
   type QualityPresetId,
   isValidQualityPreset,
@@ -45,6 +50,7 @@ export interface JackettBackupPayload {
   hiddenReleases?: HiddenReleaseEntry[] | undefined;
   customQualityProfiles?: QualityProfile[] | undefined;
   releaseRules?: ReleaseRules | undefined;
+  downloadClientPrefs?: DownloadClientPrefs | undefined;
 }
 
 export interface ParsedBackupResult {
@@ -68,6 +74,7 @@ export function buildBackupPayload(input: {
   hiddenReleases?: HiddenReleaseEntry[] | undefined;
   customQualityProfiles?: QualityProfile[] | undefined;
   releaseRules?: ReleaseRules | undefined;
+  downloadClientPrefs?: DownloadClientPrefs | undefined;
 }): JackettBackupPayload {
   const hiddenReleases = input.hiddenReleases
     ? input.hiddenReleases.slice(0, MAX_HIDDEN_RELEASES)
@@ -85,6 +92,20 @@ export function buildBackupPayload(input: {
       input.releaseRules.blockedKeywords.length > 0)
       ? normalizeReleaseRules(input.releaseRules)
       : undefined;
+  const sanitizedClientPrefs = input.downloadClientPrefs
+    ? sanitizeDownloadClientPrefs(input.downloadClientPrefs)
+    : undefined;
+  const hasClientPrefs = Boolean(
+    sanitizedClientPrefs &&
+    (sanitizedClientPrefs.clientId ||
+      sanitizedClientPrefs.category ||
+      sanitizedClientPrefs.paused !== null ||
+      (Array.isArray(sanitizedClientPrefs.tags) &&
+        sanitizedClientPrefs.tags.length > 0) ||
+      sanitizedClientPrefs.savePath ||
+      (sanitizedClientPrefs.routingRules &&
+        Object.keys(sanitizedClientPrefs.routingRules).length > 0))
+  );
   return {
     version: BACKUP_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
@@ -97,6 +118,9 @@ export function buildBackupPayload(input: {
     ...(hiddenReleases ? { hiddenReleases } : {}),
     ...(customQualityProfiles ? { customQualityProfiles } : {}),
     ...(releaseRules ? { releaseRules } : {}),
+    ...(hasClientPrefs && sanitizedClientPrefs
+      ? { downloadClientPrefs: sanitizedClientPrefs }
+      : {}),
   };
 }
 
@@ -220,6 +244,10 @@ export function parseBackupJson(rawText: string): BackupParseOutcome {
       ? normalizeReleaseRules(record.releaseRules)
       : undefined;
 
+  const downloadClientPrefs = isPlainObject(record.downloadClientPrefs)
+    ? sanitizeDownloadClientPrefs(record.downloadClientPrefs)
+    : undefined;
+
   const rawHidden = Array.isArray(record.hiddenReleases)
     ? record.hiddenReleases
     : [];
@@ -253,7 +281,64 @@ export function parseBackupJson(rawText: string): BackupParseOutcome {
       hiddenReleases,
       ...(customQualityProfiles.length > 0 ? { customQualityProfiles } : {}),
       ...(releaseRules ? { releaseRules } : {}),
+      ...(downloadClientPrefs ? { downloadClientPrefs } : {}),
     },
     warnings,
   };
+}
+
+export function applyBackupImport(
+  payload: JackettBackupPayload,
+  mode: "merge" | "replace",
+  handlers: {
+    importProfiles: (
+      items: JackettBackupPayload["indexerProfiles"],
+      mode: "merge" | "replace"
+    ) => number;
+    importSavedSearches: (
+      items: JackettBackupPayload["savedSearches"],
+      mode: "merge" | "replace"
+    ) => number;
+    importSavedTorrents: (
+      items: JackettBackupPayload["savedTorrents"],
+      mode: "merge" | "replace"
+    ) => number;
+    importHiddenReleases: (
+      items: NonNullable<JackettBackupPayload["hiddenReleases"]>,
+      mode: "merge" | "replace"
+    ) => void;
+    importCustomProfiles: (
+      items: NonNullable<JackettBackupPayload["customQualityProfiles"]>,
+      mode: "merge" | "replace"
+    ) => void;
+    importReleaseRules: (
+      rules: NonNullable<JackettBackupPayload["releaseRules"]>,
+      mode: "merge" | "replace"
+    ) => void;
+    importDownloadClientPrefs: (
+      prefs: NonNullable<JackettBackupPayload["downloadClientPrefs"]>,
+      mode: "merge" | "replace"
+    ) => void;
+    setQualityPreset: (preset: QualityPresetId) => void;
+  }
+): string {
+  const p = handlers.importProfiles(payload.indexerProfiles, mode);
+  const s = handlers.importSavedSearches(payload.savedSearches, mode);
+  const t = handlers.importSavedTorrents(payload.savedTorrents, mode);
+  if (payload.hiddenReleases) {
+    handlers.importHiddenReleases(payload.hiddenReleases, mode);
+  }
+  if (payload.customQualityProfiles) {
+    handlers.importCustomProfiles(payload.customQualityProfiles, mode);
+  }
+  if (payload.releaseRules) {
+    handlers.importReleaseRules(payload.releaseRules, mode);
+  }
+  if (payload.downloadClientPrefs) {
+    handlers.importDownloadClientPrefs(payload.downloadClientPrefs, mode);
+  }
+  if (payload.qualityPreset) {
+    handlers.setQualityPreset(payload.qualityPreset);
+  }
+  return `Imported ${p} profiles, ${s} saved searches, and ${t} saved torrents`;
 }

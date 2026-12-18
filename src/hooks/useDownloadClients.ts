@@ -4,21 +4,35 @@ import {
   type DownloadClientInfo,
   type DownloadSendItem,
   type DownloadSendItemResult,
-  type DownloadSendRequest,
   type DownloadSendResponse,
   MAX_DOWNLOAD_SEND_ITEMS,
   fetchDownloadClients,
   sendToDownloadClient,
 } from "@/lib/api";
 import {
+  type BatchSendOverride,
+  type ClientRoutingRules,
+  type DownloadRoutingRule,
+  type DownloadSendOverride,
+  applyItemDestinationOverrides,
+  resolveBatchItemOverride,
+} from "@/lib/downloadRouting";
+import {
+  appendSentKeys,
+  buildDownloadSendPayload,
   buildPartialBatchFailure,
+  buildSentKeysSet,
+  getBatchSendFeedback,
   toDownloadSendItem,
 } from "@/lib/downloadStatus";
 import { getResultKey } from "@/lib/resultNormalizer";
 import {
   DEFAULT_DOWNLOAD_CLIENT_PREFS,
   type DownloadClientPrefs,
+  clearClientRoutingRules,
+  mergeDownloadClientPrefs,
   sanitizeDownloadClientPrefs,
+  updateClientRoutingRule,
 } from "@/lib/storageSanitizers";
 import { toast } from "@/lib/toast";
 import type { JackettSearchResult } from "@/types/search";
@@ -32,6 +46,7 @@ export type DownloadClientsStatus =
   "loading" | "ready" | "unconfigured" | "error";
 
 const DEFAULT_PREFS = DEFAULT_DOWNLOAD_CLIENT_PREFS;
+const EMPTY_CLIENT_RULES: ClientRoutingRules = {};
 
 interface UseDownloadClientsOptions {
   liveInfoHashes?: ReadonlySet<string> | undefined;
@@ -69,15 +84,10 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
   onAfterSendRef.current = onAfterSend;
 
   const loadClients = useCallback(async (isRefresh: boolean) => {
-    if (clientsControllerRef.current) {
-      clientsControllerRef.current.abort();
-    }
+    clientsControllerRef.current?.abort();
     const controller = new AbortController();
     clientsControllerRef.current = controller;
-
-    if (isRefresh) {
-      setRefreshing(true);
-    }
+    if (isRefresh) setRefreshing(true);
 
     try {
       const res = await fetchDownloadClients(controller.signal);
@@ -88,33 +98,26 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
         setDefaultClientId(res.default_client_id ?? null);
         setError(null);
         setStatus(res.clients.length > 0 ? "ready" : "unconfigured");
-        setLoading(false);
         return true;
       }
-
       if (res.status === "unconfigured") {
         setClients([]);
         setDefaultClientId(null);
         setError(null);
         setStatus("unconfigured");
-        setLoading(false);
         return true;
       }
-
-      // Transient error: preserve last-known-good clients & defaultClientId
       setError(res.error);
       setStatus("error");
-      setLoading(false);
       return false;
     } catch (err) {
       if (!mountedRef.current || controller.signal.aborted) return false;
-      const message =
+      setError(
         err instanceof Error && err.message
           ? err.message
-          : "Failed to load download clients";
-      setError(message);
+          : "Failed to load download clients"
+      );
       setStatus("error");
-      setLoading(false);
       return false;
     } finally {
       if (mountedRef.current && clientsControllerRef.current === controller) {
@@ -128,13 +131,10 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
   useEffect(() => {
     mountedRef.current = true;
     void loadClients(false);
-
     return () => {
       mountedRef.current = false;
-      if (clientsControllerRef.current) {
-        clientsControllerRef.current.abort();
-        clientsControllerRef.current = null;
-      }
+      clientsControllerRef.current?.abort();
+      clientsControllerRef.current = null;
     };
   }, [loadClients]);
 
@@ -142,130 +142,150 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
 
   const activeClient = useMemo<DownloadClientInfo | null>(() => {
     if (clients.length === 0) return null;
-    if (prefs.clientId) {
-      const match = clients.find((c) => c.id === prefs.clientId);
-      if (match) return match;
-    }
-    if (defaultClientId) {
-      const def = clients.find((c) => c.id === defaultClientId);
-      if (def) return def;
-    }
-    return clients[0] ?? null;
+    return (
+      (prefs.clientId
+        ? clients.find((c) => c.id === prefs.clientId)
+        : undefined) ??
+      (defaultClientId
+        ? clients.find((c) => c.id === defaultClientId)
+        : undefined) ??
+      clients[0] ??
+      null
+    );
   }, [clients, defaultClientId, prefs.clientId]);
 
   const effectivePaused = prefs.paused ?? activeClient?.default_paused ?? false;
-  const effectiveTags = useMemo<string[]>(() => {
-    if (Array.isArray(prefs.tags)) {
-      return prefs.tags;
-    }
-    return activeClient?.default_tags ?? [];
-  }, [activeClient?.default_tags, prefs.tags]);
+  const effectiveTags = useMemo(
+    () =>
+      Array.isArray(prefs.tags)
+        ? prefs.tags
+        : (activeClient?.default_tags ?? []),
+    [activeClient?.default_tags, prefs.tags]
+  );
 
   const savePath = typeof prefs.savePath === "string" ? prefs.savePath : "";
+  const routingRulesByClient = useMemo(
+    () => prefs.routingRules ?? {},
+    [prefs.routingRules]
+  );
+  const activeRoutingRules = useMemo<ClientRoutingRules>(
+    () =>
+      activeClient
+        ? (routingRulesByClient[activeClient.id] ?? EMPTY_CLIENT_RULES)
+        : EMPTY_CLIENT_RULES,
+    [activeClient, routingRulesByClient]
+  );
 
-  const sentKeys = useMemo<Set<string>>(() => {
-    const merged = new Set<string>();
-    if (Array.isArray(persistedSentKeys)) {
-      for (const k of persistedSentKeys) {
-        if (typeof k === "string" && k) {
-          merged.add(k);
-        }
-      }
-    }
-    if (liveInfoHashes) {
-      for (const hash of liveInfoHashes) {
-        if (hash) {
-          merged.add(hash.toLowerCase());
-        }
-      }
-    }
-    return merged;
-  }, [liveInfoHashes, persistedSentKeys]);
+  const sentKeys = useMemo(
+    () => buildSentKeysSet(persistedSentKeys, liveInfoHashes),
+    [liveInfoHashes, persistedSentKeys]
+  );
 
   const recordSentKeys = useCallback(
     (keys: string[]) => {
-      const clean = keys.filter(Boolean);
-      if (clean.length === 0) return;
-      setPersistedSentKeys((prev) => {
-        const base = Array.isArray(prev) ? prev : [];
-        const existing = new Set(base);
-        const additions = clean.filter((k) => !existing.has(k));
-        if (additions.length === 0) return base;
-        return [...additions, ...base].slice(0, MAX_PERSISTED_SENT_KEYS);
-      });
+      if (keys.length === 0) return;
+      setPersistedSentKeys((prev) =>
+        appendSentKeys(prev, keys, MAX_PERSISTED_SENT_KEYS)
+      );
     },
     [setPersistedSentKeys]
   );
 
   const setSelectedClientId = useCallback(
-    (clientId: string) => setPrefs(() => ({ ...DEFAULT_PREFS, clientId })),
+    (clientId: string) =>
+      setPrefs((prev) => ({
+        ...DEFAULT_PREFS,
+        clientId,
+        routingRules: prev.routingRules ?? {},
+      })),
     [setPrefs]
   );
-
   const setCategory = useCallback(
-    (category: string) => setPrefs((prev) => ({ ...prev, category })),
+    (category: string) => setPrefs((p) => ({ ...p, category })),
     [setPrefs]
   );
-
   const setPaused = useCallback(
-    (paused: boolean) => setPrefs((prev) => ({ ...prev, paused })),
+    (paused: boolean) => setPrefs((p) => ({ ...p, paused })),
     [setPrefs]
   );
-
-  const setTags = useCallback(
-    (tags: string[]) => {
-      const normalized = Array.from(
-        new Set(tags.map((t) => t.trim()).filter(Boolean))
-      );
-      setPrefs((prev) => ({ ...prev, tags: normalized }));
-    },
-    [setPrefs]
-  );
-
   const setSavePath = useCallback(
     (nextSavePath: string) =>
-      setPrefs((prev) => ({ ...prev, savePath: nextSavePath })),
+      setPrefs((p) => ({ ...p, savePath: nextSavePath })),
+    [setPrefs]
+  );
+  const setTags = useCallback(
+    (tags: string[]) =>
+      setPrefs((p) => ({
+        ...p,
+        tags: Array.from(new Set(tags.map((t) => t.trim()).filter(Boolean))),
+      })),
+    [setPrefs]
+  );
+
+  const setRoutingRule = useCallback(
+    (parentGroupId: number, rule: DownloadRoutingRule | null) => {
+      const clientId = activeClient?.id;
+      if (!clientId) return;
+      setPrefs((prev) =>
+        updateClientRoutingRule(prev, clientId, parentGroupId, rule)
+      );
+    },
+    [activeClient?.id, setPrefs]
+  );
+
+  const clearRoutingRule = useCallback(
+    (parentGroupId: number) => setRoutingRule(parentGroupId, null),
+    [setRoutingRule]
+  );
+
+  const clearAllRoutingRules = useCallback(() => {
+    const clientId = activeClient?.id;
+    if (!clientId) return;
+    setPrefs((prev) => clearClientRoutingRules(prev, clientId));
+  }, [activeClient?.id, setPrefs]);
+
+  const importDownloadClientPrefs = useCallback(
+    (incoming: DownloadClientPrefs, mode: "merge" | "replace") => {
+      setPrefs((prev) => mergeDownloadClientPrefs(prev, incoming, mode));
+    },
     [setPrefs]
   );
 
   const buildSendPayload = useCallback(
-    (client: DownloadClientInfo, items: DownloadSendItem[]) => {
-      const payload: DownloadSendRequest = {
-        client_id: client.id,
-        items,
-      };
-      if (client.supports_categories && prefs.category) {
-        payload.category = prefs.category;
-      }
-      if (client.supports_paused && prefs.paused !== null) {
-        payload.paused = prefs.paused;
-      }
-      if (client.supports_tags && Array.isArray(prefs.tags)) {
-        payload.tags = prefs.tags;
-      }
-      if (client.supports_save_path && savePath.trim()) {
-        payload.save_path = savePath.trim();
-      }
-      return payload;
-    },
+    (client: DownloadClientInfo, items: DownloadSendItem[]) =>
+      buildDownloadSendPayload(client, items, {
+        category: prefs.category,
+        paused: prefs.paused,
+        tags: prefs.tags,
+        savePath,
+      }),
     [prefs.category, prefs.paused, prefs.tags, savePath]
   );
 
   const sendSingle = useCallback(
     async (
       result: JackettSearchResult,
-      keyOverride?: string
+      keyOverride?: string,
+      sendOverride?: DownloadSendOverride
     ): Promise<boolean> => {
       if (!activeClient) {
         toast.error("No download client is configured");
         return false;
       }
 
-      const item = toDownloadSendItem(result);
-      if (!item.magnet_uri && !item.download_url) {
+      const baseItem = toDownloadSendItem(result);
+      if (!baseItem.magnet_uri && !baseItem.download_url) {
         toast.error("No magnet or .torrent link available for this release");
         return false;
       }
+
+      const item = applyItemDestinationOverrides({
+        item: baseItem,
+        result,
+        client: activeClient,
+        routingRules: activeRoutingRules,
+        override: sendOverride,
+      });
 
       const key = keyOverride ?? getResultKey(result);
       setSendingKeys((prev) => {
@@ -316,12 +336,13 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
         }
       }
     },
-    [activeClient, buildSendPayload, recordSentKeys]
+    [activeClient, activeRoutingRules, buildSendPayload, recordSentKeys]
   );
 
   const sendBatch = useCallback(
     async (
-      results: JackettSearchResult[]
+      results: JackettSearchResult[],
+      batchOverride?: BatchSendOverride
     ): Promise<DownloadSendResponse | null> => {
       if (batchSendingRef.current || results.length === 0) return null;
       if (!activeClient) {
@@ -330,7 +351,16 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
       }
 
       const pairs = results
-        .map((r) => ({ result: r, item: toDownloadSendItem(r) }))
+        .map((r) => ({
+          result: r,
+          item: applyItemDestinationOverrides({
+            item: toDownloadSendItem(r),
+            result: r,
+            client: activeClient,
+            routingRules: activeRoutingRules,
+            override: resolveBatchItemOverride(r, batchOverride),
+          }),
+        }))
         .filter((pair) =>
           Boolean(pair.item.magnet_uri || pair.item.download_url)
         );
@@ -393,34 +423,8 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
           results: aggregatedResults,
         };
 
-        const plural = (n: number) => (n === 1 ? "" : "s");
-        if (totalQueued > 0 && totalDuplicates === 0 && totalFailed === 0) {
-          toast.success(
-            `Queued ${totalQueued} torrent${plural(totalQueued)} in ${activeClient.name}`
-          );
-        } else if (
-          totalQueued === 0 &&
-          totalDuplicates > 0 &&
-          totalFailed === 0
-        ) {
-          toast.info(
-            `${totalDuplicates} torrent${plural(totalDuplicates)} already in ${activeClient.name}`
-          );
-        } else if (totalQueued > 0 || totalDuplicates > 0) {
-          const parts = [
-            totalQueued > 0 ? `Queued ${totalQueued}` : null,
-            totalDuplicates > 0 ? `${totalDuplicates} already in client` : null,
-            totalFailed > 0 ? `${totalFailed} failed` : null,
-          ].filter(Boolean);
-          toast.info(`${parts.join(", ")} (${activeClient.name})`);
-        } else {
-          const firstErr = response.results?.[0]?.error;
-          toast.error(
-            firstErr
-              ? `Failed to queue ${totalFailed} item${plural(totalFailed)}: ${firstErr}`
-              : `Failed to queue ${totalFailed} item${plural(totalFailed)} in ${activeClient.name}`
-          );
-        }
+        const feedback = getBatchSendFeedback(activeClient.name, response);
+        toast[feedback.level](feedback.message);
         return response;
       } catch (err) {
         const message =
@@ -450,7 +454,7 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
         if (mountedRef.current) setBatchSending(false);
       }
     },
-    [activeClient, buildSendPayload, recordSentKeys]
+    [activeClient, activeRoutingRules, buildSendPayload, recordSentKeys]
   );
 
   return {
@@ -473,6 +477,13 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
     setTags,
     savePath,
     setSavePath,
+    downloadClientPrefs: prefs,
+    routingRulesByClient,
+    activeRoutingRules,
+    setRoutingRule,
+    clearRoutingRule,
+    clearAllRoutingRules,
+    importDownloadClientPrefs,
     sendingKeys,
     sentKeys,
     batchSending,

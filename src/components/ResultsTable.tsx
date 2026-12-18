@@ -12,6 +12,7 @@ import { useResultsBadgeActions } from "@/hooks/useResultsBadgeActions";
 import { useResultsKeyboardNav } from "@/hooks/useResultsKeyboardNav";
 import { useResultsSelection } from "@/hooks/useResultsSelection";
 import { useSafeTimers } from "@/hooks/useSafeTimers";
+import type { BatchSendOverride } from "@/lib/downloadRouting";
 import { extractSucceededResultKeys } from "@/lib/downloadStatus";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityProfiles";
 import { countActiveFacetFilters, parseFilterQuery } from "@/lib/searchUtils";
@@ -44,14 +45,9 @@ export const ResultsTable = memo(function ResultsTable(
     onClearIndexerFilters,
     isStreaming = false,
     qualityPreset = DEFAULT_QUALITY_PRESET,
+    onBulkSendToClient,
     releaseRules,
     bypassReleaseRules = false,
-    hasSavedSearchBaseline = false,
-    unseenKeys,
-    onMarkSavedSearchSeen,
-    onBulkSendToClient,
-    sentKeys,
-    batchSending = false,
   } = props;
   const headingId = useId();
   const { announcePolite } = useAnnouncer();
@@ -100,7 +96,7 @@ export const ResultsTable = memo(function ResultsTable(
     [onCopy, schedule]
   );
 
-  const activeNewOnly = newOnly && hasSavedSearchBaseline;
+  const activeNewOnly = newOnly && Boolean(props.hasSavedSearchBaseline);
   const filtered = useFilteredResults({
     results,
     filter: deferredFilter,
@@ -111,12 +107,12 @@ export const ResultsTable = memo(function ResultsTable(
     qualityPreset,
     customQualityProfiles: props.customQualityProfiles,
     facets,
-    sentKeys,
+    sentKeys: props.sentKeys,
     hiddenKeys: props.hiddenKeys,
     releaseRules,
     bypassReleaseRules,
     newOnly: activeNewOnly,
-    unseenKeys,
+    unseenKeys: props.unseenKeys,
   });
   const { sortedResults, totalResults } = filtered;
 
@@ -180,9 +176,12 @@ export const ResultsTable = memo(function ResultsTable(
   });
 
   const handleBulkSendToClient = useCallback(
-    async (itemsToSend: JackettSearchResult[]) => {
+    async (
+      itemsToSend: JackettSearchResult[],
+      batchOverride?: BatchSendOverride
+    ) => {
       if (!onBulkSendToClient) return null;
-      const response = await onBulkSendToClient(itemsToSend);
+      const response = await onBulkSendToClient(itemsToSend, batchOverride);
       const succeeded = extractSucceededResultKeys(
         itemsToSend,
         response ?? null
@@ -283,15 +282,15 @@ export const ResultsTable = memo(function ResultsTable(
               bypassReleaseRules={bypassReleaseRules}
               blockedByRulesCount={filtered.blockedByRulesCount}
               onToggleBypassReleaseRules={props.onToggleBypassReleaseRules}
-              hasSavedSearchBaseline={hasSavedSearchBaseline}
-              unseenCount={unseenKeys?.size ?? 0}
+              hasSavedSearchBaseline={Boolean(props.hasSavedSearchBaseline)}
+              unseenCount={props.unseenKeys?.size ?? 0}
               newOnly={activeNewOnly}
               onToggleNewOnly={() => setNewOnly((prev) => !prev)}
               onMarkSavedSearchSeen={
-                onMarkSavedSearchSeen
+                props.onMarkSavedSearchSeen
                   ? () => {
                       setNewOnly(false);
-                      onMarkSavedSearchSeen();
+                      props.onMarkSavedSearchSeen?.();
                     }
                   : undefined
               }
@@ -339,7 +338,7 @@ export const ResultsTable = memo(function ResultsTable(
               hasTrackerTypes={filtered.hasTrackerTypes}
               hasFreeleech={filtered.hasFreeleech}
               availableYears={filtered.availableYears}
-              hasClientData={Boolean(sentKeys && sentKeys.size > 0)}
+              hasClientData={Boolean(props.sentKeys && props.sentKeys.size > 0)}
               hiddenInResultsCount={filtered.hiddenInResultsCount}
               onRestoreHidden={props.onRestoreHidden}
               onBlockReleaseGroup={props.onBlockReleaseGroup}
@@ -408,7 +407,7 @@ export const ResultsTable = memo(function ResultsTable(
               onSendToClient={props.onSendToClient}
               activeClientName={props.activeClientName}
               sendingKeys={props.sendingKeys}
-              sentKeys={sentKeys}
+              sentKeys={props.sentKeys}
               liveStatusByHash={props.liveStatusByHash}
               liveBadgeByHash={props.liveBadgeByHash}
               rowDensity={rowDensity}
@@ -417,15 +416,16 @@ export const ResultsTable = memo(function ResultsTable(
               onBlockReleaseGroup={props.onBlockReleaseGroup}
               onIndexerClick={badgeActions.handleIndexerClick}
               onHideResult={props.onHideResult}
-              unseenKeys={unseenKeys}
+              unseenKeys={props.unseenKeys}
               tableVirtuosoRef={tableVirtuosoRef}
             />
           )}
 
           <BulkActionBar
             selectedVisibleResults={selectedVisibleResults}
-            batchSending={batchSending}
+            batchSending={props.batchSending ?? false}
             activeClientName={props.activeClientName}
+            downloadRouting={props.downloadRouting}
             compareBtnRef={compareBtnRef}
             onBulkSendToClient={
               onBulkSendToClient ? handleBulkSendToClient : undefined
@@ -454,15 +454,16 @@ export const ResultsTable = memo(function ResultsTable(
         shortcutsRestoreEl={shortcutsRestoreEl}
         singleKeyShortcutsEnabled={singleKeyShortcutsEnabled}
         onToggleSingleKeyShortcuts={() =>
-          setSingleKeyShortcutsEnabled((prev) => !prev)
+          setSingleKeyShortcutsEnabled((p) => !p)
         }
         onCopy={onCopy}
         savedKeys={props.savedKeys}
         onToggleSave={props.onToggleSave}
         onSendToClient={props.onSendToClient}
         activeClientName={props.activeClientName}
+        downloadRouting={props.downloadRouting}
         sendingKeys={props.sendingKeys}
-        sentKeys={sentKeys}
+        sentKeys={props.sentKeys}
         liveStatusByHash={props.liveStatusByHash}
         onPivotMediaSearch={props.onPivotMediaSearch}
         onFilterReleaseGroup={badgeActions.handleFilterReleaseGroup}

@@ -5,7 +5,29 @@ import {
   inspectTorrent,
 } from "@/lib/torrentInspectApi";
 
+export const MAX_INSPECT_CACHE_ENTRIES = 25;
+
 const inspectSessionCache = new Map<string, TorrentInspectResponse>();
+
+function getCachedInspect(url: string): TorrentInspectResponse | null {
+  const cached = inspectSessionCache.get(url);
+  if (!cached) return null;
+  inspectSessionCache.delete(url);
+  inspectSessionCache.set(url, cached);
+  return cached;
+}
+
+function setCachedInspect(url: string, value: TorrentInspectResponse): void {
+  if (inspectSessionCache.has(url)) {
+    inspectSessionCache.delete(url);
+  }
+  inspectSessionCache.set(url, value);
+  while (inspectSessionCache.size > MAX_INSPECT_CACHE_ENTRIES) {
+    const oldestKey = inspectSessionCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    inspectSessionCache.delete(oldestKey);
+  }
+}
 
 export function clearTorrentInspectCache(): void {
   inspectSessionCache.clear();
@@ -13,7 +35,7 @@ export function clearTorrentInspectCache(): void {
 
 export function useTorrentInspect(downloadUrl: string | null, active: boolean) {
   const [data, setData] = useState<TorrentInspectResponse | null>(() =>
-    downloadUrl ? (inspectSessionCache.get(downloadUrl) ?? null) : null
+    downloadUrl ? getCachedInspect(downloadUrl) : null
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +43,7 @@ export function useTorrentInspect(downloadUrl: string | null, active: boolean) {
 
   const runInspect = useCallback(async (url: string, force = false) => {
     if (!force) {
-      const cached = inspectSessionCache.get(url);
+      const cached = getCachedInspect(url);
       if (cached) {
         setData(cached);
         setError(null);
@@ -40,7 +62,7 @@ export function useTorrentInspect(downloadUrl: string | null, active: boolean) {
     try {
       const result = await inspectTorrent(url, controller.signal);
       if (controller.signal.aborted) return;
-      inspectSessionCache.set(url, result);
+      setCachedInspect(url, result);
       setData(result);
     } catch (err) {
       if (
@@ -73,7 +95,7 @@ export function useTorrentInspect(downloadUrl: string | null, active: boolean) {
       return;
     }
 
-    const cached = inspectSessionCache.get(downloadUrl) ?? null;
+    const cached = getCachedInspect(downloadUrl);
     setData(cached);
     setError(null);
 

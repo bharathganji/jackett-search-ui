@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import {
   Bookmark,
   Check,
@@ -9,7 +11,12 @@ import {
   Magnet,
 } from "lucide-react";
 
+import { SingleSendDestinationControl } from "@/components/downloads/SendDestinationOverride";
 import { Button } from "@/components/ui/button";
+import type {
+  DownloadRoutingContext,
+  DownloadSendOverride,
+} from "@/lib/downloadRouting";
 import type { JackettSearchResult } from "@/types/search";
 
 export interface DetailsFooterActionsProps {
@@ -24,7 +31,14 @@ export interface DetailsFooterActionsProps {
   copiedMagnet: boolean;
   isSaved: boolean;
   activeClientName?: string | undefined;
-  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  downloadRouting?: DownloadRoutingContext | undefined;
+  onSendToClient?:
+    | ((
+        result: JackettSearchResult,
+        keyOverride?: string,
+        sendOverride?: DownloadSendOverride
+      ) => void)
+    | undefined;
   onCopyMagnet: (magnetUri: string) => void;
   onToggleSave: (result: JackettSearchResult) => void;
 }
@@ -41,35 +55,63 @@ export function DetailsFooterActions({
   copiedMagnet,
   isSaved,
   activeClientName,
+  downloadRouting,
   onSendToClient,
   onCopyMagnet,
   onToggleSave,
 }: DetailsFooterActionsProps) {
+  const [sendOverride, setSendOverride] = useState<
+    DownloadSendOverride | undefined
+  >(undefined);
+
+  useEffect(() => {
+    setSendOverride(undefined);
+  }, [activeMirror]);
+
   return (
     <div className="p-4 border-t border-border/60 bg-secondary/10 space-y-2">
       {canSend && onSendToClient && (
-        <Button
-          type="button"
-          variant={isSent ? "success" : "default"}
-          size="sm"
-          disabled={isSending}
-          className="w-full rounded-full h-10 font-semibold"
-          onClick={() => onSendToClient(activeMirror)}
-        >
-          {isSending ? (
-            <Loader2
-              className="h-4 w-4 mr-1.5 animate-spin"
-              aria-hidden="true"
+        <div className="space-y-1.5">
+          {downloadRouting && (
+            <SingleSendDestinationControl
+              result={activeMirror}
+              activeClient={downloadRouting.activeClient}
+              prefs={downloadRouting.prefs}
+              routingRules={downloadRouting.routingRules}
+              override={sendOverride}
+              onOverrideChange={setSendOverride}
             />
-          ) : isSent ? (
-            <Check className="h-4 w-4 mr-1.5" aria-hidden="true" />
-          ) : (
-            <HardDriveDownload className="h-4 w-4 mr-1.5" aria-hidden="true" />
           )}
-          {isSent
-            ? `Queued in ${activeClientName ?? "download client"}`
-            : `Send to ${activeClientName ?? "download client"}`}
-        </Button>
+          <Button
+            type="button"
+            variant={isSent ? "success" : "default"}
+            size="sm"
+            disabled={isSending}
+            className="w-full rounded-full h-10 font-semibold"
+            onClick={() =>
+              sendOverride
+                ? onSendToClient(activeMirror, undefined, sendOverride)
+                : onSendToClient(activeMirror)
+            }
+          >
+            {isSending ? (
+              <Loader2
+                className="h-4 w-4 mr-1.5 animate-spin"
+                aria-hidden="true"
+              />
+            ) : isSent ? (
+              <Check className="h-4 w-4 mr-1.5" aria-hidden="true" />
+            ) : (
+              <HardDriveDownload
+                className="h-4 w-4 mr-1.5"
+                aria-hidden="true"
+              />
+            )}
+            {isSent
+              ? `Queued in ${activeClientName ?? "download client"}`
+              : `Send to ${activeClientName ?? "download client"}`}
+          </Button>
+        </div>
       )}
 
       <div className="flex flex-wrap gap-2">

@@ -17,6 +17,10 @@ import { ModalDialog } from "@/components/ui/modal-dialog";
 import { useSafeTimers } from "@/hooks/useSafeTimers";
 import { useTorrentInspect } from "@/hooks/useTorrentInspect";
 import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
+import type {
+  DownloadRoutingContext,
+  DownloadSendOverride,
+} from "@/lib/downloadRouting";
 import { getLiveDownloadStatus } from "@/lib/downloadStatus";
 import {
   getParsedRelease,
@@ -51,8 +55,15 @@ interface TorrentDetailsDrawerProps {
   onCopy: (type: "magnet" | "source" | "infohash", content: string) => void;
   isSaved: boolean;
   onToggleSave: (result: JackettSearchResult) => void;
-  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onSendToClient?:
+    | ((
+        result: JackettSearchResult,
+        keyOverride?: string,
+        sendOverride?: DownloadSendOverride
+      ) => void)
+    | undefined;
   activeClientName?: string | undefined;
+  downloadRouting?: DownloadRoutingContext | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
@@ -63,25 +74,26 @@ interface TorrentDetailsDrawerProps {
 
 function buildImdbUrl(imdb: string | number): string | null {
   const id = normalizeImdbId(imdb);
-  if (!id) return null;
-  return `https://www.imdb.com/title/${encodeURIComponent(id)}`;
+  return id ? `https://www.imdb.com/title/${encodeURIComponent(id)}` : null;
 }
 
-export function TorrentDetailsDrawer({
-  result,
-  onClose,
-  onCopy,
-  isSaved,
-  onToggleSave,
-  onSendToClient,
-  activeClientName,
-  sendingKeys,
-  sentKeys,
-  liveStatusByHash,
-  onPivotMediaSearch,
-  onFilterReleaseGroup,
-  restoreFocusTo,
-}: TorrentDetailsDrawerProps) {
+export function TorrentDetailsDrawer(props: TorrentDetailsDrawerProps) {
+  const {
+    result,
+    onClose,
+    onCopy,
+    isSaved,
+    onToggleSave,
+    onSendToClient,
+    activeClientName,
+    downloadRouting,
+    sendingKeys,
+    sentKeys,
+    liveStatusByHash,
+    onPivotMediaSearch,
+    onFilterReleaseGroup,
+    restoreFocusTo,
+  } = props;
   const titleId = useId();
   const tabsPrefix = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -115,28 +127,20 @@ export function TorrentDetailsDrawer({
 
   const handleTabKeyDown = useCallback(
     (e: KeyboardEvent<HTMLButtonElement>) => {
-      if (
-        e.key === "ArrowRight" ||
-        e.key === "ArrowLeft" ||
-        e.key === "Home" ||
-        e.key === "End"
-      ) {
-        e.preventDefault();
-        if (e.key === "Home") {
-          setActiveTab("overview");
-          overviewTabRef.current?.focus();
-        } else if (e.key === "End") {
-          setActiveTab("files");
-          filesTabRef.current?.focus();
-        } else {
-          setActiveTab((prev) => {
-            const next = prev === "overview" ? "files" : "overview";
-            if (next === "overview") overviewTabRef.current?.focus();
-            else filesTabRef.current?.focus();
-            return next;
-          });
-        }
-      }
+      if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+      e.preventDefault();
+      setActiveTab((prev) => {
+        const next =
+          e.key === "Home"
+            ? "overview"
+            : e.key === "End"
+              ? "files"
+              : prev === "overview"
+                ? "files"
+                : "overview";
+        (next === "overview" ? overviewTabRef : filesTabRef).current?.focus();
+        return next;
+      });
     },
     []
   );
@@ -289,6 +293,7 @@ export function TorrentDetailsDrawer({
             }
           >
             <TorrentFilesTab
+              key={activeDownloadLinkForHook ?? activeResultKey}
               loading={inspectState.loading}
               error={inspectState.error}
               data={inspectState.data}
@@ -460,6 +465,7 @@ export function TorrentDetailsDrawer({
         copiedMagnet={copiedMagnet}
         isSaved={isSaved}
         activeClientName={activeClientName}
+        downloadRouting={downloadRouting}
         onSendToClient={onSendToClient}
         onCopyMagnet={handleCopyMagnet}
         onToggleSave={onToggleSave}

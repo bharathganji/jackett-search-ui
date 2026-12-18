@@ -1,0 +1,71 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { DownloadClientInfo } from "@/lib/api";
+
+import { DownloadRoutingRulesEditor } from "./DownloadRoutingRulesEditor";
+
+const qbClient: DownloadClientInfo = {
+  id: "qb-main",
+  type: "qbittorrent",
+  name: "qBittorrent",
+  configured: true,
+  reachable: true,
+  categories: ["movies", "tv", "music"],
+  category_save_paths: { movies: "/data/movies", tv: "/data/tv" },
+  available_tags: ["4k"],
+  default_save_path: "/data/downloads",
+  default_category: null,
+  default_tags: [],
+  default_paused: false,
+  supports_categories: true,
+  supports_tags: true,
+  supports_paused: true,
+  supports_save_path: true,
+};
+
+describe("DownloadRoutingRulesEditor", () => {
+  it("renders Torznab parent groups and updates category, save path, and paused rules", () => {
+    const onSetRoutingRule = vi.fn();
+    render(
+      <DownloadRoutingRulesEditor
+        activeClient={qbClient}
+        routingRules={{ "2000": { category: "movies" } }}
+        onSetRoutingRule={onSetRoutingRule}
+      />
+    );
+
+    expect(screen.getByText("Movies")).toBeInTheDocument();
+    expect(screen.getByText("TV")).toBeInTheDocument();
+    expect(screen.getByText("Custom")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("TV category"), {
+      target: { value: "tv" },
+    });
+    expect(onSetRoutingRule).toHaveBeenCalledWith(5000, { category: "tv" });
+
+    fireEvent.change(screen.getByLabelText("Movies save path"), {
+      target: { value: "/data/movies-4k" },
+    });
+    expect(onSetRoutingRule).toHaveBeenCalledWith(2000, {
+      category: "movies",
+      savePath: "/data/movies-4k",
+    });
+
+    fireEvent.click(screen.getByLabelText("Clear Movies routing rule"));
+    expect(onSetRoutingRule).toHaveBeenCalledWith(2000, null);
+  });
+
+  it("hides category selects when client does not support categories", () => {
+    render(
+      <DownloadRoutingRulesEditor
+        activeClient={{ ...qbClient, supports_categories: false }}
+        routingRules={{}}
+        onSetRoutingRule={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByLabelText("Movies category")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Movies save path")).toBeInTheDocument();
+  });
+});

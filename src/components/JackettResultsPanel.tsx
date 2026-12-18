@@ -12,6 +12,10 @@ import type {
   UrlSearchState,
 } from "@/hooks/useUrlSearchState";
 import type { DownloadTorrentItem } from "@/lib/api";
+import type {
+  DownloadRoutingContext,
+  DownloadSendOverride,
+} from "@/lib/downloadRouting";
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import type { IndexerStatusSummary } from "@/lib/indexerStatusSummary";
 import type { QualityProfile } from "@/lib/qualityProfiles";
@@ -76,9 +80,16 @@ export interface JackettResultsPanelProps {
   hasSavedSearchBaseline: boolean;
   unseenKeys?: ReadonlySet<string> | undefined;
   onMarkSavedSearchSeen: () => void;
-  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onSendToClient?:
+    | ((
+        result: JackettSearchResult,
+        keyOverride?: string,
+        sendOverride?: DownloadSendOverride
+      ) => void)
+    | undefined;
   onBulkSendToClient?: ResultsTableProps["onBulkSendToClient"];
   activeClientName?: string | undefined;
+  downloadRouting?: DownloadRoutingContext | undefined;
   sendingKeys: Set<string>;
   sentKeys: Set<string>;
   liveStatusByHash: ReadonlyMap<string, DownloadTorrentItem>;
@@ -208,6 +219,7 @@ export function JackettResultsPanel(props: JackettResultsPanelProps) {
               onSendToClient={props.onSendToClient}
               onBulkSendToClient={props.onBulkSendToClient}
               activeClientName={props.activeClientName}
+              downloadRouting={props.downloadRouting}
               sendingKeys={props.sendingKeys}
               sentKeys={props.sentKeys}
               liveStatusByHash={props.liveStatusByHash}

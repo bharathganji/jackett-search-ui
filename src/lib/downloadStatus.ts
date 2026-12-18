@@ -1,6 +1,8 @@
 import type {
+  DownloadClientInfo,
   DownloadSendItem,
   DownloadSendItemResult,
+  DownloadSendRequest,
   DownloadSendResponse,
   DownloadTorrentItem,
 } from "@/lib/api";
@@ -134,4 +136,97 @@ export function buildPartialBatchFailure(
     failed,
     results: aggregatedResults,
   };
+}
+
+export function buildDownloadSendPayload(
+  client: DownloadClientInfo,
+  items: DownloadSendItem[],
+  defaults: {
+    category: string;
+    paused: boolean | null;
+    tags: string[] | null;
+    savePath: string;
+  }
+): DownloadSendRequest {
+  const payload: DownloadSendRequest = { client_id: client.id, items };
+  if (client.supports_categories && defaults.category) {
+    payload.category = defaults.category;
+  }
+  if (client.supports_paused && defaults.paused !== null) {
+    payload.paused = defaults.paused;
+  }
+  if (client.supports_tags && Array.isArray(defaults.tags)) {
+    payload.tags = defaults.tags;
+  }
+  if (client.supports_save_path && defaults.savePath.trim()) {
+    payload.save_path = defaults.savePath.trim();
+  }
+  return payload;
+}
+
+export function getBatchSendFeedback(
+  clientName: string,
+  response: DownloadSendResponse
+): { level: "success" | "info" | "error"; message: string } {
+  const { queued: totalQueued, failed: totalFailed } = response;
+  const totalDuplicates = response.duplicates ?? 0;
+  const plural = (n: number) => (n === 1 ? "" : "s");
+
+  if (totalQueued > 0 && totalDuplicates === 0 && totalFailed === 0) {
+    return {
+      level: "success",
+      message: `Queued ${totalQueued} torrent${plural(totalQueued)} in ${clientName}`,
+    };
+  }
+  if (totalQueued === 0 && totalDuplicates > 0 && totalFailed === 0) {
+    return {
+      level: "info",
+      message: `${totalDuplicates} torrent${plural(totalDuplicates)} already in ${clientName}`,
+    };
+  }
+  if (totalQueued > 0 || totalDuplicates > 0) {
+    const parts = [
+      totalQueued > 0 ? `Queued ${totalQueued}` : null,
+      totalDuplicates > 0 ? `${totalDuplicates} already in client` : null,
+      totalFailed > 0 ? `${totalFailed} failed` : null,
+    ].filter(Boolean);
+    return { level: "info", message: `${parts.join(", ")} (${clientName})` };
+  }
+  const firstErr = response.results?.[0]?.error;
+  return {
+    level: "error",
+    message: firstErr
+      ? `Failed to queue ${totalFailed} item${plural(totalFailed)}: ${firstErr}`
+      : `Failed to queue ${totalFailed} item${plural(totalFailed)} in ${clientName}`,
+  };
+}
+
+export function buildSentKeysSet(
+  persistedSentKeys: unknown,
+  liveInfoHashes?: ReadonlySet<string>
+): Set<string> {
+  const merged = new Set<string>();
+  if (Array.isArray(persistedSentKeys)) {
+    for (const k of persistedSentKeys) {
+      if (typeof k === "string" && k) merged.add(k);
+    }
+  }
+  if (liveInfoHashes) {
+    for (const hash of liveInfoHashes) {
+      if (hash) merged.add(hash.toLowerCase());
+    }
+  }
+  return merged;
+}
+
+export function appendSentKeys(
+  prev: unknown,
+  keys: string[],
+  maxKeys: number
+): string[] {
+  const base = Array.isArray(prev) ? (prev as string[]) : [];
+  const existing = new Set(base);
+  const additions = keys.filter((k) => Boolean(k) && !existing.has(k));
+  if (additions.length === 0) return base;
+  return [...additions, ...base].slice(0, maxKeys);
 }

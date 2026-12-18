@@ -1,6 +1,10 @@
 import { Suspense, lazy } from "react";
 
 import type { DownloadTorrentItem } from "@/lib/api";
+import type {
+  DownloadRoutingContext,
+  DownloadSendOverride,
+} from "@/lib/downloadRouting";
 import { getResultKey } from "@/lib/searchUtils";
 import type {
   JackettSearchResult,
@@ -41,8 +45,15 @@ interface ResultsOverlaysProps {
   onCopy: (type: "magnet" | "source" | "infohash", content: string) => void;
   savedKeys?: Set<string> | undefined;
   onToggleSave?: ((result: JackettSearchResult) => void) | undefined;
-  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onSendToClient?:
+    | ((
+        result: JackettSearchResult,
+        keyOverride?: string,
+        sendOverride?: DownloadSendOverride
+      ) => void)
+    | undefined;
   activeClientName?: string | undefined;
+  downloadRouting?: DownloadRoutingContext | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
@@ -68,6 +79,7 @@ export function ResultsOverlays({
   onToggleSave,
   onSendToClient,
   activeClientName,
+  downloadRouting,
   sendingKeys,
   sentKeys,
   liveStatusByHash,
@@ -86,6 +98,7 @@ export function ResultsOverlays({
             onToggleSave={(res) => onToggleSave?.(res)}
             onSendToClient={onSendToClient}
             activeClientName={activeClientName}
+            downloadRouting={downloadRouting}
             sendingKeys={sendingKeys}
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}

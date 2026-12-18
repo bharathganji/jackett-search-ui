@@ -1,7 +1,7 @@
 @layer components {
   /* Button primitive */
   .ui-btn {
-    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
   }
 
   .ui-btn svg {
@@ -102,7 +102,7 @@
 
   /* Input primitive */
   .ui-input {
-    @apply flex w-full border border-input text-foreground shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground placeholder:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+    @apply flex w-full border border-input text-foreground shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground placeholder:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .ui-input-size-default {
@@ -111,6 +111,23 @@
 
   .ui-input-size-sm {
     @apply h-8 rounded-lg bg-background px-2.5 text-xs;
+  }
+
+  /* Select primitive */
+  .ui-select {
+    @apply border border-input bg-background text-foreground shadow-sm transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ui-select-size-default {
+    @apply w-full h-9 rounded-lg px-2.5 text-xs font-medium;
+  }
+
+  .ui-select-size-sm {
+    @apply h-8 rounded-lg px-2 text-xs font-medium;
+  }
+
+  .ui-select-size-pill {
+    @apply h-7 rounded-full border-border/70 py-1 pl-2.5 pr-6 text-[11px] font-semibold;
   }
 
   /* Card primitive */

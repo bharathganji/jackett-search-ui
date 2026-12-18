@@ -58,7 +58,7 @@ export function CategoryFilterPopover({
         onClick={() => onOpenChange(!open)}
         onMouseEnter={() => void loadCategoryFilterPopoverBody()}
         onFocus={() => void loadCategoryFilterPopoverBody()}
-        className={`flex items-center justify-between gap-2 w-full sm:w-auto h-14 pl-4 pr-3.5 rounded-full border bg-background/80 text-sm font-semibold text-foreground shadow-sm transition-all focus-visible:ring-4 focus-visible:ring-ring/20 focus-visible:border-ring cursor-pointer ${
+        className={`flex items-center justify-between gap-2 w-full sm:w-auto h-14 pl-4 pr-3.5 rounded-full border bg-background/80 text-sm font-semibold text-foreground shadow-sm transition-all cursor-pointer ${
           selectedCategories.length > 0
             ? "border-primary/60 bg-primary/5"
             : "border-input"

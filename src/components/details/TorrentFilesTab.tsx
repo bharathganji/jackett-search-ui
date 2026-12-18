@@ -1,4 +1,10 @@
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 import {
   AlertTriangle,
@@ -21,6 +27,7 @@ import {
   flattenVisibleFileTree,
   formatBytesCompact,
   getFileExtension,
+  normalizeExtensionKey,
 } from "@/lib/torrentInspectApi";
 
 import { TorrentFileTreeRow } from "./TorrentFileTreeRow";
@@ -54,6 +61,12 @@ export function TorrentFilesTab({
     () => new Set()
   );
 
+  useEffect(() => {
+    setFileFilter("");
+    setSelectedExt(null);
+    setCollapsedPaths(new Set());
+  }, [data]);
+
   const toggleFolder = useCallback((path: string) => {
     setCollapsedPaths((prev) => {
       const next = new Set(prev);
@@ -72,7 +85,7 @@ export function TorrentFilesTab({
     return data.files.filter((file) => {
       const matchesText = !needle || file.path.toLowerCase().includes(needle);
       const matchesExt =
-        !selectedExt || getFileExtension(file.path) === selectedExt;
+        selectedExt === null || getFileExtension(file.path) === selectedExt;
       return matchesText && matchesExt;
     });
   }, [data, deferredFileFilter, selectedExt]);
@@ -311,9 +324,7 @@ export function TorrentFilesTab({
             All ({data.files.length})
           </button>
           {data.extensions.slice(0, 8).map((ext) => {
-            const normalizedExt = ext.extension.startsWith(".")
-              ? ext.extension.toLowerCase()
-              : `.${ext.extension.toLowerCase()}`;
+            const normalizedExt = normalizeExtensionKey(ext.extension);
             const active = selectedExt === normalizedExt;
             return (
               <button
@@ -342,7 +353,12 @@ export function TorrentFilesTab({
       )}
 
       {/* Collapsible file tree */}
-      <div className="rounded-xl border border-border/60 bg-card/40 p-2">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Torrent file list"
+        className="rounded-xl border border-border/60 bg-card/40 p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring"
+      >
         {visibleRows.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-6">
             No files match your filter.

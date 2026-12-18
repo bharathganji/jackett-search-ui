@@ -167,4 +167,61 @@ describe("DownloadClientPopover", () => {
     await user.click(screen.getByRole("button", { name: /^Retry$/i }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it("renders non-color StatusIndicator and switches to Routing Rules tab", async () => {
+    const user = userEvent.setup();
+    const setRoutingRule = vi.fn();
+    const qbitClient = {
+      id: "qbit",
+      name: "qBittorrent",
+      type: "qbittorrent" as const,
+      configured: true,
+      reachable: true,
+      supports_categories: true,
+      supports_paused: true,
+      supports_tags: true,
+      supports_save_path: true,
+      categories: ["movies", "tv"],
+      category_save_paths: {},
+      available_tags: [],
+      default_category: "",
+      default_paused: false,
+      default_tags: [],
+      default_save_path: "",
+    };
+
+    render(
+      <DownloadClientPopover
+        clients={[qbitClient]}
+        selectedClientId="qbit"
+        activeClient={qbitClient}
+        category="default"
+        paused={false}
+        tags={[]}
+        savePath=""
+        error={null}
+        routingRules={{
+          "2000": { category: "movies", savePath: "/data/movies" },
+        }}
+        onSelectClient={vi.fn()}
+        onCategoryChange={vi.fn()}
+        onPausedChange={vi.fn()}
+        onTagsChange={vi.fn()}
+        onSavePathChange={vi.fn()}
+        onSetRoutingRule={setRoutingRule}
+        onClearAllRoutingRules={vi.fn()}
+        onRefresh={vi.fn()}
+      />
+    );
+
+    const trigger = screen.getByRole("button", { name: /qBittorrent/i });
+    expect(trigger).toHaveTextContent(/Connected/i);
+
+    await user.click(trigger);
+    const routingTab = screen.getByRole("tab", { name: /Routing Rules/i });
+    await user.click(routingTab);
+    expect(routingTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Movies")).toBeInTheDocument();
+    expect(screen.getByText("2000")).toBeInTheDocument();
+  });
 });

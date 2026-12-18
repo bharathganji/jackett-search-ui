@@ -173,7 +173,6 @@ export const IndexerCard = memo(function IndexerCard({
           type="button"
           disabled={isTesting}
           onClick={() => onTestIndexer(indexer)}
-          aria-label={`Test ${displayName}`}
           className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-full border border-border/60 bg-background/80 hover:border-primary/50 hover:bg-primary/5 text-xs font-semibold text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 cursor-pointer"
         >
           {isTesting ? (
@@ -182,28 +181,30 @@ export const IndexerCard = memo(function IndexerCard({
                 className="h-3.5 w-3.5 animate-spin text-primary"
                 aria-hidden="true"
               />
-              <span>Testing...</span>
+              <span>Testing...</span>{" "}
+              <span className="sr-only">{displayName} indexer</span>
             </>
           ) : testState?.status === "ok" ? (
             <>
               <CheckCircle2
-                className="h-3.5 w-3.5 text-emerald-500"
+                className="h-3.5 w-3.5 text-badge-success"
                 aria-hidden="true"
               />
               <span className="font-mono">
                 Passed · {testState.latencyMs ?? 0} ms
-              </span>
+              </span>{" "}
+              <span className="sr-only">for {displayName} indexer, retest</span>
             </>
           ) : (
             <>
               <Play className="h-3 w-3" aria-hidden="true" />
-              <span>Test</span>
+              <span>Test</span>{" "}
+              <span className="sr-only">{displayName} indexer</span>
             </>
           )}
         </button>
         {testState?.status === "error" && testState.error && (
           <span
-            role="status"
             title={testState.error}
             className="inline-flex items-center gap-1 text-[11px] text-destructive truncate max-w-[140px]"
           >
