@@ -8,10 +8,31 @@ import { useLocalStorage } from "./usePersistentState";
 export interface SavedTorrent extends JackettSearchResult {
   savedKey: string;
   savedAt: string;
+  collection?: string | undefined;
+  tags?: string[] | undefined;
 }
 
 export const SAVED_TORRENTS_STORAGE_KEY = "jackett-saved-torrents";
 export const MAX_SAVED_TORRENTS = 200;
+
+function normalizeCollectionName(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().slice(0, 40);
+  return trimmed || undefined;
+}
+
+function normalizeMetaTags(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const deduped = Array.from(
+    new Set(
+      raw
+        .filter((t): t is string => typeof t === "string")
+        .map((t) => t.trim().slice(0, 24))
+        .filter(Boolean)
+    )
+  ).slice(0, 10);
+  return deduped.length > 0 ? deduped : undefined;
+}
 
 export function normalizeSavedTorrent(raw: unknown): SavedTorrent | null {
   const normalized = normalizeSearchResult(raw);
@@ -26,10 +47,14 @@ export function normalizeSavedTorrent(raw: unknown): SavedTorrent | null {
     !Number.isNaN(Date.parse(record.savedAt))
       ? record.savedAt
       : new Date().toISOString();
+  const collection = normalizeCollectionName(record.collection);
+  const tags = normalizeMetaTags(record.tags);
   return {
     ...normalized,
     savedKey,
     savedAt,
+    ...(collection ? { collection } : {}),
+    ...(tags ? { tags } : {}),
   };
 }
 
@@ -99,6 +124,35 @@ export function useSavedTorrents() {
     [setSavedTorrents]
   );
 
+  const updateSavedMeta = useCallback(
+    (
+      savedKey: string,
+      meta: {
+        collection?: string | undefined;
+        tags?: string[] | undefined;
+      }
+    ) => {
+      setSavedTorrents((prev) =>
+        prev.map((item) => {
+          if (item.savedKey !== savedKey) return item;
+          const nextCollection =
+            "collection" in meta
+              ? normalizeCollectionName(meta.collection)
+              : item.collection;
+          const nextTags =
+            "tags" in meta ? normalizeMetaTags(meta.tags) : item.tags;
+          const updated: SavedTorrent = { ...item };
+          if (nextCollection) updated.collection = nextCollection;
+          else delete updated.collection;
+          if (nextTags) updated.tags = nextTags;
+          else delete updated.tags;
+          return updated;
+        })
+      );
+    },
+    [setSavedTorrents]
+  );
+
   const removeSaved = useCallback(
     (savedKey: string) => {
       setSavedTorrents((prev) =>
@@ -160,6 +214,7 @@ export function useSavedTorrents() {
     isSaved,
     toggleSave,
     saveMany,
+    updateSavedMeta,
     removeSaved,
     clearSaved,
     importSavedTorrents,

@@ -2,6 +2,7 @@ import { memo, useId, useRef } from "react";
 
 import { Film, Globe, Tv, X } from "lucide-react";
 
+import { Input } from "@/components/ui/input";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
@@ -113,14 +114,14 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
             >
               IMDb ID
             </label>
-            <input
+            <Input
               id={imdbInputId}
+              size="sm"
               type="text"
               inputMode="text"
               placeholder="tt0133093"
               value={value.imdbId}
               onChange={(e) => onChange({ ...value, imdbId: e.target.value })}
-              className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/40"
             />
           </div>
 
@@ -131,14 +132,14 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
             >
               TMDb ID
             </label>
-            <input
+            <Input
               id={tmdbInputId}
+              size="sm"
               type="text"
               inputMode="numeric"
               placeholder="603"
               value={value.tmdbId}
               onChange={(e) => onChange({ ...value, tmdbId: e.target.value })}
-              className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/40"
             />
           </div>
 
@@ -150,8 +151,9 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
               >
                 Year
               </label>
-              <input
+              <Input
                 id={yearInputId}
+                size="sm"
                 type="number"
                 min={1900}
                 max={2099}
@@ -160,7 +162,6 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
                 onChange={(e) =>
                   onChange({ ...value, year: e.target.value.trim() })
                 }
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/40"
               />
             </div>
           )}
@@ -174,8 +175,9 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
                 >
                   TVDB ID
                 </label>
-                <input
+                <Input
                   id={tvdbInputId}
+                  size="sm"
                   type="text"
                   inputMode="numeric"
                   placeholder="81189"
@@ -183,7 +185,6 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
                   onChange={(e) =>
                     onChange({ ...value, tvdbId: e.target.value })
                   }
-                  className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/40"
                 />
               </div>
 
@@ -194,8 +195,9 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
                 >
                   Season
                 </label>
-                <input
+                <Input
                   id={seasonInputId}
+                  size="sm"
                   type="number"
                   min={0}
                   max={99}
@@ -204,7 +206,6 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
                   onChange={(e) =>
                     onChange({ ...value, season: e.target.value.trim() })
                   }
-                  className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/40"
                 />
               </div>
 
@@ -215,15 +216,15 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
                 >
                   Episode
                 </label>
-                <input
+                <Input
                   id={epInputId}
+                  size="sm"
                   type="text"
                   placeholder="1"
                   value={value.ep}
                   onChange={(e) =>
                     onChange({ ...value, ep: e.target.value.trim() })
                   }
-                  className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring/40"
                 />
               </div>
             </>

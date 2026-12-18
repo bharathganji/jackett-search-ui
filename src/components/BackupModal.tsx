@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Download, Upload, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import type { HiddenReleaseEntry } from "@/hooks/useHiddenReleases";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
@@ -21,6 +22,7 @@ interface BackupModalProps {
   indexerProfiles: IndexerProfile[];
   savedSearches: SavedSearchRecipe[];
   savedTorrents: SavedTorrent[];
+  hiddenReleases?: HiddenReleaseEntry[] | undefined;
   qualityPreset: QualityPresetId;
   onImport: (payload: JackettBackupPayload, mode: "merge" | "replace") => void;
   restoreFocusTo?:
@@ -33,6 +35,7 @@ export function BackupModal({
   indexerProfiles,
   savedSearches,
   savedTorrents,
+  hiddenReleases,
   qualityPreset,
   onImport,
   restoreFocusTo,
@@ -57,6 +60,7 @@ export function BackupModal({
       indexerProfiles,
       savedSearches,
       savedTorrents,
+      hiddenReleases,
       qualityPreset,
     });
     const json = serializeBackupJson(payload);

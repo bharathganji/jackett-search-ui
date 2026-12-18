@@ -9,6 +9,7 @@ import { TvReleaseFacetStrip } from "./TvReleaseFacetStrip";
 
 const emptyCounts: FacetMatchCounts = {
   hideDead: 0,
+  hideInClient: 0,
   minSeeders: { 5: 0, 20: 0, 50: 0 },
   sizePreset: { lt2: 0, "2to10": 0, gt10: 0 },
   qualities: {},

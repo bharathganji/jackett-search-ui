@@ -2,15 +2,13 @@
  * Cloudflare Pages Function proxying allowlisted Jackett API routes and injecting
  * the server-side APP_AUTH_TOKEN Bearer credential so secrets never enter client bundles.
  *
- * Enforces Cloudflare Access JWT verification via Web Crypto JWKS and strict
- * same-origin / JSON Content-Type checks on all state-changing POST routes.
+ * Enforces strict route allowlisting and same-origin / JSON Content-Type checks on
+ * all state-changing POST routes.
  */
 
 export interface ProxyEnv {
   JACKETT_API_URL?: string;
   APP_AUTH_TOKEN?: string;
-  CF_ACCESS_TEAM_DOMAIN?: string;
-  CF_ACCESS_AUD?: string;
 }
 
 export interface ProxyContext {
@@ -19,38 +17,6 @@ export interface ProxyContext {
   params: {
     path?: string | string[];
   };
-}
-
-interface JwtHeader {
-  alg?: unknown;
-  kid?: unknown;
-  typ?: unknown;
-}
-
-interface JwtPayload {
-  iss?: unknown;
-  aud?: unknown;
-  exp?: unknown;
-  nbf?: unknown;
-  iat?: unknown;
-  sub?: unknown;
-}
-
-interface JwksResponse {
-  keys?: JsonWebKey[];
-}
-
-interface CachedJwks {
-  keys: Map<string, CryptoKey>;
-  fetchedAt: number;
-}
-
-const JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
-const CLOCK_SKEW_SECONDS = 60;
-const jwksCache = new Map<string, CachedJwks>();
-
-export function _resetJwksCacheForTests(): void {
-  jwksCache.clear();
 }
 
 const BASELINE_SECURITY_HEADERS: Record<string, string> = {
@@ -82,227 +48,6 @@ function jsonError(
       ...extraHeaders,
     },
   });
-}
-
-function normalizeTeamDomain(raw: string | undefined): string {
-  const trimmed = (raw ?? "").trim();
-  if (!trimmed) return "";
-  const withoutScheme = trimmed
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "");
-  if (!withoutScheme || /[\s/\\]/.test(withoutScheme)) {
-    return "";
-  }
-  return withoutScheme.toLowerCase();
-}
-
-function decodeBase64Url(input: string): Uint8Array | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(input)) {
-    return null;
-  }
-  const padded = input.padEnd(Math.ceil(input.length / 4) * 4, "=");
-  const base64 = padded.replace(/-/g, "+").replace(/_/g, "/");
-  try {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes;
-  } catch {
-    return null;
-  }
-}
-
-function decodeJwtJsonPart<T>(segment: string): T | null {
-  const bytes = decodeBase64Url(segment);
-  if (!bytes) return null;
-  try {
-    const decoded = new TextDecoder().decode(bytes);
-    const parsed: unknown = JSON.parse(decoded);
-    if (typeof parsed !== "object" || parsed === null) {
-      return null;
-    }
-    return parsed as T;
-  } catch {
-    return null;
-  }
-}
-
-function extractAccessJwt(request: Request): string | null {
-  const headerToken = request.headers.get("Cf-Access-Jwt-Assertion")?.trim();
-  if (headerToken) {
-    return headerToken;
-  }
-
-  const cookieHeader = request.headers.get("Cookie");
-  if (!cookieHeader) {
-    return null;
-  }
-
-  for (const part of cookieHeader.split(";")) {
-    const eqIndex = part.indexOf("=");
-    if (eqIndex <= 0) continue;
-    const name = part.slice(0, eqIndex).trim();
-    if (name === "CF_Authorization") {
-      const value = part.slice(eqIndex + 1).trim();
-      return value || null;
-    }
-  }
-
-  return null;
-}
-
-async function fetchJwksKeys(
-  teamDomain: string
-): Promise<Map<string, CryptoKey>> {
-  const certsUrl = `https://${teamDomain}/cdn-cgi/access/certs`;
-  const response = await fetch(certsUrl, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    redirect: "manual",
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch Cloudflare Access JWKS (${response.status})`
-    );
-  }
-
-  const data = (await response.json()) as JwksResponse;
-  const keys = new Map<string, CryptoKey>();
-
-  if (Array.isArray(data.keys)) {
-    for (const jwk of data.keys) {
-      const kid = (jwk as JsonWebKey & { kid?: unknown }).kid;
-      if (typeof kid !== "string" || !kid) continue;
-      if (jwk.kty !== "RSA") continue;
-      try {
-        const cryptoKey = await crypto.subtle.importKey(
-          "jwk",
-          jwk,
-          { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-          false,
-          ["verify"]
-        );
-        keys.set(kid, cryptoKey);
-      } catch {
-        // Ignore unsupported or malformed individual JWKs
-      }
-    }
-  }
-
-  jwksCache.set(teamDomain, { keys, fetchedAt: Date.now() });
-  return keys;
-}
-
-async function getVerificationKey(
-  teamDomain: string,
-  kid: string
-): Promise<CryptoKey | null> {
-  const now = Date.now();
-  const cached = jwksCache.get(teamDomain);
-  const cacheFresh =
-    cached !== undefined && now - cached.fetchedAt < JWKS_CACHE_TTL_MS;
-
-  if (cacheFresh) {
-    const existingKey = cached.keys.get(kid);
-    if (existingKey) {
-      return existingKey;
-    }
-  }
-
-  // Fetch (or refresh once on unknown kid / stale cache)
-  const freshKeys = await fetchJwksKeys(teamDomain);
-  return freshKeys.get(kid) ?? null;
-}
-
-async function verifyCloudflareAccessJwt(
-  token: string,
-  teamDomain: string,
-  expectedAud: string
-): Promise<boolean> {
-  const parts = token.split(".");
-  if (parts.length !== 3) {
-    return false;
-  }
-
-  const [encodedHeader, encodedPayload, encodedSignature] = parts;
-  if (!encodedHeader || !encodedPayload || !encodedSignature) {
-    return false;
-  }
-
-  const header = decodeJwtJsonPart<JwtHeader>(encodedHeader);
-  const payload = decodeJwtJsonPart<JwtPayload>(encodedPayload);
-  const signatureBytes = decodeBase64Url(encodedSignature);
-  if (!header || !payload || !signatureBytes) {
-    return false;
-  }
-
-  if (header.alg !== "RS256") {
-    return false;
-  }
-  if (typeof header.kid !== "string" || !header.kid.trim()) {
-    return false;
-  }
-
-  const expectedIssuer = `https://${teamDomain}`;
-  if (payload.iss !== expectedIssuer) {
-    return false;
-  }
-
-  const audMatches =
-    typeof payload.aud === "string"
-      ? payload.aud === expectedAud
-      : Array.isArray(payload.aud) &&
-        payload.aud.some((entry) => entry === expectedAud);
-  if (!audMatches) {
-    return false;
-  }
-
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  if (
-    typeof payload.exp !== "number" ||
-    !Number.isFinite(payload.exp) ||
-    nowSeconds > payload.exp + CLOCK_SKEW_SECONDS
-  ) {
-    return false;
-  }
-
-  if (payload.nbf !== undefined) {
-    if (
-      typeof payload.nbf !== "number" ||
-      !Number.isFinite(payload.nbf) ||
-      nowSeconds + CLOCK_SKEW_SECONDS < payload.nbf
-    ) {
-      return false;
-    }
-  }
-
-  let key: CryptoKey | null;
-  try {
-    key = await getVerificationKey(teamDomain, header.kid);
-  } catch {
-    return false;
-  }
-
-  if (!key) {
-    return false;
-  }
-
-  const signingInput = new TextEncoder().encode(
-    `${encodedHeader}.${encodedPayload}`
-  );
-  try {
-    return await crypto.subtle.verify(
-      "RSASSA-PKCS1-v1_5",
-      key,
-      signatureBytes.buffer as ArrayBuffer,
-      signingInput
-    );
-  } catch {
-    return false;
-  }
 }
 
 function validatePostOriginAndContentType(
@@ -452,28 +197,12 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
 
   const upstreamBase = (env.JACKETT_API_URL ?? "").trim().replace(/\/+$/, "");
   const authToken = (env.APP_AUTH_TOKEN ?? "").trim();
-  const teamDomain = normalizeTeamDomain(env.CF_ACCESS_TEAM_DOMAIN);
-  const accessAud = (env.CF_ACCESS_AUD ?? "").trim();
 
-  if (!upstreamBase || !authToken || !teamDomain || !accessAud) {
+  if (!upstreamBase || !authToken) {
     return jsonError(
       503,
-      "API proxy is not configured: JACKETT_API_URL, APP_AUTH_TOKEN, CF_ACCESS_TEAM_DOMAIN, and CF_ACCESS_AUD must be set on the server"
+      "API proxy is not configured: JACKETT_API_URL and APP_AUTH_TOKEN must be set on the server"
     );
-  }
-
-  const accessJwt = extractAccessJwt(request);
-  if (!accessJwt) {
-    return jsonError(401, "Authentication required");
-  }
-
-  const isAuthenticated = await verifyCloudflareAccessJwt(
-    accessJwt,
-    teamDomain,
-    accessAud
-  );
-  if (!isAuthenticated) {
-    return jsonError(401, "Invalid or expired authentication token");
   }
 
   const method = request.method.toUpperCase();

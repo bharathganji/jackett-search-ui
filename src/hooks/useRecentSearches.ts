@@ -1,5 +1,16 @@
 import { useCallback, useMemo } from "react";
 
+import {
+  buildRecentEntryKey,
+  formatRecentEntryLabel,
+  hasActiveStructuredParams,
+} from "@/lib/structuredSearchDisplay";
+import {
+  type StructuredSearchParams,
+  hasStructuredMediaId,
+  normalizeStructuredSearchParams,
+} from "@/types/search";
+
 import { usePersistentState } from "./usePersistentState";
 
 export const MAX_RECENT_SEARCHES = 8;
@@ -7,12 +18,14 @@ export const MAX_RECENT_SEARCHES = 8;
 export interface RecentSearchMeta {
   categories?: number[];
   indexers?: string[];
+  structured?: StructuredSearchParams;
 }
 
 export interface RecentSearchEntry {
   query: string;
   categories?: number[];
   indexers?: string[];
+  structured?: StructuredSearchParams;
   timestamp?: number;
 }
 
@@ -25,12 +38,29 @@ function normalizeRecentItem(item: unknown): RecentSearchEntry | null {
   }
   if (item && typeof item === "object") {
     const record = item as Record<string, unknown>;
-    if (typeof record.query !== "string" || !record.query.trim()) {
+    const rawQuery =
+      typeof record.query === "string" ? record.query.trim() : "";
+
+    let normalizedStructured: StructuredSearchParams | undefined;
+    if (record.structured && typeof record.structured === "object") {
+      const candidate = normalizeStructuredSearchParams(
+        record.structured as Partial<StructuredSearchParams>
+      );
+      if (hasActiveStructuredParams(candidate)) {
+        normalizedStructured = candidate;
+      }
+    }
+
+    if (!rawQuery && !hasStructuredMediaId(normalizedStructured)) {
       return null;
     }
+
     const entry: RecentSearchEntry = {
-      query: record.query.trim(),
+      query: rawQuery,
     };
+    if (normalizedStructured) {
+      entry.structured = normalizedStructured;
+    }
     if (Array.isArray(record.categories)) {
       const validCats = record.categories.filter(
         (c): c is number =>
@@ -69,7 +99,7 @@ export function useRecentSearches() {
     for (const item of rawRecent) {
       const entry = normalizeRecentItem(item);
       if (!entry) continue;
-      const key = entry.query.toLowerCase();
+      const key = buildRecentEntryKey(entry);
       if (seen.has(key)) continue;
       seen.add(key);
       normalized.push(entry);
@@ -80,24 +110,28 @@ export function useRecentSearches() {
 
   // Backward-compatible string[] view
   const recentSearches = useMemo(
-    () => recentEntries.map((entry) => entry.query),
+    () => recentEntries.map((entry) => formatRecentEntryLabel(entry)),
     [recentEntries]
   );
 
   const addToRecentSearches = useCallback(
     (query: string, meta?: RecentSearchMeta) => {
       const trimmed = query.trim();
-      if (!trimmed) return;
+      const normalizedStructured = meta?.structured
+        ? normalizeStructuredSearchParams(meta.structured)
+        : undefined;
+      const activeStructured =
+        normalizedStructured && hasActiveStructuredParams(normalizedStructured)
+          ? normalizedStructured
+          : undefined;
+
+      if (!trimmed && !hasStructuredMediaId(activeStructured)) return;
 
       setRawRecent((prev) => {
         const list = Array.isArray(prev) ? prev : [];
         const normalizedPrev = list
           .map(normalizeRecentItem)
           .filter((e): e is RecentSearchEntry => e !== null);
-
-        const filtered = normalizedPrev.filter(
-          (e) => e.query.toLowerCase() !== trimmed.toLowerCase()
-        );
 
         const nextEntry: RecentSearchEntry = {
           query: trimmed,
@@ -109,10 +143,20 @@ export function useRecentSearches() {
         if (meta?.indexers && meta.indexers.length > 0) {
           nextEntry.indexers = [...meta.indexers];
         }
+        if (activeStructured) {
+          nextEntry.structured = activeStructured;
+        }
+
+        const nextKey = buildRecentEntryKey(nextEntry);
+        const filtered = normalizedPrev.filter(
+          (e) => buildRecentEntryKey(e) !== nextKey
+        );
 
         // Preserve plain string when no metadata is attached so legacy consumers remain happy
         const storedItem: StoredRecentItem =
-          nextEntry.categories || nextEntry.indexers ? nextEntry : trimmed;
+          nextEntry.categories || nextEntry.indexers || nextEntry.structured
+            ? nextEntry
+            : trimmed;
 
         return [storedItem, ...filtered].slice(0, MAX_RECENT_SEARCHES);
       });
@@ -121,13 +165,25 @@ export function useRecentSearches() {
   );
 
   const removeFromRecentSearches = useCallback(
-    (query: string) => {
-      const lower = query.toLowerCase();
+    (target: string | RecentSearchEntry) => {
       setRawRecent((prev) => {
         if (!Array.isArray(prev)) return [];
+        if (typeof target === "string") {
+          const lower = target.toLowerCase();
+          return prev.filter((item) => {
+            const entry = normalizeRecentItem(item);
+            if (!entry) return false;
+            return (
+              buildRecentEntryKey(entry) !== target &&
+              entry.query.toLowerCase() !== lower &&
+              formatRecentEntryLabel(entry).toLowerCase() !== lower
+            );
+          });
+        }
+        const targetKey = buildRecentEntryKey(target);
         return prev.filter((item) => {
           const entry = normalizeRecentItem(item);
-          return entry !== null && entry.query.toLowerCase() !== lower;
+          return entry !== null && buildRecentEntryKey(entry) !== targetKey;
         });
       });
     },

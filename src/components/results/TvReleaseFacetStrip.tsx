@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import {
   type FacetMatchCounts,
   PUBLISH_AGE_FACET_OPTIONS,
@@ -50,6 +52,9 @@ export function TvReleaseFacetStrip({
   hasTrackerTypes,
   onAltExclude,
 }: TvReleaseFacetStripProps) {
+  const [showAllSeasons, setShowAllSeasons] = useState(false);
+  const [showAllGroups, setShowAllGroups] = useState(false);
+
   const hasAnyReleaseControl =
     showTvFacets ||
     availableAudio.length > 0 ||
@@ -91,6 +96,42 @@ export function TvReleaseFacetStrip({
     });
   };
 
+  const toggleReleaseGroup = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    group: string
+  ) => {
+    if (e.altKey && onAltExclude) {
+      e.preventDefault();
+      onAltExclude(group);
+      return;
+    }
+    const lower = group.toLowerCase();
+    onFacetsChange((prev) => {
+      const current = prev.releaseGroups ?? [];
+      const exists = current.some((g) => g.toLowerCase() === lower);
+      const next = exists
+        ? current.filter((g) => g.toLowerCase() !== lower)
+        : [...current, group];
+      return { ...prev, releaseGroups: next };
+    });
+  };
+
+  const visibleSeasons = showAllSeasons
+    ? availableSeasons
+    : availableSeasons.slice(0, 12);
+
+  const mergedGroups = [...availableReleaseGroups];
+  for (const activeGrp of facets.releaseGroups ?? []) {
+    if (
+      !mergedGroups.some((g) => g.toLowerCase() === activeGrp.toLowerCase())
+    ) {
+      mergedGroups.unshift(activeGrp);
+    }
+  }
+  const visibleGroups = showAllGroups
+    ? mergedGroups
+    : mergedGroups.slice(0, 10);
+
   return (
     <div
       role="group"
@@ -129,7 +170,7 @@ export function TvReleaseFacetStrip({
             );
           })}
 
-          {availableSeasons.slice(0, 12).map((season) => {
+          {visibleSeasons.map((season) => {
             const active = (facets.seasons ?? []).includes(season);
             const count = facetCounts.seasons[season] ?? 0;
             if (count === 0 && !active) return null;
@@ -149,6 +190,18 @@ export function TvReleaseFacetStrip({
               </button>
             );
           })}
+          {availableSeasons.length > 12 && (
+            <button
+              type="button"
+              onClick={() => setShowAllSeasons((prev) => !prev)}
+              aria-expanded={showAllSeasons}
+              className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border border-dashed border-border/80 bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
+            >
+              {showAllSeasons
+                ? "Show fewer seasons"
+                : `+${availableSeasons.length - 12} seasons`}
+            </button>
+          )}
         </>
       )}
 
@@ -184,43 +237,53 @@ export function TvReleaseFacetStrip({
         </>
       )}
 
-      {(availableReleaseGroups.length > 0 ||
-        facets.releaseGroups.length > 0) && (
+      {mergedGroups.length > 0 && (
         <>
           <span
             aria-hidden="true"
             className="mx-1 h-4 w-px bg-border/60 shrink-0"
           />
-          <select
-            aria-label="Filter by release group"
-            value={facets.releaseGroups[0] ?? ""}
-            onChange={(e) =>
-              onFacetsChange((prev) => ({
-                ...prev,
-                releaseGroups: e.target.value ? [e.target.value] : [],
-              }))
-            }
-            className="shrink-0 rounded-full border border-border/70 bg-background py-1 pl-2.5 pr-6 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
-          >
-            <option value="">All Groups</option>
-            {facets.releaseGroups[0] &&
-              !availableReleaseGroups.some(
-                (g) =>
-                  g.toLowerCase() === facets.releaseGroups[0]!.toLowerCase()
-              ) && (
-                <option value={facets.releaseGroups[0]}>
-                  Group: {facets.releaseGroups[0]}
-                </option>
-              )}
-            {availableReleaseGroups.map((grp) => {
-              const count = facetCounts.releaseGroups[grp.toLowerCase()] ?? 0;
-              return (
-                <option key={grp} value={grp}>
-                  {grp} ({count})
-                </option>
-              );
-            })}
-          </select>
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-muted-foreground pr-0.5">
+            Groups
+          </span>
+          {visibleGroups.map((grp) => {
+            const active = (facets.releaseGroups ?? []).some(
+              (g) => g.toLowerCase() === grp.toLowerCase()
+            );
+            const count =
+              facetCounts.releaseGroups[grp] ??
+              facetCounts.releaseGroups[grp.toLowerCase()] ??
+              0;
+            if (count === 0 && !active) return null;
+            return (
+              <button
+                key={grp}
+                type="button"
+                aria-pressed={active}
+                title="Click to filter · Alt+click to exclude"
+                onClick={(e) => toggleReleaseGroup(e, grp)}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold font-mono border transition-colors ${
+                  active
+                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                    : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                }`}
+              >
+                {grp} ({count})
+              </button>
+            );
+          })}
+          {mergedGroups.length > 10 && (
+            <button
+              type="button"
+              onClick={() => setShowAllGroups((prev) => !prev)}
+              aria-expanded={showAllGroups}
+              className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border border-dashed border-border/80 bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
+            >
+              {showAllGroups
+                ? "Fewer groups"
+                : `+${mergedGroups.length - 10} groups`}
+            </button>
+          )}
         </>
       )}
 

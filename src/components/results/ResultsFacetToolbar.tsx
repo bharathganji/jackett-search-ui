@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useRef } from "react";
 
-import { Loader2, Search, X } from "lucide-react";
+import { EyeOff, Loader2, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import { toggleExclusionTerm } from "@/lib/badgeFilterActions";
 import type { SizePreset, StructuredFacetFilters } from "@/types/search";
 
+import { CustomRangePopover } from "./CustomRangePopover";
 import { TvReleaseFacetStrip } from "./TvReleaseFacetStrip";
 import { VideoFacetChips } from "./VideoFacetChips";
 
@@ -43,6 +44,9 @@ interface ResultsFacetToolbarProps {
   hasTrackerTypes?: boolean | undefined;
   hasFreeleech: boolean;
   availableYears: number[];
+  hasClientData?: boolean | undefined;
+  hiddenInResultsCount?: number | undefined;
+  onRestoreHidden?: (() => void) | undefined;
 }
 
 export function ResultsFacetToolbar({
@@ -65,6 +69,9 @@ export function ResultsFacetToolbar({
   hasTrackerTypes = false,
   hasFreeleech,
   availableYears,
+  hasClientData = false,
+  hiddenInResultsCount = 0,
+  onRestoreHidden,
 }: ResultsFacetToolbarProps) {
   const exclusionRemoveRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const { restoreFocus } = useFocusRestoration();
@@ -279,9 +286,29 @@ export function ResultsFacetToolbar({
             }`}
           >
             {facets.minSeeders !== null
-              ? `Min seeds: ${facets.minSeeders}+ (${facetCounts.minSeeders[facets.minSeeders] ?? 0})`
+              ? `Min seeds: ${facets.minSeeders}+${facetCounts.minSeeders[facets.minSeeders] !== undefined ? ` (${facetCounts.minSeeders[facets.minSeeders]})` : ""}`
               : "Min seeds"}
           </button>
+
+          {(hasClientData || facets.hideInClient) && (
+            <button
+              type="button"
+              aria-pressed={Boolean(facets.hideInClient)}
+              onClick={() =>
+                onFacetsChange((prev) => ({
+                  ...prev,
+                  hideInClient: !prev.hideInClient,
+                }))
+              }
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                facets.hideInClient
+                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                  : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+              }`}
+            >
+              Hide in client ({facetCounts.hideInClient})
+            </button>
+          )}
 
           <span
             aria-hidden="true"
@@ -302,6 +329,8 @@ export function ResultsFacetToolbar({
                   onFacetsChange((prev) => ({
                     ...prev,
                     sizePreset: prev.sizePreset === key ? null : key,
+                    minGB: prev.sizePreset === key ? prev.minGB : null,
+                    maxGB: prev.sizePreset === key ? prev.maxGB : null,
                   }))
                 }
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -314,6 +343,8 @@ export function ResultsFacetToolbar({
               </button>
             );
           })}
+
+          <CustomRangePopover facets={facets} onFacetsChange={onFacetsChange} />
 
           {/* Video Facet Groups (hidden for non-video results unless active) */}
           {showVideoFacetGroups && (
@@ -376,6 +407,22 @@ export function ResultsFacetToolbar({
                   </option>
                 ))}
               </select>
+            </>
+          )}
+          {hiddenInResultsCount > 0 && onRestoreHidden && (
+            <>
+              <span
+                aria-hidden="true"
+                className="mx-1 h-4 w-px bg-border/60 shrink-0"
+              />
+              <button
+                type="button"
+                onClick={onRestoreHidden}
+                className="shrink-0 inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-secondary/80 transition-colors"
+              >
+                <EyeOff className="h-3 w-3" aria-hidden="true" />
+                <span>{hiddenInResultsCount} hidden · Restore</span>
+              </button>
             </>
           )}
         </div>

@@ -8,7 +8,7 @@ import { Button } from "./button";
 import { Input } from "./input";
 
 export interface SearchInputProps extends Omit<
-  React.ComponentProps<"input">,
+  React.ComponentProps<typeof Input>,
   "value"
 > {
   label: string;

@@ -1,3 +1,5 @@
+import type { DownloadTorrentItem } from "@/lib/api";
+
 import type {
   JackettSearchResult,
   PublishAgePreset,
@@ -5,11 +7,34 @@ import type {
   StructuredFacetFilters,
   TrackerTypeFilter,
 } from "../types/search";
-import { getResultMirrors } from "./mirrorGrouping";
+import { getResultMirrors, normalizeMirrorTrackerType } from "./mirrorGrouping";
 import { getParsedRelease } from "./releaseParser";
 import { resolveCanonicalResult } from "./resultAliasRegistry";
+import { getResultKey } from "./resultNormalizer";
 
-const BYTES_PER_GB = 1024 ** 3;
+export const BYTES_PER_GB = 1024 ** 3;
+
+export interface FacetMatchContext {
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  sentKeys?: ReadonlySet<string> | undefined;
+}
+
+export function isResultInClient(
+  result: JackettSearchResult,
+  context?: FacetMatchContext
+): boolean {
+  if (!context) return false;
+  if (context.liveStatusByHash) {
+    const hash = result.InfoHash?.trim().toLowerCase();
+    if (hash && context.liveStatusByHash.has(hash)) {
+      return true;
+    }
+  }
+  if (context.sentKeys && context.sentKeys.has(getResultKey(result))) {
+    return true;
+  }
+  return false;
+}
 
 export function parseSizeBytes(size: number | string): number {
   if (typeof size === "number") {
@@ -134,13 +159,7 @@ export function getResultFacetMetadata(
     }
   }
 
-  const rawTrackerType = canonical.TrackerType?.trim().toLowerCase();
-  const trackerType: TrackerTypeFilter | null =
-    rawTrackerType === "public"
-      ? "public"
-      : rawTrackerType === "private" || rawTrackerType === "semi-private"
-        ? "private"
-        : null;
+  const trackerType = normalizeMirrorTrackerType(canonical.TrackerType);
 
   const metadata: CachedFacetMetadata = {
     seeders,
@@ -174,7 +193,8 @@ export function getResultFacetMetadata(
 export function matchesStructuredFacets(
   result: JackettSearchResult,
   facets: StructuredFacetFilters,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  context?: FacetMatchContext
 ): boolean {
   const meta = getResultFacetMetadata(result);
 
@@ -187,6 +207,26 @@ export function matchesStructuredFacets(
   }
 
   if (facets.sizePreset !== null && meta.sizePreset !== facets.sizePreset) {
+    return false;
+  }
+
+  if (
+    facets.minGB !== null &&
+    facets.minGB !== undefined &&
+    meta.bytes < facets.minGB * BYTES_PER_GB
+  ) {
+    return false;
+  }
+
+  if (
+    facets.maxGB !== null &&
+    facets.maxGB !== undefined &&
+    meta.bytes > facets.maxGB * BYTES_PER_GB
+  ) {
+    return false;
+  }
+
+  if (facets.hideInClient && isResultInClient(result, context)) {
     return false;
   }
 
@@ -309,7 +349,10 @@ export function countActiveFacetFilters(
     (facets.audio?.length ?? 0) +
     (facets.releaseGroups?.length ?? 0) +
     (facets.publishAge ? 1 : 0) +
-    (facets.trackerType ? 1 : 0)
+    (facets.trackerType ? 1 : 0) +
+    (facets.hideInClient ? 1 : 0) +
+    (facets.minGB !== null && facets.minGB !== undefined ? 1 : 0) +
+    (facets.maxGB !== null && facets.maxGB !== undefined ? 1 : 0)
   );
 }
 

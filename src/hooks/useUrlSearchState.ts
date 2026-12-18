@@ -133,6 +133,22 @@ export function parseUrlSearchState(search: string): UrlSearchState {
   });
 
   const hideDead = params.get("dead") === "1";
+  const hideInClient = params.get("hideClient") === "1";
+
+  const rawMinGB = params.get("minGB");
+  const parsedMinGB =
+    rawMinGB !== null && rawMinGB !== "" ? Number(rawMinGB) : NaN;
+  const rawMaxGB = params.get("maxGB");
+  const parsedMaxGB =
+    rawMaxGB !== null && rawMaxGB !== "" ? Number(rawMaxGB) : NaN;
+  let minGB: number | null =
+    Number.isFinite(parsedMinGB) && parsedMinGB >= 0 ? parsedMinGB : null;
+  let maxGB: number | null =
+    Number.isFinite(parsedMaxGB) && parsedMaxGB >= 0 ? parsedMaxGB : null;
+  if (minGB !== null && maxGB !== null && minGB > maxGB) {
+    minGB = null;
+    maxGB = null;
+  }
 
   const rawMinSeeds = params.get("minSeeds");
   const parsedMinSeeds = rawMinSeeds ? Number(rawMinSeeds) : NaN;
@@ -202,8 +218,11 @@ export function parseUrlSearchState(search: string): UrlSearchState {
     facets: {
       ...DEFAULT_FACET_FILTERS,
       hideDead,
+      hideInClient,
       minSeeders,
       sizePreset,
+      minGB,
+      maxGB,
       qualities,
       codecs,
       sources,
@@ -291,11 +310,32 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
   if (state.facets.hideDead) {
     params.set("dead", "1");
   }
+  if (state.facets.hideInClient) {
+    params.set("hideClient", "1");
+  }
   if (state.facets.minSeeders !== null && state.facets.minSeeders > 0) {
     params.set("minSeeds", String(state.facets.minSeeders));
   }
   if (state.facets.sizePreset) {
     params.set("size", state.facets.sizePreset);
+  }
+  const hasMinGB =
+    state.facets.minGB !== null &&
+    state.facets.minGB !== undefined &&
+    Number.isFinite(state.facets.minGB) &&
+    state.facets.minGB >= 0;
+  const hasMaxGB =
+    state.facets.maxGB !== null &&
+    state.facets.maxGB !== undefined &&
+    Number.isFinite(state.facets.maxGB) &&
+    state.facets.maxGB >= 0;
+  if (!(
+    hasMinGB &&
+    hasMaxGB &&
+    (state.facets.minGB as number) > (state.facets.maxGB as number)
+  )) {
+    if (hasMinGB) params.set("minGB", String(state.facets.minGB));
+    if (hasMaxGB) params.set("maxGB", String(state.facets.maxGB));
   }
   if (state.facets.qualities.length > 0) {
     params.set("qtags", state.facets.qualities.join(","));

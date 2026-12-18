@@ -1,12 +1,19 @@
-import { BookmarkCheck, Clock, Trash2, X } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, Clock, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import type { RecentSearchEntry } from "@/hooks/useRecentSearches";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import {
+  buildRecentEntryKey,
+  formatStructuredSummary,
+} from "@/lib/structuredSearchDisplay";
 
 export interface SuggestionItem {
   text: string;
   kind?: "saved" | "recent" | undefined;
   recipe?: SavedSearchRecipe | undefined;
+  recentEntry?: RecentSearchEntry | undefined;
+  badges?: string[] | undefined;
 }
 
 function renderHighlightedMatch(text: string, query: string) {
@@ -40,6 +47,7 @@ interface SearchSuggestionsGridProps {
   onHoverCell: (row: number, col: 0 | 1) => void;
   onSelectSuggestion: (item: SuggestionItem) => void;
   onRemoveSuggestion: (item: SuggestionItem) => void;
+  onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
   onClearHistory: () => void;
 }
 
@@ -52,6 +60,7 @@ export function SearchSuggestionsGrid({
   onHoverCell,
   onSelectSuggestion,
   onRemoveSuggestion,
+  onSaveRecentSearch,
   onClearHistory,
 }: SearchSuggestionsGridProps) {
   const savedEntries = suggestions
@@ -65,7 +74,13 @@ export function SearchSuggestionsGrid({
     const isSaved = item.kind === "saved" && Boolean(item.recipe);
     const isLabelActive = idx === activeRow && activeCol === 0;
     const isRemoveActive = idx === activeRow && activeCol === 1;
-    const key = isSaved ? `saved-${item.recipe!.id}` : `recent-${item.text}`;
+    const key = isSaved
+      ? `saved-${item.recipe!.id}`
+      : `recent-${item.recentEntry ? buildRecentEntryKey(item.recentEntry) : item.text}`;
+    const savedSubtext = isSaved
+      ? item.recipe?.state.q.trim() ||
+        formatStructuredSummary("", item.recipe?.state.structured)
+      : "";
 
     return (
       <div
@@ -81,7 +96,7 @@ export function SearchSuggestionsGrid({
           id={`${gridId}-cell-${idx}-0`}
           role="gridcell"
           aria-selected={isLabelActive}
-          className={`flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer rounded px-1 py-0.5 ${
+          className={`flex items-center gap-2 min-w-0 flex-1 cursor-pointer rounded px-1 py-0.5 ${
             isLabelActive ? "ring-1 ring-primary/40" : ""
           }`}
           onMouseEnter={() => onHoverCell(idx, 0)}
@@ -104,9 +119,21 @@ export function SearchSuggestionsGrid({
           <span className="truncate font-medium">
             {renderHighlightedMatch(item.text, query)}
           </span>
-          {isSaved && item.recipe?.state.q && (
+          {savedSubtext && (
             <span className="text-xs text-muted-foreground truncate hidden sm:inline">
-              ({item.recipe.state.q})
+              ({savedSubtext})
+            </span>
+          )}
+          {!isSaved && item.badges && item.badges.length > 0 && (
+            <span className="hidden sm:inline-flex items-center gap-1 shrink-0">
+              {item.badges.slice(0, 3).map((badge) => (
+                <span
+                  key={badge}
+                  className="px-1.5 py-0.5 rounded bg-secondary/70 border border-border/50 text-[10px] font-semibold text-muted-foreground"
+                >
+                  {badge}
+                </span>
+              ))}
             </span>
           )}
         </div>
@@ -115,8 +142,29 @@ export function SearchSuggestionsGrid({
           id={`${gridId}-cell-${idx}-1`}
           role="gridcell"
           aria-selected={isRemoveActive}
-          className="shrink-0"
+          className="shrink-0 flex items-center gap-0.5"
         >
+          {!isSaved && item.recentEntry && onSaveRecentSearch && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="minIcon"
+              tabIndex={-1}
+              aria-label={`Save search ${item.text}`}
+              title="Save search"
+              className="rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSaveRecentSearch(item.recentEntry!);
+              }}
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"

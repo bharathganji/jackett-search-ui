@@ -7,6 +7,7 @@ import {
   createIncrementalMirrorGrouper,
   createMirrorGroupIndex,
   getResultMirrors,
+  matchesMirrorCriteria,
   mergeGroupedResults,
   promoteMatchingMirror,
   rankMirrors,
@@ -414,5 +415,90 @@ describe("mirrorGrouping", () => {
     expect(grouped).toHaveLength(2);
     expect(grouped[0]!.InfoHash).toBe("1111111111111111");
     expect(grouped[1]!.InfoHash).toBe("2222222222222222");
+  });
+
+  it("ranks alive mirrors ahead of dead mirrors even when the dead mirror is Freeleech", () => {
+    const deadFreeleech = makeResult({
+      IndexerId: "dead-fl",
+      Seeders: 0,
+      DownloadVolumeFactor: 0,
+      InfoHash: "alivehash",
+    });
+    const aliveNormal = makeResult({
+      IndexerId: "alive-normal",
+      Seeders: 15,
+      DownloadVolumeFactor: 1,
+      InfoHash: "alivehash",
+      Link: "https://alive-normal.example/1.torrent",
+    });
+
+    const grouped = mergeGroupedResults([], [deadFreeleech, aliveNormal]);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]!.IndexerId).toBe("alive-normal");
+    expect(grouped[0]!.mirrors?.map((m) => m.IndexerId)).toEqual([
+      "alive-normal",
+      "dead-fl",
+    ]);
+
+    // Among two alive mirrors, Freeleech still wins over higher seeders
+    const aliveFl = makeResult({
+      IndexerId: "alive-fl",
+      Seeders: 5,
+      DownloadVolumeFactor: 0,
+      InfoHash: "alivehash",
+      Link: "https://alive-fl.example/1.torrent",
+    });
+    const ranked = rankMirrors([aliveNormal, deadFreeleech, aliveFl]);
+    expect(ranked.map((m) => m.IndexerId)).toEqual([
+      "alive-fl",
+      "alive-normal",
+      "dead-fl",
+    ]);
+  });
+
+  it("evaluates hideDead, minSeeders, and trackerType conjunctively in matchesMirrorCriteria and promoteMatchingMirror", () => {
+    const privLow = makeResult({
+      IndexerId: "priv",
+      Seeders: 10,
+      DownloadVolumeFactor: 0,
+      TrackerType: "semi-private",
+      InfoHash: "conjhash",
+    });
+    const pubHigh = makeResult({
+      IndexerId: "pub",
+      Seeders: 100,
+      DownloadVolumeFactor: 1,
+      TrackerType: "public",
+      InfoHash: "conjhash",
+      Link: "https://pub.example/1.torrent",
+    });
+
+    const grouped = mergeGroupedResults([], [privLow, pubHigh])[0]!;
+    expect(grouped.IndexerId).toBe("priv");
+
+    expect(
+      matchesMirrorCriteria(privLow, {
+        trackerType: "private",
+        freeleechOnly: true,
+      })
+    ).toBe(true);
+    expect(
+      matchesMirrorCriteria(pubHigh, { minSeeders: 50, trackerType: "public" })
+    ).toBe(true);
+
+    const promotedHigh = promoteMatchingMirror(grouped, [], false, {
+      minSeeders: 50,
+    });
+    expect(promotedHigh?.IndexerId).toBe("pub");
+
+    const promotedPub = promoteMatchingMirror(grouped, [], false, {
+      trackerType: "public",
+    });
+    expect(promotedPub?.IndexerId).toBe("pub");
+
+    // Conjunctive conflict: neither mirror is both freeleech and >= 50 seeders
+    expect(
+      promoteMatchingMirror(grouped, [], true, { minSeeders: 50 })
+    ).toBeNull();
   });
 });

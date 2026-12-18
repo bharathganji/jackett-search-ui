@@ -110,6 +110,7 @@ interface ResultsVirtuosoViewProps {
   onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
   onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
   onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
+  onHideResult?: ((result: JackettSearchResult) => void) | undefined;
   tableVirtuosoRef: RefObject<TableVirtuosoHandle | null>;
 }
 
@@ -144,6 +145,7 @@ export function ResultsVirtuosoView({
   onBadgeClick,
   onReleaseGroupClick,
   onIndexerClick,
+  onHideResult,
   tableVirtuosoRef,
 }: ResultsVirtuosoViewProps) {
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -239,6 +241,7 @@ export function ResultsVirtuosoView({
           onBadgeClick={onBadgeClick}
           onReleaseGroupClick={onReleaseGroupClick}
           onIndexerClick={onIndexerClick}
+          onHideResult={onHideResult}
         />
       );
     },
@@ -247,6 +250,7 @@ export function ResultsVirtuosoView({
       copiedAction,
       deferredFilter,
       onBadgeClick,
+      onHideResult,
       onIndexerClick,
       onInspectDetails,
       onReleaseGroupClick,
@@ -296,6 +300,7 @@ export function ResultsVirtuosoView({
             onBadgeClick={onBadgeClick}
             onReleaseGroupClick={onReleaseGroupClick}
             onIndexerClick={onIndexerClick}
+            onHideResult={onHideResult}
           />
         </div>
       );
@@ -305,6 +310,7 @@ export function ResultsVirtuosoView({
       copiedAction,
       deferredFilter,
       onBadgeClick,
+      onHideResult,
       onIndexerClick,
       onInspectDetails,
       onReleaseGroupClick,

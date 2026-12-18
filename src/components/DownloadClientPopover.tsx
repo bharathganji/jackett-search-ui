@@ -10,6 +10,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { PopoverDialog } from "@/components/ui/popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
@@ -262,8 +263,9 @@ export function DownloadClientPopover({
               </select>
             ) : (
               <>
-                <input
+                <Input
                   id={categorySelectId}
+                  size="sm"
                   type="text"
                   list={categoryListId}
                   value={category}
@@ -273,7 +275,6 @@ export function DownloadClientPopover({
                       ? `Default (${activeClient.default_category})`
                       : "Enter category..."
                   }
-                  className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
                 <datalist id={categoryListId} />
               </>
@@ -311,15 +312,16 @@ export function DownloadClientPopover({
             >
               Save Path
             </label>
-            <input
+            <Input
               id={savePathInputId}
+              size="sm"
               type="text"
               value={savePath}
               onChange={(e) => onSavePathChange(e.target.value)}
               placeholder={
                 activeClient.default_save_path || "/downloads/complete"
               }
-              className="w-full h-8 rounded-lg border border-input bg-background px-2.5 text-xs font-mono text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/40"
+              className="font-mono"
             />
           </div>
         )}

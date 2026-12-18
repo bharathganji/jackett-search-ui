@@ -10,7 +10,10 @@ import {
   fetchDownloadClients,
   sendToDownloadClient,
 } from "@/lib/api";
-import { toDownloadSendItem } from "@/lib/downloadStatus";
+import {
+  buildPartialBatchFailure,
+  toDownloadSendItem,
+} from "@/lib/downloadStatus";
 import { getResultKey } from "@/lib/resultNormalizer";
 import { toast } from "@/lib/toast";
 import type { JackettSearchResult } from "@/types/search";
@@ -203,30 +206,17 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
   );
 
   const setSelectedClientId = useCallback(
-    (clientId: string) => {
-      setPrefs((prev) => ({
-        ...prev,
-        clientId,
-        category: "",
-        paused: null,
-        tags: null,
-        savePath: "",
-      }));
-    },
+    (clientId: string) => setPrefs(() => ({ ...DEFAULT_PREFS, clientId })),
     [setPrefs]
   );
 
   const setCategory = useCallback(
-    (category: string) => {
-      setPrefs((prev) => ({ ...prev, category }));
-    },
+    (category: string) => setPrefs((prev) => ({ ...prev, category })),
     [setPrefs]
   );
 
   const setPaused = useCallback(
-    (paused: boolean) => {
-      setPrefs((prev) => ({ ...prev, paused }));
-    },
+    (paused: boolean) => setPrefs((prev) => ({ ...prev, paused })),
     [setPrefs]
   );
 
@@ -241,9 +231,8 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
   );
 
   const setSavePath = useCallback(
-    (nextSavePath: string) => {
-      setPrefs((prev) => ({ ...prev, savePath: nextSavePath }));
-    },
+    (nextSavePath: string) =>
+      setPrefs((prev) => ({ ...prev, savePath: nextSavePath })),
     [setPrefs]
   );
 
@@ -321,9 +310,9 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
         toast.error(`Failed to send to ${activeClient.name}: ${firstErr}`);
         return false;
       } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Failed to send to client";
-        toast.error(message);
+        toast.error(
+          err instanceof Error ? err.message : "Failed to send to client"
+        );
         return false;
       } finally {
         if (mountedRef.current) {
@@ -342,19 +331,17 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
     async (
       results: JackettSearchResult[]
     ): Promise<DownloadSendResponse | null> => {
-      if (batchSendingRef.current) return null;
+      if (batchSendingRef.current || results.length === 0) return null;
       if (!activeClient) {
         toast.error("No download client is configured");
         return null;
       }
-      if (results.length === 0) return null;
 
       const pairs = results
         .map((r) => ({ result: r, item: toDownloadSendItem(r) }))
         .filter((pair) =>
           Boolean(pair.item.magnet_uri || pair.item.download_url)
         );
-
       if (pairs.length === 0) {
         toast.error("No magnet or .torrent links available in selected items");
         return null;
@@ -364,19 +351,15 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
 
       batchSendingRef.current = true;
       setBatchSending(true);
-      try {
-        let totalQueued = 0;
-        let totalDuplicates = 0;
-        let totalFailed = 0;
-        const aggregatedResults: DownloadSendItemResult[] = [];
-        const keysToRecord: string[] = [];
-        let responseClientId = activeClient.id;
+      let totalQueued = 0;
+      let totalDuplicates = 0;
+      let totalFailed = 0;
+      const aggregatedResults: DownloadSendItemResult[] = [];
+      let responseClientId = activeClient.id;
+      let offset = 0;
 
-        for (
-          let offset = 0;
-          offset < items.length;
-          offset += MAX_DOWNLOAD_SEND_ITEMS
-        ) {
+      try {
+        for (; offset < items.length; offset += MAX_DOWNLOAD_SEND_ITEMS) {
           const chunk = items.slice(offset, offset + MAX_DOWNLOAD_SEND_ITEMS);
           const payload = buildSendPayload(activeClient, chunk);
           const chunkResponse = await sendToDownloadClient(payload);
@@ -384,6 +367,7 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
           totalQueued += chunkResponse.queued;
           totalDuplicates += chunkResponse.duplicates ?? 0;
           totalFailed += chunkResponse.failed;
+          const chunkSentKeys: string[] = [];
           for (const itemResult of chunkResponse.results ?? []) {
             const globalIndex = itemResult.index + offset;
             aggregatedResults.push({
@@ -396,14 +380,16 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
             ) {
               const pair = pairs[globalIndex];
               if (pair) {
-                keysToRecord.push(getResultKey(pair.result));
+                chunkSentKeys.push(getResultKey(pair.result));
               }
             }
           }
+          if (chunkSentKeys.length > 0) {
+            recordSentKeys(chunkSentKeys);
+          }
         }
 
-        if (keysToRecord.length > 0) {
-          recordSentKeys(keysToRecord);
+        if (totalQueued > 0 || totalDuplicates > 0) {
           onAfterSendRef.current?.();
         }
 
@@ -447,6 +433,24 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Failed to send batch to client";
+        if (totalQueued > 0 || totalDuplicates > 0) {
+          onAfterSendRef.current?.();
+          const partial = buildPartialBatchFailure(
+            items,
+            offset,
+            message,
+            responseClientId,
+            totalQueued,
+            totalDuplicates,
+            totalFailed,
+            aggregatedResults
+          );
+          const completed = totalQueued + totalDuplicates;
+          toast.error(
+            `Sent ${completed} item${completed === 1 ? "" : "s"} to ${activeClient.name}, but ${partial.failed} failed: ${message}`
+          );
+          return partial;
+        }
         toast.error(message);
         return null;
       } finally {

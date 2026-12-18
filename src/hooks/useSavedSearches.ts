@@ -32,6 +32,27 @@ export interface SavedSearchRecipe {
   name: string;
   state: UrlSearchState;
   createdAt: number;
+  collection?: string | undefined;
+  tags?: string[] | undefined;
+}
+
+function normalizeCollection(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().slice(0, 40);
+  return trimmed || undefined;
+}
+
+function normalizeTags(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const deduped = Array.from(
+    new Set(
+      raw
+        .filter((t): t is string => typeof t === "string")
+        .map((t) => t.trim().slice(0, 24))
+        .filter(Boolean)
+    )
+  ).slice(0, 10);
+  return deduped.length > 0 ? deduped : undefined;
 }
 
 const VALID_SORT_FIELDS = new Set<SortField>([
@@ -99,8 +120,26 @@ function sanitizeFacets(raw: unknown): StructuredFacetFilters {
       ? [record.releaseGroup.trim().slice(0, 40)]
       : [];
 
+  let minGB =
+    typeof record.minGB === "number" &&
+    Number.isFinite(record.minGB) &&
+    record.minGB >= 0
+      ? record.minGB
+      : null;
+  let maxGB =
+    typeof record.maxGB === "number" &&
+    Number.isFinite(record.maxGB) &&
+    record.maxGB >= 0
+      ? record.maxGB
+      : null;
+  if (minGB !== null && maxGB !== null && minGB > maxGB) {
+    minGB = null;
+    maxGB = null;
+  }
+
   return {
     hideDead: record.hideDead === true,
+    hideInClient: record.hideInClient === true,
     minSeeders:
       typeof record.minSeeders === "number" &&
       Number.isFinite(record.minSeeders) &&
@@ -112,6 +151,8 @@ function sanitizeFacets(raw: unknown): StructuredFacetFilters {
       VALID_SIZE_PRESETS.has(record.sizePreset as SizePreset)
         ? (record.sizePreset as SizePreset)
         : null,
+    minGB,
+    maxGB,
     qualities: asStrings(record.qualities),
     codecs: asStrings(record.codecs),
     sources: asStrings(record.sources),
@@ -204,6 +245,9 @@ export function normalizeSavedSearchRecipe(
       ? s.qualityPreset
       : DEFAULT_QUALITY_PRESET;
 
+  const collection = normalizeCollection(record.collection);
+  const tags = normalizeTags(record.tags);
+
   return {
     id: record.id.trim(),
     name: record.name.trim(),
@@ -223,6 +267,8 @@ export function normalizeSavedSearchRecipe(
       typeof record.createdAt === "number" && Number.isFinite(record.createdAt)
         ? record.createdAt
         : Date.now(),
+    ...(collection ? { collection } : {}),
+    ...(tags ? { tags } : {}),
   };
 }
 
@@ -259,13 +305,20 @@ export function useSavedSearches() {
   }, [rawSaved]);
 
   const saveSearch = useCallback(
-    (name: string, state: UrlSearchState): SavedSearchRecipe | null => {
+    (
+      name: string,
+      state: UrlSearchState,
+      meta?: { collection?: string | undefined; tags?: string[] | undefined }
+    ): SavedSearchRecipe | null => {
       const trimmedName = name.trim();
       const trimmedQ = state.q.trim();
       const structured = normalizeStructuredSearchParams(state.structured);
       if (!trimmedName || (!trimmedQ && !hasStructuredMediaId(structured))) {
         return null;
       }
+
+      const collection = normalizeCollection(meta?.collection);
+      const tags = normalizeTags(meta?.tags);
 
       const recipe: SavedSearchRecipe = {
         id: generateId(),
@@ -294,6 +347,8 @@ export function useSavedSearches() {
           },
         },
         createdAt: Date.now(),
+        ...(collection ? { collection } : {}),
+        ...(tags ? { tags } : {}),
       };
 
       setRawSaved((prev) => {

@@ -1,9 +1,10 @@
 import { type RefObject, Suspense, lazy } from "react";
 
+import type { HiddenReleaseEntry } from "@/hooks/useHiddenReleases";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
-import type { DownloadTorrentItem } from "@/lib/api";
+import type { DownloadSendResponse, DownloadTorrentItem } from "@/lib/api";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
@@ -29,11 +30,21 @@ interface JackettDrawersProps {
   savedTorrents: SavedTorrent[];
   onRemoveSaved: (key: string) => void;
   onClearSaved: () => void;
+  onUpdateSavedMeta?:
+    | ((
+        savedKey: string,
+        meta: { collection?: string | undefined; tags?: string[] | undefined }
+      ) => void)
+    | undefined;
   onCopy: (type: "magnet" | "source", content: string) => void;
   onBulkCopyMagnets: (items: JackettSearchResult[]) => void;
   onExportMagnetsTxt: (items: JackettSearchResult[], filename?: string) => void;
   onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
-  onBulkSendToClient?: ((results: JackettSearchResult[]) => void) | undefined;
+  onBulkSendToClient?:
+    | ((
+        results: JackettSearchResult[]
+      ) => Promise<DownloadSendResponse | null> | void)
+    | undefined;
   activeClientName?: string | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
@@ -57,6 +68,7 @@ interface JackettDrawersProps {
   onCloseBackupModal: () => void;
   indexerProfiles: IndexerProfile[];
   savedSearches: SavedSearchRecipe[];
+  hiddenReleases?: HiddenReleaseEntry[] | undefined;
   qualityPreset: QualityPresetId;
   onImportBackup: (
     payload: JackettBackupPayload,
@@ -71,6 +83,7 @@ export function JackettDrawers({
   savedTorrents,
   onRemoveSaved,
   onClearSaved,
+  onUpdateSavedMeta,
   onCopy,
   onBulkCopyMagnets,
   onExportMagnetsTxt,
@@ -95,6 +108,7 @@ export function JackettDrawers({
   onCloseBackupModal,
   indexerProfiles,
   savedSearches,
+  hiddenReleases,
   qualityPreset,
   onImportBackup,
   backupRestoreEl,
@@ -109,6 +123,7 @@ export function JackettDrawers({
             savedTorrents={savedTorrents}
             onRemove={onRemoveSaved}
             onClearAll={onClearSaved}
+            onUpdateMeta={onUpdateSavedMeta}
             onCopySingle={onCopy}
             onCopyAllMagnets={onBulkCopyMagnets}
             onExportTxt={onExportMagnetsTxt}
@@ -149,6 +164,7 @@ export function JackettDrawers({
             indexerProfiles={indexerProfiles}
             savedSearches={savedSearches}
             savedTorrents={savedTorrents}
+            hiddenReleases={hiddenReleases}
             qualityPreset={qualityPreset}
             onImport={onImportBackup}
             restoreFocusTo={backupRestoreEl}

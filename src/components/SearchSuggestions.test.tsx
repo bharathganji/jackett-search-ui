@@ -84,4 +84,108 @@ describe("SearchSuggestions", () => {
       screen.queryByRole("heading", { level: 2, name: /recent activity/i })
     ).not.toBeInTheDocument();
   });
+
+  it("renders structured recent entries with scope badges, replays full scope, promotes via Save search, and formats blank-q saved cards", async () => {
+    const structuredEntry = {
+      query: "",
+      structured: {
+        searchType: "tvsearch" as const,
+        imdbId: "tt0903747",
+        tmdbId: "",
+        tvdbId: "",
+        season: "5",
+        ep: "16",
+        year: "",
+      },
+      categories: [5040],
+      indexers: ["1337x"],
+    };
+    localStorage.setItem(
+      "jackett-recent-searches",
+      JSON.stringify([structuredEntry])
+    );
+
+    const user = userEvent.setup();
+    const onReplayRecentSearch = vi.fn();
+    const onSaveRecentSearch = vi.fn();
+    const onApplySavedSearch = vi.fn();
+
+    render(
+      <SearchSuggestions
+        onSuggestionClick={vi.fn()}
+        onReplayRecentSearch={onReplayRecentSearch}
+        onSaveRecentSearch={onSaveRecentSearch}
+        onApplySavedSearch={onApplySavedSearch}
+        savedSearches={[
+          {
+            id: "s-1",
+            name: "Breaking Bad S05",
+            createdAt: Date.now(),
+            state: {
+              q: "",
+              indexers: [],
+              categories: [5040],
+              fi: [],
+              f: "",
+              sort: "Seeders",
+              dir: "desc",
+              structured: structuredEntry.structured,
+              facets: {
+                hideDead: false,
+                hideInClient: false,
+                minSeeders: null,
+                sizePreset: null,
+                minGB: null,
+                maxGB: null,
+                qualities: [],
+                codecs: [],
+                sources: [],
+                hdr: [],
+                audio: [],
+                seasons: [],
+                tvMode: null,
+                releaseGroups: [],
+                trackerType: null,
+                publishAge: null,
+                year: null,
+                freeleechOnly: false,
+              },
+            },
+          },
+        ]}
+      />
+    );
+
+    // Saved card renders structured summary without blank "Query:" label
+    expect(screen.queryByText(/^Query:/)).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText("TV · tt0903747 · S05E16").length
+    ).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("1 indexer")).toBeInTheDocument();
+
+    // Promote recent entry via Save search button
+    await user.click(
+      screen.getByRole("button", {
+        name: /save search tv · tt0903747 · s05e16/i,
+      })
+    );
+    expect(onSaveRecentSearch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: "",
+        categories: [5040],
+        indexers: ["1337x"],
+      })
+    );
+
+    // Replay full scope
+    await user.click(
+      screen.getByRole("button", { name: /^tv · tt0903747 · s05e16/i })
+    );
+    expect(onReplayRecentSearch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: "",
+        structured: expect.objectContaining({ imdbId: "tt0903747" }),
+      })
+    );
+  });
 });

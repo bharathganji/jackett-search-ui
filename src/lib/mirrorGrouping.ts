@@ -1,4 +1,4 @@
-import type { JackettSearchResult } from "@/types/search";
+import type { JackettSearchResult, TrackerTypeFilter } from "@/types/search";
 
 import { getParsedRelease } from "./releaseParser";
 import {
@@ -50,10 +50,25 @@ function toLeafMirror(result: JackettSearchResult): JackettSearchResult {
   return leaf;
 }
 
+export function normalizeMirrorTrackerType(
+  raw: string | null | undefined
+): TrackerTypeFilter | null {
+  const normalized = raw?.trim().toLowerCase();
+  if (normalized === "public") return "public";
+  if (normalized === "private" || normalized === "semi-private") {
+    return "private";
+  }
+  return null;
+}
+
 function compareMirrors(
   a: JackettSearchResult,
   b: JackettSearchResult
 ): number {
+  const aliveA = (Number(a.Seeders) || 0) > 0 ? 1 : 0;
+  const aliveB = (Number(b.Seeders) || 0) > 0 ? 1 : 0;
+  if (aliveA !== aliveB) return aliveB - aliveA;
+
   const flA = a.DownloadVolumeFactor === 0 ? 1 : 0;
   const flB = b.DownloadVolumeFactor === 0 ? 1 : 0;
   if (flA !== flB) return flB - flA;
@@ -377,41 +392,102 @@ export function mergeGroupedResults(
   return grouper.addBatch(incoming);
 }
 
+export interface MirrorFilterCriteria {
+  selectedIndexerFilters?:
+    readonly string[] | ReadonlySet<string> | null | undefined;
+  freeleechOnly?: boolean | undefined;
+  hideDead?: boolean | undefined;
+  minSeeders?: number | null | undefined;
+  trackerType?: TrackerTypeFilter | null | undefined;
+}
+
+function toIndexerSet(
+  selectedIndexerFilters?:
+    readonly string[] | ReadonlySet<string> | null | undefined
+): ReadonlySet<string> | null {
+  if (!selectedIndexerFilters) return null;
+  if (selectedIndexerFilters instanceof Set) {
+    return selectedIndexerFilters.size > 0 ? selectedIndexerFilters : null;
+  }
+  const arr = selectedIndexerFilters as readonly string[];
+  return arr.length > 0 ? new Set(arr) : null;
+}
+
 /**
- * Evaluates active indexer and freeleech filters against all mirrors of a grouped release.
- * Returns null if no mirror matches; otherwise returns a result with the best matching mirror
- * promoted to the top-level fields while preserving the full `mirrors` array.
+ * Conjunctively evaluates all active mirror-level criteria against a single mirror.
+ */
+export function matchesMirrorCriteria(
+  mirror: JackettSearchResult,
+  criteria: MirrorFilterCriteria
+): boolean {
+  const indexerSet = toIndexerSet(criteria.selectedIndexerFilters);
+  if (indexerSet && !indexerSet.has(mirror.IndexerId)) {
+    return false;
+  }
+  if (criteria.freeleechOnly && mirror.DownloadVolumeFactor !== 0) {
+    return false;
+  }
+  const seeders = Number(mirror.Seeders) || 0;
+  if (criteria.hideDead && seeders <= 0) {
+    return false;
+  }
+  if (
+    criteria.minSeeders !== null &&
+    criteria.minSeeders !== undefined &&
+    seeders < criteria.minSeeders
+  ) {
+    return false;
+  }
+  if (
+    criteria.trackerType !== null &&
+    criteria.trackerType !== undefined &&
+    normalizeMirrorTrackerType(mirror.TrackerType) !== criteria.trackerType
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Evaluates active mirror-level filters against all mirrors of a grouped release.
+ * Returns null if no single mirror matches all active criteria; otherwise returns a
+ * result with the best matching mirror promoted while preserving the full `mirrors` array.
  */
 export function promoteMatchingMirror(
   result: JackettSearchResult,
   selectedIndexerFilters: readonly string[] | ReadonlySet<string>,
-  freeleechOnly: boolean
+  freeleechOnly: boolean,
+  extra?: Omit<MirrorFilterCriteria, "selectedIndexerFilters" | "freeleechOnly">
 ): JackettSearchResult | null {
-  const indexerSet: ReadonlySet<string> | null =
-    selectedIndexerFilters instanceof Set
-      ? selectedIndexerFilters.size > 0
-        ? selectedIndexerFilters
-        : null
-      : (selectedIndexerFilters as readonly string[]).length > 0
-        ? new Set(selectedIndexerFilters as readonly string[])
-        : null;
+  const indexerSet = toIndexerSet(selectedIndexerFilters);
+  const hideDead = Boolean(extra?.hideDead);
+  const minSeeders = extra?.minSeeders ?? null;
+  const trackerType = extra?.trackerType ?? null;
 
-  if (!indexerSet && !freeleechOnly) {
+  if (
+    !indexerSet &&
+    !freeleechOnly &&
+    !hideDead &&
+    minSeeders === null &&
+    trackerType === null
+  ) {
     return result;
   }
+
+  const criteria: MirrorFilterCriteria = {
+    selectedIndexerFilters: indexerSet,
+    freeleechOnly,
+    hideDead,
+    minSeeders,
+    trackerType,
+  };
 
   const allMirrors = getResultMirrors(result);
   let bestMatch: JackettSearchResult | null = null;
 
   for (let i = 0; i < allMirrors.length; i++) {
     const mirror = allMirrors[i];
-    if (!mirror) continue;
-    if (indexerSet && !indexerSet.has(mirror.IndexerId)) {
-      continue;
-    }
-    if (freeleechOnly && mirror.DownloadVolumeFactor !== 0) {
-      continue;
-    }
+    if (!mirror || !matchesMirrorCriteria(mirror, criteria)) continue;
     if (bestMatch === null || compareMirrors(mirror, bestMatch) < 0) {
       bestMatch = mirror;
     }
@@ -430,7 +506,8 @@ export function promoteMatchingMirror(
     result.IndexerId === bestMatch.IndexerId &&
     result.Link === bestMatch.Link &&
     result.Seeders === bestMatch.Seeders &&
-    result.DownloadVolumeFactor === bestMatch.DownloadVolumeFactor
+    result.DownloadVolumeFactor === bestMatch.DownloadVolumeFactor &&
+    result.TrackerType === bestMatch.TrackerType
   ) {
     return result;
   }
