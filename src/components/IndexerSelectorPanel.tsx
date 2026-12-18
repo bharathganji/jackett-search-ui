@@ -178,7 +178,7 @@ export function IndexerSelectorPanel({
             clearLabel="Clear indexer filter"
             className="flex-1"
             leadingIcon={<Search className="h-4 w-4" />}
-            inputClassName="h-10 pl-10 pr-10 bg-secondary/30 border border-input focus:border-ring focus:ring-4 focus:ring-ring/20 transition-all rounded-full shadow-sm"
+            inputClassName="h-10 pl-10 pr-10 bg-secondary/30 border border-input focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent transition-all rounded-full shadow-sm"
           />
           <div className="flex gap-2">
             <Button

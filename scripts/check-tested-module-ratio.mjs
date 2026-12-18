@@ -1,10 +1,11 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = process.cwd();
 const SRC_DIR = path.join(ROOT, "src");
-const MIN_RATIO = 0.55;
+const MIN_RATIO = 0.6;
 
 const EXCLUDED_FILES = new Set([
   "src/main.tsx",
@@ -25,6 +26,7 @@ function walk(dir, out = []) {
 }
 
 function isProductionModule(relPath) {
+  if (!relPath.startsWith("src/")) return false;
   if (!/\.(ts|tsx)$/.test(relPath)) return false;
   if (/\.test\.(ts|tsx)$/.test(relPath)) return false;
   if (EXCLUDED_FILES.has(relPath)) return false;
@@ -40,6 +42,54 @@ function hasSiblingTest(relPath) {
     fs.existsSync(path.join(ROOT, `${base}.test.ts`)) ||
     fs.existsSync(path.join(ROOT, `${base}.test.tsx`))
   );
+}
+
+function parseDiffBaseArg(argv) {
+  const idx = argv.indexOf("--diff-base");
+  if (idx === -1) return null;
+  const ref = argv[idx + 1];
+  if (!ref || ref.startsWith("--")) {
+    console.error("FAIL: --diff-base requires a git ref argument.");
+    process.exit(1);
+  }
+  return ref;
+}
+
+function getAddedFilesSince(diffBase) {
+  const added = new Set();
+  const runGit = (args) =>
+    execFileSync("git", args, { cwd: ROOT, encoding: "utf8" })
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+  for (const file of runGit([
+    "diff",
+    "--name-only",
+    "--diff-filter=A",
+    `${diffBase}...HEAD`,
+  ])) {
+    added.add(file);
+  }
+  for (const file of runGit([
+    "diff",
+    "--name-only",
+    "--diff-filter=A",
+    "--cached",
+  ])) {
+    added.add(file);
+  }
+  for (const file of runGit([
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+  ])) {
+    added.add(file);
+  }
+
+  return Array.from(added)
+    .filter((relPath) => fs.existsSync(path.join(ROOT, relPath)))
+    .sort();
 }
 
 const allFiles = walk(SRC_DIR).map((abs) =>
@@ -62,4 +112,25 @@ if (ratio < MIN_RATIO) {
     `FAIL: Tested module ratio ${pct}% is below the required ${(MIN_RATIO * 100).toFixed(0)}% floor.`
   );
   process.exit(1);
+}
+
+const diffBase = parseDiffBaseArg(process.argv.slice(2));
+if (diffBase) {
+  const addedFiles = getAddedFilesSince(diffBase);
+  const addedProdModules = addedFiles.filter(isProductionModule);
+  const missingTests = addedProdModules.filter((file) => !hasSiblingTest(file));
+
+  console.log(
+    `New production modules since ${diffBase}: ${addedProdModules.length} (${missingTests.length} missing sibling test)`
+  );
+
+  if (missingTests.length > 0) {
+    console.error(
+      "FAIL: Newly added production modules must include a sibling .test.ts or .test.tsx file:"
+    );
+    for (const file of missingTests) {
+      console.error(`  - ${file}`);
+    }
+    process.exit(1);
+  }
 }

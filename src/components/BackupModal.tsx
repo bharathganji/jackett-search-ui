@@ -16,6 +16,7 @@ import {
   serializeBackupJson,
 } from "@/lib/backupUtils";
 import type { QualityProfile } from "@/lib/qualityProfiles";
+import type { DownloadClientPrefs } from "@/lib/storageSanitizers";
 import type { QualityPresetId } from "@/types/search";
 
 interface BackupModalProps {
@@ -27,6 +28,7 @@ interface BackupModalProps {
   hiddenReleases?: HiddenReleaseEntry[] | undefined;
   customQualityProfiles?: QualityProfile[] | undefined;
   releaseRules?: ReleaseRules | undefined;
+  downloadClientPrefs?: DownloadClientPrefs | undefined;
   qualityPreset: QualityPresetId;
   onImport: (payload: JackettBackupPayload, mode: "merge" | "replace") => void;
   restoreFocusTo?:
@@ -42,6 +44,7 @@ export function BackupModal({
   hiddenReleases,
   customQualityProfiles,
   releaseRules,
+  downloadClientPrefs,
   qualityPreset,
   onImport,
   restoreFocusTo,
@@ -69,6 +72,7 @@ export function BackupModal({
       hiddenReleases,
       customQualityProfiles,
       releaseRules,
+      downloadClientPrefs,
       qualityPreset,
     });
     const json = serializeBackupJson(payload);

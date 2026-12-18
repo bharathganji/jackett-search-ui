@@ -1,5 +1,7 @@
 import { type KeyboardEvent, type MutableRefObject } from "react";
 
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import type { QueueFilterTab, QueueSortKey } from "@/lib/downloadQueueUtils";
 
 interface QueueTabItem {
@@ -74,19 +76,21 @@ export function DownloadQueueToolbar({
       </div>
 
       <div className="flex items-center gap-2 px-5 py-2 border-b border-border/50 bg-background">
-        <input
+        <Input
           type="search"
+          size="sm"
           value={queueSearch}
           onChange={(e) => onQueueSearchChange(e.target.value)}
           placeholder="Filter queue by name, category, tag..."
           aria-label="Filter download queue by name"
-          className="flex-1 min-w-0 h-8 rounded-lg border border-border/70 bg-secondary/20 px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+          className="flex-1 min-w-0 bg-secondary/20 border-border/70"
         />
-        <select
+        <Select
+          size="sm"
           aria-label="Sort download queue"
           value={sortKey}
           onChange={(e) => onSortKeyChange(e.target.value as QueueSortKey)}
-          className="h-8 rounded-lg border border-border/70 bg-secondary/20 px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+          className="border-border/70 bg-secondary/20"
         >
           <option value="added_desc">Added (Newest)</option>
           <option value="progress_desc">Progress</option>
@@ -94,7 +98,7 @@ export function DownloadQueueToolbar({
           <option value="size_desc">Size</option>
           <option value="ratio_desc">Ratio</option>
           <option value="name_asc">Name (A-Z)</option>
-        </select>
+        </Select>
       </div>
     </>
   );

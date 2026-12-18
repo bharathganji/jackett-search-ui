@@ -29,6 +29,28 @@ export function PopoverDialog({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const wasOpenRef = useRef(false);
+  const dismissedExternallyRef = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+      dismissedExternallyRef.current = false;
+      return;
+    }
+
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const shouldRestore = !dismissedExternallyRef.current;
+      dismissedExternallyRef.current = false;
+      if (shouldRestore) {
+        const trigger = triggerRef.current;
+        if (trigger && trigger.isConnected && !trigger.closest("[inert]")) {
+          trigger.focus();
+        }
+      }
+    }
+  }, [open, triggerRef]);
 
   useEffect(() => {
     if (!open) return;
@@ -52,11 +74,8 @@ export function PopoverDialog({
       if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
+      dismissedExternallyRef.current = false;
       onCloseRef.current();
-      const trigger = triggerRef.current;
-      if (trigger && trigger.isConnected) {
-        trigger.focus();
-      }
     };
 
     const handleMouseDown = (event: MouseEvent) => {
@@ -64,6 +83,7 @@ export function PopoverDialog({
       if (!target) return;
       if (panel.contains(target)) return;
       if (triggerRef.current && triggerRef.current.contains(target)) return;
+      dismissedExternallyRef.current = true;
       onCloseRef.current();
     };
 
@@ -72,6 +92,7 @@ export function PopoverDialog({
       if (!nextTarget) return;
       if (panel.contains(nextTarget)) return;
       if (triggerRef.current && triggerRef.current.contains(nextTarget)) return;
+      dismissedExternallyRef.current = true;
       onCloseRef.current();
     };
 

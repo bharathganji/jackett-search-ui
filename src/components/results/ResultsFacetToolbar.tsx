@@ -4,6 +4,7 @@ import { EyeOff, Loader2, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import type { FacetMatchCounts } from "@/hooks/useFilteredResults";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import { toggleExclusionTerm } from "@/lib/badgeFilterActions";
@@ -156,7 +157,7 @@ export function ResultsFacetToolbar({
             value={filterInput}
             onChange={(e) => onFilterInputChange(e.target.value)}
             aria-label="Fuzzy filter search results"
-            className="h-10 pl-10 pr-12 text-sm bg-secondary/30 border-input rounded-full transition-all duration-200 focus:ring-2 focus:ring-primary/40 focus:border-primary shadow-sm"
+            className="h-10 pl-10 pr-12 text-sm bg-secondary/30 border-input rounded-full transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary shadow-sm"
           />
           <div
             aria-hidden="true"
@@ -390,7 +391,8 @@ export function ResultsFacetToolbar({
                 aria-hidden="true"
                 className="mx-1 h-4 w-px bg-border/60 shrink-0"
               />
-              <select
+              <Select
+                size="pill"
                 aria-label="Filter by year"
                 value={facets.year !== null ? String(facets.year) : ""}
                 onChange={(e) => {
@@ -400,7 +402,7 @@ export function ResultsFacetToolbar({
                     year: val ? Number(val) : null,
                   }));
                 }}
-                className="shrink-0 rounded-full border border-border/70 bg-background py-1 pl-2.5 pr-6 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
+                className="shrink-0"
               >
                 <option value="">All Years</option>
                 {availableYears.map((yr) => (
@@ -408,7 +410,7 @@ export function ResultsFacetToolbar({
                     Year: {yr}
                   </option>
                 ))}
-              </select>
+              </Select>
             </>
           )}
           {hiddenInResultsCount > 0 && onRestoreHidden && (

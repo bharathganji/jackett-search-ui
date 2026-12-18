@@ -119,3 +119,63 @@ export function resolveValidIndexerSelection(
       : { selectedIndexers: [], searchMode: "all" };
   return { validTargetIndexers, validFi, nextSelection };
 }
+
+export type SavedTorrentSortMode = "newest" | "seeders" | "size" | "title";
+
+export function filterAndSortSavedTorrents<
+  T extends {
+    Title: string;
+    IndexerId: string;
+    Seeders: number | string;
+    Size: number | string;
+    savedAt: string;
+    collection?: string | undefined;
+    tags?: string[] | undefined;
+  },
+>(
+  items: T[],
+  searchText: string,
+  selectedCollection: string | null,
+  sortMode: SavedTorrentSortMode,
+  parseSizeBytes: (size: number | string) => number
+): T[] {
+  const q = searchText.trim().toLowerCase();
+  const filtered = items.filter((item) => {
+    if (selectedCollection && item.collection !== selectedCollection) {
+      return false;
+    }
+    if (!q) return true;
+    const haystack = [
+      item.Title,
+      item.IndexerId,
+      item.collection ?? "",
+      ...(item.tags ?? []),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+
+  return [...filtered].sort((a, b) => {
+    if (sortMode === "seeders")
+      return (Number(b.Seeders) || 0) - (Number(a.Seeders) || 0);
+    if (sortMode === "size")
+      return parseSizeBytes(b.Size) - parseSizeBytes(a.Size);
+    if (sortMode === "title") return a.Title.localeCompare(b.Title);
+    return Date.parse(b.savedAt) - Date.parse(a.savedAt);
+  });
+}
+
+export function toggleTorznabCategoryId(
+  selected: number[],
+  catId: number,
+  maxCategories: number
+): number[] | null {
+  if (selected.includes(catId)) {
+    return selected.filter((id) => id !== catId);
+  }
+  if (selected.length < maxCategories) {
+    return [...selected, catId];
+  }
+  return null;
+}

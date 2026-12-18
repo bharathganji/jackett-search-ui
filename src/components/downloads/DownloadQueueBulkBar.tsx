@@ -1,14 +1,19 @@
-import { useState } from "react";
+import { useId, useRef } from "react";
 
 import { Pause, Play, RefreshCcw, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { DownloadTorrentActionType } from "@/lib/api";
 
-interface DownloadQueueBulkBarProps {
+import { InlineRemoveConfirm } from "./InlineRemoveConfirm";
+
+export interface DownloadQueueBulkBarProps {
   selectedCount: number;
   clientName: string;
   disabled: boolean;
+  confirmingRemove: boolean;
+  onToggleConfirmRemove: () => void;
+  onCancelConfirmRemove: () => void;
   onBulkAction: (
     action: DownloadTorrentActionType,
     deleteFiles?: boolean
@@ -20,18 +25,19 @@ export function DownloadQueueBulkBar({
   selectedCount,
   clientName,
   disabled,
+  confirmingRemove,
+  onToggleConfirmRemove,
+  onCancelConfirmRemove,
   onBulkAction,
   onClearSelection,
 }: DownloadQueueBulkBarProps) {
-  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const confirmId = useId();
+  const removeBtnRef = useRef<HTMLButtonElement>(null);
 
   if (selectedCount === 0) return null;
 
   const handleConfirmRemove = async (deleteFiles: boolean) => {
-    const ok = await onBulkAction("remove", deleteFiles);
-    if (ok) {
-      setConfirmingRemove(false);
-    }
+    await onBulkAction("remove", deleteFiles);
   };
 
   return (
@@ -80,11 +86,14 @@ export function DownloadQueueBulkBar({
             Recheck
           </Button>
           <Button
+            ref={removeBtnRef}
             type="button"
             variant="outline"
             size="sm"
             disabled={disabled}
-            onClick={() => setConfirmingRemove((v) => !v)}
+            aria-expanded={confirmingRemove}
+            aria-controls={confirmingRemove ? confirmId : undefined}
+            onClick={onToggleConfirmRemove}
             className="h-7 px-2.5 text-[11px] border-destructive/40 text-destructive hover:bg-destructive/10"
           >
             <Trash2 className="h-3 w-3 mr-1" aria-hidden="true" />
@@ -95,10 +104,7 @@ export function DownloadQueueBulkBar({
             variant="ghost"
             size="icon"
             aria-label="Clear selection"
-            onClick={() => {
-              setConfirmingRemove(false);
-              onClearSelection();
-            }}
+            onClick={onClearSelection}
             className="h-7 w-7 rounded-full"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -107,43 +113,21 @@ export function DownloadQueueBulkBar({
       </div>
 
       {confirmingRemove && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 space-y-2">
-          <p className="text-[11px] font-medium text-foreground">
-            Remove {selectedCount} selected torrent
-            {selectedCount === 1 ? "" : "s"} from {clientName}?
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={disabled}
-              onClick={() => void handleConfirmRemove(false)}
-              className="h-7 text-[11px] px-2.5"
-            >
-              Remove torrents only
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              disabled={disabled}
-              onClick={() => void handleConfirmRemove(true)}
-              className="h-7 text-[11px] px-2.5"
-            >
-              Delete torrents &amp; files
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setConfirmingRemove(false)}
-              className="h-7 text-[11px] px-2"
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
+        <InlineRemoveConfirm
+          id={confirmId}
+          prompt={`Remove ${selectedCount} selected torrent${
+            selectedCount === 1 ? "" : "s"
+          } from ${clientName}?`}
+          removeOnlyLabel="Remove torrents only"
+          deleteFilesLabel="Delete torrents & files"
+          disabled={disabled}
+          onRemoveOnly={() => void handleConfirmRemove(false)}
+          onDeleteFiles={() => void handleConfirmRemove(true)}
+          onCancel={() => {
+            onCancelConfirmRemove();
+            removeBtnRef.current?.focus();
+          }}
+        />
       )}
     </div>
   );

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Ban } from "lucide-react";
 
+import { Select } from "@/components/ui/select";
 import {
   type FacetMatchCounts,
   PUBLISH_AGE_FACET_OPTIONS,
@@ -311,7 +312,8 @@ export function TvReleaseFacetStrip({
         aria-hidden="true"
         className="mx-1 h-4 w-px bg-border/60 shrink-0"
       />
-      <select
+      <Select
+        size="pill"
         aria-label="Filter by publish age"
         value={facets.publishAge ?? ""}
         onChange={(e) =>
@@ -320,7 +322,7 @@ export function TvReleaseFacetStrip({
             publishAge: (e.target.value as PublishAgePreset) || null,
           }))
         }
-        className="shrink-0 rounded-full border border-border/70 bg-background py-1 pl-2.5 pr-6 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
+        className="shrink-0"
       >
         <option value="">Any Age</option>
         {PUBLISH_AGE_FACET_OPTIONS.map((age) => (
@@ -328,10 +330,11 @@ export function TvReleaseFacetStrip({
             Last {AGE_LABELS[age]} ({facetCounts.publishAge[age] ?? 0})
           </option>
         ))}
-      </select>
+      </Select>
 
       {(hasTrackerTypes || facets.trackerType) && (
-        <select
+        <Select
+          size="pill"
           aria-label="Filter by tracker type"
           value={facets.trackerType ?? ""}
           onChange={(e) =>
@@ -340,7 +343,7 @@ export function TvReleaseFacetStrip({
               trackerType: (e.target.value as TrackerTypeFilter) || null,
             }))
           }
-          className="shrink-0 rounded-full border border-border/70 bg-background py-1 pl-2.5 pr-6 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
+          className="shrink-0"
         >
           <option value="">All Trackers</option>
           {TRACKER_TYPE_FACET_OPTIONS.map((tt) => (
@@ -349,7 +352,7 @@ export function TvReleaseFacetStrip({
               {facetCounts.trackerType[tt] ?? 0})
             </option>
           ))}
-        </select>
+        </Select>
       )}
     </div>
   );

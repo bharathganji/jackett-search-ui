@@ -59,7 +59,17 @@ export const SUSPICIOUS_EXTENSIONS = new Set([
   ".cmd",
   ".com",
   ".pif",
+  ".jar",
+  ".sh",
 ]);
+
+export const EXTENSIONLESS_SENTINEL = "(none)";
+
+export function normalizeExtensionKey(ext: string): string {
+  const trimmed = ext.trim().toLowerCase();
+  if (!trimmed || trimmed === EXTENSIONLESS_SENTINEL) return "";
+  return trimmed.startsWith(".") ? trimmed : `.${trimmed}`;
+}
 
 export function getFileExtension(path: string): string {
   const filename = path.split("/").pop() ?? path;

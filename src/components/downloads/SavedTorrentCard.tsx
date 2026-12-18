@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import {
   Check,
@@ -66,6 +66,8 @@ export function SavedTorrentCard({
   const [editingMeta, setEditingMeta] = useState(false);
   const [collectionDraft, setCollectionDraft] = useState(item.collection ?? "");
   const [tagsDraft, setTagsDraft] = useState((item.tags ?? []).join(", "));
+  const collectionId = useId();
+  const tagsId = useId();
 
   const magnet = getPrimaryMagnetUri(item);
   const downloadUrl = getPrimaryDownloadLink(item);
@@ -171,10 +173,14 @@ export function SavedTorrentCard({
           className="rounded-lg border border-border/60 bg-background p-2.5 space-y-2"
         >
           <div className="space-y-1">
-            <label className="text-[10px] font-semibold text-muted-foreground">
+            <label
+              htmlFor={collectionId}
+              className="text-[10px] font-semibold text-muted-foreground"
+            >
               Collection
             </label>
             <Input
+              id={collectionId}
               size="sm"
               placeholder="e.g. Weekend Watchlist"
               aria-label={`Collection for ${item.Title}`}
@@ -183,10 +189,14 @@ export function SavedTorrentCard({
             />
           </div>
           <div className="space-y-1">
-            <label className="text-[10px] font-semibold text-muted-foreground">
+            <label
+              htmlFor={tagsId}
+              className="text-[10px] font-semibold text-muted-foreground"
+            >
               Tags (comma-separated)
             </label>
             <Input
+              id={tagsId}
               size="sm"
               placeholder="e.g. 4k, remux"
               aria-label={`Tags for ${item.Title}`}

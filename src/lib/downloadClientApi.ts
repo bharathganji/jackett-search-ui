@@ -61,6 +61,10 @@ export interface DownloadSendItem {
   info_hash?: string | null;
   magnet_uri?: string | null;
   download_url?: string | null;
+  category?: string | null;
+  tags?: string[] | null;
+  paused?: boolean | null;
+  save_path?: string | null;
 }
 
 export interface DownloadSendRequest {

@@ -4,12 +4,13 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 
 ## ✨ Features
 
-- **Real-time Search**: Stream search results as they come in from multiple indexers
-- **Modern UI**: Built with React 19, TypeScript, and Tailwind CSS
+- **Real-time Search**: Stream search results as they come in from multiple indexers, with structured Movie/TV search (`imdbId`, `tmdbId`, `tvdbId`, season/episode, year) and live indexer health testing
+- **Modern UI**: Built with React 19, TypeScript, and Tailwind CSS with WCAG 2.2 AA keyboard navigation, focus restoration, and non-color status indicators
 - **Responsive Design**: Mobile-first design that works on all devices
-- **Advanced Filtering**: Fuzzy title filtering, structured facets (hide dead, minimum seeders, size presets, quality/codec chips, year, freeleech), and per-indexer filtering
+- **Advanced Filtering**: Fuzzy title filtering, structured facets (hide dead, minimum seeders, custom size/year ranges, quality/codec chips, freeleech), custom quality profiles, release block rules, and per-indexer filtering
 - **Virtualized Results**: Efficient rendering of large result sets using react-virtuoso
-- **Bookmarks & Details**: Save torrents locally, inspect metadata in a slide-over drawer, and batch-copy or export magnets
+- **Download Clients & Routing**: Multi-client support (qBittorrent, Transmission, Deluge, rTorrent) with per-client Torznab category routing rules, inline send destination overrides, batch routing preview, and a live Downloads Queue drawer with telemetry, alt-speed toggle, and bulk actions
+- **Torrent Inspector & Bookmarks**: Inspect `.torrent` file trees with extension filtering and suspicious-file warnings, bookmark torrents locally, inspect metadata in a slide-over drawer, and export/import JSON backups (including routing preferences)
 - **Keyboard Shortcuts**: Navigate results, copy magnets, open details, and focus filters from the keyboard
 - **Dark/Light Theme**: Toggle between themes with next-themes
 - **Copy to Clipboard**: Easy copying of magnet links and source URLs
@@ -95,6 +96,7 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 - `npm run test` - Run Vitest in watch mode
 - `npm run test:run` - Run Vitest unit tests once
 - `npm run test:coverage` - Run Vitest unit tests with v8 coverage report
+- `npm run check:test-ratio` - Enforce the 60% tested-module ratio floor (and `--diff-base <ref>` in CI to require sibling tests for new production modules)
 
 ## 🛠️ Tech Stack
 

@@ -13,9 +13,15 @@ import type {
 import type { JackettBackupPayload } from "@/lib/backupUtils";
 import type { DownloadQueueTelemetry } from "@/lib/downloadQueueUtils";
 import type {
+  BatchSendOverride,
+  DownloadRoutingContext,
+  DownloadSendOverride,
+} from "@/lib/downloadRouting";
+import type {
   QualityProfile,
   QualityProfileWeights,
 } from "@/lib/qualityProfiles";
+import type { DownloadClientPrefs } from "@/lib/storageSanitizers";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
 import type { StudioTab } from "./studio/QualityRulesStudioModal";
@@ -56,13 +62,22 @@ interface JackettDrawersProps {
   onCopy: (type: "magnet" | "source", content: string) => void;
   onBulkCopyMagnets: (items: JackettSearchResult[]) => void;
   onExportMagnetsTxt: (items: JackettSearchResult[], filename?: string) => void;
-  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onSendToClient?:
+    | ((
+        result: JackettSearchResult,
+        keyOverride?: string,
+        sendOverride?: DownloadSendOverride
+      ) => void)
+    | undefined;
   onBulkSendToClient?:
     | ((
-        results: JackettSearchResult[]
+        results: JackettSearchResult[],
+        batchOverride?: BatchSendOverride
       ) => Promise<DownloadSendResponse | null> | void)
     | undefined;
   activeClientName?: string | undefined;
+  downloadRouting?: DownloadRoutingContext | undefined;
+  downloadClientPrefs?: DownloadClientPrefs | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
@@ -147,6 +162,8 @@ export function JackettDrawers({
   onSendToClient,
   onBulkSendToClient,
   activeClientName,
+  downloadRouting,
+  downloadClientPrefs,
   sendingKeys,
   sentKeys,
   liveStatusByHash,
@@ -210,6 +227,7 @@ export function JackettDrawers({
             onSendToClient={onSendToClient}
             onBulkSendToClient={onBulkSendToClient}
             activeClientName={activeClientName}
+            downloadRouting={downloadRouting}
             sendingKeys={sendingKeys}
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}
@@ -251,6 +269,7 @@ export function JackettDrawers({
             hiddenReleases={hiddenReleases}
             customQualityProfiles={customQualityProfiles}
             releaseRules={releaseRules}
+            downloadClientPrefs={downloadClientPrefs}
             qualityPreset={qualityPreset}
             onImport={onImportBackup}
             restoreFocusTo={backupRestoreEl}

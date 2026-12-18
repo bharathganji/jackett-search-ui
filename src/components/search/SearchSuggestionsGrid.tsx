@@ -43,8 +43,8 @@ interface SearchSuggestionsGridProps {
   query: string;
   suggestions: SuggestionItem[];
   activeRow: number;
-  activeCol: 0 | 1;
-  onHoverCell: (row: number, col: 0 | 1) => void;
+  activeCol: 0 | 1 | 2;
+  onHoverCell: (row: number, col: 0 | 1 | 2) => void;
   onSelectSuggestion: (item: SuggestionItem) => void;
   onRemoveSuggestion: (item: SuggestionItem) => void;
   onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
@@ -70,10 +70,22 @@ export function SearchSuggestionsGrid({
     .map((item, idx) => ({ item, idx }))
     .filter(({ item }) => !(item.kind === "saved" && Boolean(item.recipe)));
 
+  const hasAnySaveAction = suggestions.some(
+    (item) =>
+      !(item.kind === "saved" && Boolean(item.recipe)) &&
+      Boolean(item.recentEntry) &&
+      Boolean(onSaveRecentSearch)
+  );
+  const gridColCount = hasAnySaveAction ? 3 : 2;
+
   const renderSuggestionRow = (item: SuggestionItem, idx: number) => {
     const isSaved = item.kind === "saved" && Boolean(item.recipe);
+    const hasRowSave =
+      !isSaved && Boolean(item.recentEntry) && Boolean(onSaveRecentSearch);
+    const removeCol: 1 | 2 = hasRowSave ? 2 : 1;
     const isLabelActive = idx === activeRow && activeCol === 0;
-    const isRemoveActive = idx === activeRow && activeCol === 1;
+    const isSaveActive = hasRowSave && idx === activeRow && activeCol === 1;
+    const isRemoveActive = idx === activeRow && activeCol === removeCol;
     const key = isSaved
       ? `saved-${item.recipe!.id}`
       : `recent-${item.recentEntry ? buildRecentEntryKey(item.recentEntry) : item.text}`;
@@ -81,6 +93,10 @@ export function SearchSuggestionsGrid({
       ? item.recipe?.state.q.trim() ||
         formatStructuredSummary("", item.recipe?.state.structured)
       : "";
+    const saveAriaLabel = `Save search ${item.text}`;
+    const removeAriaLabel = isSaved
+      ? `Delete saved search ${item.text}`
+      : `Remove ${item.text} from recent searches`;
 
     return (
       <div
@@ -96,8 +112,9 @@ export function SearchSuggestionsGrid({
           id={`${gridId}-cell-${idx}-0`}
           role="gridcell"
           aria-selected={isLabelActive}
+          aria-colspan={hasAnySaveAction && !hasRowSave ? 2 : undefined}
           className={`flex items-center gap-2 min-w-0 flex-1 cursor-pointer rounded px-1 py-0.5 ${
-            isLabelActive ? "ring-1 ring-primary/40" : ""
+            isLabelActive ? "ring-2 ring-ring" : ""
           }`}
           onMouseEnter={() => onHoverCell(idx, 0)}
           onMouseDown={(e) => {
@@ -138,49 +155,60 @@ export function SearchSuggestionsGrid({
           )}
         </div>
 
-        <div
-          id={`${gridId}-cell-${idx}-1`}
-          role="gridcell"
-          aria-selected={isRemoveActive}
-          className="shrink-0 flex items-center gap-0.5"
-        >
-          {!isSaved && item.recentEntry && onSaveRecentSearch && (
+        {hasRowSave && (
+          <div
+            id={`${gridId}-cell-${idx}-1`}
+            role="gridcell"
+            aria-selected={isSaveActive}
+            aria-label={saveAriaLabel}
+            className="shrink-0 flex items-center"
+            onMouseEnter={() => onHoverCell(idx, 1)}
+          >
             <Button
               type="button"
               variant="ghost"
               size="minIcon"
               tabIndex={-1}
-              aria-label={`Save search ${item.text}`}
+              aria-label={saveAriaLabel}
               title="Save search"
-              className="rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
+              className={`rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10 ${
+                isSaveActive
+                  ? "ring-2 ring-ring bg-primary/10 text-primary"
+                  : ""
+              }`}
               onMouseDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
               }}
               onClick={(e) => {
                 e.stopPropagation();
-                onSaveRecentSearch(item.recentEntry!);
+                onSaveRecentSearch!(item.recentEntry!);
               }}
             >
               <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
-          )}
+          </div>
+        )}
+
+        <div
+          id={`${gridId}-cell-${idx}-${removeCol}`}
+          role="gridcell"
+          aria-selected={isRemoveActive}
+          aria-label={removeAriaLabel}
+          className="shrink-0 flex items-center"
+          onMouseEnter={() => onHoverCell(idx, removeCol)}
+        >
           <Button
             type="button"
             variant="ghost"
             size="minIcon"
             tabIndex={-1}
-            aria-label={
-              isSaved
-                ? `Delete saved search ${item.text}`
-                : `Remove ${item.text} from recent searches`
-            }
+            aria-label={removeAriaLabel}
             className={`rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 ${
               isRemoveActive
-                ? "ring-2 ring-primary bg-destructive/10 text-destructive"
+                ? "ring-2 ring-ring bg-destructive/10 text-destructive"
                 : ""
             }`}
-            onMouseEnter={() => onHoverCell(idx, 1)}
             onMouseDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -207,6 +235,7 @@ export function SearchSuggestionsGrid({
         id={gridId}
         role="grid"
         aria-label="Search suggestions"
+        aria-colcount={gridColCount}
         className="max-h-80 overflow-y-auto py-1"
       >
         {savedEntries.length > 0 && (
@@ -217,7 +246,7 @@ export function SearchSuggestionsGrid({
             >
               <div
                 role="columnheader"
-                aria-colspan={2}
+                aria-colspan={gridColCount}
                 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
               >
                 Saved Searches
@@ -239,7 +268,7 @@ export function SearchSuggestionsGrid({
             >
               <div
                 role="columnheader"
-                aria-colspan={2}
+                aria-colspan={gridColCount}
                 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
               >
                 Recent Searches

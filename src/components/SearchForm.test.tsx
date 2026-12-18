@@ -190,4 +190,81 @@ describe("SearchForm", () => {
     await user.click(searchNowBtn);
     expect(onSubmit).toHaveBeenCalledWith("");
   });
+
+  it("supports 3-column grid keyboard navigation (ArrowRight to pin/remove, ArrowDown clamping to 2-col saved row)", async () => {
+    const user = userEvent.setup();
+    const onSaveRecentSearch = vi.fn();
+    window.localStorage.setItem(
+      "jackett-recent-searches",
+      JSON.stringify([{ query: "dune", timestamp: 1700000000000 }])
+    );
+
+    render(
+      <SearchForm
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        loading={false}
+        onSaveRecentSearch={onSaveRecentSearch}
+        onApplySavedSearch={vi.fn()}
+        savedSearches={[
+          {
+            id: "s1",
+            name: "Sci-Fi",
+            createdAt: 1700000000000,
+            state: {
+              q: "dune",
+              indexers: [],
+              categories: [],
+              fi: [],
+              f: "",
+              sort: "BestMatch",
+              dir: "desc",
+              qualityPreset: "balanced_1080p",
+              structured: {
+                searchType: "search",
+                imdbId: "",
+                tmdbId: "",
+                tvdbId: "",
+                season: "",
+                ep: "",
+                year: "",
+              },
+              facets: {
+                hideDead: false,
+                minSeeders: 0,
+                sizePreset: null,
+                minGB: null,
+                maxGB: null,
+                qualities: [],
+                codecs: [],
+                sources: [],
+                hdr: [],
+                year: null,
+                freeleechOnly: false,
+                seasons: [],
+                tvMode: null,
+                audio: [],
+                releaseGroups: [],
+                publishAge: null,
+                trackerType: null,
+              },
+            },
+          },
+        ]}
+        onDeleteSavedSearch={vi.fn()}
+      />
+    );
+
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    // Row 0 is saved search (2 cols), Row 1 is recent search (3 cols)
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    // Row 1 Col 0 (recent query) -> ArrowRight to Col 1 (Pin) -> Enter
+    await user.keyboard("{ArrowRight}{Enter}");
+    expect(onSaveRecentSearch).toHaveBeenCalledTimes(1);
+
+    // ArrowRight to Col 2 (Remove) -> ArrowUp clamps to Col 1 (Delete) on 2-col saved row 0
+    await user.keyboard("{ArrowRight}{ArrowUp}");
+    expect(input.getAttribute("aria-activedescendant")).toMatch(/-cell-0-1$/);
+  });
 });

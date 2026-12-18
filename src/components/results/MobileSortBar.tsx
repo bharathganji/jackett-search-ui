@@ -7,6 +7,7 @@ import {
   type SortOption,
 } from "@/components/ui/MobileSortModal";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import { QUALITY_PRESETS } from "@/lib/qualityProfiles";
 import type { QualityPresetId } from "@/types/search";
@@ -75,20 +76,21 @@ export function MobileSortBar({
         {sortField === "BestMatch" &&
           qualityPreset &&
           onQualityPresetChange && (
-            <select
+            <Select
+              size="pill"
               aria-label="Quality ranking profile"
               value={qualityPreset}
               onChange={(e) =>
                 onQualityPresetChange(e.target.value as QualityPresetId)
               }
-              className="h-8 rounded-full border border-border/70 bg-background px-2.5 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="h-8 px-2.5"
             >
               {QUALITY_PRESETS.map((preset) => (
                 <option key={preset.id} value={preset.id}>
                   {preset.label}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
         {onToggleRowDensity && (
           <Button

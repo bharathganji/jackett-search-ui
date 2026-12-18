@@ -8,14 +8,21 @@ import {
   RefreshCw,
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PopoverDialog } from "@/components/ui/popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
+import { Select } from "@/components/ui/select";
+import { StatusIndicator } from "@/components/ui/status-indicator";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import type { DownloadClientInfo } from "@/lib/api";
+import {
+  type ClientRoutingRules,
+  type DownloadRoutingRule,
+  countRoutingRules,
+} from "@/lib/downloadRouting";
 
+import { DownloadRoutingRulesEditor } from "./downloads/DownloadRoutingRulesEditor";
 import { TagChipsInput } from "./downloads/TagChipsInput";
 
 interface DownloadClientPopoverProps {
@@ -31,6 +38,11 @@ interface DownloadClientPopoverProps {
   onTagsChange?: ((tags: string[]) => void) | undefined;
   savePath?: string | undefined;
   onSavePathChange?: ((savePath: string) => void) | undefined;
+  routingRules?: ClientRoutingRules | undefined;
+  onSetRoutingRule?:
+    | ((parentGroupId: number, rule: DownloadRoutingRule | null) => void)
+    | undefined;
+  onClearAllRoutingRules?: (() => void) | undefined;
   refreshing?: boolean | undefined;
   error?: string | null | undefined;
   onRefresh?: (() => Promise<boolean> | void) | undefined;
@@ -49,11 +61,17 @@ export function DownloadClientPopover({
   onTagsChange,
   savePath = "",
   onSavePathChange,
+  routingRules,
+  onSetRoutingRule,
+  onClearAllRoutingRules,
   refreshing = false,
   error = null,
   onRefresh,
 }: DownloadClientPopoverProps) {
   const [open, setOpen] = useState(false);
+  const [activeView, setActiveView] = useState<"defaults" | "routing">(
+    "defaults"
+  );
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const lastAnnouncedErrorRef = useRef<string | null>(null);
@@ -85,6 +103,8 @@ export function DownloadClientPopover({
   const supportsSavePath =
     activeClient.supports_save_path && Boolean(onSavePathChange);
   const isReachable = activeClient.reachable;
+  const routingRuleCount = countRoutingRules(routingRules);
+  const canEditRoutingRules = Boolean(onSetRoutingRule);
 
   const effectiveCategory = category || activeClient.default_category || "";
   const resolvedCategoryPath =
@@ -114,10 +134,6 @@ export function DownloadClientPopover({
         onClick={() => setOpen((prev) => !prev)}
         className="h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
       >
-        <span
-          aria-hidden="true"
-          className={`h-2 w-2 rounded-full shrink-0 ${isReachable ? "bg-badge-success" : "bg-badge-warning"}`}
-        />
         <HardDriveDownload
           className="h-4 w-4 text-primary shrink-0"
           aria-hidden="true"
@@ -125,6 +141,12 @@ export function DownloadClientPopover({
         <span className="text-xs font-semibold sr-only md:not-sr-only md:inline max-w-[110px] truncate">
           {activeClient.name}
         </span>
+        <StatusIndicator
+          tone={isReachable ? "success" : "warning"}
+          label={isReachable ? "Connected" : "Offline"}
+          compactResponsive
+          className="px-1.5 py-0 text-[10px]"
+        />
         <span className="sr-only"> download client settings</span>
         <ChevronDown
           className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
@@ -171,19 +193,49 @@ export function DownloadClientPopover({
                 />
               </Button>
             )}
-            <Badge
-              as="span"
-              variant={isReachable ? "successSoft" : "warningSoft"}
-              className="rounded-full px-2 py-0.5 text-[10px] gap-1"
-            >
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${isReachable ? "bg-badge-success" : "bg-badge-warning"}`}
-              />
-              {isReachable ? "Ready" : "Offline"}
-            </Badge>
+            <StatusIndicator
+              tone={isReachable ? "success" : "warning"}
+              label={isReachable ? "Ready" : "Offline"}
+              className="rounded-full px-2 py-0.5 text-[10px]"
+            />
           </div>
         </div>
+
+        {canEditRoutingRules && (
+          <div
+            role="tablist"
+            aria-label="Download client settings sections"
+            className="grid grid-cols-2 gap-1 rounded-lg bg-secondary/40 p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "defaults"}
+              onClick={() => setActiveView("defaults")}
+              className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
+                activeView === "defaults"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Defaults
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "routing"}
+              onClick={() => setActiveView("routing")}
+              className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
+                activeView === "routing"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Routing Rules
+              {routingRuleCount > 0 ? ` (${routingRuleCount})` : ""}
+            </button>
+          </div>
+        )}
 
         {error && (
           <div
@@ -212,140 +264,153 @@ export function DownloadClientPopover({
           </div>
         )}
 
-        {clients.length > 1 && (
-          <div className="space-y-1">
-            <label
-              htmlFor={clientSelectId}
-              className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
-            >
-              Target Client
-            </label>
-            <select
-              id={clientSelectId}
-              value={selectedClientId}
-              onChange={(e) => onSelectClient(e.target.value)}
-              className="w-full h-9 rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-            >
-              {clients.map((client) => (
-                <option key={client.id} value={client.id}>
-                  {client.name} ({client.type})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        {canEditRoutingRules && activeView === "routing" && onSetRoutingRule ? (
+          <DownloadRoutingRulesEditor
+            activeClient={activeClient}
+            routingRules={routingRules ?? {}}
+            onSetRoutingRule={onSetRoutingRule}
+            onClearAllRoutingRules={onClearAllRoutingRules}
+          />
+        ) : (
+          <>
+            {clients.length > 1 && (
+              <div className="space-y-1">
+                <label
+                  htmlFor={clientSelectId}
+                  className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  Target Client
+                </label>
+                <Select
+                  id={clientSelectId}
+                  size="default"
+                  value={selectedClientId}
+                  onChange={(e) => onSelectClient(e.target.value)}
+                  className="w-full"
+                >
+                  {clients.map((client) => (
+                    <option key={client.id} value={client.id}>
+                      {client.name} ({client.type})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
 
-        {supportsCategories && (
-          <div className="space-y-1">
-            <label
-              htmlFor={categorySelectId}
-              className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
-            >
-              Category
-            </label>
-            {categories.length > 0 ? (
-              <select
-                id={categorySelectId}
-                value={category}
-                onChange={(e) => onCategoryChange(e.target.value)}
-                className="w-full h-9 rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-              >
-                <option value="">
-                  {activeClient.default_category
-                    ? `Default (${activeClient.default_category})`
-                    : "Default (none)"}
-                </option>
-                {categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <>
+            {supportsCategories && (
+              <div className="space-y-1">
+                <label
+                  htmlFor={categorySelectId}
+                  className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  Category
+                </label>
+                {categories.length > 0 ? (
+                  <Select
+                    id={categorySelectId}
+                    size="default"
+                    value={category}
+                    onChange={(e) => onCategoryChange(e.target.value)}
+                    className="w-full"
+                  >
+                    <option value="">
+                      {activeClient.default_category
+                        ? `Default (${activeClient.default_category})`
+                        : "Default (none)"}
+                    </option>
+                    {categories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <>
+                    <Input
+                      id={categorySelectId}
+                      size="sm"
+                      type="text"
+                      list={categoryListId}
+                      value={category}
+                      onChange={(e) => onCategoryChange(e.target.value)}
+                      placeholder={
+                        activeClient.default_category
+                          ? `Default (${activeClient.default_category})`
+                          : "Enter category..."
+                      }
+                    />
+                    <datalist id={categoryListId} />
+                  </>
+                )}
+                {resolvedCategoryPath && (
+                  <p className="text-[11px] text-muted-foreground truncate">
+                    Save path:{" "}
+                    <span className="font-mono text-foreground/80">
+                      {resolvedCategoryPath}
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {supportsTags && onTagsChange && (
+              <TagChipsInput
+                label={activeClient.type === "transmission" ? "Labels" : "Tags"}
+                tags={tags}
+                availableTags={activeClient.available_tags ?? []}
+                onChange={onTagsChange}
+                placeholder={
+                  activeClient.type === "transmission"
+                    ? "Add label..."
+                    : "Add tag..."
+                }
+              />
+            )}
+
+            {supportsSavePath && onSavePathChange && (
+              <div className="space-y-1">
+                <label
+                  htmlFor={savePathInputId}
+                  className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                >
+                  Save Path
+                </label>
                 <Input
-                  id={categorySelectId}
+                  id={savePathInputId}
                   size="sm"
                   type="text"
-                  list={categoryListId}
-                  value={category}
-                  onChange={(e) => onCategoryChange(e.target.value)}
+                  value={savePath}
+                  onChange={(e) => onSavePathChange(e.target.value)}
                   placeholder={
-                    activeClient.default_category
-                      ? `Default (${activeClient.default_category})`
-                      : "Enter category..."
+                    activeClient.default_save_path || "/downloads/complete"
                   }
+                  className="font-mono"
                 />
-                <datalist id={categoryListId} />
-              </>
+              </div>
             )}
-            {resolvedCategoryPath && (
-              <p className="text-[11px] text-muted-foreground truncate">
-                Save path:{" "}
-                <span className="font-mono text-foreground/80">
-                  {resolvedCategoryPath}
+
+            {supportsPaused && (
+              <label
+                htmlFor={pausedToggleId}
+                className="flex items-center justify-between gap-2 min-h-6 pt-1 cursor-pointer select-none"
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <PauseCircle
+                    className="h-4 w-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  Start paused
                 </span>
-              </p>
+                <input
+                  id={pausedToggleId}
+                  type="checkbox"
+                  checked={paused}
+                  onChange={(e) => onPausedChange(e.target.checked)}
+                  className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                />
+              </label>
             )}
-          </div>
-        )}
-
-        {supportsTags && onTagsChange && (
-          <TagChipsInput
-            label={activeClient.type === "transmission" ? "Labels" : "Tags"}
-            tags={tags}
-            availableTags={activeClient.available_tags ?? []}
-            onChange={onTagsChange}
-            placeholder={
-              activeClient.type === "transmission"
-                ? "Add label..."
-                : "Add tag..."
-            }
-          />
-        )}
-
-        {supportsSavePath && onSavePathChange && (
-          <div className="space-y-1">
-            <label
-              htmlFor={savePathInputId}
-              className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
-            >
-              Save Path
-            </label>
-            <Input
-              id={savePathInputId}
-              size="sm"
-              type="text"
-              value={savePath}
-              onChange={(e) => onSavePathChange(e.target.value)}
-              placeholder={
-                activeClient.default_save_path || "/downloads/complete"
-              }
-              className="font-mono"
-            />
-          </div>
-        )}
-
-        {supportsPaused && (
-          <label
-            htmlFor={pausedToggleId}
-            className="flex items-center justify-between gap-2 min-h-6 pt-1 cursor-pointer select-none"
-          >
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
-              <PauseCircle
-                className="h-4 w-4 text-muted-foreground"
-                aria-hidden="true"
-              />
-              Start paused
-            </span>
-            <input
-              id={pausedToggleId}
-              type="checkbox"
-              checked={paused}
-              onChange={(e) => onPausedChange(e.target.checked)}
-              className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
-            />
-          </label>
+          </>
         )}
       </PopoverDialog>
     </div>

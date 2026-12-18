@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { useAnnouncer } from "@/hooks/useAnnouncer";
 import type { IndexerHealthOverride } from "@/hooks/useIndexers";
 import { testIndexer } from "@/lib/indexerApi";
 import type { Indexer, IndexerTestResponse } from "@/types/indexer";
@@ -26,6 +27,7 @@ export function IndexerListGrid({
   const [testStates, setTestStates] = useState<Record<string, InlineTestState>>(
     {}
   );
+  const { announcePolite, announceAssertive } = useAnnouncer();
 
   const selectedSet = useMemo(
     () => new Set(selectedIndexers),
@@ -34,20 +36,30 @@ export function IndexerListGrid({
 
   const handleTestIndexer = useCallback(
     async (indexer: Indexer) => {
+      const displayName = indexer.name?.trim() || indexer.id;
+      announcePolite(`Testing ${displayName}...`);
       setTestStates((prev) => ({
         ...prev,
         [indexer.id]: { status: "testing" },
       }));
       try {
         const result = await testIndexer(indexer.id);
+        const latencyMs = Math.round(result.latency_ms);
         setTestStates((prev) => ({
           ...prev,
           [indexer.id]: {
             status: result.status,
-            latencyMs: Math.round(result.latency_ms),
+            latencyMs,
             error: result.error,
           },
         }));
+        if (result.status === "ok") {
+          announcePolite(`${displayName} test passed in ${latencyMs} ms`);
+        } else {
+          announceAssertive(
+            `${displayName} test failed: ${result.error || "Unknown error"}`
+          );
+        }
         onIndexerTested?.(result);
       } catch (err) {
         const message =
@@ -61,9 +73,10 @@ export function IndexerListGrid({
             error: message,
           },
         }));
+        announceAssertive(`${displayName} test failed: ${message}`);
       }
     },
-    [onIndexerTested]
+    [announceAssertive, announcePolite, onIndexerTested]
   );
 
   const handleTestIndexerClick = useCallback(

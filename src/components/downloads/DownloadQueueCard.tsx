@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useId } from "react";
 
 import {
   AlertTriangle,
@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import type { DownloadTorrentItem } from "@/lib/api";
 import { formatTransferSpeed } from "@/lib/downloadQueueUtils";
 import { convertSizeToGB } from "@/lib/searchUtils";
+
+import { InlineRemoveConfirm } from "./InlineRemoveConfirm";
 
 function formatEta(etaSeconds: number | null): string | null {
   if (etaSeconds === null || etaSeconds < 0 || etaSeconds >= 8640000) {
@@ -68,6 +70,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
   onCancelRemove,
   onRegisterRemoveButton,
 }: DownloadQueueCardProps) {
+  const confirmId = useId();
   const hashKey = item.info_hash.toLowerCase();
   const pct = Math.min(100, Math.max(0, Math.round(item.progress * 100)));
   const eta = formatEta(item.eta);
@@ -197,6 +200,8 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
               size="minIcon"
               disabled={isPending}
               aria-label={`Remove ${item.name}`}
+              aria-expanded={isConfirmingRemove}
+              aria-controls={isConfirmingRemove ? confirmId : undefined}
               onClick={() => onToggleConfirmRemove(hashKey, isConfirmingRemove)}
               className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
             >
@@ -206,15 +211,15 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
         </div>
 
         {item.error_message && (
-          <div
-            role="alert"
-            className="flex items-start gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive"
-          >
+          <div className="flex items-start gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
             <AlertTriangle
               className="h-3.5 w-3.5 shrink-0 mt-0.5"
               aria-hidden="true"
             />
-            <span className="break-words">{item.error_message}</span>
+            <span className="break-words">
+              <span className="sr-only">Error: </span>
+              {item.error_message}
+            </span>
           </div>
         )}
 
@@ -251,46 +256,20 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
 
         {/* Explicit remove confirmation */}
         {isConfirmingRemove && (
-          <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 space-y-2">
-            <p className="text-[11px] font-medium text-foreground">
-              Remove this torrent from {clientName}?
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isPending}
-                onClick={() =>
-                  onConfirmRemove(item.info_hash, hashKey, false, index)
-                }
-                className="h-7 text-[11px] px-2.5"
-              >
-                Remove torrent only
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={isPending}
-                onClick={() =>
-                  onConfirmRemove(item.info_hash, hashKey, true, index)
-                }
-                className="h-7 text-[11px] px-2.5"
-              >
-                Delete torrent &amp; files
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => onCancelRemove(hashKey)}
-                className="h-7 text-[11px] px-2"
-              >
-                Cancel
-              </Button>
-            </div>
-          </div>
+          <InlineRemoveConfirm
+            id={confirmId}
+            prompt={`Remove this torrent from ${clientName}?`}
+            removeOnlyLabel="Remove torrent only"
+            deleteFilesLabel="Delete torrent & files"
+            disabled={isPending}
+            onRemoveOnly={() =>
+              onConfirmRemove(item.info_hash, hashKey, false, index)
+            }
+            onDeleteFiles={() =>
+              onConfirmRemove(item.info_hash, hashKey, true, index)
+            }
+            onCancel={() => onCancelRemove(hashKey)}
+          />
         )}
       </div>
     </div>

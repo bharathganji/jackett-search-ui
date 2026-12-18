@@ -14,7 +14,11 @@ import type {
   SavedSearchRecipe,
 } from "@/hooks/useSavedSearches";
 import { useStudioState } from "@/hooks/useStudioState";
-import type { JackettBackupPayload } from "@/lib/backupUtils";
+import {
+  type JackettBackupPayload,
+  applyBackupImport,
+} from "@/lib/backupUtils";
+import type { DownloadRoutingContext } from "@/lib/downloadRouting";
 import { buildCategoryLabelMap } from "@/lib/indexerApi";
 import { summarizeIndexerStatuses } from "@/lib/indexerStatusSummary";
 import { formatBrowseLabel } from "@/types/search";
@@ -75,94 +79,57 @@ const JackettSearch = memo(() => {
   });
 
   useEffect(() => {
-    if (loading || s.initialQuery.trim()) {
-      preloadResultsChunks();
-    }
+    if (loading || s.initialQuery.trim()) preloadResultsChunks();
   }, [s.initialQuery, loading]);
 
-  const handleSubmitQuery = useCallback(
-    (query?: string) => {
-      watchlist.clearActiveSavedSearch();
-      fetchDataJackettWrapper(query);
-    },
-    [fetchDataJackettWrapper, watchlist]
-  );
-
-  const handleClearAllSearch = useCallback(() => {
+  const handleSubmitQuery = (query?: string) => {
+    watchlist.clearActiveSavedSearch();
+    fetchDataJackettWrapper(query);
+  };
+  const handleClearAllSearch = () => {
     watchlist.clearActiveSavedSearch();
     handleClearSearch();
-  }, [handleClearSearch, watchlist]);
-
-  const handleSuggestionClick = useCallback(
-    (suggestion: string) => {
-      preloadResultsChunks();
-      watchlist.clearActiveSavedSearch();
-      searchFormRef.current?.setQuery(suggestion);
-      fetchDataJackettWrapper(suggestion);
-    },
-    [fetchDataJackettWrapper, searchFormRef, watchlist]
-  );
-
-  const handleSaveSearch = useCallback(
-    (name: string, meta?: SavedSearchMetaInput) => {
-      const saved = savedSearchesState.saveSearch(name, buildUrlState(), meta);
-      if (saved) notifyInfo(`Saved search "${saved.name}"`);
-    },
-    [buildUrlState, notifyInfo, savedSearchesState]
-  );
-
-  const handleBrowseWithPreload = useCallback(
-    (categoryId?: number) => {
-      preloadResultsChunks();
-      watchlist.clearActiveSavedSearch();
-      handleBrowseLatest(categoryId);
-    },
-    [handleBrowseLatest, watchlist]
-  );
-
-  const handleApplySavedSearch = useCallback(
-    (recipe: SavedSearchRecipe) => {
-      preloadResultsChunks();
-      watchlist.activateSavedSearch(recipe.id);
-      applySearchState(recipe.state);
-    },
-    [applySearchState, watchlist]
-  );
+  };
+  const handleSuggestionClick = (suggestion: string) => {
+    preloadResultsChunks();
+    watchlist.clearActiveSavedSearch();
+    searchFormRef.current?.setQuery(suggestion);
+    fetchDataJackettWrapper(suggestion);
+  };
+  const handleSaveSearch = (name: string, meta?: SavedSearchMetaInput) => {
+    const saved = savedSearchesState.saveSearch(name, buildUrlState(), meta);
+    if (saved) notifyInfo(`Saved search "${saved.name}"`);
+  };
+  const handleBrowseWithPreload = (categoryId?: number) => {
+    preloadResultsChunks();
+    watchlist.clearActiveSavedSearch();
+    handleBrowseLatest(categoryId);
+  };
+  const handleApplySavedSearch = (recipe: SavedSearchRecipe) => {
+    preloadResultsChunks();
+    watchlist.activateSavedSearch(recipe.id);
+    applySearchState(recipe.state);
+  };
 
   const handleImportBackup = useCallback(
     (payload: JackettBackupPayload, mode: "merge" | "replace") => {
-      const p = indexerProfilesState.importProfiles(
-        payload.indexerProfiles,
-        mode
-      );
-      const s = savedSearchesState.importSavedSearches(
-        payload.savedSearches,
-        mode
-      );
-      const t = savedTorrentsState.importSavedTorrents(
-        payload.savedTorrents,
-        mode
-      );
-      if (payload.hiddenReleases) {
-        hiddenReleasesState.importHiddenReleases(payload.hiddenReleases, mode);
-      }
-      if (payload.customQualityProfiles) {
-        studio.qualityProfilesState.importCustomProfiles(
-          payload.customQualityProfiles,
-          mode
-        );
-      }
-      if (payload.releaseRules) {
-        studio.releaseRulesState.importReleaseRules(payload.releaseRules, mode);
-      }
-      if (payload.qualityPreset) {
-        handleQualityPresetChange(payload.qualityPreset);
-      }
       notifyInfo(
-        `Imported ${p} profiles, ${s} saved searches, and ${t} saved torrents`
+        applyBackupImport(payload, mode, {
+          importProfiles: indexerProfilesState.importProfiles,
+          importSavedSearches: savedSearchesState.importSavedSearches,
+          importSavedTorrents: savedTorrentsState.importSavedTorrents,
+          importHiddenReleases: hiddenReleasesState.importHiddenReleases,
+          importCustomProfiles:
+            studio.qualityProfilesState.importCustomProfiles,
+          importReleaseRules: studio.releaseRulesState.importReleaseRules,
+          importDownloadClientPrefs:
+            downloadClientsState.importDownloadClientPrefs,
+          setQualityPreset: handleQualityPresetChange,
+        })
       );
     },
     [
+      downloadClientsState,
       handleQualityPresetChange,
       hiddenReleasesState,
       indexerProfilesState,
@@ -179,13 +146,13 @@ const JackettSearch = memo(() => {
     [indexerStatuses]
   );
 
-  const browseLabel = useMemo(() => {
-    if (s.searchMode !== "browse") return undefined;
-    return formatBrowseLabel(
-      selectedCategories,
-      buildCategoryLabelMap(indexers)
-    );
-  }, [indexers, s.searchMode, selectedCategories]);
+  const browseLabel = useMemo(
+    () =>
+      s.searchMode === "browse"
+        ? formatBrowseLabel(selectedCategories, buildCategoryLabelMap(indexers))
+        : undefined,
+    [indexers, s.searchMode, selectedCategories]
+  );
 
   const showZeroResults =
     hasSearched && !loading && !error && results.length === 0;
@@ -197,6 +164,21 @@ const JackettSearch = memo(() => {
   const sendBatch = downloadClientsState.hasRemoteClient
     ? downloadClientsState.sendBatch
     : undefined;
+  const downloadRouting = useMemo<DownloadRoutingContext | undefined>(
+    () =>
+      downloadClientsState.activeClient
+        ? {
+            activeClient: downloadClientsState.activeClient,
+            prefs: downloadClientsState.downloadClientPrefs,
+            routingRules: downloadClientsState.activeRoutingRules,
+          }
+        : undefined,
+    [
+      downloadClientsState.activeClient,
+      downloadClientsState.activeRoutingRules,
+      downloadClientsState.downloadClientPrefs,
+    ]
+  );
 
   return (
     <div className="relative min-h-[100dvh] bg-background selection:bg-primary/20">
@@ -240,6 +222,11 @@ const JackettSearch = memo(() => {
             onDownloadTagsChange={downloadClientsState.setTags}
             downloadSavePath={downloadClientsState.savePath}
             onDownloadSavePathChange={downloadClientsState.setSavePath}
+            downloadRoutingRules={downloadClientsState.activeRoutingRules}
+            onSetDownloadRoutingRule={downloadClientsState.setRoutingRule}
+            onClearAllDownloadRoutingRules={
+              downloadClientsState.clearAllRoutingRules
+            }
             downloadPaused={downloadClientsState.paused}
             onDownloadPausedChange={downloadClientsState.setPaused}
             onRefreshDownloadClients={downloadClientsState.refreshClients}
@@ -362,6 +349,7 @@ const JackettSearch = memo(() => {
             onSendToClient={sendSingle}
             onBulkSendToClient={sendBatch}
             activeClientName={downloadClientsState.activeClient?.name}
+            downloadRouting={downloadRouting}
             sendingKeys={downloadClientsState.sendingKeys}
             sentKeys={downloadClientsState.sentKeys}
             liveStatusByHash={downloadQueueState.liveStatusByHash}
@@ -416,6 +404,8 @@ const JackettSearch = memo(() => {
         onSendToClient={sendSingle}
         onBulkSendToClient={sendBatch}
         activeClientName={downloadClientsState.activeClient?.name}
+        downloadRouting={downloadRouting}
+        downloadClientPrefs={downloadClientsState.downloadClientPrefs}
         sendingKeys={downloadClientsState.sendingKeys}
         sentKeys={downloadClientsState.sentKeys}
         liveStatusByHash={downloadQueueState.liveStatusByHash}

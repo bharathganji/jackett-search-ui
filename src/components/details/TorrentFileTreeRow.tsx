@@ -9,6 +9,7 @@ import {
   FolderOpen,
 } from "lucide-react";
 
+import { StatusIndicator } from "@/components/ui/status-indicator";
 import { type FileTreeNode, formatBytesCompact } from "@/lib/torrentInspectApi";
 
 export interface TorrentFileTreeRowProps {
@@ -39,7 +40,7 @@ export const TorrentFileTreeRow = memo(function TorrentFileTreeRow({
           onClick={() => onToggleFolder(node.path)}
           aria-expanded={!isCollapsed}
           style={{ paddingLeft: `${depth * 14 + 8}px` }}
-          className="w-full flex items-center gap-1.5 py-1.5 pr-2 rounded-md hover:bg-muted/60 text-left text-xs font-semibold text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="w-full flex items-center gap-1.5 py-1.5 pr-2 rounded-md hover:bg-muted/60 text-left text-xs font-semibold text-foreground transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring"
         >
           {isCollapsed ? (
             <ChevronRight
@@ -67,10 +68,13 @@ export const TorrentFileTreeRow = memo(function TorrentFileTreeRow({
             {node.name}
           </span>
           {node.isSuspicious && (
-            <AlertTriangle
-              className="h-3 w-3 text-destructive shrink-0"
-              aria-label="Contains suspicious files"
-            />
+            <>
+              <AlertTriangle
+                className="h-3 w-3 text-destructive shrink-0"
+                aria-hidden="true"
+              />
+              <span className="sr-only">Contains suspicious files</span>
+            </>
           )}
           <span className="text-[10px] font-mono text-muted-foreground shrink-0 tabular-nums">
             {node.fileCount} · {formatBytesCompact(node.size)}
@@ -108,6 +112,13 @@ export const TorrentFileTreeRow = memo(function TorrentFileTreeRow({
           >
             {node.name}
           </span>
+          {node.isSuspicious && (
+            <StatusIndicator
+              tone="danger"
+              label="Suspicious"
+              className="text-[10px] px-1.5 py-0 shrink-0"
+            />
+          )}
           <span className="text-[10px] font-mono text-muted-foreground shrink-0 tabular-nums">
             {formatBytesCompact(node.size)}
           </span>

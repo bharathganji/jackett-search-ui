@@ -19,12 +19,20 @@ import {
 } from "lucide-react";
 
 import { SavedTorrentCard } from "@/components/downloads/SavedTorrentCard";
+import { BatchRoutingPreviewControl } from "@/components/downloads/SendDestinationOverride";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import { Select } from "@/components/ui/select";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import type { DownloadSendResponse, DownloadTorrentItem } from "@/lib/api";
+import type {
+  BatchSendOverride,
+  DownloadRoutingContext,
+  DownloadSendOverride,
+} from "@/lib/downloadRouting";
+import { filterAndSortSavedTorrents } from "@/lib/searchActionHelpers";
 import { getResultKey, parseSizeBytes } from "@/lib/searchUtils";
 import type { JackettSearchResult } from "@/types/search";
 
@@ -48,13 +56,21 @@ interface SavedTorrentsDrawerProps {
   onCopySingle: (type: "magnet" | "source", content: string) => void;
   onCopyAllMagnets: (items: JackettSearchResult[]) => void;
   onExportTxt: (items: JackettSearchResult[], filename?: string) => void;
-  onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
+  onSendToClient?:
+    | ((
+        result: JackettSearchResult,
+        keyOverride?: string,
+        sendOverride?: DownloadSendOverride
+      ) => void)
+    | undefined;
   onBulkSendToClient?:
     | ((
-        results: JackettSearchResult[]
+        results: JackettSearchResult[],
+        batchOverride?: BatchSendOverride
       ) => Promise<DownloadSendResponse | null> | void)
     | undefined;
   activeClientName?: string | undefined;
+  downloadRouting?: DownloadRoutingContext | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
@@ -76,6 +92,7 @@ export function SavedTorrentsDrawer({
   onSendToClient,
   onBulkSendToClient,
   activeClientName,
+  downloadRouting,
   sendingKeys,
   sentKeys,
   liveStatusByHash,
@@ -97,12 +114,16 @@ export function SavedTorrentsDrawer({
   const [selectedCollection, setSelectedCollection] = useState<string | null>(
     null
   );
+  const [batchOverride, setBatchOverride] = useState<
+    BatchSendOverride | undefined
+  >(undefined);
   const { restoreFocus } = useFocusRestoration();
 
   useEffect(() => {
     if (!open) {
       setCompareOpen(false);
       setInspectedItem(null);
+      setBatchOverride(undefined);
     }
   }, [open]);
 
@@ -114,33 +135,17 @@ export function SavedTorrentsDrawer({
     return Array.from(names).sort((a, b) => a.localeCompare(b));
   }, [savedTorrents]);
 
-  const visibleTorrents = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    const filtered = savedTorrents.filter((item) => {
-      if (selectedCollection && item.collection !== selectedCollection) {
-        return false;
-      }
-      if (!q) return true;
-      const haystack = [
-        item.Title,
-        item.IndexerId,
-        item.collection ?? "",
-        ...(item.tags ?? []),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-
-    return [...filtered].sort((a, b) => {
-      if (sortMode === "seeders")
-        return (Number(b.Seeders) || 0) - (Number(a.Seeders) || 0);
-      if (sortMode === "size")
-        return parseSizeBytes(b.Size) - parseSizeBytes(a.Size);
-      if (sortMode === "title") return a.Title.localeCompare(b.Title);
-      return Date.parse(b.savedAt) - Date.parse(a.savedAt);
-    });
-  }, [savedTorrents, searchText, selectedCollection, sortMode]);
+  const visibleTorrents = useMemo(
+    () =>
+      filterAndSortSavedTorrents(
+        savedTorrents,
+        searchText,
+        selectedCollection,
+        sortMode,
+        parseSizeBytes
+      ),
+    [savedTorrents, searchText, selectedCollection, sortMode]
+  );
 
   if (!open) return null;
 
@@ -211,39 +216,56 @@ export function SavedTorrentsDrawer({
           <div className="space-y-2.5 px-5 py-3 border-b border-border/40 bg-secondary/20">
             <div className="flex flex-wrap items-center gap-2">
               {onBulkSendToClient && (
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  disabled={batchSending || visibleTorrents.length === 0}
-                  aria-busy={batchSending || undefined}
-                  className="rounded-full h-8 px-3 text-xs font-semibold"
-                  onClick={() => {
-                    const unsent = sentKeys
-                      ? visibleTorrents.filter(
-                          (item) => !sentKeys.has(getResultKey(item))
-                        )
-                      : visibleTorrents;
-                    onBulkSendToClient(
-                      unsent.length > 0 ? unsent : visibleTorrents
-                    );
-                  }}
-                >
-                  {batchSending ? (
-                    <Loader2
-                      className="h-3.5 w-3.5 mr-1.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <HardDriveDownload
-                      className="h-3.5 w-3.5 mr-1.5"
-                      aria-hidden="true"
+                <>
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    disabled={batchSending || visibleTorrents.length === 0}
+                    aria-busy={batchSending || undefined}
+                    className="rounded-full h-8 px-3 text-xs font-semibold"
+                    onClick={() => {
+                      const unsent = sentKeys
+                        ? visibleTorrents.filter(
+                            (item) => !sentKeys.has(getResultKey(item))
+                          )
+                        : visibleTorrents;
+                      const targets =
+                        unsent.length > 0 ? unsent : visibleTorrents;
+                      if (batchOverride) {
+                        onBulkSendToClient(targets, batchOverride);
+                      } else {
+                        onBulkSendToClient(targets);
+                      }
+                    }}
+                  >
+                    {batchSending ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 mr-1.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <HardDriveDownload
+                        className="h-3.5 w-3.5 mr-1.5"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {batchSending
+                      ? `Sending to ${activeClientName ?? "client"}...`
+                      : `Send all to ${activeClientName ?? "client"}`}
+                  </Button>
+                  {downloadRouting && visibleTorrents.length > 0 && (
+                    <BatchRoutingPreviewControl
+                      results={visibleTorrents}
+                      activeClient={downloadRouting.activeClient}
+                      prefs={downloadRouting.prefs}
+                      routingRules={downloadRouting.routingRules}
+                      batchOverride={batchOverride}
+                      onBatchOverrideChange={setBatchOverride}
+                      align="left"
                     />
                   )}
-                  {batchSending
-                    ? `Sending to ${activeClientName ?? "client"}...`
-                    : `Send all to ${activeClientName ?? "client"}`}
-                </Button>
+                </>
               )}
               {visibleTorrents.length >= 2 && (
                 <Button
@@ -301,17 +323,18 @@ export function SavedTorrentsDrawer({
                 onChange={(e) => setSearchText(e.target.value)}
                 className="flex-1"
               />
-              <select
+              <Select
+                size="sm"
                 aria-label="Sort saved torrents"
                 value={sortMode}
                 onChange={(e) => setSortMode(e.target.value as SavedSortMode)}
-                className="h-8 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                className="px-2"
               >
                 <option value="newest">Newest</option>
                 <option value="seeders">Most seeds</option>
                 <option value="size">Largest</option>
                 <option value="title">Title A–Z</option>
-              </select>
+              </Select>
             </div>
 
             {collections.length > 0 && (
@@ -434,6 +457,7 @@ export function SavedTorrentsDrawer({
           }}
           onSendToClient={onSendToClient}
           activeClientName={activeClientName}
+          downloadRouting={downloadRouting}
           sendingKeys={sendingKeys}
           sentKeys={sentKeys}
           liveStatusByHash={liveStatusByHash}
