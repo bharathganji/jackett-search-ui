@@ -60,8 +60,6 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
    - `JACKETT_API_URL`: Upstream `jackett-python` base URL (e.g., `https://your-jackett-python-endpoint.com`)
    - `APP_AUTH_TOKEN`: Server-side Bearer token injected by the Pages Function on `/api/*` requests
 
-   > **Security note:** Pair the Cloudflare Pages deployment with edge authentication (such as **Cloudflare Access**) on the site and `/api/*` routes so the proxy endpoint cannot be used as an anonymous public relay to your `jackett-python` backend.
-
    For more information about the Python endpoint, see: https://github.com/bharathganji/jackett-python/
 
 4. **Start the development server:**
