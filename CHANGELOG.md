@@ -1,3 +1,9 @@
+## [1.18.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.17.0...v1.18.0) (2026-12-18)
+
+### Features
+
+* Frontend Wave 12 — accessibility, mirror/batch reliability, triage UX & structured recovery ([#65](https://github.com/bharathganji/jackett-search-ui/issues/65)) ([999d729](https://github.com/bharathganji/jackett-search-ui/commit/999d7291fffe575a9610382d95bdb158cadb2e7f))
+
 ## [1.17.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.16.0...v1.17.0) (2026-12-18)
 
 ### Features
