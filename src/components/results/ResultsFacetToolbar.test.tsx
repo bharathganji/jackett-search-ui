@@ -9,6 +9,7 @@ import { ResultsFacetToolbar } from "./ResultsFacetToolbar";
 
 const sampleCounts: FacetMatchCounts = {
   hideDead: 5,
+  hideInClient: 0,
   minSeeders: { 5: 5, 20: 3, 50: 1 },
   sizePreset: { lt2: 2, "2to10": 3, gt10: 1 },
   qualities: { "1080p": 5, "2160p": 3 },

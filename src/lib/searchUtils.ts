@@ -16,10 +16,13 @@ export {
   createMirrorGroupIndex,
   getResultMirrors,
   IncrementalMirrorGrouper,
+  matchesMirrorCriteria,
   mergeGroupedResults,
   MirrorGroupIndex,
+  normalizeMirrorTrackerType,
   promoteMatchingMirror,
   rankMirrors,
+  type MirrorFilterCriteria,
 } from "./mirrorGrouping";
 export {
   getParsedRelease,

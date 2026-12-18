@@ -6,12 +6,24 @@ import {
   RefreshCw,
   RotateCcw,
   SearchX,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { getTorznabCategoryLabel } from "@/types/search";
+import {
+  formatStructuredSummary,
+  getStructuredParamChips,
+  hasActiveStructuredParams,
+} from "@/lib/structuredSearchDisplay";
+import {
+  DEFAULT_STRUCTURED_SEARCH_PARAMS,
+  type StructuredSearchParams,
+  getTorznabCategoryLabel,
+  hasStructuredMediaId,
+  normalizeStructuredSearchParams,
+} from "@/types/search";
 
 interface ZeroResultsStateProps {
   query: string;
@@ -19,11 +31,13 @@ interface ZeroResultsStateProps {
   selectedIndexerCount: number;
   selectedCategories: number[];
   failedIndexers: Array<{ indexerId: string; error?: string }>;
+  structuredParams?: StructuredSearchParams | undefined;
   onBroadenQuery: (nextQuery: string) => void;
   onSearchAllIndexers: () => void;
   onRetryFailed: (failedIds: string[]) => void;
   onClearSearch: () => void;
   onClearCategory?: () => void;
+  onRelaxStructured?: ((next: StructuredSearchParams) => void) | undefined;
 }
 
 export function ZeroResultsState({
@@ -32,21 +46,32 @@ export function ZeroResultsState({
   selectedIndexerCount,
   selectedCategories,
   failedIndexers,
+  structuredParams,
   onBroadenQuery,
   onSearchAllIndexers,
   onRetryFailed,
   onClearSearch,
   onClearCategory,
+  onRelaxStructured,
 }: ZeroResultsStateProps) {
   const headingId = useId();
   const broadenGroupId = useId();
+  const structuredGroupId = useId();
+
+  const trimmedQuery = query.trim();
+  const normalizedStructured = useMemo(
+    () => normalizeStructuredSearchParams(structuredParams),
+    [structuredParams]
+  );
+  const hasStructured = hasActiveStructuredParams(normalizedStructured);
+  const structuredChips = useMemo(
+    () => getStructuredParamChips(normalizedStructured),
+    [normalizedStructured]
+  );
 
   const tokens = useMemo(() => {
-    return query
-      .trim()
-      .split(/\s+/)
-      .filter((token) => token.length > 0);
-  }, [query]);
+    return trimmedQuery.split(/\s+/).filter((token) => token.length > 0);
+  }, [trimmedQuery]);
 
   const categoryLabels = useMemo(() => {
     if (selectedCategories.length === 0) return [];
@@ -57,6 +82,73 @@ export function ZeroResultsState({
     searchMode === "selected" && selectedIndexerCount > 0
       ? `${selectedIndexerCount} selected indexer${selectedIndexerCount === 1 ? "" : "s"}`
       : "all indexers";
+
+  const headingText = useMemo(() => {
+    if (trimmedQuery) {
+      return `No torrents found for \u201C${trimmedQuery}\u201D`;
+    }
+    if (hasStructured) {
+      return `No torrents found for ${formatStructuredSummary("", normalizedStructured)}`;
+    }
+    return "No torrents found";
+  }, [hasStructured, normalizedStructured, trimmedQuery]);
+
+  const relaxationActions = useMemo(() => {
+    if (!onRelaxStructured || !hasStructured) return [];
+    const actions: Array<{
+      id: string;
+      label: string;
+      next: StructuredSearchParams;
+    }> = [];
+
+    const canRun = (next: StructuredSearchParams) =>
+      Boolean(trimmedQuery || hasStructuredMediaId(next));
+
+    if (normalizedStructured.ep) {
+      const next = normalizeStructuredSearchParams({
+        ...normalizedStructured,
+        ep: "",
+      });
+      if (canRun(next)) {
+        actions.push({ id: "drop-ep", label: "Drop episode", next });
+      }
+    }
+
+    if (normalizedStructured.season) {
+      const next = normalizeStructuredSearchParams({
+        ...normalizedStructured,
+        season: "",
+        ep: "",
+      });
+      if (canRun(next)) {
+        actions.push({ id: "drop-season", label: "Drop season", next });
+      }
+    }
+
+    if (normalizedStructured.year) {
+      const next = normalizeStructuredSearchParams({
+        ...normalizedStructured,
+        year: "",
+      });
+      if (canRun(next)) {
+        actions.push({ id: "drop-year", label: "Drop year", next });
+      }
+    }
+
+    if (
+      trimmedQuery &&
+      (normalizedStructured.searchType !== "search" ||
+        hasStructuredMediaId(normalizedStructured))
+    ) {
+      actions.push({
+        id: "title-all-mode",
+        label: "Search by title in All mode",
+        next: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+      });
+    }
+
+    return actions;
+  }, [hasStructured, normalizedStructured, onRelaxStructured, trimmedQuery]);
 
   const handleRemoveToken = (indexToRemove: number) => {
     const remaining = tokens.filter((_, idx) => idx !== indexToRemove);
@@ -78,7 +170,7 @@ export function ZeroResultsState({
               id={headingId}
               className="text-lg sm:text-xl font-bold tracking-tight text-foreground"
             >
-              No torrents found for &ldquo;{query}&rdquo;
+              {headingText}
             </h2>
             <p className="text-sm text-muted-foreground">
               Searched across{" "}
@@ -107,6 +199,33 @@ export function ZeroResultsState({
             </p>
           </div>
 
+          {structuredChips.length > 0 && (
+            <div className="w-full max-w-xl space-y-2">
+              <p
+                id={structuredGroupId}
+                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground inline-flex items-center gap-1.5"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                Active structured parameters
+              </p>
+              <div
+                role="group"
+                aria-labelledby={structuredGroupId}
+                className="flex flex-wrap justify-center gap-1.5"
+              >
+                {structuredChips.map((chip) => (
+                  <span
+                    key={chip.key}
+                    className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-foreground"
+                  >
+                    <span className="text-muted-foreground">{chip.label}:</span>
+                    <span className="font-semibold">{chip.value}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {failedIndexers.length > 0 && (
             <div className="w-full max-w-lg rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-left text-xs">
               <div className="flex items-center gap-1.5 font-semibold text-destructive mb-1">
@@ -131,6 +250,19 @@ export function ZeroResultsState({
 
           {/* Primary & secondary recovery actions */}
           <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {relaxationActions.map((action) => (
+              <Button
+                key={action.id}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full h-10 px-4 font-semibold border-primary/35 hover:bg-primary/10"
+                onClick={() => onRelaxStructured?.(action.next)}
+              >
+                {action.label}
+              </Button>
+            ))}
+
             {searchMode === "selected" && (
               <Button
                 type="button"

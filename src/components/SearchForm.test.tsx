@@ -161,4 +161,31 @@ describe("SearchForm", () => {
     await user.click(moviesCheckbox);
     expect(onCategoriesChange).toHaveBeenCalledWith([2045, 2000]);
   });
+
+  it("shows in-flight Search now button for ID-only structured searches while loading", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(
+      <SearchForm
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+        loading={true}
+        structuredParams={{
+          searchType: "tvsearch",
+          imdbId: "tt0903747",
+          tmdbId: "",
+          tvdbId: "",
+          season: "5",
+          ep: "16",
+          year: "",
+        }}
+      />
+    );
+
+    const searchNowBtn = screen.getByRole("button", { name: /search now/i });
+    expect(searchNowBtn).toBeInTheDocument();
+    await user.click(searchNowBtn);
+    expect(onSubmit).toHaveBeenCalledWith("");
+  });
 });

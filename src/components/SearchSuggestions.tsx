@@ -1,19 +1,30 @@
 import { useId, useRef } from "react";
 
-import { Bookmark, Clock, Info, Trash2, X } from "lucide-react";
+import { Bookmark, BookmarkPlus, Clock, Info, Trash2, X } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
-import { Chip } from "@/components/ui/chip";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
+import {
+  buildRecentEntryKey,
+  formatRecentEntryLabel,
+  formatStructuredSummary,
+  getRecentEntryScopeBadges,
+  getStructuredParamChips,
+} from "@/lib/structuredSearchDisplay";
 import { getTorznabCategoryLabel } from "@/types/search";
 
-import { useRecentSearches } from "../hooks/useRecentSearches";
+import {
+  type RecentSearchEntry,
+  useRecentSearches,
+} from "../hooks/useRecentSearches";
 
 interface SearchSuggestionsProps {
   onSuggestionClick: (suggestion: string) => void;
+  onReplayRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
+  onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
   savedSearches?: SavedSearchRecipe[];
   onApplySavedSearch?: (state: UrlSearchState) => void;
   onDeleteSavedSearch?: (id: string) => void;
@@ -22,6 +33,11 @@ interface SearchSuggestionsProps {
 
 function summarizeRecipe(state: UrlSearchState): string[] {
   const parts: string[] = [];
+  for (const chip of getStructuredParamChips(state.structured)) {
+    parts.push(
+      chip.key === "mode" ? chip.value : `${chip.label}:${chip.value}`
+    );
+  }
   if (state.categories.length > 0) {
     const firstLabel = getTorznabCategoryLabel(state.categories[0]!);
     parts.push(
@@ -67,12 +83,14 @@ function summarizeRecipe(state: UrlSearchState): string[] {
 
 export function SearchSuggestions({
   onSuggestionClick,
+  onReplayRecentSearch,
+  onSaveRecentSearch,
   savedSearches = [],
   onApplySavedSearch,
   onDeleteSavedSearch,
   className = "",
 }: SearchSuggestionsProps) {
-  const { recentSearches, removeFromRecentSearches } = useRecentSearches();
+  const { recentEntries, removeFromRecentSearches } = useRecentSearches();
   const savedHeadingId = useId();
   const tipHeadingId = useId();
   const recentHeadingId = useId();
@@ -84,12 +102,16 @@ export function SearchSuggestions({
   const getSearchInputFallback = (): HTMLElement | null =>
     document.querySelector<HTMLInputElement>('input[role="combobox"]');
 
-  const handleSuggestionClick = (suggestion: string) => {
-    onSuggestionClick(suggestion);
+  const handleRecentClick = (entry: RecentSearchEntry) => {
+    if (onReplayRecentSearch) {
+      onReplayRecentSearch(entry);
+      return;
+    }
+    onSuggestionClick(entry.query);
   };
 
-  const handleRemoveRecent = (search: string, index: number) => {
-    removeFromRecentSearches(search);
+  const handleRemoveRecent = (entry: RecentSearchEntry, index: number) => {
+    removeFromRecentSearches(entry);
     restoreFocus(() => {
       const remaining = recentChipRefs.current.filter(
         (el): el is HTMLButtonElement => Boolean(el && el.isConnected)
@@ -122,7 +144,7 @@ export function SearchSuggestions({
   };
 
   // Keep refs trimmed to current list lengths
-  recentChipRefs.current.length = recentSearches.length;
+  recentChipRefs.current.length = recentEntries.length;
   savedSearchRefs.current.length = savedSearches.length;
 
   return (
@@ -147,6 +169,11 @@ export function SearchSuggestions({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {savedSearches.map((recipe, index) => {
                   const summary = summarizeRecipe(recipe.state);
+                  const trimmedQ = recipe.state.q.trim();
+                  const structuredFallback = formatStructuredSummary(
+                    "",
+                    recipe.state.structured
+                  );
                   return (
                     <div
                       key={recipe.id}
@@ -163,12 +190,20 @@ export function SearchSuggestions({
                         <p className="text-sm font-semibold text-foreground truncate">
                           {recipe.name}
                         </p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          Query:{" "}
-                          <span className="font-medium text-foreground/80">
-                            {recipe.state.q}
-                          </span>
-                        </p>
+                        {trimmedQ ? (
+                          <p className="text-xs text-muted-foreground truncate">
+                            Query:{" "}
+                            <span className="font-medium text-foreground/80">
+                              {trimmedQ}
+                            </span>
+                          </p>
+                        ) : structuredFallback ? (
+                          <p className="text-xs text-muted-foreground truncate">
+                            <span className="font-medium text-foreground/80">
+                              {structuredFallback}
+                            </span>
+                          </p>
+                        ) : null}
                         {summary.length > 0 && (
                           <div className="flex flex-wrap gap-1 pt-0.5">
                             {summary.slice(0, 4).map((tag) => (
@@ -200,7 +235,7 @@ export function SearchSuggestions({
           )}
 
           {/* Onboarding Tip - shown when no recent searches */}
-          {recentSearches.length === 0 && (
+          {recentEntries.length === 0 && (
             <section aria-labelledby={tipHeadingId}>
               <SectionHeading
                 id={tipHeadingId}
@@ -239,7 +274,7 @@ export function SearchSuggestions({
           )}
 
           {/* Recent Searches section */}
-          {recentSearches.length > 0 && (
+          {recentEntries.length > 0 && (
             <section aria-labelledby={recentHeadingId}>
               <SectionHeading
                 id={recentHeadingId}
@@ -251,29 +286,67 @@ export function SearchSuggestions({
               >
                 Recent Activity
               </SectionHeading>
-              <div className="flex flex-wrap gap-2.5">
-                {recentSearches.map((search, index) => (
-                  <Chip
-                    key={`${search}-${index}`}
-                    buttonRef={(el) => {
-                      recentChipRefs.current[index] = el;
-                    }}
-                    variant="suggestion"
-                    onClick={() => handleSuggestionClick(search)}
-                    buttonClassName="pl-4 pr-1.5 py-2"
-                    trailingAction={{
-                      label: `Remove ${search} from recent searches`,
-                      icon: <X className="h-3 w-3" aria-hidden="true" />,
-                      onClick: () => handleRemoveRecent(search, index),
-                      className:
-                        "hover:bg-destructive/20 hover:text-destructive opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 lg:focus-visible:opacity-100 focus-visible:opacity-100",
-                    }}
-                  >
-                    <span className="text-sm font-medium text-foreground max-w-[150px] truncate">
-                      {search}
-                    </span>
-                  </Chip>
-                ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {recentEntries.map((entry, index) => {
+                  const label = formatRecentEntryLabel(entry);
+                  const badges = getRecentEntryScopeBadges(entry);
+                  const entryKey = buildRecentEntryKey(entry);
+                  return (
+                    <div
+                      key={entryKey}
+                      className="group relative flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-secondary/20 hover:bg-primary/5 hover:border-primary/40 transition-all px-3 py-2"
+                    >
+                      <button
+                        ref={(el) => {
+                          recentChipRefs.current[index] = el;
+                        }}
+                        type="button"
+                        onClick={() => handleRecentClick(entry)}
+                        className="text-left flex-1 min-w-0 space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                      >
+                        <p className="text-sm font-medium text-foreground truncate">
+                          {label}
+                        </p>
+                        {badges.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {badges.map((badge) => (
+                              <span
+                                key={badge}
+                                className="px-1.5 py-0.5 rounded bg-background/80 border border-border/50 text-[10px] font-semibold text-muted-foreground"
+                              >
+                                {badge}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </button>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {onSaveRecentSearch && (
+                          <button
+                            type="button"
+                            aria-label={`Save search ${label}`}
+                            title="Save search"
+                            onClick={() => onSaveRecentSearch(entry)}
+                            className="h-7 w-7 min-h-6 min-w-6 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+                          >
+                            <BookmarkPlus
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${label} from recent searches`}
+                          onClick={() => handleRemoveRecent(entry, index)}
+                          className="h-7 w-7 min-h-6 min-w-6 rounded-full inline-flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 lg:focus-visible:opacity-100 focus-visible:opacity-100 transition-colors"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}

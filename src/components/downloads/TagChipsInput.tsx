@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 
 import { Plus, X } from "lucide-react";
 
+import { Input } from "@/components/ui/input";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 
 interface TagChipsInputProps {
@@ -94,9 +95,10 @@ export function TagChipsInput({
       )}
 
       <div className="flex items-center gap-1.5">
-        <input
+        <Input
           ref={inputRef}
           id={inputId}
+          size="sm"
           type="text"
           list={availableTags.length > 0 ? listId : undefined}
           value={draft}
@@ -110,7 +112,7 @@ export function TagChipsInput({
             }
           }}
           placeholder={placeholder}
-          className="flex-1 min-w-0 h-8 rounded-lg border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-primary/40"
+          className="flex-1 min-w-0 w-auto"
         />
         <button
           type="button"

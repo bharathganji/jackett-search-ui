@@ -1,7 +1,13 @@
-import type { DownloadSendItem, DownloadTorrentItem } from "@/lib/api";
+import type {
+  DownloadSendItem,
+  DownloadSendItemResult,
+  DownloadSendResponse,
+  DownloadTorrentItem,
+} from "@/lib/api";
 import {
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
+  getResultKey,
   getRowId,
 } from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
@@ -79,4 +85,53 @@ export function getLiveDownloadStatus(
   const item = liveStatusByHash.get(hash);
   if (!item) return null;
   return computeLiveStatusBadge(item);
+}
+
+export function extractSucceededResultKeys(
+  items: JackettSearchResult[],
+  response: DownloadSendResponse | null | undefined
+): Set<string> {
+  const succeeded = new Set<string>();
+  if (!response?.results?.length) return succeeded;
+  const byRowId = new Map(items.map((r) => [getRowId(r), r]));
+  for (const itemResult of response.results) {
+    if (itemResult.status === "queued" || itemResult.status === "duplicate") {
+      const match =
+        (itemResult.id ? byRowId.get(itemResult.id) : undefined) ??
+        items[itemResult.index];
+      if (match) succeeded.add(getResultKey(match));
+    }
+  }
+  return succeeded;
+}
+
+export function buildPartialBatchFailure(
+  items: DownloadSendItem[],
+  offset: number,
+  message: string,
+  responseClientId: string,
+  totalQueued: number,
+  totalDuplicates: number,
+  totalFailed: number,
+  aggregatedResults: DownloadSendItemResult[]
+): DownloadSendResponse {
+  let failed = totalFailed;
+  for (let i = offset; i < items.length; i++) {
+    const item = items[i];
+    aggregatedResults.push({
+      index: i,
+      id: item?.id ?? null,
+      title: item?.title ?? null,
+      status: "failed",
+      error: message,
+    });
+    failed += 1;
+  }
+  return {
+    client_id: responseClientId,
+    queued: totalQueued,
+    duplicates: totalDuplicates,
+    failed,
+    results: aggregatedResults,
+  };
 }

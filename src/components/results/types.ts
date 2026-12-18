@@ -1,5 +1,5 @@
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
-import type { DownloadTorrentItem } from "@/lib/api";
+import type { DownloadSendResponse, DownloadTorrentItem } from "@/lib/api";
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import type {
   JackettSearchResult,
@@ -37,7 +37,11 @@ export interface ResultsTableProps {
   onCopySearchLink?: () => Promise<boolean>;
   onSaveSearch?: ((name: string) => void) | undefined;
   onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
-  onBulkSendToClient?: ((results: JackettSearchResult[]) => void) | undefined;
+  onBulkSendToClient?:
+    | ((
+        results: JackettSearchResult[]
+      ) => Promise<DownloadSendResponse | null> | void)
+    | undefined;
   activeClientName?: string | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
@@ -45,4 +49,8 @@ export interface ResultsTableProps {
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   batchSending?: boolean | undefined;
   onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
+  hiddenKeys?: ReadonlySet<string> | undefined;
+  onHideResult?: ((result: JackettSearchResult) => void) | undefined;
+  onHideMany?: ((results: JackettSearchResult[]) => void) | undefined;
+  onRestoreHidden?: (() => void) | undefined;
 }

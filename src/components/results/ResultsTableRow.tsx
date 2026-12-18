@@ -4,6 +4,7 @@ import {
   Bookmark,
   Check,
   ExternalLink,
+  EyeOff,
   HardDriveDownload,
   Loader2,
   Magnet,
@@ -64,6 +65,7 @@ interface ResultsTableRowProps {
   onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
   onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
   onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
+  onHideResult?: ((result: JackettSearchResult) => void) | undefined;
 }
 
 export const ResultsTableRow = memo(function ResultsTableRow({
@@ -89,6 +91,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
   onBadgeClick,
   onReleaseGroupClick,
   onIndexerClick,
+  onHideResult,
 }: Readonly<ResultsTableRowProps>) {
   const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
@@ -373,6 +376,19 @@ export const ResultsTableRow = memo(function ResultsTableRow({
               className="h-8 w-8 rounded-full shadow-md bg-primary/90 text-primary-foreground"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
+          {onHideResult && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Hide ${result.Title}`}
+              title="Hide this release"
+              onClick={() => onHideResult(result)}
+              className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
+            >
+              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           )}
         </div>

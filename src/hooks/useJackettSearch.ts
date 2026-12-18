@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
 import {
+  formatRecentEntryLabel,
+  recentEntryToUrlSearchState,
+} from "@/lib/structuredSearchDisplay";
+import { toast } from "@/lib/toast";
+import {
   DEFAULT_QUALITY_PRESET,
   type JackettSearchResult,
   type QualityPresetId,
@@ -16,12 +21,13 @@ import { useAnnouncer } from "./useAnnouncer";
 import { useClipboardExportActions } from "./useClipboardExportActions";
 import { useDownloadClients } from "./useDownloadClients";
 import { useDownloadQueue } from "./useDownloadQueue";
+import { useHiddenReleases } from "./useHiddenReleases";
 import { useIndexerProfiles } from "./useIndexerProfiles";
 import { useIndexerReconciliation } from "./useIndexerReconciliation";
 import { useIndexers } from "./useIndexers";
 import { useJackettSearchActions } from "./useJackettSearchActions";
 import { useLocalStorage } from "./usePersistentState";
-import { useRecentSearches } from "./useRecentSearches";
+import { type RecentSearchEntry, useRecentSearches } from "./useRecentSearches";
 import { useResultBatching } from "./useResultBatching";
 import { useSavedSearches } from "./useSavedSearches";
 import { useSavedTorrents } from "./useSavedTorrents";
@@ -86,6 +92,7 @@ export const useJackettSearch = () => {
   const { addToRecentSearches } = useRecentSearches();
   const { announcePolite } = useAnnouncer();
   const savedTorrentsState = useSavedTorrents();
+  const hiddenReleasesState = useHiddenReleases();
   const indexerProfilesState = useIndexerProfiles();
   const savedSearchesState = useSavedSearches();
 
@@ -301,6 +308,9 @@ export const useJackettSearch = () => {
     handleSearchAllIndexers,
     handleClearSearch,
     handleRetryFailedIndexers,
+    handleReplayRecentSearch,
+    handleRelaxStructured,
+    handleClearCategoryAndSearch,
   } = useJackettSearchActions({
     stateRef,
     searchFormRef,
@@ -358,6 +368,52 @@ export const useJackettSearch = () => {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  const handleHideResult = useCallback(
+    (result: JackettSearchResult) => {
+      const key = hiddenReleasesState.hideRelease(result);
+      toast.info(`Hidden "${result.Title}"`, undefined, {
+        label: "Undo",
+        onClick: () => hiddenReleasesState.unhideKeys([key]),
+      });
+    },
+    [hiddenReleasesState]
+  );
+
+  const handleHideMany = useCallback(
+    (items: JackettSearchResult[]) => {
+      const keys = hiddenReleasesState.hideMany(items);
+      if (keys.length === 0) return;
+      toast.info(
+        `Hidden ${keys.length} release${keys.length === 1 ? "" : "s"}`,
+        undefined,
+        {
+          label: "Undo",
+          onClick: () => hiddenReleasesState.unhideKeys(keys),
+        }
+      );
+    },
+    [hiddenReleasesState]
+  );
+
+  const handleRestoreHidden = useCallback(() => {
+    hiddenReleasesState.clearHidden();
+    notifyInfo("Restored all hidden releases");
+  }, [hiddenReleasesState, notifyInfo]);
+
+  const handleSaveRecentSearch = useCallback(
+    (entry: RecentSearchEntry) => {
+      const label = formatRecentEntryLabel(entry);
+      const saved = savedSearchesState.saveSearch(
+        label,
+        recentEntryToUrlSearchState(entry)
+      );
+      if (saved) {
+        notifyInfo(`Saved search "${saved.name}"`);
+      }
+    },
+    [notifyInfo, savedSearchesState]
+  );
+
   return {
     results,
     loading,
@@ -394,6 +450,10 @@ export const useJackettSearch = () => {
     handleSearchAllIndexers,
     handleClearSearch,
     handleRetryFailedIndexers,
+    handleReplayRecentSearch,
+    handleRelaxStructured,
+    handleClearCategoryAndSearch,
+    handleSaveRecentSearch,
     cancelSearch,
     handleCopy,
     handleBulkCopyMagnets,
@@ -403,6 +463,10 @@ export const useJackettSearch = () => {
     buildUrlState,
     notifyInfo,
     savedTorrentsState,
+    hiddenReleasesState,
+    handleHideResult,
+    handleHideMany,
+    handleRestoreHidden,
     indexerProfilesState,
     savedSearchesState,
     downloadClientsState,

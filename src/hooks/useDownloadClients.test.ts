@@ -535,4 +535,157 @@ describe("useDownloadClients", () => {
     });
     expect(sentPayloads[4]).not.toHaveProperty("tags");
   });
+
+  it("persists chunk-1 sentKeys, calls onAfterSend, and returns partial response when chunk 2 fails in a 65-item batch", async () => {
+    const onAfterSend = vi.fn();
+    let sendCallCount = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/downloads/clients")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              clients: [
+                {
+                  id: "qbit",
+                  type: "qbittorrent",
+                  name: "qBittorrent",
+                  configured: true,
+                  reachable: true,
+                  categories: [],
+                  default_category: null,
+                  default_tags: [],
+                  default_paused: false,
+                  supports_categories: true,
+                  supports_tags: true,
+                  supports_paused: true,
+                },
+              ],
+              default_client_id: "qbit",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.includes("/downloads/send")) {
+        sendCallCount += 1;
+        if (sendCallCount === 1) {
+          const parsed = JSON.parse(String(init?.body)) as {
+            items: Array<{ id?: string; title?: string }>;
+          };
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                client_id: "qbit",
+                queued: parsed.items.length,
+                duplicates: 0,
+                failed: 0,
+                results: parsed.items.map((item, idx) => ({
+                  index: idx,
+                  id: item.id,
+                  title: item.title,
+                  status: "queued",
+                  error: null,
+                })),
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        return Promise.reject(new Error("Gateway timeout"));
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    });
+
+    const items65: JackettSearchResult[] = Array.from(
+      { length: 65 },
+      (_, i) => ({
+        ...sampleResult,
+        Title: `Batch.Item.${i}`,
+        InfoHash: `hash-${String(i).padStart(3, "0")}`,
+        MagnetUri: `magnet:?xt=urn:btih:${String(i).padStart(40, "0")}`,
+      })
+    );
+
+    const { result } = renderHook(() => useDownloadClients({ onAfterSend }));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    let batchRes: Awaited<ReturnType<typeof result.current.sendBatch>> = null;
+    await act(async () => {
+      batchRes = await result.current.sendBatch(items65);
+    });
+
+    expect(batchRes).not.toBeNull();
+    expect(batchRes!.queued).toBe(50);
+    expect(batchRes!.failed).toBe(15);
+    expect(batchRes!.results).toHaveLength(65);
+    expect(batchRes!.results[0]?.status).toBe("queued");
+    expect(batchRes!.results[49]?.status).toBe("queued");
+    expect(batchRes!.results[50]?.status).toBe("failed");
+    expect(batchRes!.results[50]?.index).toBe(50);
+    expect(batchRes!.results[64]?.status).toBe("failed");
+    expect(batchRes!.results[64]?.error).toContain("Gateway timeout");
+
+    // Chunk 1 keys persisted; chunk 2 keys not marked sent
+    expect(result.current.sentKeys.size).toBe(50);
+    expect(result.current.sentKeys.has("hash-000")).toBe(true);
+    expect(result.current.sentKeys.has("hash-049")).toBe(true);
+    expect(result.current.sentKeys.has("hash-050")).toBe(false);
+    expect(onAfterSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns null without calling onAfterSend when the first chunk fails", async () => {
+    const onAfterSend = vi.fn();
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/downloads/clients")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              clients: [
+                {
+                  id: "qbit",
+                  type: "qbittorrent",
+                  name: "qBittorrent",
+                  configured: true,
+                  reachable: true,
+                  categories: [],
+                  default_category: null,
+                  default_tags: [],
+                  default_paused: false,
+                  supports_categories: true,
+                  supports_tags: true,
+                  supports_paused: true,
+                },
+              ],
+              default_client_id: "qbit",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.includes("/downloads/send")) {
+        return Promise.reject(new Error("Connection refused"));
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    });
+
+    const { result } = renderHook(() => useDownloadClients({ onAfterSend }));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    let batchRes: Awaited<ReturnType<typeof result.current.sendBatch>> = null;
+    await act(async () => {
+      batchRes = await result.current.sendBatch([sampleResult]);
+    });
+
+    expect(batchRes).toBeNull();
+    expect(result.current.sentKeys.size).toBe(0);
+    expect(onAfterSend).not.toHaveBeenCalled();
+  });
 });

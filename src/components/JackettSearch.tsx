@@ -83,6 +83,10 @@ const JackettSearch = memo(() => {
     handleSearchAllIndexers,
     handleClearSearch,
     handleRetryFailedIndexers,
+    handleReplayRecentSearch,
+    handleRelaxStructured,
+    handleClearCategoryAndSearch,
+    handleSaveRecentSearch,
     cancelSearch,
     handleCopy,
     handleBulkCopyMagnets,
@@ -92,6 +96,10 @@ const JackettSearch = memo(() => {
     buildUrlState,
     notifyInfo,
     savedTorrentsState,
+    hiddenReleasesState,
+    handleHideResult,
+    handleHideMany,
+    handleRestoreHidden,
     indexerProfilesState,
     savedSearchesState,
     downloadClientsState,
@@ -113,19 +121,6 @@ const JackettSearch = memo(() => {
     }
   }, [initialQuery, loading]);
 
-  const handleSearchSubmit = useCallback(
-    (query: string) => {
-      preloadResultsChunks();
-      fetchDataJackettWrapper(query);
-    },
-    [fetchDataJackettWrapper]
-  );
-
-  const handleRetrySearch = useCallback(() => {
-    preloadResultsChunks();
-    fetchDataJackettWrapper();
-  }, [fetchDataJackettWrapper]);
-
   const handleSuggestionClick = useCallback(
     (suggestion: string) => {
       preloadResultsChunks();
@@ -135,32 +130,10 @@ const JackettSearch = memo(() => {
     [fetchDataJackettWrapper, searchFormRef]
   );
 
-  const handleClearCategoryAndSearch = useCallback(() => {
-    setSelectedCategories([]);
-    if (activeSearchQuery.trim()) {
-      preloadResultsChunks();
-      fetchDataJackettWrapper(activeSearchQuery, { categoriesOverride: [] });
-    }
-  }, [activeSearchQuery, fetchDataJackettWrapper, setSelectedCategories]);
-
-  const handleOpenSaved = useCallback(() => {
-    setSavedDrawerOpen(true);
-  }, []);
-
-  const handleOpenDownloadsQueue = useCallback(() => {
-    setIsDownloadsDrawerOpen(true);
-  }, [setIsDownloadsDrawerOpen]);
-
-  const handleOpenBackup = useCallback(() => {
-    setBackupModalOpen(true);
-  }, []);
-
   const handleSaveSearch = useCallback(
     (name: string) => {
       const saved = savedSearchesState.saveSearch(name, buildUrlState());
-      if (saved) {
-        notifyInfo(`Saved search "${saved.name}"`);
-      }
+      if (saved) notifyInfo(`Saved search "${saved.name}"`);
     },
     [buildUrlState, notifyInfo, savedSearchesState]
   );
@@ -175,27 +148,30 @@ const JackettSearch = memo(() => {
 
   const handleImportBackup = useCallback(
     (payload: JackettBackupPayload, mode: "merge" | "replace") => {
-      const profilesAdded = indexerProfilesState.importProfiles(
+      const p = indexerProfilesState.importProfiles(
         payload.indexerProfiles,
         mode
       );
-      const searchesAdded = savedSearchesState.importSavedSearches(
+      const s = savedSearchesState.importSavedSearches(
         payload.savedSearches,
         mode
       );
-      const torrentsAdded = savedTorrentsState.importSavedTorrents(
+      const t = savedTorrentsState.importSavedTorrents(
         payload.savedTorrents,
         mode
       );
-      if (payload.qualityPreset) {
-        handleQualityPresetChange(payload.qualityPreset);
+      if (payload.hiddenReleases) {
+        hiddenReleasesState.importHiddenReleases(payload.hiddenReleases, mode);
       }
+      if (payload.qualityPreset)
+        handleQualityPresetChange(payload.qualityPreset);
       notifyInfo(
-        `Imported ${profilesAdded} profiles, ${searchesAdded} saved searches, and ${torrentsAdded} saved torrents`
+        `Imported ${p} profiles, ${s} saved searches, and ${t} saved torrents`
       );
     },
     [
       handleQualityPresetChange,
+      hiddenReleasesState,
       indexerProfilesState,
       notifyInfo,
       savedSearchesState,
@@ -227,7 +203,7 @@ const JackettSearch = memo(() => {
             onResetHome={handleClearSearch}
             showHomeAction={isSearchActive}
             savedCount={savedTorrentsState.savedTorrents.length}
-            onOpenSaved={handleOpenSaved}
+            onOpenSaved={() => setSavedDrawerOpen(true)}
             savedButtonRef={savedButtonRef}
             downloadsButtonRef={downloadsButtonRef}
             backupButtonRef={backupButtonRef}
@@ -236,12 +212,12 @@ const JackettSearch = memo(() => {
             onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
             onOpenDownloadsQueue={
               downloadClientsState.hasRemoteClient
-                ? handleOpenDownloadsQueue
+                ? () => setIsDownloadsDrawerOpen(true)
                 : undefined
             }
             downloadsActiveCount={downloadQueueState.downloadingCount}
             downloadsTotalCount={downloadQueueState.torrents.length}
-            onOpenBackup={handleOpenBackup}
+            onOpenBackup={() => setBackupModalOpen(true)}
             downloadClients={downloadClientsState.clients}
             activeDownloadClient={downloadClientsState.activeClient}
             selectedDownloadClientId={downloadClientsState.selectedClientId}
@@ -270,7 +246,7 @@ const JackettSearch = memo(() => {
             <SearchForm
               ref={searchFormRef}
               initialValue={initialQuery}
-              onSubmit={handleSearchSubmit}
+              onSubmit={fetchDataJackettWrapper}
               onCancel={cancelSearch}
               loading={loading}
               selectedCategories={selectedCategories}
@@ -280,11 +256,13 @@ const JackettSearch = memo(() => {
               savedSearches={savedSearchesState.savedSearches}
               onApplySavedSearch={handleApplySavedSearch}
               onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
+              onReplayRecentSearch={handleReplayRecentSearch}
+              onSaveRecentSearch={handleSaveRecentSearch}
             />
 
             {error && (
               <div className="w-full">
-                <ErrorDisplay error={error} onRetry={handleRetrySearch} />
+                <ErrorDisplay error={error} onRetry={fetchDataJackettWrapper} />
               </div>
             )}
             {info && (
@@ -390,6 +368,10 @@ const JackettSearch = memo(() => {
                   liveBadgeByHash={downloadQueueState.liveBadgeByHash}
                   batchSending={downloadClientsState.batchSending}
                   onPivotMediaSearch={handlePivotMediaSearch}
+                  hiddenKeys={hiddenReleasesState.hiddenKeys}
+                  onHideResult={handleHideResult}
+                  onHideMany={handleHideMany}
+                  onRestoreHidden={handleRestoreHidden}
                 />
               </div>
             </Suspense>
@@ -404,11 +386,13 @@ const JackettSearch = memo(() => {
                   }
                   selectedCategories={selectedCategories}
                   failedIndexers={statusSummary?.failed ?? []}
+                  structuredParams={structuredParams}
                   onBroadenQuery={handleSuggestionClick}
                   onSearchAllIndexers={handleSearchAllIndexers}
                   onRetryFailed={handleRetryFailedIndexers}
                   onClearSearch={handleClearSearch}
                   onClearCategory={handleClearCategoryAndSearch}
+                  onRelaxStructured={handleRelaxStructured}
                 />
               </div>
             </Suspense>
@@ -417,6 +401,8 @@ const JackettSearch = memo(() => {
               <div className="max-w-4xl mx-auto w-full animate-fadeIn">
                 <SearchSuggestions
                   onSuggestionClick={handleSuggestionClick}
+                  onReplayRecentSearch={handleReplayRecentSearch}
+                  onSaveRecentSearch={handleSaveRecentSearch}
                   savedSearches={savedSearchesState.savedSearches}
                   onApplySavedSearch={(state) => {
                     preloadResultsChunks();
@@ -436,6 +422,7 @@ const JackettSearch = memo(() => {
         savedTorrents={savedTorrentsState.savedTorrents}
         onRemoveSaved={savedTorrentsState.removeSaved}
         onClearSaved={savedTorrentsState.clearSaved}
+        onUpdateSavedMeta={savedTorrentsState.updateSavedMeta}
         onCopy={handleCopy}
         onBulkCopyMagnets={handleBulkCopyMagnets}
         onExportMagnetsTxt={handleExportMagnetsTxt}
@@ -468,6 +455,7 @@ const JackettSearch = memo(() => {
         onCloseBackupModal={() => setBackupModalOpen(false)}
         indexerProfiles={indexerProfilesState.profiles}
         savedSearches={savedSearchesState.savedSearches}
+        hiddenReleases={hiddenReleasesState.hiddenReleases}
         qualityPreset={qualityPreset}
         onImportBackup={handleImportBackup}
         backupRestoreEl={backupButtonRef}

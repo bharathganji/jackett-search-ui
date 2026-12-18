@@ -12,6 +12,7 @@ import { useResultsBadgeActions } from "@/hooks/useResultsBadgeActions";
 import { useResultsKeyboardNav } from "@/hooks/useResultsKeyboardNav";
 import { useResultsSelection } from "@/hooks/useResultsSelection";
 import { useSafeTimers } from "@/hooks/useSafeTimers";
+import { extractSucceededResultKeys } from "@/lib/downloadStatus";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityProfiles";
 import { countActiveFacetFilters, parseFilterQuery } from "@/lib/searchUtils";
 import {
@@ -64,6 +65,10 @@ export const ResultsTable = memo(function ResultsTable({
   liveBadgeByHash,
   batchSending = false,
   onPivotMediaSearch,
+  hiddenKeys,
+  onHideResult,
+  onHideMany,
+  onRestoreHidden,
 }: ResultsTableProps) {
   const headingId = useId();
   const { announcePolite } = useAnnouncer();
@@ -119,19 +124,7 @@ export const ResultsTable = memo(function ResultsTable({
     [onCopy, schedule]
   );
 
-  const {
-    sortedResults,
-    totalResults,
-    availableYears,
-    availableSeasons,
-    availableAudio,
-    availableReleaseGroups,
-    hasFreeleech,
-    hasVideoFacets,
-    hasTvResults,
-    hasTrackerTypes,
-    facetCounts,
-  } = useFilteredResults({
+  const filtered = useFilteredResults({
     results,
     filter: deferredFilter,
     searchQuery,
@@ -140,26 +133,13 @@ export const ResultsTable = memo(function ResultsTable({
     sortDirection,
     qualityPreset,
     facets,
+    liveStatusByHash,
+    sentKeys,
+    hiddenKeys,
   });
+  const { sortedResults, totalResults } = filtered;
 
-  const {
-    isMobile,
-    rowDensity,
-    toggleRowDensity,
-    linkCopied,
-    savingSearch,
-    setSavingSearch,
-    saveSearchName,
-    setSaveSearchName,
-    searchSaved,
-    handleBadgeClick,
-    handleReleaseGroupClick,
-    handleFilterReleaseGroup,
-    handleIndexerClick,
-    handleClearAllFilters,
-    handleCopyLinkClick,
-    handleSaveSearchSubmit,
-  } = useResultsBadgeActions({
+  const badgeActions = useResultsBadgeActions({
     setFilterInput,
     setFacets,
     onToggleIndexerFilter,
@@ -171,6 +151,7 @@ export const ResultsTable = memo(function ResultsTable({
     restoreFocus,
     schedule,
   });
+  const { isMobile, rowDensity, toggleRowDensity } = badgeActions;
 
   const hasPublishDates = useMemo(
     () => results.some((r) => Boolean(r.PublishDate)),
@@ -190,7 +171,7 @@ export const ResultsTable = memo(function ResultsTable({
   );
 
   const showVideoFacetGroups =
-    hasVideoFacets ||
+    filtered.hasVideoFacets ||
     facets.qualities.length > 0 ||
     facets.codecs.length > 0 ||
     facets.sources.length > 0 ||
@@ -205,6 +186,7 @@ export const ResultsTable = memo(function ResultsTable({
     handleToggleSelectAll,
     handleToggleRowSelect,
     handleClearSelection,
+    deselectResults,
   } = useResultsSelection({
     sortedResults,
     searchQuery,
@@ -212,6 +194,20 @@ export const ResultsTable = memo(function ResultsTable({
     restoreFocus,
     filterInputRef,
   });
+
+  const handleBulkSendToClient = useCallback(
+    async (itemsToSend: JackettSearchResult[]) => {
+      if (!onBulkSendToClient) return null;
+      const response = await onBulkSendToClient(itemsToSend);
+      const succeeded = extractSucceededResultKeys(
+        itemsToSend,
+        response ?? null
+      );
+      if (succeeded.size > 0) deselectResults(succeeded);
+      return response ?? null;
+    },
+    [onBulkSendToClient, deselectResults]
+  );
 
   const handleOpenShortcuts = useCallback((restoreEl: HTMLElement | null) => {
     setShortcutsRestoreEl(restoreEl);
@@ -279,15 +275,17 @@ export const ResultsTable = memo(function ResultsTable({
               hasPublishDates={hasPublishDates}
               selectedIndexerFilterCount={selectedIndexerFilters.length}
               hasSaveSearch={Boolean(onSaveSearch)}
-              searchSaved={searchSaved}
+              searchSaved={badgeActions.searchSaved}
               saveSearchBtnRef={saveSearchBtnRef}
               onToggleSaveSearchForm={() => {
-                setSaveSearchName(searchQuery.trim() || "Saved search");
-                setSavingSearch((prev) => !prev);
+                badgeActions.setSaveSearchName(
+                  searchQuery.trim() || "Saved search"
+                );
+                badgeActions.setSavingSearch((prev) => !prev);
               }}
               hasCopySearchLink={Boolean(onCopySearchLink)}
-              linkCopied={linkCopied}
-              onCopySearchLink={handleCopyLinkClick}
+              linkCopied={badgeActions.linkCopied}
+              onCopySearchLink={badgeActions.handleCopyLinkClick}
               shortcutsBtnRef={shortcutsBtnRef}
               onOpenShortcuts={() =>
                 handleOpenShortcuts(shortcutsBtnRef.current)
@@ -299,13 +297,13 @@ export const ResultsTable = memo(function ResultsTable({
               onToggleRowDensity={toggleRowDensity}
             />
 
-            {savingSearch && onSaveSearch && (
+            {badgeActions.savingSearch && onSaveSearch && (
               <SaveSearchForm
-                saveSearchName={saveSearchName}
-                onChangeName={setSaveSearchName}
-                onSubmit={handleSaveSearchSubmit}
+                saveSearchName={badgeActions.saveSearchName}
+                onChangeName={badgeActions.setSaveSearchName}
+                onSubmit={badgeActions.handleSaveSearchSubmit}
                 onCancel={() => {
-                  setSavingSearch(false);
+                  badgeActions.setSavingSearch(false);
                   restoreFocus(() => saveSearchBtnRef.current);
                 }}
               />
@@ -317,20 +315,26 @@ export const ResultsTable = memo(function ResultsTable({
               filterInputRef={filterInputRef}
               isFiltering={isFiltering}
               isAnyFilterActive={isAnyFilterActive}
-              onClearAllFilters={handleClearAllFilters}
+              onClearAllFilters={badgeActions.handleClearAllFilters}
               exclusions={parsedFilter.exclusions}
               facets={facets}
               onFacetsChange={setFacets}
               activeFacetCount={activeFacetCount}
-              facetCounts={facetCounts}
+              facetCounts={filtered.facetCounts}
               showVideoFacetGroups={showVideoFacetGroups}
-              showTvFacets={hasTvResults}
-              availableSeasons={availableSeasons}
-              availableAudio={availableAudio}
-              availableReleaseGroups={availableReleaseGroups}
-              hasTrackerTypes={hasTrackerTypes}
-              hasFreeleech={hasFreeleech}
-              availableYears={availableYears}
+              showTvFacets={filtered.hasTvResults}
+              availableSeasons={filtered.availableSeasons}
+              availableAudio={filtered.availableAudio}
+              availableReleaseGroups={filtered.availableReleaseGroups}
+              hasTrackerTypes={filtered.hasTrackerTypes}
+              hasFreeleech={filtered.hasFreeleech}
+              availableYears={filtered.availableYears}
+              hasClientData={Boolean(
+                (liveStatusByHash && liveStatusByHash.size > 0) ||
+                (sentKeys && sentKeys.size > 0)
+              )}
+              hiddenInResultsCount={filtered.hiddenInResultsCount}
+              onRestoreHidden={onRestoreHidden}
             />
           </div>
         </CardHeader>
@@ -344,6 +348,10 @@ export const ResultsTable = memo(function ResultsTable({
               sortField={sortField}
               sortDirection={sortDirection}
               onSortSelect={handleSortSelect}
+              qualityPreset={qualityPreset}
+              onQualityPresetChange={onQualityPresetChange}
+              rowDensity={rowDensity}
+              onToggleRowDensity={toggleRowDensity}
             />
           )}
 
@@ -365,7 +373,7 @@ export const ResultsTable = memo(function ResultsTable({
                 onClearIndexerFilters();
                 restoreFocus(() => filterInputRef.current);
               }}
-              onClearAllFilters={handleClearAllFilters}
+              onClearAllFilters={badgeActions.handleClearAllFilters}
             />
           ) : (
             <ResultsVirtuosoView
@@ -396,9 +404,10 @@ export const ResultsTable = memo(function ResultsTable({
               liveStatusByHash={liveStatusByHash}
               liveBadgeByHash={liveBadgeByHash}
               rowDensity={rowDensity}
-              onBadgeClick={handleBadgeClick}
-              onReleaseGroupClick={handleReleaseGroupClick}
-              onIndexerClick={handleIndexerClick}
+              onBadgeClick={badgeActions.handleBadgeClick}
+              onReleaseGroupClick={badgeActions.handleReleaseGroupClick}
+              onIndexerClick={badgeActions.handleIndexerClick}
+              onHideResult={onHideResult}
               tableVirtuosoRef={tableVirtuosoRef}
             />
           )}
@@ -408,11 +417,14 @@ export const ResultsTable = memo(function ResultsTable({
             batchSending={batchSending}
             activeClientName={activeClientName}
             compareBtnRef={compareBtnRef}
-            onBulkSendToClient={onBulkSendToClient}
+            onBulkSendToClient={
+              onBulkSendToClient ? handleBulkSendToClient : undefined
+            }
             onOpenCompare={() => setShowCompareModal(true)}
             onBulkCopyMagnets={onBulkCopyMagnets}
             onExportMagnetsTxt={onExportMagnetsTxt}
             onSaveMany={onSaveMany}
+            onHideMany={onHideMany}
             onClearSelection={handleClearSelection}
             announcePolite={announcePolite}
           />
@@ -443,7 +455,7 @@ export const ResultsTable = memo(function ResultsTable({
         sentKeys={sentKeys}
         liveStatusByHash={liveStatusByHash}
         onPivotMediaSearch={onPivotMediaSearch}
-        onFilterReleaseGroup={handleFilterReleaseGroup}
+        onFilterReleaseGroup={badgeActions.handleFilterReleaseGroup}
       />
     </section>
   );

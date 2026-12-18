@@ -4,12 +4,14 @@ import {
   Bookmark,
   Copy,
   Download,
+  EyeOff,
   HardDriveDownload,
   Loader2,
   Scale,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import type { DownloadSendResponse } from "@/lib/api";
 import type { JackettSearchResult } from "@/types/search";
 
 interface BulkActionBarProps {
@@ -17,11 +19,16 @@ interface BulkActionBarProps {
   batchSending: boolean;
   activeClientName?: string | undefined;
   compareBtnRef: RefObject<HTMLButtonElement | null>;
-  onBulkSendToClient?: ((results: JackettSearchResult[]) => void) | undefined;
+  onBulkSendToClient?:
+    | ((
+        results: JackettSearchResult[]
+      ) => Promise<DownloadSendResponse | null> | void)
+    | undefined;
   onOpenCompare: () => void;
   onBulkCopyMagnets?: ((results: JackettSearchResult[]) => void) | undefined;
   onExportMagnetsTxt?: ((results: JackettSearchResult[]) => void) | undefined;
   onSaveMany?: ((results: JackettSearchResult[]) => number) | undefined;
+  onHideMany?: ((results: JackettSearchResult[]) => void) | undefined;
   onClearSelection: () => void;
   announcePolite: (message: string) => void;
 }
@@ -36,6 +43,7 @@ export function BulkActionBar({
   onBulkCopyMagnets,
   onExportMagnetsTxt,
   onSaveMany,
+  onHideMany,
   onClearSelection,
   announcePolite,
 }: BulkActionBarProps) {
@@ -145,6 +153,21 @@ export function BulkActionBar({
           >
             <Bookmark className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
             Save selected
+          </Button>
+        )}
+        {onHideMany && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full h-8 px-3.5 text-xs font-semibold"
+            onClick={() => {
+              onHideMany(selectedVisibleResults);
+              onClearSelection();
+            }}
+          >
+            <EyeOff className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+            Hide selected
           </Button>
         )}
         <Button

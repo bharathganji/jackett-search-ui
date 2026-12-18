@@ -4,6 +4,7 @@ import {
   Bookmark,
   Check,
   ExternalLink,
+  EyeOff,
   HardDriveDownload,
   Loader2,
   Magnet,
@@ -57,6 +58,7 @@ interface ResultsMobileCardProps {
   onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
   onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
   onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
+  onHideResult?: ((result: JackettSearchResult) => void) | undefined;
 }
 
 export const ResultsMobileCard = memo(function ResultsMobileCard({
@@ -81,6 +83,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
   onBadgeClick,
   onReleaseGroupClick,
   onIndexerClick,
+  onHideResult,
 }: ResultsMobileCardProps) {
   const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
@@ -428,6 +431,19 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
           >
             <DownloadLinkIcon link={result.Link} />
             <span className="ml-1.5">Download</span>
+          </Button>
+        )}
+        {onHideResult && (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={`Hide ${result.Title}`}
+            title="Hide this release"
+            onClick={() => onHideResult(result)}
+            className="min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 border-border/70 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+          >
+            <EyeOff className="h-4 w-4" aria-hidden="true" />
           </Button>
         )}
       </div>

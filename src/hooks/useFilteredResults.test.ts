@@ -292,14 +292,22 @@ describe("useFilteredResults", () => {
         };
         let count = 0;
         for (const item of base) {
-          if (
-            candidateFacets.freeleechOnly &&
-            selectedIndexerFilters.length > 0
-          ) {
+          const hasMirrorFilter =
+            candidateFacets.freeleechOnly ||
+            candidateFacets.hideDead ||
+            candidateFacets.minSeeders !== null ||
+            (candidateFacets.trackerType !== null &&
+              candidateFacets.trackerType !== undefined);
+          if (hasMirrorFilter) {
             const promoted = searchUtils.promoteMatchingMirror(
               item,
               selectedIndexerFilters,
-              true
+              candidateFacets.freeleechOnly,
+              {
+                hideDead: candidateFacets.hideDead,
+                minSeeders: candidateFacets.minSeeders,
+                trackerType: candidateFacets.trackerType ?? null,
+              }
             );
             if (!promoted) continue;
             if (
@@ -361,6 +369,7 @@ describe("useFilteredResults", () => {
 
       return {
         hideDead: countWith({ hideDead: true }),
+        hideInClient: countWith({ hideInClient: true }),
         minSeeders,
         sizePreset,
         qualities,
@@ -705,5 +714,255 @@ describe("useFilteredResults", () => {
     expect(typeof top.Relevance).toBe("number");
     expect(Number.isFinite(top.Relevance)).toBe(true);
     expect(top.Relevance!).toBeGreaterThan(0);
+  });
+
+  it("promotes matching secondary mirrors for hideDead, minSeeders, and trackerType, and detects hasTrackerTypes across all mirrors", () => {
+    const grouped: JackettSearchResult = {
+      Title: "Blade.Runner.2049.2017.2160p.BluRay.HEVC",
+      Link: "https://tracker-a.example/1.torrent",
+      InfoHash: "bladehash",
+      Seeders: 10,
+      Leechers: 1,
+      Size: 30_000_000_000,
+      IndexerId: "tracker-a",
+      Year: 2017,
+      Details: "",
+      DownloadVolumeFactor: 0,
+      TrackerType: null,
+      mirrors: [
+        {
+          Title: "Blade.Runner.2049.2017.2160p.BluRay.HEVC",
+          Link: "https://tracker-a.example/1.torrent",
+          InfoHash: "bladehash",
+          Seeders: 10,
+          Leechers: 1,
+          Size: 30_000_000_000,
+          IndexerId: "tracker-a",
+          Year: 2017,
+          Details: "",
+          DownloadVolumeFactor: 0,
+        },
+        {
+          Title: "Blade.Runner.2049.2017.2160p.BluRay.HEVC",
+          Link: "https://tracker-b.example/1.torrent",
+          InfoHash: "bladehash",
+          Seeders: 120,
+          Leechers: 5,
+          Size: 30_000_000_000,
+          IndexerId: "tracker-b",
+          Year: 2017,
+          Details: "",
+          DownloadVolumeFactor: 1,
+          TrackerType: "public",
+        },
+      ],
+    };
+
+    const { result: minS } = renderHook(() =>
+      useFilteredResults({
+        results: [grouped],
+        filter: "",
+        searchQuery: "blade runner",
+        selectedIndexerFilters: [],
+        facets: { ...DEFAULT_FACET_FILTERS, minSeeders: 50 },
+        sortField: "Seeders",
+        sortDirection: "desc",
+      })
+    );
+    expect(minS.current.hasTrackerTypes).toBe(true);
+    expect(minS.current.totalResults).toBe(1);
+    expect(minS.current.sortedResults[0]?.IndexerId).toBe("tracker-b");
+
+    const { result: pub } = renderHook(() =>
+      useFilteredResults({
+        results: [grouped],
+        filter: "",
+        searchQuery: "blade runner",
+        selectedIndexerFilters: [],
+        facets: { ...DEFAULT_FACET_FILTERS, trackerType: "public" },
+        sortField: "Seeders",
+        sortDirection: "desc",
+      })
+    );
+    expect(pub.current.totalResults).toBe(1);
+    expect(pub.current.sortedResults[0]?.IndexerId).toBe("tracker-b");
+
+    // Conjunctive conflict: tracker-a is freeleech (10 seeders, no trackerType),
+    // tracker-b is public (120 seeders, non-freeleech) -> neither mirror matches both
+    const { result: conflict } = renderHook(() =>
+      useFilteredResults({
+        results: [grouped],
+        filter: "",
+        searchQuery: "blade runner",
+        selectedIndexerFilters: [],
+        facets: {
+          ...DEFAULT_FACET_FILTERS,
+          freeleechOnly: true,
+          trackerType: "public",
+        },
+        sortField: "Seeders",
+        sortDirection: "desc",
+      })
+    );
+    expect(conflict.current.totalResults).toBe(0);
+    expect(conflict.current.facetCounts.freeleech).toBe(0);
+    expect(conflict.current.facetCounts.trackerType.public).toBe(0);
+  });
+
+  it("matches brute-force facet counts across multi-mirror filter combinations", () => {
+    const corpus: JackettSearchResult[] = [
+      {
+        Title: "Movie.Alpha.2024.2160p.BluRay.HEVC",
+        Link: "https://a/1",
+        InfoHash: "m1",
+        Seeders: 0,
+        Leechers: 0,
+        Size: 15_000_000_000,
+        IndexerId: "priv-fl",
+        Year: 2024,
+        Details: "",
+        DownloadVolumeFactor: 0,
+        TrackerType: "private",
+        mirrors: [
+          {
+            Title: "Movie.Alpha.2024.2160p.BluRay.HEVC",
+            Link: "https://a/1",
+            InfoHash: "m1",
+            Seeders: 0,
+            Leechers: 0,
+            Size: 15_000_000_000,
+            IndexerId: "priv-fl",
+            Year: 2024,
+            Details: "",
+            DownloadVolumeFactor: 0,
+            TrackerType: "private",
+          },
+          {
+            Title: "Movie.Alpha.2024.2160p.BluRay.HEVC",
+            Link: "https://b/1",
+            InfoHash: "m1",
+            Seeders: 80,
+            Leechers: 4,
+            Size: 15_000_000_000,
+            IndexerId: "pub-alive",
+            Year: 2024,
+            Details: "",
+            DownloadVolumeFactor: 1,
+            TrackerType: "public",
+          },
+        ],
+      },
+      {
+        Title: "Movie.Beta.2024.1080p.WEB-DL.x264",
+        Link: "https://a/2",
+        InfoHash: "m2",
+        Seeders: 25,
+        Leechers: 2,
+        Size: 5_000_000_000,
+        IndexerId: "priv-fl",
+        Year: 2024,
+        Details: "",
+        DownloadVolumeFactor: 0,
+        TrackerType: "semi-private",
+        mirrors: [
+          {
+            Title: "Movie.Beta.2024.1080p.WEB-DL.x264",
+            Link: "https://a/2",
+            InfoHash: "m2",
+            Seeders: 25,
+            Leechers: 2,
+            Size: 5_000_000_000,
+            IndexerId: "priv-fl",
+            Year: 2024,
+            Details: "",
+            DownloadVolumeFactor: 0,
+            TrackerType: "semi-private",
+          },
+        ],
+      },
+    ];
+
+    const scenarios: Array<{
+      facets: StructuredFacetFilters;
+      indexers: string[];
+    }> = [
+      { facets: DEFAULT_FACET_FILTERS, indexers: [] },
+      { facets: { ...DEFAULT_FACET_FILTERS, hideDead: true }, indexers: [] },
+      {
+        facets: { ...DEFAULT_FACET_FILTERS, minSeeders: 50 },
+        indexers: [],
+      },
+      {
+        facets: { ...DEFAULT_FACET_FILTERS, freeleechOnly: true },
+        indexers: [],
+      },
+      {
+        facets: {
+          ...DEFAULT_FACET_FILTERS,
+          trackerType: "private",
+          hideDead: true,
+        },
+        indexers: [],
+      },
+      {
+        facets: { ...DEFAULT_FACET_FILTERS, qualities: ["2160p"] },
+        indexers: ["pub-alive"],
+      },
+    ];
+
+    const countMatching = (
+      f: StructuredFacetFilters,
+      idx: string[]
+    ): number => {
+      const { result } = renderHook(() =>
+        useFilteredResults({
+          results: corpus,
+          filter: "",
+          searchQuery: "movie",
+          selectedIndexerFilters: idx,
+          facets: f,
+          sortField: "Seeders",
+          sortDirection: "desc",
+        })
+      );
+      return result.current.totalResults;
+    };
+
+    for (const { facets, indexers } of scenarios) {
+      const { result } = renderHook(() =>
+        useFilteredResults({
+          results: corpus,
+          filter: "",
+          searchQuery: "movie",
+          selectedIndexerFilters: indexers,
+          facets,
+          sortField: "Seeders",
+          sortDirection: "desc",
+        })
+      );
+      const fc = result.current.facetCounts;
+      expect(fc.hideDead).toBe(
+        countMatching({ ...facets, hideDead: true }, indexers)
+      );
+      expect(fc.freeleech).toBe(
+        countMatching({ ...facets, freeleechOnly: true }, indexers)
+      );
+      expect(fc.trackerType.public).toBe(
+        countMatching({ ...facets, trackerType: "public" }, indexers)
+      );
+      expect(fc.trackerType.private).toBe(
+        countMatching({ ...facets, trackerType: "private" }, indexers)
+      );
+      for (const preset of MIN_SEEDER_FACET_OPTIONS) {
+        expect(fc.minSeeders[preset]).toBe(
+          countMatching({ ...facets, minSeeders: preset }, indexers)
+        );
+      }
+      for (const q of QUALITY_FACET_OPTIONS) {
+        expect(fc.qualities[q]).toBe(
+          countMatching({ ...facets, qualities: [q] }, indexers)
+        );
+      }
+    }
   });
 });

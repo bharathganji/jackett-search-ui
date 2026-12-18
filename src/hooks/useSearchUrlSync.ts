@@ -1,6 +1,7 @@
 import { type MutableRefObject, useCallback, useEffect } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
+import { hasActiveStructuredParams } from "@/lib/structuredSearchDisplay";
 import {
   DEFAULT_QUALITY_PRESET,
   type JackettSearchResult,
@@ -12,6 +13,7 @@ import {
 } from "@/types/search";
 
 import type { IndexerSelectionState } from "../types/indexer";
+import type { RecentSearchMeta } from "./useRecentSearches";
 import {
   type SortDirection,
   type SortField,
@@ -38,10 +40,7 @@ interface UseSearchUrlSyncProps {
   initialMountRanRef: MutableRefObject<boolean>;
   searchFormRef: MutableRefObject<SearchFormHandle | null>;
   persistedIndexerSelection: IndexerSelectionState;
-  addToRecentSearches: (
-    query: string,
-    meta?: { categories?: number[]; indexers?: string[] }
-  ) => void;
+  addToRecentSearches: (query: string, meta?: RecentSearchMeta) => void;
   fetchDataJackett: (
     query: string,
     options?: {
@@ -185,9 +184,21 @@ export function useSearchUrlSync({
       initialUrlState.structured
     );
     if (initialUrlState.q.trim() || hasStructuredMediaId(initialStructured)) {
-      if (initialUrlState.q.trim()) {
-        addToRecentSearches(initialUrlState.q.trim());
-      }
+      const targetIndexers =
+        initialUrlState.indexers.length > 0
+          ? initialUrlState.indexers
+          : persistedIndexerSelection.searchMode === "selected"
+            ? persistedIndexerSelection.selectedIndexers
+            : [];
+      addToRecentSearches(initialUrlState.q.trim(), {
+        ...(initialUrlState.categories.length > 0
+          ? { categories: initialUrlState.categories }
+          : {}),
+        ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
+        ...(hasActiveStructuredParams(initialStructured)
+          ? { structured: initialStructured }
+          : {}),
+      });
       fetchDataJackett(initialUrlState.q.trim(), {
         categories: initialUrlState.categories,
         structured: initialStructured,

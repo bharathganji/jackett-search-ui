@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import type { DownloadTorrentItem } from "@/lib/api";
 import {
   DEFAULT_FACET_FILTERS,
   DEFAULT_QUALITY_PRESET,
@@ -22,7 +23,10 @@ import {
   TV_PACK_MODE_OPTIONS,
   computeFacetCounts,
 } from "../lib/facetCounts";
+import type { FacetMatchContext } from "../lib/facetMatching";
+import { normalizeMirrorTrackerType } from "../lib/mirrorGrouping";
 import { sortByQualityPreset } from "../lib/qualityProfiles";
+import { getResultKey } from "../lib/resultNormalizer";
 import {
   advancedFuzzySearch,
   compareSearchResults,
@@ -61,6 +65,9 @@ interface UseFilteredResultsProps {
   sortDirection: "asc" | "desc";
   facets?: StructuredFacetFilters;
   qualityPreset?: QualityPresetId;
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  sentKeys?: ReadonlySet<string> | undefined;
+  hiddenKeys?: ReadonlySet<string> | undefined;
 }
 
 export function useFilteredResults({
@@ -72,7 +79,28 @@ export function useFilteredResults({
   sortDirection,
   facets = DEFAULT_FACET_FILTERS,
   qualityPreset = DEFAULT_QUALITY_PRESET,
+  liveStatusByHash,
+  sentKeys,
+  hiddenKeys,
 }: UseFilteredResultsProps) {
+  const { visibleResults, hiddenInResultsCount } = useMemo(() => {
+    if (!hiddenKeys || hiddenKeys.size === 0) {
+      return { visibleResults: results, hiddenInResultsCount: 0 };
+    }
+    const visible: JackettSearchResult[] = [];
+    let hiddenCount = 0;
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i];
+      if (!r) continue;
+      if (hiddenKeys.has(getResultKey(r))) {
+        hiddenCount++;
+      } else {
+        visible.push(r);
+      }
+    }
+    return { visibleResults: visible, hiddenInResultsCount: hiddenCount };
+  }, [results, hiddenKeys]);
+
   const {
     availableYears,
     hasFreeleech,
@@ -92,14 +120,18 @@ export function useFilteredResults({
     let tvLike = false;
     let trackerTypes = false;
 
-    for (const r of results) {
+    for (const r of visibleResults) {
       const y = getEffectiveResultYear(r);
       if (y !== null) years.add(y);
-      if (
-        !freeleech &&
-        getResultMirrors(r).some((m) => m.DownloadVolumeFactor === 0)
-      ) {
+      const mirrors = getResultMirrors(r);
+      if (!freeleech && mirrors.some((m) => m.DownloadVolumeFactor === 0)) {
         freeleech = true;
+      }
+      if (
+        !trackerTypes &&
+        mirrors.some((m) => normalizeMirrorTrackerType(m.TrackerType) !== null)
+      ) {
+        trackerTypes = true;
       }
       if (!videoLike && isVideoLikeResult(r)) {
         videoLike = true;
@@ -125,9 +157,6 @@ export function useFilteredResults({
           });
         }
       }
-      if (!trackerTypes && meta.trackerType !== null) {
-        trackerTypes = true;
-      }
     }
 
     const sortedGroups = Array.from(groupCounts.values())
@@ -145,13 +174,18 @@ export function useFilteredResults({
       availableReleaseGroups: sortedGroups,
       hasTrackerTypes: trackerTypes,
     };
-  }, [results]);
+  }, [visibleResults]);
+
+  const facetContext = useMemo<FacetMatchContext | undefined>(() => {
+    if (!liveStatusByHash && !sentKeys) return undefined;
+    return { liveStatusByHash, sentKeys };
+  }, [liveStatusByHash, sentKeys]);
 
   // Base set after indexer mirror promotion & text/fuzzy filter (before structured facets).
   // Runs advancedFuzzySearch once for both empty and non-empty filters so Relevance scores
   // are computed once and Fuse.js singleton cache is never thrashed by facet filtering.
   const baseForFacets = useMemo(() => {
-    let processed = results;
+    let processed = visibleResults;
 
     if (selectedIndexerFilters.length > 0) {
       const indexerSet = new Set(selectedIndexerFilters);
@@ -168,12 +202,19 @@ export function useFilteredResults({
     return advancedFuzzySearch(processed, filter, searchQuery, {
       skipSort: true,
     });
-  }, [results, selectedIndexerFilters, filter, searchQuery]);
+  }, [visibleResults, selectedIndexerFilters, filter, searchQuery]);
 
   // Single-pass cross-filtered live counts for all facet groups
   const facetCounts = useMemo<FacetMatchCounts>(
-    () => computeFacetCounts(baseForFacets, facets, selectedIndexerFilters),
-    [baseForFacets, facets, selectedIndexerFilters]
+    () =>
+      computeFacetCounts(
+        baseForFacets,
+        facets,
+        selectedIndexerFilters,
+        Date.now(),
+        facetContext
+      ),
+    [baseForFacets, facets, selectedIndexerFilters, facetContext]
   );
 
   // Derive filtered results directly from baseForFacets (zero redundant fuzzy search calls)
@@ -186,6 +227,19 @@ export function useFilteredResults({
       selectedIndexerFilters.length > 0
         ? new Set(selectedIndexerFilters)
         : null;
+    const hasMirrorFacetFilter =
+      facets.freeleechOnly ||
+      facets.hideDead ||
+      facets.minSeeders !== null ||
+      (facets.trackerType !== null && facets.trackerType !== undefined);
+    const mirrorExtra = hasMirrorFacetFilter
+      ? {
+          hideDead: facets.hideDead,
+          minSeeders: facets.minSeeders,
+          trackerType: facets.trackerType ?? null,
+        }
+      : undefined;
+    const nowMs = Date.now();
     const filtered: JackettSearchResult[] = [];
 
     for (let i = 0; i < baseForFacets.length; i++) {
@@ -193,11 +247,12 @@ export function useFilteredResults({
       if (!item) continue;
 
       let candidate = item;
-      if (facets.freeleechOnly) {
+      if (hasMirrorFacetFilter) {
         const promoted = promoteMatchingMirror(
           item,
           indexerSet ?? selectedIndexerFilters,
-          true
+          facets.freeleechOnly,
+          mirrorExtra
         );
         if (!promoted) continue;
         if (promoted !== item && item.Relevance !== undefined) {
@@ -213,13 +268,13 @@ export function useFilteredResults({
         }
       }
 
-      if (matchesStructuredFacets(candidate, facets)) {
+      if (matchesStructuredFacets(candidate, facets, nowMs, facetContext)) {
         filtered.push(candidate);
       }
     }
 
     return filtered;
-  }, [baseForFacets, selectedIndexerFilters, facets]);
+  }, [baseForFacets, selectedIndexerFilters, facets, facetContext]);
 
   // Decoupled sorting using O(N) quality preset sorting or safe multi-type comparator
   const sortedResults = useMemo(() => {
@@ -234,6 +289,7 @@ export function useFilteredResults({
   return {
     sortedResults,
     totalResults: sortedResults.length,
+    hiddenInResultsCount,
     availableYears,
     hasFreeleech,
     hasVideoFacets,

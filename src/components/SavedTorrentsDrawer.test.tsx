@@ -112,4 +112,54 @@ describe("SavedTorrentsDrawer", () => {
     await user.click(screen.getByRole("button", { name: /clear all/i }));
     expect(onClearAll).toHaveBeenCalledTimes(1);
   });
+
+  it("filters out already-sent items on bulk send and falls back to all when every item is sent", async () => {
+    const user = userEvent.setup();
+    const items = [makeSavedItem(1), makeSavedItem(2)];
+    const onBulkSendToClient = vi.fn();
+
+    const { rerender } = render(
+      <SavedTorrentsDrawer
+        open={true}
+        savedTorrents={items}
+        onClose={vi.fn()}
+        onRemove={vi.fn()}
+        onClearAll={vi.fn()}
+        onCopySingle={vi.fn()}
+        onCopyAllMagnets={vi.fn()}
+        onExportTxt={vi.fn()}
+        onSendToClient={vi.fn()}
+        onBulkSendToClient={onBulkSendToClient}
+        activeClientName="qBittorrent"
+        sentKeys={new Set(["saved-hash-1"])}
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /send all to qBittorrent/i })
+    );
+    expect(onBulkSendToClient).toHaveBeenLastCalledWith([items[1]]);
+
+    // When all items are already sent, falls back to sending all items
+    rerender(
+      <SavedTorrentsDrawer
+        open={true}
+        savedTorrents={items}
+        onClose={vi.fn()}
+        onRemove={vi.fn()}
+        onClearAll={vi.fn()}
+        onCopySingle={vi.fn()}
+        onCopyAllMagnets={vi.fn()}
+        onExportTxt={vi.fn()}
+        onSendToClient={vi.fn()}
+        onBulkSendToClient={onBulkSendToClient}
+        activeClientName="qBittorrent"
+        sentKeys={new Set(["saved-hash-1", "saved-hash-2"])}
+      />
+    );
+    await user.click(
+      screen.getByRole("button", { name: /send all to qBittorrent/i })
+    );
+    expect(onBulkSendToClient).toHaveBeenLastCalledWith(items);
+  });
 });

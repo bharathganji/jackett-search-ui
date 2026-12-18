@@ -168,8 +168,11 @@ export function isStructuredSearchSubmittable(
 
 export interface StructuredFacetFilters {
   hideDead: boolean;
+  hideInClient?: boolean | undefined;
   minSeeders: number | null;
   sizePreset: SizePreset | null;
+  minGB?: number | null | undefined;
+  maxGB?: number | null | undefined;
   qualities: string[];
   codecs: string[];
   sources: string[];
@@ -186,8 +189,11 @@ export interface StructuredFacetFilters {
 
 export const DEFAULT_FACET_FILTERS: StructuredFacetFilters = {
   hideDead: false,
+  hideInClient: false,
   minSeeders: null,
   sizePreset: null,
+  minGB: null,
+  maxGB: null,
   qualities: [],
   codecs: [],
   sources: [],

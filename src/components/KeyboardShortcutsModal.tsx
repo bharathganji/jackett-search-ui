@@ -1,10 +1,15 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useSyncExternalStore } from "react";
 
 import { Keyboard, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
+import {
+  getToastAutoDismissDisabled,
+  setToastAutoDismissDisabled,
+  subscribeToastAutoDismissDisabled,
+} from "@/lib/toast";
 
 interface KeyboardShortcutsModalProps {
   open: boolean;
@@ -70,8 +75,15 @@ export function KeyboardShortcutsModal({
 }: KeyboardShortcutsModalProps) {
   const titleId = useId();
   const switchLabelId = useId();
+  const autoDismissLabelId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const { announcePolite } = useAnnouncer();
+  const toastAutoDismissDisabled = useSyncExternalStore(
+    subscribeToastAutoDismissDisabled,
+    getToastAutoDismissDisabled,
+    getToastAutoDismissDisabled
+  );
+  const autoDismissEnabled = !toastAutoDismissDisabled;
 
   if (!open) return null;
 
@@ -83,6 +95,16 @@ export function KeyboardShortcutsModal({
       nextEnabled
         ? "Single-key shortcuts enabled"
         : "Single-key shortcuts disabled"
+    );
+  };
+
+  const handleToggleAutoDismiss = () => {
+    const nextDisabled = !toastAutoDismissDisabled;
+    setToastAutoDismissDisabled(nextDisabled);
+    announcePolite(
+      nextDisabled
+        ? "Auto-dismiss notifications disabled"
+        : "Auto-dismiss notifications enabled"
     );
   };
 
@@ -146,6 +168,33 @@ export function KeyboardShortcutsModal({
           </Button>
         </div>
       )}
+
+      <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-border/40 bg-secondary/20">
+        <div className="min-w-0">
+          <p
+            id={autoDismissLabelId}
+            className="text-xs font-semibold text-foreground"
+          >
+            Auto-dismiss notifications
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            Turn off to keep status notifications open until you dismiss them
+            (errors always stay open)
+          </p>
+        </div>
+        <Button
+          type="button"
+          role="switch"
+          aria-checked={autoDismissEnabled}
+          aria-labelledby={autoDismissLabelId}
+          variant={autoDismissEnabled ? "default" : "outline"}
+          size="sm"
+          onClick={handleToggleAutoDismiss}
+          className="h-7 px-3 rounded-full text-xs font-semibold shrink-0"
+        >
+          {autoDismissEnabled ? "On" : "Off"}
+        </Button>
+      </div>
 
       <div className="p-5 max-h-[70vh] overflow-y-auto">
         <ul className="divide-y divide-border/40 text-sm">

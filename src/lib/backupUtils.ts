@@ -1,4 +1,9 @@
 import {
+  type HiddenReleaseEntry,
+  MAX_HIDDEN_RELEASES,
+  normalizeHiddenRelease,
+} from "@/hooks/useHiddenReleases";
+import {
   type IndexerProfile,
   MAX_INDEXER_PROFILES,
   normalizeIndexerProfile,
@@ -25,6 +30,7 @@ export interface JackettBackupPayload {
   savedSearches: SavedSearchRecipe[];
   savedTorrents: SavedTorrent[];
   qualityPreset: QualityPresetId;
+  hiddenReleases?: HiddenReleaseEntry[] | undefined;
 }
 
 export interface ParsedBackupResult {
@@ -45,7 +51,11 @@ export function buildBackupPayload(input: {
   savedSearches: SavedSearchRecipe[];
   savedTorrents: SavedTorrent[];
   qualityPreset: QualityPresetId;
+  hiddenReleases?: HiddenReleaseEntry[] | undefined;
 }): JackettBackupPayload {
+  const hiddenReleases = input.hiddenReleases
+    ? input.hiddenReleases.slice(0, MAX_HIDDEN_RELEASES)
+    : undefined;
   return {
     version: BACKUP_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
@@ -55,6 +65,7 @@ export function buildBackupPayload(input: {
     qualityPreset: isValidQualityPreset(input.qualityPreset)
       ? input.qualityPreset
       : DEFAULT_QUALITY_PRESET,
+    ...(hiddenReleases ? { hiddenReleases } : {}),
   };
 }
 
@@ -155,6 +166,24 @@ export function parseBackupJson(rawText: string): BackupParseOutcome {
       ? record.qualityPreset
       : DEFAULT_QUALITY_PRESET;
 
+  const rawHidden = Array.isArray(record.hiddenReleases)
+    ? record.hiddenReleases
+    : [];
+  const seenHidden = new Set<string>();
+  const hiddenReleases: HiddenReleaseEntry[] = [];
+  for (const item of rawHidden) {
+    const normalized = normalizeHiddenRelease(item);
+    if (!normalized || seenHidden.has(normalized.key)) continue;
+    seenHidden.add(normalized.key);
+    hiddenReleases.push(normalized);
+    if (hiddenReleases.length >= MAX_HIDDEN_RELEASES) break;
+  }
+  if (rawHidden.length > hiddenReleases.length) {
+    warnings.push(
+      `Skipped ${rawHidden.length - hiddenReleases.length} invalid or excess hidden release(s).`
+    );
+  }
+
   return {
     ok: true,
     payload: {
@@ -167,6 +196,7 @@ export function parseBackupJson(rawText: string): BackupParseOutcome {
       savedSearches,
       savedTorrents,
       qualityPreset,
+      hiddenReleases,
     },
     warnings,
   };

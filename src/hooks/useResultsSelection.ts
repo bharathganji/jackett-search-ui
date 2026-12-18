@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-import { getRowId } from "@/lib/searchUtils";
+import { getResultKey, getRowId } from "@/lib/searchUtils";
 import type { JackettSearchResult } from "@/types/search";
 
 interface UseResultsSelectionOptions {
@@ -121,6 +121,32 @@ export function useResultsSelection({
     restoreFocus(() => filterInputRef.current);
   }, [announcePolite, filterInputRef, restoreFocus]);
 
+  const deselectResults = useCallback(
+    (resultKeysToRemove: ReadonlySet<string>) => {
+      if (resultKeysToRemove.size === 0) return;
+      setSelectedKeys((prev) => {
+        if (prev.size === 0) return prev;
+        let changed = false;
+        const next = new Set(prev);
+        for (let i = 0; i < sortedResults.length; i++) {
+          const r = sortedResults[i];
+          const rk = rowKeys[i];
+          if (
+            r &&
+            rk &&
+            next.has(rk) &&
+            resultKeysToRemove.has(getResultKey(r))
+          ) {
+            next.delete(rk);
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    },
+    [sortedResults, rowKeys]
+  );
+
   return {
     rowKeys,
     selectedKeys,
@@ -131,5 +157,6 @@ export function useResultsSelection({
     handleToggleSelectAll,
     handleToggleRowSelect,
     handleClearSelection,
+    deselectResults,
   };
 }
