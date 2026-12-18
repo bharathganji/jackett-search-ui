@@ -16,15 +16,10 @@ describe("TagChipsInput", () => {
     );
 
     const input = screen.getByLabelText("Tags");
-    expect(input.className).toContain("h-8");
+    expect(input.className).toContain("ui-input");
+    expect(input.className).toContain("ui-input-size-sm");
     expect(input.className).toContain("flex-1");
     expect(input.className).toContain("w-auto");
-    expect(input.className).not.toContain("w-full");
-    expect(input.className).toContain("placeholder:text-muted-foreground");
-    expect(input.className).toContain("placeholder:opacity-100");
-    expect(input.className).not.toContain(
-      "placeholder:text-muted-foreground/70"
-    );
     expect(input.getAttribute("list")).toBeTruthy();
   });
 });

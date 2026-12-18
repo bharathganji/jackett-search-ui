@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { cn, getSafeUrl } from "./utils";
 
 describe("cn", () => {
-  it("merges conditional classes and resolves Tailwind conflicts", () => {
+  it("concatenates conditional classes while filtering falsy values", () => {
     const isHidden = false;
-    expect(cn("px-2 py-1", "px-4", isHidden && "hidden", "text-sm")).toBe(
-      "py-1 px-4 text-sm"
+    expect(cn("px-2 py-1", isHidden && "hidden", "text-sm")).toBe(
+      "px-2 py-1 text-sm"
     );
   });
 });

@@ -93,11 +93,17 @@ export function useSearchStream({
   }, []);
 
   const invalidateStream = useCallback(
-    (seedAccumulated?: JackettSearchResult[]) => {
+    (
+      seedOrOptions?: JackettSearchResult[] | { preserveAccumulated?: boolean }
+    ) => {
       searchIdRef.current++;
-      accumulatedResultsRef.current = seedAccumulated
-        ? [...seedAccumulated]
-        : [];
+      if (Array.isArray(seedOrOptions)) {
+        accumulatedResultsRef.current = [...seedOrOptions];
+      } else if (seedOrOptions?.preserveAccumulated) {
+        return;
+      } else {
+        accumulatedResultsRef.current = [];
+      }
     },
     []
   );

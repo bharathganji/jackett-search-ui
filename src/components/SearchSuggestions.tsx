@@ -39,7 +39,10 @@ interface SearchSuggestionsProps {
   onReplayRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
   onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
   savedSearches?: SavedSearchRecipe[];
-  onApplySavedSearch?: (state: UrlSearchState) => void;
+  onApplySavedSearch?: (
+    state: UrlSearchState,
+    recipe?: SavedSearchRecipe
+  ) => void;
   onDeleteSavedSearch?: (id: string) => void;
   className?: string;
 }
@@ -235,7 +238,7 @@ export function SearchSuggestions({
                           savedSearchRefs.current[index] = el;
                         }}
                         type="button"
-                        onClick={() => onApplySavedSearch(recipe.state)}
+                        onClick={() => onApplySavedSearch(recipe.state, recipe)}
                         className="text-left flex-1 min-w-0 space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
                       >
                         <p className="text-sm font-semibold text-foreground truncate">

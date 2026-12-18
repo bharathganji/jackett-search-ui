@@ -1,9 +1,16 @@
+import { useId } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 interface SaveSearchFormProps {
   saveSearchName: string;
   onChangeName: (value: string) => void;
+  saveSearchCollection?: string | undefined;
+  onChangeCollection?: ((value: string) => void) | undefined;
+  saveSearchTags?: string | undefined;
+  onChangeTags?: ((value: string) => void) | undefined;
+  existingCollections?: string[] | undefined;
   onSubmit: () => void;
   onCancel: () => void;
 }
@@ -11,9 +18,16 @@ interface SaveSearchFormProps {
 export function SaveSearchForm({
   saveSearchName,
   onChangeName,
+  saveSearchCollection = "",
+  onChangeCollection,
+  saveSearchTags = "",
+  onChangeTags,
+  existingCollections = [],
   onSubmit,
   onCancel,
 }: SaveSearchFormProps) {
+  const collectionListId = useId();
+
   return (
     <form
       className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2"
@@ -32,6 +46,36 @@ export function SaveSearchForm({
         className="h-8 flex-1 min-w-[160px] text-xs bg-background"
         autoFocus
       />
+      {onChangeCollection && (
+        <>
+          <Input
+            type="text"
+            value={saveSearchCollection}
+            onChange={(e) => onChangeCollection(e.target.value)}
+            list={existingCollections.length > 0 ? collectionListId : undefined}
+            placeholder="Collection (optional)"
+            aria-label="Saved search collection"
+            className="h-8 w-36 sm:w-40 text-xs bg-background"
+          />
+          {existingCollections.length > 0 && (
+            <datalist id={collectionListId}>
+              {existingCollections.map((col) => (
+                <option key={col} value={col} />
+              ))}
+            </datalist>
+          )}
+        </>
+      )}
+      {onChangeTags && (
+        <Input
+          type="text"
+          value={saveSearchTags}
+          onChange={(e) => onChangeTags(e.target.value)}
+          placeholder="Tags (comma-separated)"
+          aria-label="Saved search tags"
+          className="h-8 w-40 sm:w-48 text-xs bg-background"
+        />
+      )}
       <Button
         type="submit"
         size="sm"

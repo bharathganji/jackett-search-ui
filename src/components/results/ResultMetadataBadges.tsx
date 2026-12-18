@@ -1,3 +1,5 @@
+import { Ban } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
 
@@ -8,6 +10,7 @@ interface ResultMetadataBadgesProps {
   liveStatus: LiveStatusBadge | null;
   onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
   onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
+  onBlockReleaseGroup?: ((group: string) => void) | undefined;
 }
 
 export function ResultMetadataBadges({
@@ -17,6 +20,7 @@ export function ResultMetadataBadges({
   liveStatus,
   onBadgeClick,
   onReleaseGroupClick,
+  onBlockReleaseGroup,
 }: ResultMetadataBadgesProps) {
   return (
     <>
@@ -45,24 +49,47 @@ export function ResultMetadataBadges({
           </Badge>
         )
       )}
-      {releaseGroup &&
-        (onReleaseGroupClick ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onReleaseGroupClick(releaseGroup, e.altKey);
-            }}
-            title={`Filter by group ${releaseGroup} · Alt+click to exclude`}
-            className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer"
-          >
-            -{releaseGroup}
-          </button>
-        ) : (
-          <span className="inline-flex items-center rounded-md border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85">
-            -{releaseGroup}
-          </span>
-        ))}
+      {releaseGroup && (
+        <span className="inline-flex items-center">
+          {onReleaseGroupClick ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReleaseGroupClick(releaseGroup, e.altKey);
+              }}
+              title={`Filter by group ${releaseGroup} · Alt+click to exclude`}
+              className={`target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer ${
+                onBlockReleaseGroup ? "rounded-l-md border-r-0" : "rounded-md"
+              }`}
+            >
+              -{releaseGroup}
+            </button>
+          ) : (
+            <span
+              className={`inline-flex items-center border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85 ${
+                onBlockReleaseGroup ? "rounded-l-md border-r-0" : "rounded-md"
+              }`}
+            >
+              -{releaseGroup}
+            </span>
+          )}
+          {onBlockReleaseGroup && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onBlockReleaseGroup(releaseGroup);
+              }}
+              aria-label={`Block group ${releaseGroup} globally`}
+              title={`Block ${releaseGroup} globally`}
+              className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-5 rounded-r-md border border-border/70 bg-secondary/50 px-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors cursor-pointer"
+            >
+              <Ban className="h-2.5 w-2.5" aria-hidden="true" />
+            </button>
+          )}
+        </span>
+      )}
       {isFreeleech && (
         <Badge
           as="span"

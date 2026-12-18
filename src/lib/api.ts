@@ -127,6 +127,14 @@ export async function parseApiError(response: Response): Promise<string> {
 }
 
 export {
+  ApiHttpError,
+  FetchTimeoutError,
+  fetchWithTimeout,
+  isAbortError,
+  type FetchWithTimeoutOptions,
+} from "./fetchWithTimeout";
+
+export {
   buildFileTree,
   inspectTorrent,
   type FileTreeNode,

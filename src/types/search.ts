@@ -42,10 +42,45 @@ export type TvPackMode = "pack" | "episode";
 export type PublishAgePreset = "24h" | "7d" | "30d" | "1y";
 export type TrackerTypeFilter = "public" | "private";
 export type RowDensity = "comfortable" | "compact";
-export type QualityPresetId =
+export type BuiltInQualityPresetId =
   "balanced_1080p" | "4k_hdr" | "small_hevc" | "freeleech_first";
 
-export const DEFAULT_QUALITY_PRESET: QualityPresetId = "balanced_1080p";
+export type QualityPresetId = BuiltInQualityPresetId | (string & {});
+
+export const DEFAULT_QUALITY_PRESET: BuiltInQualityPresetId = "balanced_1080p";
+
+export const BUILT_IN_QUALITY_PRESET_IDS: readonly BuiltInQualityPresetId[] = [
+  "balanced_1080p",
+  "4k_hdr",
+  "small_hevc",
+  "freeleech_first",
+] as const;
+
+export const VALID_QUALITY_PRESETS = new Set<string>(
+  BUILT_IN_QUALITY_PRESET_IDS
+);
+
+export function isBuiltInQualityPreset(
+  value: unknown
+): value is BuiltInQualityPresetId {
+  return typeof value === "string" && VALID_QUALITY_PRESETS.has(value);
+}
+
+export function isCustomQualityProfileId(value: unknown): value is string {
+  return (
+    typeof value === "string" && /^custom-[a-zA-Z0-9_-]{1,64}$/.test(value)
+  );
+}
+
+export function isValidQualityPreset(
+  value: unknown,
+  customIds?: ReadonlySet<string>
+): value is QualityPresetId {
+  if (typeof value !== "string") return false;
+  if (VALID_QUALITY_PRESETS.has(value)) return true;
+  if (customIds && customIds.has(value)) return true;
+  return false;
+}
 
 export type SearchType = "search" | "movie" | "tvsearch";
 export type SearchMode = "search" | "browse";

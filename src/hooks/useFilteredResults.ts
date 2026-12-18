@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 
-import type { DownloadTorrentItem } from "@/lib/api";
 import {
   DEFAULT_FACET_FILTERS,
   DEFAULT_QUALITY_PRESET,
@@ -25,7 +24,10 @@ import {
 } from "../lib/facetCounts";
 import type { FacetMatchContext } from "../lib/facetMatching";
 import { normalizeMirrorTrackerType } from "../lib/mirrorGrouping";
-import { sortByQualityPreset } from "../lib/qualityProfiles";
+import {
+  type QualityProfile,
+  sortByQualityPreset,
+} from "../lib/qualityProfiles";
 import { getResultKey } from "../lib/resultNormalizer";
 import {
   advancedFuzzySearch,
@@ -40,6 +42,7 @@ import {
   promoteMatchingMirror,
   registerRelevanceClone,
 } from "../lib/searchUtils";
+import { type ReleaseRules, isResultBlockedByRules } from "./useReleaseRules";
 import type { SortField } from "./useUrlSearchState";
 
 export {
@@ -65,9 +68,14 @@ interface UseFilteredResultsProps {
   sortDirection: "asc" | "desc";
   facets?: StructuredFacetFilters;
   qualityPreset?: QualityPresetId;
-  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  customQualityProfiles?: readonly QualityProfile[] | undefined;
+  liveInfoHashes?: ReadonlySet<string> | undefined;
   sentKeys?: ReadonlySet<string> | undefined;
   hiddenKeys?: ReadonlySet<string> | undefined;
+  releaseRules?: ReleaseRules | undefined;
+  bypassReleaseRules?: boolean | undefined;
+  newOnly?: boolean | undefined;
+  unseenKeys?: ReadonlySet<string> | undefined;
 }
 
 export function useFilteredResults({
@@ -79,27 +87,51 @@ export function useFilteredResults({
   sortDirection,
   facets = DEFAULT_FACET_FILTERS,
   qualityPreset = DEFAULT_QUALITY_PRESET,
-  liveStatusByHash,
+  customQualityProfiles,
+  liveInfoHashes,
   sentKeys,
   hiddenKeys,
+  releaseRules,
+  bypassReleaseRules = false,
+  newOnly = false,
+  unseenKeys,
 }: UseFilteredResultsProps) {
-  const { visibleResults, hiddenInResultsCount } = useMemo(() => {
-    if (!hiddenKeys || hiddenKeys.size === 0) {
-      return { visibleResults: results, hiddenInResultsCount: 0 };
-    }
-    const visible: JackettSearchResult[] = [];
-    let hiddenCount = 0;
-    for (let i = 0; i < results.length; i++) {
-      const r = results[i];
-      if (!r) continue;
-      if (hiddenKeys.has(getResultKey(r))) {
-        hiddenCount++;
-      } else {
-        visible.push(r);
+  const { visibleResults, hiddenInResultsCount, blockedByRulesCount } =
+    useMemo(() => {
+      const hasHidden = Boolean(hiddenKeys && hiddenKeys.size > 0);
+      const hasRules = Boolean(
+        !bypassReleaseRules &&
+        releaseRules &&
+        (releaseRules.blockedGroups.length > 0 ||
+          releaseRules.blockedKeywords.length > 0)
+      );
+      if (!hasHidden && !hasRules) {
+        return {
+          visibleResults: results,
+          hiddenInResultsCount: 0,
+          blockedByRulesCount: 0,
+        };
       }
-    }
-    return { visibleResults: visible, hiddenInResultsCount: hiddenCount };
-  }, [results, hiddenKeys]);
+      const visible: JackettSearchResult[] = [];
+      let hiddenCount = 0;
+      let blockedCount = 0;
+      for (let i = 0; i < results.length; i++) {
+        const r = results[i];
+        if (!r) continue;
+        if (hasHidden && hiddenKeys!.has(getResultKey(r))) {
+          hiddenCount++;
+        } else if (hasRules && isResultBlockedByRules(r, releaseRules!)) {
+          blockedCount++;
+        } else {
+          visible.push(r);
+        }
+      }
+      return {
+        visibleResults: visible,
+        hiddenInResultsCount: hiddenCount,
+        blockedByRulesCount: blockedCount,
+      };
+    }, [results, hiddenKeys, releaseRules, bypassReleaseRules]);
 
   const {
     availableYears,
@@ -177,9 +209,9 @@ export function useFilteredResults({
   }, [visibleResults]);
 
   const facetContext = useMemo<FacetMatchContext | undefined>(() => {
-    if (!liveStatusByHash && !sentKeys) return undefined;
-    return { liveStatusByHash, sentKeys };
-  }, [liveStatusByHash, sentKeys]);
+    if (!liveInfoHashes && !sentKeys) return undefined;
+    return { liveInfoHashes, sentKeys };
+  }, [liveInfoHashes, sentKeys]);
 
   // Base set after indexer mirror promotion & text/fuzzy filter (before structured facets).
   // Runs advancedFuzzySearch once for both empty and non-empty filters so Relevance scores
@@ -276,20 +308,37 @@ export function useFilteredResults({
     return filtered;
   }, [baseForFacets, selectedIndexerFilters, facets, facetContext]);
 
+  const newFilteredResults = useMemo(() => {
+    if (!newOnly || !unseenKeys) return filteredResults;
+    return filteredResults.filter((item) => unseenKeys.has(getResultKey(item)));
+  }, [filteredResults, newOnly, unseenKeys]);
+
   // Decoupled sorting using O(N) quality preset sorting or safe multi-type comparator
   const sortedResults = useMemo(() => {
     if (sortField === "BestMatch") {
-      return sortByQualityPreset(filteredResults, qualityPreset, sortDirection);
+      return sortByQualityPreset(
+        newFilteredResults,
+        qualityPreset,
+        sortDirection,
+        customQualityProfiles
+      );
     }
-    return [...filteredResults].sort((a, b) =>
+    return [...newFilteredResults].sort((a, b) =>
       compareSearchResults(a, b, sortField, sortDirection)
     );
-  }, [filteredResults, sortField, sortDirection, qualityPreset]);
+  }, [
+    customQualityProfiles,
+    newFilteredResults,
+    sortField,
+    sortDirection,
+    qualityPreset,
+  ]);
 
   return {
     sortedResults,
     totalResults: sortedResults.length,
     hiddenInResultsCount,
+    blockedByRulesCount,
     availableYears,
     hasFreeleech,
     hasVideoFacets,

@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useState } from "react";
 
 import { useLocalStorage } from "@/hooks/usePersistentState";
+import type { SavedSearchMetaInput } from "@/hooks/useSavedSearches";
 import {
   toggleBadgeInFacets,
   toggleExclusionTerm,
@@ -22,7 +23,8 @@ interface UseResultsBadgeActionsOptions {
   onToggleIndexerFilter?: ((indexerId: string) => void) | undefined;
   onClearIndexerFilters: () => void;
   onCopySearchLink?: (() => Promise<boolean>) | undefined;
-  onSaveSearch?: ((name: string) => void) | undefined;
+  onSaveSearch?:
+    ((name: string, meta?: SavedSearchMetaInput) => void) | undefined;
   filterInputRef: RefObject<HTMLInputElement | null>;
   saveSearchBtnRef: RefObject<HTMLButtonElement | null>;
   restoreFocus: (getEl: () => HTMLElement | null) => void;
@@ -51,6 +53,8 @@ export function useResultsBadgeActions({
   const [linkCopied, setLinkCopied] = useState(false);
   const [savingSearch, setSavingSearch] = useState(false);
   const [saveSearchName, setSaveSearchName] = useState("");
+  const [saveSearchCollection, setSaveSearchCollection] = useState("");
+  const [saveSearchTags, setSaveSearchTags] = useState("");
   const [searchSaved, setSearchSaved] = useState(false);
 
   useEffect(() => {
@@ -128,12 +132,38 @@ export function useResultsBadgeActions({
   const handleSaveSearchSubmit = useCallback(() => {
     const trimmed = saveSearchName.trim();
     if (!trimmed || !onSaveSearch) return;
-    onSaveSearch(trimmed);
+    const collection = saveSearchCollection.trim() || undefined;
+    const tags = saveSearchTags
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const meta =
+      collection || tags.length > 0
+        ? {
+            ...(collection ? { collection } : {}),
+            ...(tags.length > 0 ? { tags } : {}),
+          }
+        : undefined;
+    if (meta) {
+      onSaveSearch(trimmed, meta);
+    } else {
+      onSaveSearch(trimmed);
+    }
     setSavingSearch(false);
+    setSaveSearchCollection("");
+    setSaveSearchTags("");
     setSearchSaved(true);
     restoreFocus(() => saveSearchBtnRef.current);
     schedule("saveSearch", () => setSearchSaved(false), 1600);
-  }, [onSaveSearch, restoreFocus, saveSearchBtnRef, saveSearchName, schedule]);
+  }, [
+    onSaveSearch,
+    restoreFocus,
+    saveSearchBtnRef,
+    saveSearchCollection,
+    saveSearchName,
+    saveSearchTags,
+    schedule,
+  ]);
 
   return {
     isMobile,
@@ -144,6 +174,10 @@ export function useResultsBadgeActions({
     setSavingSearch,
     saveSearchName,
     setSaveSearchName,
+    saveSearchCollection,
+    setSaveSearchCollection,
+    saveSearchTags,
+    setSaveSearchTags,
     searchSaved,
     handleBadgeClick,
     handleReleaseGroupClick,

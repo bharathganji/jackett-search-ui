@@ -134,7 +134,7 @@ export function buildFileTree(
     let current = root;
     for (let i = 0; i < parts.length - 1; i++) {
       const segment = parts[i]!;
-      const folderPath = parts.slice(0, i + 1).join("/");
+      const folderPath = current.path ? `${current.path}/${segment}` : segment;
       let childFolder = current.folders.get(segment);
       if (!childFolder) {
         childFolder = {
@@ -161,6 +161,37 @@ export function buildFileTree(
   }
 
   return finalizeFolder(root).children;
+}
+
+export interface FlatFileTreeRow {
+  node: FileTreeNode;
+  depth: number;
+  isCollapsed: boolean;
+}
+
+/**
+ * Flatten a FileTreeNode hierarchy into depth-first visible rows for virtualized rendering,
+ * skipping children of collapsed folders.
+ */
+export function flattenVisibleFileTree(
+  nodes: readonly FileTreeNode[],
+  collapsedPaths: ReadonlySet<string>
+): FlatFileTreeRow[] {
+  const rows: FlatFileTreeRow[] = [];
+
+  const visit = (list: readonly FileTreeNode[], depth: number) => {
+    for (let i = 0; i < list.length; i++) {
+      const node = list[i]!;
+      const isCollapsed = node.isFolder && collapsedPaths.has(node.path);
+      rows.push({ node, depth, isCollapsed });
+      if (node.isFolder && !isCollapsed && node.children.length > 0) {
+        visit(node.children, depth + 1);
+      }
+    }
+  };
+
+  visit(nodes, 0);
+  return rows;
 }
 
 /**

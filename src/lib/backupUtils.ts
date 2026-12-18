@@ -9,6 +9,10 @@ import {
   normalizeIndexerProfile,
 } from "@/hooks/useIndexerProfiles";
 import {
+  type ReleaseRules,
+  normalizeReleaseRules,
+} from "@/hooks/useReleaseRules";
+import {
   MAX_SAVED_SEARCHES,
   type SavedSearchRecipe,
   normalizeSavedSearchRecipe,
@@ -18,8 +22,16 @@ import {
   type SavedTorrent,
   normalizeSavedTorrent,
 } from "@/hooks/useSavedTorrents";
-import { isValidQualityPreset } from "@/lib/qualityProfiles";
-import { DEFAULT_QUALITY_PRESET, type QualityPresetId } from "@/types/search";
+import {
+  MAX_CUSTOM_QUALITY_PROFILES,
+  type QualityProfile,
+  normalizeCustomQualityProfile,
+} from "@/lib/qualityProfiles";
+import {
+  DEFAULT_QUALITY_PRESET,
+  type QualityPresetId,
+  isValidQualityPreset,
+} from "@/types/search";
 
 export const BACKUP_SCHEMA_VERSION = 1;
 
@@ -31,6 +43,8 @@ export interface JackettBackupPayload {
   savedTorrents: SavedTorrent[];
   qualityPreset: QualityPresetId;
   hiddenReleases?: HiddenReleaseEntry[] | undefined;
+  customQualityProfiles?: QualityProfile[] | undefined;
+  releaseRules?: ReleaseRules | undefined;
 }
 
 export interface ParsedBackupResult {
@@ -52,20 +66,37 @@ export function buildBackupPayload(input: {
   savedTorrents: SavedTorrent[];
   qualityPreset: QualityPresetId;
   hiddenReleases?: HiddenReleaseEntry[] | undefined;
+  customQualityProfiles?: QualityProfile[] | undefined;
+  releaseRules?: ReleaseRules | undefined;
 }): JackettBackupPayload {
   const hiddenReleases = input.hiddenReleases
     ? input.hiddenReleases.slice(0, MAX_HIDDEN_RELEASES)
     : undefined;
+  const customQualityProfiles =
+    input.customQualityProfiles && input.customQualityProfiles.length > 0
+      ? input.customQualityProfiles.slice(0, MAX_CUSTOM_QUALITY_PROFILES)
+      : undefined;
+  const customIds = customQualityProfiles
+    ? new Set(customQualityProfiles.map((p) => p.id))
+    : undefined;
+  const releaseRules =
+    input.releaseRules &&
+    (input.releaseRules.blockedGroups.length > 0 ||
+      input.releaseRules.blockedKeywords.length > 0)
+      ? normalizeReleaseRules(input.releaseRules)
+      : undefined;
   return {
     version: BACKUP_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     indexerProfiles: input.indexerProfiles.slice(0, MAX_INDEXER_PROFILES),
     savedSearches: input.savedSearches.slice(0, MAX_SAVED_SEARCHES),
     savedTorrents: input.savedTorrents.slice(0, MAX_SAVED_TORRENTS),
-    qualityPreset: isValidQualityPreset(input.qualityPreset)
+    qualityPreset: isValidQualityPreset(input.qualityPreset, customIds)
       ? input.qualityPreset
       : DEFAULT_QUALITY_PRESET,
     ...(hiddenReleases ? { hiddenReleases } : {}),
+    ...(customQualityProfiles ? { customQualityProfiles } : {}),
+    ...(releaseRules ? { releaseRules } : {}),
   };
 }
 
@@ -160,11 +191,34 @@ export function parseBackupJson(rawText: string): BackupParseOutcome {
     );
   }
 
+  const rawCustomProfiles = Array.isArray(record.customQualityProfiles)
+    ? record.customQualityProfiles
+    : [];
+  const seenCustomProfiles = new Set<string>();
+  const customQualityProfiles: QualityProfile[] = [];
+  for (const item of rawCustomProfiles) {
+    const normalized = normalizeCustomQualityProfile(item);
+    if (!normalized || seenCustomProfiles.has(normalized.id)) continue;
+    seenCustomProfiles.add(normalized.id);
+    customQualityProfiles.push(normalized);
+    if (customQualityProfiles.length >= MAX_CUSTOM_QUALITY_PROFILES) break;
+  }
+  if (rawCustomProfiles.length > customQualityProfiles.length) {
+    warnings.push(
+      `Skipped ${rawCustomProfiles.length - customQualityProfiles.length} invalid or excess custom quality profile(s).`
+    );
+  }
+
   const qualityPreset: QualityPresetId =
     typeof record.qualityPreset === "string" &&
-    isValidQualityPreset(record.qualityPreset)
+    isValidQualityPreset(record.qualityPreset, seenCustomProfiles)
       ? record.qualityPreset
       : DEFAULT_QUALITY_PRESET;
+
+  const releaseRules =
+    record.releaseRules && typeof record.releaseRules === "object"
+      ? normalizeReleaseRules(record.releaseRules)
+      : undefined;
 
   const rawHidden = Array.isArray(record.hiddenReleases)
     ? record.hiddenReleases
@@ -197,6 +251,8 @@ export function parseBackupJson(rawText: string): BackupParseOutcome {
       savedTorrents,
       qualityPreset,
       hiddenReleases,
+      ...(customQualityProfiles.length > 0 ? { customQualityProfiles } : {}),
+      ...(releaseRules ? { releaseRules } : {}),
     },
     warnings,
   };

@@ -1,12 +1,7 @@
-import { useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useState } from "react";
 
 import {
   AlertTriangle,
-  ChevronDown,
-  ChevronRight,
-  File as FileIcon,
-  Folder,
-  FolderOpen,
   Loader2,
   Lock,
   Magnet,
@@ -14,17 +9,24 @@ import {
   Search,
   Unlock,
 } from "lucide-react";
+import { Virtuoso } from "react-virtuoso";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  type FileTreeNode,
+  type FlatFileTreeRow,
   type TorrentInspectResponse,
   buildFileTree,
+  flattenVisibleFileTree,
   formatBytesCompact,
   getFileExtension,
 } from "@/lib/torrentInspectApi";
+
+import { TorrentFileTreeRow } from "./TorrentFileTreeRow";
+
+const ESTIMATED_ROW_HEIGHT_PX = 40;
+const MAX_TREE_VIEWPORT_HEIGHT_PX = 380;
 
 interface TorrentFilesTabProps {
   loading: boolean;
@@ -34,130 +36,6 @@ interface TorrentFilesTabProps {
   fallbackTitle: string;
   fallbackInfoHash: string | null;
   onRetry: () => void;
-}
-
-interface TreeRowProps {
-  node: FileTreeNode;
-  depth: number;
-  maxFileSize: number;
-  collapsedPaths: ReadonlySet<string>;
-  onToggleFolder: (path: string) => void;
-}
-
-function TreeRow({
-  node,
-  depth,
-  maxFileSize,
-  collapsedPaths,
-  onToggleFolder,
-}: TreeRowProps) {
-  const isCollapsed = collapsedPaths.has(node.path);
-  const barPct =
-    maxFileSize > 0
-      ? Math.max(2, Math.min(100, Math.round((node.size / maxFileSize) * 100)))
-      : 0;
-
-  if (node.isFolder) {
-    return (
-      <div>
-        <button
-          type="button"
-          onClick={() => onToggleFolder(node.path)}
-          aria-expanded={!isCollapsed}
-          style={{ paddingLeft: `${depth * 14 + 8}px` }}
-          className="w-full flex items-center gap-1.5 py-1.5 pr-2 rounded-md hover:bg-muted/60 text-left text-xs font-semibold text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          {isCollapsed ? (
-            <ChevronRight
-              className="h-3.5 w-3.5 text-muted-foreground shrink-0"
-              aria-hidden="true"
-            />
-          ) : (
-            <ChevronDown
-              className="h-3.5 w-3.5 text-muted-foreground shrink-0"
-              aria-hidden="true"
-            />
-          )}
-          {isCollapsed ? (
-            <Folder
-              className="h-3.5 w-3.5 text-primary/80 shrink-0"
-              aria-hidden="true"
-            />
-          ) : (
-            <FolderOpen
-              className="h-3.5 w-3.5 text-primary shrink-0"
-              aria-hidden="true"
-            />
-          )}
-          <span className="truncate flex-1" title={node.name}>
-            {node.name}
-          </span>
-          {node.isSuspicious && (
-            <AlertTriangle
-              className="h-3 w-3 text-destructive shrink-0"
-              aria-label="Contains suspicious files"
-            />
-          )}
-          <span className="text-[10px] font-mono text-muted-foreground shrink-0 tabular-nums">
-            {node.fileCount} · {formatBytesCompact(node.size)}
-          </span>
-        </button>
-        {!isCollapsed &&
-          node.children.map((child) => (
-            <TreeRow
-              key={child.path}
-              node={child}
-              depth={depth + 1}
-              maxFileSize={maxFileSize}
-              collapsedPaths={collapsedPaths}
-              onToggleFolder={onToggleFolder}
-            />
-          ))}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={{ paddingLeft: `${depth * 14 + 24}px` }}
-      className={`py-1.5 pr-2 rounded-md text-xs space-y-1 ${
-        node.isSuspicious
-          ? "bg-destructive/10 border border-destructive/30 text-destructive"
-          : "hover:bg-muted/40 text-foreground/90"
-      }`}
-    >
-      <div className="flex items-center gap-1.5">
-        {node.isSuspicious ? (
-          <AlertTriangle
-            className="h-3.5 w-3.5 text-destructive shrink-0"
-            aria-hidden="true"
-          />
-        ) : (
-          <FileIcon
-            className="h-3.5 w-3.5 text-muted-foreground shrink-0"
-            aria-hidden="true"
-          />
-        )}
-        <span
-          className="truncate flex-1 font-mono text-[11px]"
-          title={node.path}
-        >
-          {node.name}
-        </span>
-        <span className="text-[10px] font-mono text-muted-foreground shrink-0 tabular-nums">
-          {formatBytesCompact(node.size)}
-        </span>
-      </div>
-      <div className="h-1 w-full rounded-full bg-secondary overflow-hidden">
-        <div
-          className={`h-full rounded-full ${
-            node.isSuspicious ? "bg-destructive" : "bg-primary/70"
-          }`}
-          style={{ width: `${barPct}%` }}
-        />
-      </div>
-    </div>
-  );
 }
 
 export function TorrentFilesTab({
@@ -170,12 +48,13 @@ export function TorrentFilesTab({
   onRetry,
 }: TorrentFilesTabProps) {
   const [fileFilter, setFileFilter] = useState("");
+  const deferredFileFilter = useDeferredValue(fileFilter);
   const [selectedExt, setSelectedExt] = useState<string | null>(null);
   const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(
     () => new Set()
   );
 
-  const toggleFolder = (path: string) => {
+  const toggleFolder = useCallback((path: string) => {
     setCollapsedPaths((prev) => {
       const next = new Set(prev);
       if (next.has(path)) {
@@ -185,22 +64,27 @@ export function TorrentFilesTab({
       }
       return next;
     });
-  };
+  }, []);
 
   const filteredFiles = useMemo(() => {
     if (!data || data.source !== "torrent") return [];
-    const needle = fileFilter.trim().toLowerCase();
+    const needle = deferredFileFilter.trim().toLowerCase();
     return data.files.filter((file) => {
       const matchesText = !needle || file.path.toLowerCase().includes(needle);
       const matchesExt =
         !selectedExt || getFileExtension(file.path) === selectedExt;
       return matchesText && matchesExt;
     });
-  }, [data, fileFilter, selectedExt]);
+  }, [data, deferredFileFilter, selectedExt]);
 
   const treeNodes = useMemo(
     () => buildFileTree(filteredFiles, data?.suspicious_files ?? []),
     [data?.suspicious_files, filteredFiles]
+  );
+
+  const visibleRows = useMemo<FlatFileTreeRow[]>(
+    () => flattenVisibleFileTree(treeNodes, collapsedPaths),
+    [treeNodes, collapsedPaths]
   );
 
   const maxFileSize = useMemo(() => {
@@ -210,6 +94,19 @@ export function TorrentFilesTab({
     }
     return max;
   }, [filteredFiles]);
+
+  const renderRow = useCallback(
+    (_index: number, row: FlatFileTreeRow) => (
+      <TorrentFileTreeRow
+        node={row.node}
+        depth={row.depth}
+        isCollapsed={row.isCollapsed}
+        maxFileSize={maxFileSize}
+        onToggleFolder={toggleFolder}
+      />
+    ),
+    [maxFileSize, toggleFolder]
+  );
 
   if (!hasTorrentLink) {
     return (
@@ -445,22 +342,28 @@ export function TorrentFilesTab({
       )}
 
       {/* Collapsible file tree */}
-      <div className="rounded-xl border border-border/60 bg-card/40 p-2 space-y-0.5 max-h-[380px] overflow-y-auto">
-        {treeNodes.length === 0 ? (
+      <div className="rounded-xl border border-border/60 bg-card/40 p-2">
+        {visibleRows.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-6">
             No files match your filter.
           </p>
         ) : (
-          treeNodes.map((node) => (
-            <TreeRow
-              key={node.path}
-              node={node}
-              depth={0}
-              maxFileSize={maxFileSize}
-              collapsedPaths={collapsedPaths}
-              onToggleFolder={toggleFolder}
-            />
-          ))
+          <Virtuoso
+            data={visibleRows}
+            initialItemCount={Math.min(visibleRows.length, 20)}
+            overscan={200}
+            computeItemKey={(_index, row) => row.node.path}
+            itemContent={renderRow}
+            style={{
+              height: `${Math.min(
+                MAX_TREE_VIEWPORT_HEIGHT_PX,
+                Math.max(
+                  ESTIMATED_ROW_HEIGHT_PX,
+                  visibleRows.length * ESTIMATED_ROW_HEIGHT_PX
+                )
+              )}px`,
+            }}
+          />
         )}
       </div>
     </div>

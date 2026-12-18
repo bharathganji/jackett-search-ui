@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  type DownloadTorrentActionType,
+  ApiHttpError,
   type DownloadTorrentItem,
   fetchDownloadTorrents,
-  performDownloadTorrentAction,
-  setDownloadSpeedLimit,
 } from "@/lib/api";
 import {
   type DownloadQueueTelemetry,
   EMPTY_DOWNLOAD_TELEMETRY,
   isDownloadingQueueState,
+  stabilizeTelemetry,
   stabilizeTorrentList,
 } from "@/lib/downloadQueueUtils";
 import {
   type LiveStatusBadge,
   computeLiveStatusBadge,
 } from "@/lib/downloadStatus";
-import { toast } from "@/lib/toast";
+
+import type { DownloadClientsStatus } from "./useDownloadClients";
+import { useDownloadQueueActions } from "./useDownloadQueueActions";
 
 const OPEN_POLL_INTERVAL_MS = 4000;
 const CLOSED_POLL_INTERVAL_MS = 30000;
@@ -27,24 +28,24 @@ interface UseDownloadQueueOptions {
   clientId: string;
   hasRemoteClient: boolean;
   isDrawerOpen: boolean;
+  discoveryStatus?: DownloadClientsStatus | undefined;
+  persistedClientId?: string | undefined;
 }
 
 export function useDownloadQueue({
   clientId,
   hasRemoteClient,
   isDrawerOpen,
+  discoveryStatus = "ready",
+  persistedClientId = "",
 }: UseDownloadQueueOptions) {
   const [torrents, setTorrents] = useState<DownloadTorrentItem[]>([]);
   const [telemetry, setTelemetry] = useState<DownloadQueueTelemetry>(
     EMPTY_DOWNLOAD_TELEMETRY
   );
-  const [altSpeedPending, setAltSpeedPending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unreachable, setUnreachable] = useState(false);
-  const [actionPendingHashes, setActionPendingHashes] = useState<Set<string>>(
-    () => new Set()
-  );
 
   const mountedRef = useRef(true);
   const controllerRef = useRef<AbortController | null>(null);
@@ -54,6 +55,13 @@ export function useDownloadQueue({
   const consecutiveFailuresRef = useRef(0);
   const isDrawerOpenRef = useRef(isDrawerOpen);
   isDrawerOpenRef.current = isDrawerOpen;
+  const discoveryStatusRef = useRef<DownloadClientsStatus>(discoveryStatus);
+  discoveryStatusRef.current = discoveryStatus;
+  const authoritativeClientIdRef = useRef(clientId);
+  authoritativeClientIdRef.current = clientId;
+  const hydratedClientIdRef = useRef<string | null>(null);
+  const optimisticInFlightClientIdRef = useRef<string | null>(null);
+  const optimisticAttemptedRef = useRef(false);
 
   const prevLiveInfoHashesRef = useRef<Set<string>>(new Set());
   const prevLiveBadgesRef = useRef<Map<string, LiveStatusBadge>>(new Map());
@@ -79,11 +87,13 @@ export function useDownloadQueue({
   }, []);
 
   const shouldPoll = useCallback(() => {
-    if (!hasRemoteClient || !clientId) return false;
+    if (discoveryStatus !== "ready" || !hasRemoteClient || !clientId) {
+      return false;
+    }
     if (typeof document !== "undefined" && document.hidden) return false;
     if (unreachableRef.current && !isDrawerOpenRef.current) return false;
     return true;
-  }, [clientId, hasRemoteClient]);
+  }, [clientId, discoveryStatus, hasRemoteClient]);
 
   const computeNextDelayMs = useCallback(() => {
     if (!isDrawerOpenRef.current) {
@@ -100,7 +110,13 @@ export function useDownloadQueue({
   }, []);
 
   const fetchQueueRef = useRef<
-    ((options?: { manual?: boolean; force?: boolean }) => Promise<void>) | null
+    | ((options?: {
+        manual?: boolean;
+        force?: boolean;
+        optimistic?: boolean;
+        targetClientId?: string;
+      }) => Promise<void>)
+    | null
   >(null);
 
   const scheduleNextPoll = useCallback(() => {
@@ -116,13 +132,27 @@ export function useDownloadQueue({
   }, [clearScheduledPoll, computeNextDelayMs, shouldPoll]);
 
   const fetchQueue = useCallback(
-    async (options?: { manual?: boolean; force?: boolean }) => {
-      if (!hasRemoteClient || !clientId) {
+    async (options?: {
+      manual?: boolean;
+      force?: boolean;
+      optimistic?: boolean;
+      targetClientId?: string;
+    }) => {
+      const isOptimistic = Boolean(options?.optimistic);
+      const effectiveClientId = isOptimistic
+        ? (options?.targetClientId ?? "")
+        : clientId;
+
+      if (!isOptimistic && (!hasRemoteClient || !effectiveClientId)) {
         clearScheduledPoll();
         setTorrents((prev) => (prev.length === 0 ? prev : []));
+        setTelemetry((prev) =>
+          stabilizeTelemetry(prev, EMPTY_DOWNLOAD_TELEMETRY)
+        );
         setError(null);
         updateUnreachable(false);
         consecutiveFailuresRef.current = 0;
+        hydratedClientIdRef.current = null;
         return;
       }
 
@@ -139,24 +169,47 @@ export function useDownloadQueue({
       const controller = new AbortController();
       controllerRef.current = controller;
       inFlightRef.current = true;
+      if (isOptimistic) {
+        optimisticInFlightClientIdRef.current = effectiveClientId;
+      }
 
       if (options?.manual) {
         setLoading(true);
       }
 
+      let shouldRefetchAuthoritative = false;
+
       try {
         const response = await fetchDownloadTorrents(
-          clientId,
+          effectiveClientId || undefined,
           controller.signal
         );
         if (!mountedRef.current || controller.signal.aborted) return;
+
+        const resolvedClientId = response.client_id || effectiveClientId;
+        if (
+          isOptimistic &&
+          discoveryStatusRef.current === "ready" &&
+          authoritativeClientIdRef.current &&
+          resolvedClientId !== authoritativeClientIdRef.current
+        ) {
+          shouldRefetchAuthoritative = true;
+          return;
+        }
+        if (isOptimistic && discoveryStatusRef.current === "unconfigured") {
+          return;
+        }
+
+        hydratedClientIdRef.current = resolvedClientId || null;
         setTorrents((prev) => stabilizeTorrentList(prev, response.torrents));
-        setTelemetry({
-          freeSpaceBytes: response.free_space_bytes ?? null,
-          downloadSpeed: response.download_speed ?? null,
-          uploadSpeed: response.upload_speed ?? null,
-          altSpeedEnabled: response.alt_speed_enabled ?? null,
-        });
+        setTelemetry((prev) =>
+          stabilizeTelemetry(prev, {
+            freeSpaceBytes: response.free_space_bytes ?? null,
+            downloadSpeed: response.download_speed ?? null,
+            uploadSpeed: response.upload_speed ?? null,
+            altSpeedEnabled: response.alt_speed_enabled ?? null,
+          })
+        );
         setError(null);
         updateUnreachable(false);
         consecutiveFailuresRef.current = 0;
@@ -168,6 +221,16 @@ export function useDownloadQueue({
           return;
         }
         if (!mountedRef.current) return;
+
+        if (
+          isOptimistic &&
+          discoveryStatusRef.current === "loading" &&
+          err instanceof ApiHttpError &&
+          (err.status === 503 || err.status === 400)
+        ) {
+          return;
+        }
+
         consecutiveFailuresRef.current += 1;
         const message =
           err instanceof Error
@@ -179,9 +242,16 @@ export function useDownloadQueue({
         if (controllerRef.current === controller) {
           controllerRef.current = null;
           inFlightRef.current = false;
+          if (isOptimistic) {
+            optimisticInFlightClientIdRef.current = null;
+          }
           if (mountedRef.current) {
             setLoading(false);
-            scheduleNextPoll();
+            if (shouldRefetchAuthoritative) {
+              void fetchQueueRef.current?.({ force: true });
+            } else {
+              scheduleNextPoll();
+            }
           }
         }
       }
@@ -196,30 +266,70 @@ export function useDownloadQueue({
   );
   fetchQueueRef.current = fetchQueue;
 
-  // Reset queue when client changes
+  // Reset queue when switching to a different client (preserving matching optimistic hydration)
   useEffect(() => {
+    if (clientId && hydratedClientIdRef.current === clientId) {
+      return;
+    }
+    if (!clientId && discoveryStatus === "loading") {
+      return;
+    }
+    hydratedClientIdRef.current = null;
     setTorrents((prev) => (prev.length === 0 ? prev : []));
-    setTelemetry(EMPTY_DOWNLOAD_TELEMETRY);
+    setTelemetry((prev) => stabilizeTelemetry(prev, EMPTY_DOWNLOAD_TELEMETRY));
     setError(null);
     updateUnreachable(false);
     consecutiveFailuresRef.current = 0;
-    setActionPendingHashes((prev) => (prev.size === 0 ? prev : new Set()));
-  }, [clientId, updateUnreachable]);
+  }, [clientId, discoveryStatus, updateUnreachable]);
+
+  // Parallel optimistic startup fetch while client discovery is still loading
+  useEffect(() => {
+    if (discoveryStatus !== "loading") return;
+    if (optimisticAttemptedRef.current) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    optimisticAttemptedRef.current = true;
+    void fetchQueueRef.current?.({
+      optimistic: true,
+      targetClientId: persistedClientId,
+    });
+  }, [discoveryStatus, persistedClientId]);
 
   // Initial fetch & sequential post-completion polling loop
   useEffect(() => {
-    if (!hasRemoteClient || !clientId) {
+    if (discoveryStatus === "loading") {
+      return;
+    }
+
+    if (discoveryStatus === "unconfigured" || !hasRemoteClient || !clientId) {
       clearScheduledPoll();
       if (controllerRef.current) {
         controllerRef.current.abort();
         controllerRef.current = null;
         inFlightRef.current = false;
+        optimisticInFlightClientIdRef.current = null;
       }
       return;
     }
 
     if (shouldPoll()) {
-      void fetchQueue({ manual: isDrawerOpen });
+      const hasMatchingHydration = hydratedClientIdRef.current === clientId;
+      const hasCompatibleOptimisticInFlight =
+        inFlightRef.current &&
+        optimisticInFlightClientIdRef.current !== null &&
+        (optimisticInFlightClientIdRef.current === clientId ||
+          optimisticInFlightClientIdRef.current === "");
+
+      if (hasMatchingHydration) {
+        scheduleNextPoll();
+      } else if (!hasCompatibleOptimisticInFlight) {
+        if (inFlightRef.current && controllerRef.current) {
+          controllerRef.current.abort();
+          controllerRef.current = null;
+          inFlightRef.current = false;
+          optimisticInFlightClientIdRef.current = null;
+        }
+        void fetchQueue({ manual: isDrawerOpen });
+      }
     }
 
     const handleVisibilityChange = () => {
@@ -244,14 +354,17 @@ export function useDownloadQueue({
         controllerRef.current.abort();
         controllerRef.current = null;
         inFlightRef.current = false;
+        optimisticInFlightClientIdRef.current = null;
       }
     };
   }, [
     clearScheduledPoll,
     clientId,
+    discoveryStatus,
     fetchQueue,
     hasRemoteClient,
     isDrawerOpen,
+    scheduleNextPoll,
     shouldPoll,
   ]);
 
@@ -317,107 +430,20 @@ export function useDownloadQueue({
     [torrents]
   );
 
-  const performBulkAction = useCallback(
-    async (
-      hashes: string[],
-      action: DownloadTorrentActionType,
-      deleteFiles: boolean = false
-    ): Promise<boolean> => {
-      const cleaned = hashes.map((h) => h.trim()).filter(Boolean);
-      if (!clientId || cleaned.length === 0) return false;
-      const keys = cleaned.map((h) => h.toLowerCase());
-
-      setActionPendingHashes((prev) => {
-        const next = new Set(prev);
-        for (const k of keys) next.add(k);
-        return next;
-      });
-
-      try {
-        await performDownloadTorrentAction({
-          client_id: clientId,
-          hashes: cleaned,
-          action,
-          ...(action === "remove" ? { delete_files: deleteFiles } : {}),
-        });
-
-        const suffix = cleaned.length > 1 ? ` (${cleaned.length})` : "";
-        const verb =
-          action === "pause"
-            ? `Paused${suffix}`
-            : action === "resume"
-              ? `Resumed${suffix}`
-              : action === "recheck"
-                ? `Rechecking${suffix}`
-                : deleteFiles
-                  ? `Removed torrent${cleaned.length > 1 ? "s" : ""} and data${suffix}`
-                  : `Removed torrent${cleaned.length > 1 ? "s" : ""}${suffix}`;
-        toast.success(verb);
-        consecutiveFailuresRef.current = 0;
-        await fetchQueue({ force: true });
-        return true;
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : `Failed to ${action} torrent`;
-        toast.error(message);
-        return false;
-      } finally {
-        if (mountedRef.current) {
-          setActionPendingHashes((prev) => {
-            const next = new Set(prev);
-            for (const k of keys) next.delete(k);
-            return next;
-          });
-        }
-      }
-    },
-    [clientId, fetchQueue]
-  );
-
-  const performAction = useCallback(
-    (
-      infoHash: string,
-      action: DownloadTorrentActionType,
-      deleteFiles: boolean = false
-    ): Promise<boolean> => performBulkAction([infoHash], action, deleteFiles),
-    [performBulkAction]
-  );
-
-  const toggleAltSpeed = useCallback(async (): Promise<boolean> => {
-    if (!clientId || altSpeedPending) return false;
-    setAltSpeedPending(true);
-    try {
-      const targetEnabled =
-        telemetry.altSpeedEnabled === null ? null : !telemetry.altSpeedEnabled;
-      const res = await setDownloadSpeedLimit({
-        client_id: clientId,
-        alt_speed_enabled: targetEnabled,
-      });
-      if (mountedRef.current) {
-        setTelemetry((prev) => ({
-          ...prev,
-          altSpeedEnabled: res.alt_speed_enabled,
-        }));
-      }
-      toast.success(
-        res.alt_speed_enabled
-          ? "Alternative speed limits enabled"
-          : "Alternative speed limits disabled"
-      );
-      return true;
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Failed to toggle alternative speed limits";
-      toast.error(message);
-      return false;
-    } finally {
-      if (mountedRef.current) {
-        setAltSpeedPending(false);
-      }
-    }
-  }, [altSpeedPending, clientId, telemetry.altSpeedEnabled]);
+  const {
+    altSpeedPending,
+    actionPendingHashes,
+    performAction,
+    performBulkAction,
+    toggleAltSpeed,
+  } = useDownloadQueueActions({
+    clientId,
+    telemetry,
+    setTelemetry,
+    mountedRef,
+    consecutiveFailuresRef,
+    fetchQueue,
+  });
 
   const refresh = useCallback(() => {
     updateUnreachable(false);

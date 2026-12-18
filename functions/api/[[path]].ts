@@ -25,6 +25,12 @@ const BASELINE_SECURITY_HEADERS: Record<string, string> = {
   "Referrer-Policy": "no-referrer",
 };
 
+export const NON_SSE_PROXY_TIMEOUT_MS = 35_000;
+
+function isSseSearchPath(upstreamPath: string): boolean {
+  return upstreamPath === "/search" || upstreamPath.startsWith("/search/");
+}
+
 function isAbortError(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -291,11 +297,31 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
     upstreamHeaders.set("Content-Type", contentType);
   }
 
+  const isSseRoute = isSseSearchPath(route.upstreamPath);
+  const proxyController = isSseRoute ? null : new AbortController();
+  let timedOut = false;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  const onClientAbort = () => {
+    proxyController?.abort();
+  };
+
+  if (proxyController) {
+    if (request.signal?.aborted) {
+      return jsonError(499, "Request cancelled");
+    }
+    request.signal?.addEventListener("abort", onClientAbort, { once: true });
+    timeoutId = setTimeout(() => {
+      timedOut = true;
+      proxyController.abort();
+    }, NON_SSE_PROXY_TIMEOUT_MS);
+  }
+
   const init: RequestInit = {
     method,
     headers: upstreamHeaders,
     redirect: "manual",
-    signal: request.signal,
+    signal: proxyController ? proxyController.signal : request.signal,
   };
 
   if (init.method === "POST") {
@@ -306,10 +332,23 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
   try {
     upstreamResponse = await fetch(upstreamUrl.toString(), init);
   } catch (error) {
+    if (timedOut && !request.signal?.aborted) {
+      return jsonError(
+        504,
+        "Gateway timeout: Upstream API took too long to respond"
+      );
+    }
     if (request.signal?.aborted || isAbortError(error)) {
       return jsonError(499, "Request cancelled");
     }
     return jsonError(502, "API proxy could not reach upstream service");
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+    if (proxyController) {
+      request.signal?.removeEventListener("abort", onClientAbort);
+    }
   }
 
   if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {

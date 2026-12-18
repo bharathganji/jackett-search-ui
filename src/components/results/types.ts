@@ -1,6 +1,9 @@
+import type { ReleaseRules } from "@/hooks/useReleaseRules";
+import type { SavedSearchMetaInput } from "@/hooks/useSavedSearches";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import type { DownloadSendResponse, DownloadTorrentItem } from "@/lib/api";
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
+import type { QualityProfile } from "@/lib/qualityProfiles";
 import type {
   JackettSearchResult,
   QualityPresetId,
@@ -23,6 +26,13 @@ export interface ResultsTableProps {
   onSortChange?: (field: SortField, direction: SortDirection) => void;
   qualityPreset?: QualityPresetId | undefined;
   onQualityPresetChange?: ((preset: QualityPresetId) => void) | undefined;
+  qualityProfiles?: readonly QualityProfile[] | undefined;
+  customQualityProfiles?: readonly QualityProfile[] | undefined;
+  onOpenStudio?: ((tab: "profiles" | "rules" | "hidden") => void) | undefined;
+  releaseRules?: ReleaseRules | undefined;
+  bypassReleaseRules?: boolean | undefined;
+  onToggleBypassReleaseRules?: (() => void) | undefined;
+  onBlockReleaseGroup?: ((group: string) => void) | undefined;
   facetFilters?: StructuredFacetFilters;
   onFacetFiltersChange?: (
     updater:
@@ -35,7 +45,12 @@ export interface ResultsTableProps {
   onBulkCopyMagnets?: (results: JackettSearchResult[]) => void;
   onExportMagnetsTxt?: (results: JackettSearchResult[]) => void;
   onCopySearchLink?: () => Promise<boolean>;
-  onSaveSearch?: ((name: string) => void) | undefined;
+  onSaveSearch?:
+    ((name: string, meta?: SavedSearchMetaInput) => void) | undefined;
+  existingSavedCollections?: string[] | undefined;
+  hasSavedSearchBaseline?: boolean | undefined;
+  unseenKeys?: ReadonlySet<string> | undefined;
+  onMarkSavedSearchSeen?: (() => void) | undefined;
   onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
   onBulkSendToClient?:
     | ((

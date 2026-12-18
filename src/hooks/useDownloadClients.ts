@@ -15,6 +15,11 @@ import {
   toDownloadSendItem,
 } from "@/lib/downloadStatus";
 import { getResultKey } from "@/lib/resultNormalizer";
+import {
+  DEFAULT_DOWNLOAD_CLIENT_PREFS,
+  type DownloadClientPrefs,
+  sanitizeDownloadClientPrefs,
+} from "@/lib/storageSanitizers";
 import { toast } from "@/lib/toast";
 import type { JackettSearchResult } from "@/types/search";
 
@@ -26,21 +31,7 @@ const MAX_PERSISTED_SENT_KEYS = 500;
 export type DownloadClientsStatus =
   "loading" | "ready" | "unconfigured" | "error";
 
-interface DownloadClientPrefs {
-  clientId: string;
-  category: string;
-  paused: boolean | null;
-  tags: string[] | null;
-  savePath: string;
-}
-
-const DEFAULT_PREFS: DownloadClientPrefs = {
-  clientId: "",
-  category: "",
-  paused: null,
-  tags: null,
-  savePath: "",
-};
+const DEFAULT_PREFS = DEFAULT_DOWNLOAD_CLIENT_PREFS;
 
 interface UseDownloadClientsOptions {
   liveInfoHashes?: ReadonlySet<string> | undefined;
@@ -67,7 +58,8 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
 
   const [prefs, setPrefs] = useLocalStorage<DownloadClientPrefs>(
     "jackett-download-client-prefs",
-    DEFAULT_PREFS
+    DEFAULT_PREFS,
+    { sanitize: sanitizeDownloadClientPrefs }
   );
 
   const mountedRef = useRef(true);
@@ -470,6 +462,7 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
     error,
     status,
     refreshClients,
+    persistedClientId: prefs.clientId,
     selectedClientId: activeClient?.id ?? "",
     setSelectedClientId,
     category: prefs.category,

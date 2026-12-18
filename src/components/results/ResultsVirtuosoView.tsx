@@ -109,8 +109,10 @@ interface ResultsVirtuosoViewProps {
   rowDensity?: RowDensity | undefined;
   onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
   onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
+  onBlockReleaseGroup?: ((group: string) => void) | undefined;
   onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
   onHideResult?: ((result: JackettSearchResult) => void) | undefined;
+  unseenKeys?: ReadonlySet<string> | undefined;
   tableVirtuosoRef: RefObject<TableVirtuosoHandle | null>;
 }
 
@@ -144,8 +146,10 @@ export function ResultsVirtuosoView({
   rowDensity = "comfortable",
   onBadgeClick,
   onReleaseGroupClick,
+  onBlockReleaseGroup,
   onIndexerClick,
   onHideResult,
+  unseenKeys,
   tableVirtuosoRef,
 }: ResultsVirtuosoViewProps) {
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -240,8 +244,10 @@ export function ResultsVirtuosoView({
           rowDensity={rowDensity}
           onBadgeClick={onBadgeClick}
           onReleaseGroupClick={onReleaseGroupClick}
+          onBlockReleaseGroup={onBlockReleaseGroup}
           onIndexerClick={onIndexerClick}
           onHideResult={onHideResult}
+          isNew={unseenKeys?.has(resultKey) ?? false}
         />
       );
     },
@@ -250,6 +256,7 @@ export function ResultsVirtuosoView({
       copiedAction,
       deferredFilter,
       onBadgeClick,
+      onBlockReleaseGroup,
       onHideResult,
       onIndexerClick,
       onInspectDetails,
@@ -266,6 +273,7 @@ export function ResultsVirtuosoView({
       selectedKeys,
       sendingKeys,
       sentKeys,
+      unseenKeys,
     ]
   );
 
@@ -301,6 +309,7 @@ export function ResultsVirtuosoView({
             onReleaseGroupClick={onReleaseGroupClick}
             onIndexerClick={onIndexerClick}
             onHideResult={onHideResult}
+            isNew={unseenKeys?.has(resultKey) ?? false}
           />
         </div>
       );
@@ -325,6 +334,7 @@ export function ResultsVirtuosoView({
       selectedKeys,
       sendingKeys,
       sentKeys,
+      unseenKeys,
     ]
   );
 

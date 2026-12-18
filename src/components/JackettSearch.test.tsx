@@ -106,6 +106,9 @@ describe("JackettSearch integration", () => {
       if (url.includes("/downloads/clients")) {
         return new Response(JSON.stringify({ clients: [] }), { status: 200 });
       }
+      if (url.includes("/downloads/torrents")) {
+        return new Response(JSON.stringify({ items: [] }), { status: 503 });
+      }
       if (url.includes("/indexers")) {
         return new Response(
           JSON.stringify({
@@ -226,6 +229,9 @@ describe("JackettSearch integration", () => {
       if (url.includes("/downloads/clients")) {
         return new Response(JSON.stringify({ clients: [] }), { status: 200 });
       }
+      if (url.includes("/downloads/torrents")) {
+        return new Response(JSON.stringify({ items: [] }), { status: 503 });
+      }
       if (url.includes("/indexers")) {
         return new Response(
           JSON.stringify({
@@ -261,7 +267,9 @@ describe("JackettSearch integration", () => {
 
     // Open multi-select Torznab category popover and select Movies (2000)
     await user.click(screen.getByRole("button", { name: /categories/i }));
-    await user.click(screen.getByRole("checkbox", { name: /^Movies$/i }));
+    await user.click(
+      await screen.findByRole("checkbox", { name: /^Movies$/i })
+    );
 
     const input = screen.getByPlaceholderText(/search for movies/i);
     await user.type(input, "obscure movie 2099{Enter}");

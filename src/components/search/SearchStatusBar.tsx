@@ -33,15 +33,19 @@ export function SearchStatusBar({
           aria-live="polite"
           className="flex flex-wrap items-center gap-3"
         >
-          {loading && statusSummary.pending > 0 ? (
+          {loading ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
               <Loader2
                 className="h-3.5 w-3.5 animate-spin"
                 aria-hidden="true"
               />
-              {browseLabel
-                ? `Browsing ${browseLabel}: ${statusSummary.pending} in progress`
-                : `Searching: ${statusSummary.pending} in progress`}
+              {statusSummary.pending > 0
+                ? browseLabel
+                  ? `Browsing ${browseLabel}: ${statusSummary.pending} in progress`
+                  : `Searching: ${statusSummary.pending} in progress`
+                : browseLabel
+                  ? `Browsing ${browseLabel}...`
+                  : "Searching..."}
             </span>
           ) : statusSummary.cancelled > 0 ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-muted-foreground">

@@ -139,4 +139,35 @@ describe("useSavedSearches", () => {
     expect(replaceCount).toBe(1);
     expect(result.current.savedSearches).toHaveLength(1);
   });
+
+  it("updates saved search metadata/state and records lastRunAt + capped lastSeenKeys", () => {
+    const { result } = renderHook(() => useSavedSearches());
+    let id = "";
+    act(() => {
+      const saved = result.current.saveSearch("Initial", makeState());
+      id = saved!.id;
+    });
+
+    act(() => {
+      result.current.updateSavedSearch(id, {
+        name: "Renamed",
+        collection: "Movies",
+        tags: ["4k", "hdr"],
+        state: makeState({ q: "dune part two" }),
+      });
+    });
+
+    expect(result.current.savedSearches[0]?.name).toBe("Renamed");
+    expect(result.current.savedSearches[0]?.collection).toBe("Movies");
+    expect(result.current.savedSearches[0]?.tags).toEqual(["4k", "hdr"]);
+    expect(result.current.savedSearches[0]?.state.q).toBe("dune part two");
+
+    const keys = Array.from({ length: 240 }, (_, i) => `k-${i}`);
+    act(() => {
+      result.current.recordSavedSearchRun(id, keys);
+    });
+
+    expect(result.current.savedSearches[0]?.lastRunAt).toBeGreaterThan(0);
+    expect(result.current.savedSearches[0]?.lastSeenKeys).toHaveLength(200);
+  });
 });

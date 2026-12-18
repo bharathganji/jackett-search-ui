@@ -4,32 +4,21 @@ import { describe, expect, it } from "vitest";
 import { Input } from "./input";
 
 describe("Input", () => {
-  it("renders default size with full-opacity placeholder classes", () => {
+  it("renders default size with semantic @layer components classes", () => {
     render(<Input placeholder="Search..." aria-label="Search" />);
     const input = screen.getByLabelText("Search");
-    expect(input.className).toContain("h-9");
-    expect(input.className).toContain("placeholder:text-muted-foreground");
-    expect(input.className).toContain("placeholder:opacity-100");
-    expect(input.className).not.toContain(
-      "placeholder:text-muted-foreground/70"
-    );
+    expect(input.className).toContain("ui-input");
+    expect(input.className).toContain("ui-input-size-default");
   });
 
-  it("renders compact sm size variant with explicit background and full-opacity placeholder", () => {
+  it("renders compact sm size variant with semantic @layer components classes", () => {
     render(<Input size="sm" placeholder="tt0133093" aria-label="IMDb ID" />);
     const input = screen.getByLabelText("IMDb ID");
-    expect(input.className).toContain("h-8");
-    expect(input.className).toContain("rounded-lg");
-    expect(input.className).toContain("bg-background");
-    expect(input.className).toContain("text-xs");
-    expect(input.className).toContain("placeholder:text-muted-foreground");
-    expect(input.className).toContain("placeholder:opacity-100");
-    expect(input.className).not.toContain(
-      "placeholder:text-muted-foreground/70"
-    );
+    expect(input.className).toContain("ui-input");
+    expect(input.className).toContain("ui-input-size-sm");
   });
 
-  it("merges custom className overrides cleanly", () => {
+  it("appends custom utility className overrides after semantic component classes", () => {
     render(
       <Input
         size="sm"
@@ -38,8 +27,8 @@ describe("Input", () => {
       />
     );
     const input = screen.getByLabelText("Custom");
+    expect(input.className).toContain("ui-input");
     expect(input.className).toContain("w-auto");
-    expect(input.className).not.toContain("w-full");
     expect(input.className).toContain("font-mono");
   });
 });

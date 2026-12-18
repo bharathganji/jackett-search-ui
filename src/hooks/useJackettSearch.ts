@@ -3,6 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SearchFormHandle } from "@/components/SearchForm";
 import { shouldFocusSearchOnKeyDown } from "@/lib/searchActionHelpers";
 import {
+  DEFAULT_INDEXER_SELECTION,
+  sanitizeIndexerSelection,
+} from "@/lib/storageSanitizers";
+import {
   formatRecentEntryLabel,
   recentEntryToUrlSearchState,
 } from "@/lib/structuredSearchDisplay";
@@ -88,6 +92,8 @@ export const useJackettSearch = () => {
     clientId: rawDownloadClientsState.selectedClientId,
     hasRemoteClient: rawDownloadClientsState.hasRemoteClient,
     isDrawerOpen: isDownloadsDrawerOpen,
+    discoveryStatus: rawDownloadClientsState.status,
+    persistedClientId: rawDownloadClientsState.persistedClientId,
   });
   queueRefreshRef.current = () => {
     void downloadQueueState.refresh();
@@ -111,7 +117,9 @@ export const useJackettSearch = () => {
 
   const {
     indexers,
+    healthOverrides: indexerHealthOverrides,
     loading: indexersLoading,
+    hasLoaded: indexersLoaded,
     error: indexersError,
     refetch: rawRefetchIndexers,
     updateIndexerFromTest,
@@ -126,10 +134,11 @@ export const useJackettSearch = () => {
   );
 
   const [persistedIndexerSelection, setPersistedIndexerSelection] =
-    useLocalStorage<IndexerSelectionState>("jackett-indexer-selection", {
-      selectedIndexers: [],
-      searchMode: "all",
-    });
+    useLocalStorage<IndexerSelectionState>(
+      "jackett-indexer-selection",
+      DEFAULT_INDEXER_SELECTION,
+      { sanitize: sanitizeIndexerSelection }
+    );
 
   // When a shared URL specifies `indexers=...`, use it as a transient override
   // without overwriting the user's saved localStorage preferences until they change the selector.
@@ -248,6 +257,8 @@ export const useJackettSearch = () => {
     stateRef,
     initialMountRanRef,
     searchFormRef,
+    indexers,
+    indexersLoaded,
     persistedIndexerSelection,
     addToRecentSearches,
     fetchDataJackett,
@@ -418,7 +429,9 @@ export const useJackettSearch = () => {
     selectedCategories,
     setSelectedCategories: handleCategoriesChange,
     indexers,
+    indexerHealthOverrides,
     indexersLoading,
+    indexersLoaded,
     indexersError,
     refetchIndexers,
     updateIndexerFromTest,

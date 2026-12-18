@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import fs from "fs";
 import path from "path";
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { type Plugin, defineConfig, loadEnv } from "vite";
 
 function injectCspApiOrigin(apiUrl: string | undefined): Plugin {
   return {
@@ -19,9 +19,8 @@ function injectCspApiOrigin(apiUrl: string | undefined): Plugin {
       if (!fs.existsSync(headersPath)) return;
 
       const content = fs.readFileSync(headersPath, "utf-8");
-      const updated = content.replace(
-        /(connect-src\s+[^;\n]+)/,
-        (match) => (match.includes(origin) ? match : `${match} ${origin}`)
+      const updated = content.replace(/(connect-src\s+[^;\n]+)/, (match) =>
+        match.includes(origin) ? match : `${match} ${origin}`
       );
 
       if (updated !== content) {
@@ -48,7 +47,6 @@ function getManualChunk(id: string): string | undefined {
 
   if (
     normalized.includes("/node_modules/clsx/") ||
-    normalized.includes("/node_modules/tailwind-merge/") ||
     normalized.includes("/node_modules/class-variance-authority/")
   ) {
     return "utils";

@@ -4,10 +4,14 @@ import {
   AlignJustify,
   BookmarkPlus,
   Check,
+  CheckCheck,
   Keyboard,
   Link2,
   Rows3,
   Search,
+  ShieldAlert,
+  ShieldOff,
+  SlidersHorizontal,
   Sparkles,
   Trophy,
 } from "lucide-react";
@@ -15,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
-import { QUALITY_PRESETS } from "@/lib/qualityProfiles";
+import { QUALITY_PRESETS, type QualityProfile } from "@/lib/qualityProfiles";
 import type { QualityPresetId } from "@/types/search";
 
 interface ResultsToolbarHeaderProps {
@@ -28,6 +32,17 @@ interface ResultsToolbarHeaderProps {
   sortDirection: SortDirection;
   qualityPreset?: QualityPresetId | undefined;
   onQualityPresetChange?: ((preset: QualityPresetId) => void) | undefined;
+  qualityProfiles?: readonly QualityProfile[] | undefined;
+  onOpenStudio?: ((tab: "profiles" | "rules" | "hidden") => void) | undefined;
+  hasActiveReleaseRules?: boolean | undefined;
+  bypassReleaseRules?: boolean | undefined;
+  blockedByRulesCount?: number | undefined;
+  onToggleBypassReleaseRules?: (() => void) | undefined;
+  hasSavedSearchBaseline?: boolean | undefined;
+  unseenCount?: number | undefined;
+  newOnly?: boolean | undefined;
+  onToggleNewOnly?: (() => void) | undefined;
+  onMarkSavedSearchSeen?: (() => void) | undefined;
   rowDensity?: "comfortable" | "compact" | undefined;
   onToggleRowDensity?: (() => void) | undefined;
   hasPublishDates: boolean;
@@ -54,6 +69,17 @@ export function ResultsToolbarHeader({
   sortDirection,
   qualityPreset = "balanced_1080p",
   onQualityPresetChange,
+  qualityProfiles,
+  onOpenStudio,
+  hasActiveReleaseRules = false,
+  bypassReleaseRules = false,
+  blockedByRulesCount = 0,
+  onToggleBypassReleaseRules,
+  hasSavedSearchBaseline = false,
+  unseenCount = 0,
+  newOnly = false,
+  onToggleNewOnly,
+  onMarkSavedSearchSeen,
   rowDensity = "comfortable",
   onToggleRowDensity,
   hasPublishDates,
@@ -115,20 +141,33 @@ export function ResultsToolbarHeader({
               )}
             </button>
             {sortField === "BestMatch" && onQualityPresetChange && (
-              <select
-                aria-label="Quality ranking preset"
-                value={qualityPreset}
-                onChange={(e) =>
-                  onQualityPresetChange(e.target.value as QualityPresetId)
-                }
-                className="h-6 rounded-full border border-primary/40 bg-primary/5 pl-2.5 pr-6 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
-              >
-                {QUALITY_PRESETS.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.label}
-                  </option>
-                ))}
-              </select>
+              <>
+                <select
+                  aria-label="Quality ranking preset"
+                  value={qualityPreset}
+                  onChange={(e) =>
+                    onQualityPresetChange(e.target.value as QualityPresetId)
+                  }
+                  className="h-6 rounded-full border border-primary/40 bg-primary/5 pl-2.5 pr-6 text-[11px] font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
+                >
+                  {(qualityProfiles ?? QUALITY_PRESETS).map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+                {onOpenStudio && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenStudio("profiles")}
+                    title="Customize quality profiles and release rules"
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold border border-border/70 bg-background text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
+                  >
+                    <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+                    <span>Customize</span>
+                  </button>
+                )}
+              </>
             )}
             <button
               type="button"
@@ -196,6 +235,67 @@ export function ResultsToolbarHeader({
             <span className="sr-only lg:not-sr-only lg:inline">Compact</span>{" "}
             <span className="sr-only">row density</span>
           </Button>
+        )}
+
+        {hasSavedSearchBaseline && onToggleNewOnly && (
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              aria-pressed={newOnly}
+              onClick={onToggleNewOnly}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                newOnly
+                  ? "bg-emerald-600 text-white border-emerald-600"
+                  : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20"
+              }`}
+            >
+              <span>New only</span>
+              <span className="font-mono tabular-nums">({unseenCount})</span>
+            </button>
+            {unseenCount > 0 && onMarkSavedSearchSeen && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onMarkSavedSearchSeen}
+                className="h-7 px-2 text-[11px] font-semibold rounded-full gap-1 border-border/70"
+              >
+                <CheckCheck className="h-3 w-3" aria-hidden="true" />
+                <span>Mark seen</span>
+              </Button>
+            )}
+          </div>
+        )}
+
+        {hasActiveReleaseRules && onToggleBypassReleaseRules && (
+          <button
+            type="button"
+            aria-pressed={bypassReleaseRules}
+            onClick={onToggleBypassReleaseRules}
+            title={
+              bypassReleaseRules
+                ? "Global release rules bypassed — click to re-enable"
+                : "Global release rules active — click to bypass temporarily"
+            }
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+              bypassReleaseRules
+                ? "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                : "border-border/70 bg-secondary/40 text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {bypassReleaseRules ? (
+              <ShieldOff className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+            )}
+            <span>
+              {bypassReleaseRules
+                ? "Rules bypassed"
+                : blockedByRulesCount > 0
+                  ? `${blockedByRulesCount} blocked`
+                  : "Rules on"}
+            </span>
+          </button>
         )}
 
         {selectedIndexerFilterCount > 0 && (

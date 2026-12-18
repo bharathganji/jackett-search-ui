@@ -1,0 +1,253 @@
+@layer components {
+  /* Button primitive */
+  .ui-btn {
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .ui-btn svg {
+    pointer-events: none;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+
+  .ui-btn-default {
+    @apply bg-primary text-primary-foreground shadow hover:bg-primary/90;
+  }
+
+  .ui-btn-destructive {
+    @apply bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90;
+  }
+
+  .ui-btn-outline {
+    @apply border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground;
+  }
+
+  .ui-btn-secondary {
+    @apply bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80;
+  }
+
+  .ui-btn-ghost {
+    @apply hover:bg-accent hover:text-accent-foreground;
+  }
+
+  .ui-btn-link {
+    @apply text-primary underline-offset-4 hover:underline;
+  }
+
+  .ui-btn-success {
+    @apply bg-badge-success text-badge-success-foreground shadow-sm hover:bg-badge-success/90;
+  }
+
+  .ui-btn-size-default {
+    @apply h-9 px-4 py-2;
+  }
+
+  .ui-btn-size-sm {
+    @apply h-8 rounded-md px-3 text-xs;
+  }
+
+  .ui-btn-size-lg {
+    @apply h-10 rounded-md px-8;
+  }
+
+  .ui-btn-size-icon {
+    @apply h-9 w-9;
+  }
+
+  .ui-btn-size-min-icon {
+    @apply min-h-6 min-w-6 h-6 w-6 p-0;
+  }
+
+  /* Badge primitive */
+  .ui-badge {
+    @apply inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2;
+  }
+
+  .ui-badge-default {
+    @apply border-transparent bg-primary text-primary-foreground shadow hover:bg-primary/80;
+  }
+
+  .ui-badge-secondary {
+    @apply border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80;
+  }
+
+  .ui-badge-destructive {
+    @apply border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80;
+  }
+
+  .ui-badge-outline {
+    @apply text-foreground;
+  }
+
+  .ui-badge-info {
+    @apply border-badge-info-border bg-badge-info text-badge-info-foreground;
+  }
+
+  .ui-badge-success {
+    @apply border-transparent bg-badge-success text-badge-success-foreground;
+  }
+
+  .ui-badge-success-soft {
+    @apply border-badge-success-soft-border bg-badge-success-soft text-badge-success-soft-foreground;
+  }
+
+  .ui-badge-warning {
+    @apply border-transparent bg-badge-warning text-badge-warning-foreground;
+  }
+
+  .ui-badge-warning-soft {
+    @apply border-badge-warning-soft-border bg-badge-warning-soft text-badge-warning-soft-foreground;
+  }
+
+  /* Input primitive */
+  .ui-input {
+    @apply flex w-full border border-input text-foreground shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground placeholder:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ui-input-size-default {
+    @apply h-9 rounded-md bg-transparent px-3 py-1 text-base md:text-sm;
+  }
+
+  .ui-input-size-sm {
+    @apply h-8 rounded-lg bg-background px-2.5 text-xs;
+  }
+
+  /* Card primitive */
+  .ui-card {
+    @apply rounded-lg border bg-card text-card-foreground shadow;
+  }
+
+  .ui-card-header {
+    @apply flex flex-col space-y-1.5 p-6;
+  }
+
+  .ui-card-title {
+    @apply font-semibold leading-none tracking-tight;
+  }
+
+  .ui-card-description {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .ui-card-content {
+    @apply p-2 pt-0;
+  }
+
+  .ui-card-footer {
+    @apply flex items-center p-6 pt-0;
+  }
+
+  /* Chip primitive */
+  .ui-chip {
+    @apply inline-flex items-center rounded-full border transition-all duration-300;
+  }
+
+  .ui-chip-suggestion {
+    @apply bg-muted/50 hover:bg-muted border-border;
+  }
+
+  .ui-chip-filter {
+    @apply bg-background border-border/40 hover:border-primary/40 hover:bg-primary/5 shadow-sm;
+  }
+
+  .ui-chip-filter-active {
+    @apply bg-primary text-primary-foreground border-primary scale-[1.02] shadow-sm;
+  }
+
+  .ui-chip-filter-success-active {
+    @apply bg-badge-success text-badge-success-foreground border-badge-success shadow-sm;
+  }
+
+  .ui-chip-filter-dimmed {
+    @apply bg-secondary/25 border-border/60 text-muted-foreground hover:border-primary/40 hover:bg-secondary/40;
+  }
+
+  .ui-chip-filter-zero-count {
+    @apply bg-background border-border/50 text-muted-foreground hover:border-primary/40 hover:bg-muted/50;
+  }
+
+  .ui-chip-filter-empty {
+    @apply bg-background/60 border-border/40 text-muted-foreground;
+  }
+
+  .ui-chip-filter-failed {
+    @apply bg-destructive/10 border-destructive/40 text-destructive;
+  }
+
+  .ui-chip-btn {
+    @apply relative inline-flex items-center gap-2 min-h-6 min-w-6 rounded-full text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1;
+  }
+
+  .ui-chip-btn-with-trailing {
+    @apply pl-3.5 pr-1.5 py-1.5;
+  }
+
+  .ui-chip-btn-plain {
+    @apply px-4 py-2;
+  }
+
+  .ui-chip-trailing {
+    @apply inline-flex items-center justify-center min-h-6 min-w-6 h-6 w-6 mr-1 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1;
+  }
+
+  /* Modal & Popover primitives */
+  .ui-modal-container {
+    @apply fixed inset-0 z-50 flex items-center justify-center p-4;
+  }
+
+  .ui-modal-backdrop {
+    @apply fixed inset-0 bg-black/50 backdrop-blur-sm;
+  }
+
+  .ui-modal-panel {
+    @apply relative z-10 focus:outline-none;
+  }
+
+  .ui-popover-dialog {
+    @apply focus:outline-none;
+  }
+
+  /* SearchInput primitive */
+  .ui-search-input-wrap {
+    @apply relative w-full;
+  }
+
+  .ui-search-input-icon {
+    @apply pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors;
+  }
+
+  .ui-search-input-clear {
+    @apply absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 p-0 flex-shrink-0 hover:bg-destructive/10 hover:text-destructive rounded-full transition-colors duration-200;
+  }
+
+  /* SectionHeading primitive */
+  .ui-section-heading {
+    @apply flex items-center gap-3;
+  }
+
+  .ui-section-heading-icon {
+    @apply p-2 bg-muted rounded-lg;
+  }
+
+  .ui-section-heading-title {
+    @apply text-[11px] font-bold tracking-tight text-foreground/80 uppercase;
+  }
+
+  /* SelectionCheckbox primitive */
+  .ui-selection-checkbox-label {
+    @apply inline-flex items-center justify-center select-none rounded;
+  }
+
+  .ui-selection-checkbox-label-desktop {
+    @apply min-h-6 min-w-6;
+  }
+
+  .ui-selection-checkbox-label-mobile {
+    @apply min-h-[44px] min-w-[32px];
+  }
+
+  .ui-selection-checkbox-input {
+    @apply h-4 w-4 rounded border-border accent-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1;
+  }
+}

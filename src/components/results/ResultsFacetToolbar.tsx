@@ -47,6 +47,7 @@ interface ResultsFacetToolbarProps {
   hasClientData?: boolean | undefined;
   hiddenInResultsCount?: number | undefined;
   onRestoreHidden?: (() => void) | undefined;
+  onBlockReleaseGroup?: ((group: string) => void) | undefined;
 }
 
 export function ResultsFacetToolbar({
@@ -72,6 +73,7 @@ export function ResultsFacetToolbar({
   hasClientData = false,
   hiddenInResultsCount = 0,
   onRestoreHidden,
+  onBlockReleaseGroup,
 }: ResultsFacetToolbarProps) {
   const exclusionRemoveRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const { restoreFocus } = useFocusRestoration();
@@ -438,6 +440,7 @@ export function ResultsFacetToolbar({
         availableReleaseGroups={availableReleaseGroups}
         hasTrackerTypes={hasTrackerTypes}
         onAltExclude={handleAltExclude}
+        onBlockReleaseGroup={onBlockReleaseGroup}
       />
     </>
   );

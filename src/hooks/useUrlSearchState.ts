@@ -13,10 +13,10 @@ import {
   type StructuredSearchParams,
   type TrackerTypeFilter,
   type TvPackMode,
+  isCustomQualityProfileId,
+  isValidQualityPreset,
   normalizeStructuredSearchParams,
 } from "@/types/search";
-
-import { isValidQualityPreset } from "../lib/qualityProfiles";
 
 export type SortField = keyof JackettSearchResult | "BestMatch";
 export type SortDirection = "asc" | "desc";
@@ -124,9 +124,10 @@ export function parseUrlSearchState(search: string): UrlSearchState {
     rawDir === "asc" || rawDir === "desc" ? rawDir : DEFAULT_SORT_DIR;
 
   const rawPreset = params.get("qp");
-  const qualityPreset: QualityPresetId = isValidQualityPreset(rawPreset)
-    ? rawPreset
-    : DEFAULT_QUALITY_PRESET;
+  const qualityPreset: QualityPresetId =
+    isValidQualityPreset(rawPreset) || isCustomQualityProfileId(rawPreset)
+      ? rawPreset
+      : DEFAULT_QUALITY_PRESET;
 
   const structured = normalizeStructuredSearchParams({
     searchType:

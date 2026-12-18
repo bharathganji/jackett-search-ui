@@ -1,5 +1,9 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 
+export interface UsePersistentStateOptions<T> {
+  sanitize?: ((raw: unknown) => T) | undefined;
+}
+
 interface StorageStore<T> {
   key: string;
   storage: Storage;
@@ -10,6 +14,7 @@ interface StorageStore<T> {
   listeners: Set<() => void>;
   storageListenerAttached: boolean;
   defaultValue: T;
+  sanitize?: ((raw: unknown) => T) | undefined;
 }
 
 const storesByStorage = new WeakMap<
@@ -84,7 +89,8 @@ function getStoreSnapshot<T>(store: StorageStore<T>, defaultValue: T): T {
   }
 
   try {
-    store.value = JSON.parse(currentRaw) as T;
+    const parsed: unknown = JSON.parse(currentRaw);
+    store.value = store.sanitize ? store.sanitize(parsed) : (parsed as T);
   } catch (error) {
     console.warn(`Error reading ${store.key} from storage:`, error);
     store.value = defaultValue;
@@ -145,15 +151,26 @@ function subscribeToStore<T>(
       }
 
       try {
-        const parsed = JSON.parse(event.newValue) as T;
+        const parsed: unknown = JSON.parse(event.newValue);
+        const sanitized = store.sanitize
+          ? store.sanitize(parsed)
+          : (parsed as T);
         const currentRaw = readRawFromStorage(store.storage, store.key);
         store.raw = currentRaw;
-        store.value = parsed;
+        store.value = sanitized;
         store.hasInMemoryFallback = currentRaw !== event.newValue;
         store.initialized = true;
         notifyStoreListeners(store);
       } catch (error) {
         console.warn(`Error parsing storage sync for ${store.key}:`, error);
+        if (store.sanitize) {
+          const currentRaw = readRawFromStorage(store.storage, store.key);
+          store.raw = currentRaw;
+          store.value = store.defaultValue;
+          store.hasInMemoryFallback = currentRaw !== null;
+          store.initialized = true;
+          notifyStoreListeners(store);
+        }
       }
     };
     window.addEventListener("storage", handleStorageEvent);
@@ -193,13 +210,15 @@ function subscribeToStore<T>(
 export function usePersistentState<T>(
   key: string,
   defaultValue: T,
-  storage: Storage = localStorage
+  storage: Storage = localStorage,
+  options?: UsePersistentStateOptions<T>
 ): [T, (value: T | ((prev: T) => T)) => void] {
   const defaultValueRef = useRef<T>(defaultValue);
   defaultValueRef.current = defaultValue;
 
   const store = getOrCreateStore(storage, key, defaultValue);
   store.defaultValue = defaultValue;
+  store.sanitize = options?.sanitize;
 
   const subscribe = useCallback(
     (onStoreChange: () => void) => subscribeToStore(store, onStoreChange),
@@ -223,6 +242,10 @@ export function usePersistentState<T>(
   return [state, setPersistentState];
 }
 
-export function useLocalStorage<T>(key: string, defaultValue: T) {
-  return usePersistentState(key, defaultValue, localStorage);
+export function useLocalStorage<T>(
+  key: string,
+  defaultValue: T,
+  options?: UsePersistentStateOptions<T>
+) {
+  return usePersistentState(key, defaultValue, localStorage, options);
 }

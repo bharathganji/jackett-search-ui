@@ -1,89 +1,225 @@
-import type { JackettSearchResult, QualityPresetId } from "@/types/search";
+import {
+  DEFAULT_QUALITY_PRESET,
+  type JackettSearchResult,
+  type QualityPresetId,
+  VALID_QUALITY_PRESETS,
+  isValidQualityPreset,
+} from "@/types/search";
 
+import {
+  BUILT_IN_QUALITY_PROFILES,
+  MAX_CUSTOM_QUALITY_PROFILES,
+  QUALITY_PRESETS,
+  type QualityPresetOption,
+  type QualityProfile,
+  type QualityProfileWeights,
+  type QualitySizeBandRule,
+} from "./qualityProfilePresets";
 import { getParsedRelease } from "./releaseParser";
-import { parseSizeBytes } from "./searchUtils";
+import { BYTES_PER_GB, parseSizeBytes } from "./sizeUtils";
 
-export interface QualityPresetOption {
-  id: QualityPresetId;
-  label: string;
-  shortLabel: string;
-  description: string;
-}
+export {
+  BUILT_IN_QUALITY_PROFILES,
+  DEFAULT_QUALITY_PRESET,
+  MAX_CUSTOM_QUALITY_PROFILES,
+  QUALITY_PRESETS,
+  VALID_QUALITY_PRESETS,
+  isValidQualityPreset,
+  type QualityPresetOption,
+  type QualityProfile,
+  type QualityProfileWeights,
+  type QualitySizeBandRule,
+};
 
-export const QUALITY_PRESETS: readonly QualityPresetOption[] = [
-  {
-    id: "balanced_1080p",
-    label: "Balanced 1080p",
-    shortLabel: "Balanced 1080p",
-    description:
-      "Prefers well-seeded 1080p BluRay/WEB-DL releases of moderate size",
-  },
-  {
-    id: "4k_hdr",
-    label: "4K HDR",
-    shortLabel: "4K HDR",
-    description:
-      "Prioritizes 2160p, DV/HDR10+/HDR, REMUX/BluRay, and Atmos/TrueHD",
-  },
-  {
-    id: "small_hevc",
-    label: "Small HEVC",
-    shortLabel: "Small HEVC",
-    description:
-      "Favors compact HEVC/AV1 encodes under 4 GB with healthy seeds",
-  },
-  {
-    id: "freeleech_first",
-    label: "Freeleech First",
-    shortLabel: "Freeleech",
-    description:
-      "Ranks Freeleech and half-leech releases ahead of standard ratio torrents",
-  },
-] as const;
-
-export const DEFAULT_QUALITY_PRESET: QualityPresetId = "balanced_1080p";
-
-export const VALID_QUALITY_PRESETS = new Set<QualityPresetId>(
-  QUALITY_PRESETS.map((p) => p.id)
+const BUILT_IN_PROFILE_MAP = new Map<string, QualityProfile>(
+  BUILT_IN_QUALITY_PROFILES.map((p) => [p.id, p])
 );
 
-export function isValidQualityPreset(value: unknown): value is QualityPresetId {
-  return (
-    typeof value === "string" &&
-    VALID_QUALITY_PRESETS.has(value as QualityPresetId)
-  );
+export function cloneQualityProfileWeights(
+  weights: QualityProfileWeights
+): QualityProfileWeights {
+  return {
+    resolution: { ...weights.resolution },
+    source: { ...weights.source },
+    videoCodec: { ...weights.videoCodec },
+    hdr: { ...weights.hdr },
+    audio: { ...weights.audio },
+    sizeBands: weights.sizeBands.map((b) => ({ ...b })),
+    freeleech: weights.freeleech,
+    halfLeech: weights.halfLeech,
+    uploadMultiplierCap: weights.uploadMultiplierCap,
+    preferredGroups: [...weights.preferredGroups],
+    preferredGroupBonus: weights.preferredGroupBonus,
+    penalizedKeywords: [...weights.penalizedKeywords],
+    penalizedKeywordPenalty: weights.penalizedKeywordPenalty,
+  };
+}
+
+export function resolveQualityProfile(
+  presetOrProfile: QualityPresetId | QualityProfile,
+  customProfiles?: readonly QualityProfile[]
+): QualityProfile {
+  if (typeof presetOrProfile !== "string") {
+    return presetOrProfile;
+  }
+  const builtIn = BUILT_IN_PROFILE_MAP.get(presetOrProfile);
+  if (builtIn) return builtIn;
+  if (customProfiles) {
+    const custom = customProfiles.find((p) => p.id === presetOrProfile);
+    if (custom) return custom;
+  }
+  return BUILT_IN_QUALITY_PROFILES[0]!;
+}
+
+function getSeederScore(seeders: number): number {
+  if (seeders <= 0) return -40;
+  return Math.min(28, Math.log10(seeders + 1) * 12);
+}
+
+function matchesSizeBand(sizeGb: number, band: QualitySizeBandRule): boolean {
+  if (band.minGb !== undefined) {
+    if (band.minExclusive ? sizeGb <= band.minGb : sizeGb < band.minGb) {
+      return false;
+    }
+  }
+  if (band.maxGb !== undefined && sizeGb > band.maxGb) {
+    return false;
+  }
+  return true;
+}
+
+export function scoreResultForQualityProfile(
+  result: JackettSearchResult,
+  profile: QualityProfile
+): number {
+  const w = profile.weights;
+  const parsed = getParsedRelease(result);
+  const seeders = Number(result.Seeders) || 0;
+  const sizeGb = parseSizeBytes(result.Size) / BYTES_PER_GB;
+  const baseRelevance = Math.max(0, result.Relevance ?? 0);
+  const isFreeleech = result.DownloadVolumeFactor === 0;
+  const isHalfLeech =
+    result.DownloadVolumeFactor !== null &&
+    result.DownloadVolumeFactor !== undefined &&
+    result.DownloadVolumeFactor > 0 &&
+    result.DownloadVolumeFactor < 1;
+
+  let score = baseRelevance * 18 + getSeederScore(seeders);
+
+  if (parsed.resolution) {
+    const resKey =
+      parsed.resolution as keyof QualityProfileWeights["resolution"];
+    if (resKey in w.resolution) {
+      score += w.resolution[resKey];
+    }
+  }
+
+  if (parsed.source) {
+    const srcKey = parsed.source as keyof QualityProfileWeights["source"];
+    if (srcKey in w.source) {
+      score += w.source[srcKey];
+    }
+  }
+
+  if (parsed.videoCodec) {
+    const codecKey =
+      parsed.videoCodec as keyof QualityProfileWeights["videoCodec"];
+    if (codecKey in w.videoCodec) {
+      score += w.videoCodec[codecKey];
+    }
+  }
+
+  if (parsed.hdr.includes("DV")) score += w.hdr.DV;
+  else if (parsed.hdr.includes("HDR10+")) score += w.hdr["HDR10+"];
+  else if (parsed.hdr.includes("HDR")) score += w.hdr.HDR;
+
+  if (parsed.audio) {
+    const audioKey = parsed.audio as keyof QualityProfileWeights["audio"];
+    if (audioKey in w.audio) {
+      score += w.audio[audioKey];
+    }
+  }
+
+  for (const band of w.sizeBands) {
+    if (matchesSizeBand(sizeGb, band)) {
+      score += band.weight;
+      break;
+    }
+  }
+
+  if (isFreeleech) score += w.freeleech;
+  else if (isHalfLeech) score += w.halfLeech;
+
+  if (
+    w.uploadMultiplierCap > 0 &&
+    result.UploadVolumeFactor &&
+    result.UploadVolumeFactor > 1
+  ) {
+    score += Math.min(w.uploadMultiplierCap, result.UploadVolumeFactor * 5);
+  }
+
+  if (parsed.releaseGroup && w.preferredGroups.length > 0) {
+    const groupLower = parsed.releaseGroup.toLowerCase();
+    if (w.preferredGroups.some((g) => g.toLowerCase() === groupLower)) {
+      score += w.preferredGroupBonus;
+    }
+  }
+
+  if (w.penalizedKeywords.length > 0) {
+    const titleLower = result.Title.toLowerCase();
+    for (const kw of w.penalizedKeywords) {
+      if (kw && titleLower.includes(kw.toLowerCase())) {
+        score += w.penalizedKeywordPenalty;
+      }
+    }
+  }
+
+  return score;
+}
+
+export function scoreResultForQualityPreset(
+  result: JackettSearchResult,
+  preset: QualityPresetId | QualityProfile,
+  customProfiles?: readonly QualityProfile[]
+): number {
+  const profile = resolveQualityProfile(preset, customProfiles);
+  return scoreResultForQualityProfile(result, profile);
 }
 
 export function compareByQualityPreset(
   a: JackettSearchResult,
   b: JackettSearchResult,
-  preset: QualityPresetId,
-  direction: "asc" | "desc" = "desc"
+  preset: QualityPresetId | QualityProfile,
+  direction: "asc" | "desc" = "desc",
+  customProfiles?: readonly QualityProfile[]
 ): number {
+  const profile = resolveQualityProfile(preset, customProfiles);
   const diff =
-    scoreResultForQualityPreset(b, preset) -
-    scoreResultForQualityPreset(a, preset);
+    scoreResultForQualityProfile(b, profile) -
+    scoreResultForQualityProfile(a, profile);
   if (diff !== 0) return direction === "asc" ? -diff : diff;
   const seedDiff = (Number(b.Seeders) || 0) - (Number(a.Seeders) || 0);
   return direction === "asc" ? -seedDiff : seedDiff;
 }
 
 /**
- * Sorts search results by quality preset in O(N) score evaluations by precomputing
+ * Sorts search results by quality preset/profile in O(N) score evaluations by precomputing
  * each item's score once before running Array.prototype.sort.
  */
 export function sortByQualityPreset(
   results: JackettSearchResult[],
-  preset: QualityPresetId,
-  direction: "asc" | "desc" = "desc"
+  preset: QualityPresetId | QualityProfile,
+  direction: "asc" | "desc" = "desc",
+  customProfiles?: readonly QualityProfile[]
 ): JackettSearchResult[] {
   if (results.length < 2) {
     return [...results];
   }
 
+  const profile = resolveQualityProfile(preset, customProfiles);
   const decorated = results.map((item) => ({
     item,
-    score: scoreResultForQualityPreset(item, preset),
+    score: scoreResultForQualityProfile(item, profile),
     seeders: Number(item.Seeders) || 0,
   }));
 
@@ -97,124 +233,147 @@ export function sortByQualityPreset(
   return decorated.map((entry) => entry.item);
 }
 
-const BYTES_PER_GB = 1024 ** 3;
-
-function getSeederScore(seeders: number): number {
-  if (seeders <= 0) return -40;
-  return Math.min(28, Math.log10(seeders + 1) * 12);
+function clampWeight(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(-100, Math.min(100, Math.round(value)));
 }
 
-/**
- * Computes a deterministic Best Match quality score for a torrent result under the chosen preset.
- */
-export function scoreResultForQualityPreset(
-  result: JackettSearchResult,
-  preset: QualityPresetId
-): number {
-  const parsed = getParsedRelease(result);
-  const seeders = Number(result.Seeders) || 0;
-  const sizeGb = parseSizeBytes(result.Size) / BYTES_PER_GB;
-  const baseRelevance = Math.max(0, result.Relevance ?? 0);
-  const isFreeleech = result.DownloadVolumeFactor === 0;
-  const isHalfLeech =
-    result.DownloadVolumeFactor !== null &&
-    result.DownloadVolumeFactor !== undefined &&
-    result.DownloadVolumeFactor > 0 &&
-    result.DownloadVolumeFactor < 1;
+function sanitizeTermList(raw: unknown, maxItems = 30): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw
+        .filter((v): v is string => typeof v === "string")
+        .map((v) => v.trim().slice(0, 40))
+        .filter(Boolean)
+    )
+  ).slice(0, maxItems);
+}
 
-  // Base text relevance + seed health
-  let score = baseRelevance * 18 + getSeederScore(seeders);
+export function normalizeCustomQualityProfile(
+  raw: unknown
+): QualityProfile | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  const label =
+    typeof record.label === "string" ? record.label.trim().slice(0, 40) : "";
+  if (!id || !label || VALID_QUALITY_PRESETS.has(id)) return null;
 
-  // Penalize CAM/telesync across all presets
-  if (parsed.source === "CAM") {
-    score -= 45;
-  }
+  const base = cloneQualityProfileWeights(
+    BUILT_IN_QUALITY_PROFILES[0]!.weights
+  );
+  const rw =
+    record.weights && typeof record.weights === "object"
+      ? (record.weights as Record<string, unknown>)
+      : {};
+  const res =
+    rw.resolution && typeof rw.resolution === "object"
+      ? (rw.resolution as Record<string, unknown>)
+      : {};
+  const src =
+    rw.source && typeof rw.source === "object"
+      ? (rw.source as Record<string, unknown>)
+      : {};
+  const codec =
+    rw.videoCodec && typeof rw.videoCodec === "object"
+      ? (rw.videoCodec as Record<string, unknown>)
+      : {};
+  const hdr =
+    rw.hdr && typeof rw.hdr === "object"
+      ? (rw.hdr as Record<string, unknown>)
+      : {};
+  const audio =
+    rw.audio && typeof rw.audio === "object"
+      ? (rw.audio as Record<string, unknown>)
+      : {};
 
-  switch (preset) {
-    case "balanced_1080p": {
-      if (parsed.resolution === "1080p") score += 36;
-      else if (parsed.resolution === "2160p") score += 18;
-      else if (parsed.resolution === "720p") score += 12;
-      else if (parsed.resolution === "480p") score -= 8;
+  const sizeBands: QualitySizeBandRule[] = Array.isArray(rw.sizeBands)
+    ? rw.sizeBands
+        .filter((b): b is Record<string, unknown> =>
+          Boolean(b && typeof b === "object")
+        )
+        .slice(0, 6)
+        .map((b) => ({
+          ...(typeof b.minGb === "number" &&
+          Number.isFinite(b.minGb) &&
+          b.minGb >= 0
+            ? { minGb: b.minGb }
+            : {}),
+          ...(b.minExclusive === true ? { minExclusive: true } : {}),
+          ...(typeof b.maxGb === "number" &&
+          Number.isFinite(b.maxGb) &&
+          b.maxGb >= 0
+            ? { maxGb: b.maxGb }
+            : {}),
+          weight: clampWeight(b.weight, 0),
+        }))
+    : base.sizeBands;
 
-      if (parsed.source === "WEB-DL" || parsed.source === "BluRay") score += 16;
-      else if (parsed.source === "WEBRip") score += 10;
-      else if (parsed.source === "REMUX") score += 8;
+  const shortLabel =
+    typeof record.shortLabel === "string" && record.shortLabel.trim()
+      ? record.shortLabel.trim().slice(0, 24)
+      : label.slice(0, 24);
+  const description =
+    typeof record.description === "string"
+      ? record.description.trim().slice(0, 140)
+      : "";
 
-      if (parsed.videoCodec === "x264" || parsed.videoCodec === "HEVC") {
-        score += 8;
-      }
-
-      // Ideal size band: 1.5 GB - 15 GB
-      if (sizeGb >= 1.5 && sizeGb <= 15) score += 10;
-      else if (sizeGb > 35) score -= 12;
-
-      if (isFreeleech) score += 6;
-      break;
-    }
-
-    case "4k_hdr": {
-      if (parsed.resolution === "2160p") score += 50;
-      else if (parsed.resolution === "1080p") score += 14;
-      else if (parsed.resolution === "720p") score -= 10;
-      else if (parsed.resolution === "480p") score -= 25;
-
-      if (parsed.hdr.includes("DV")) score += 22;
-      else if (parsed.hdr.includes("HDR10+")) score += 18;
-      else if (parsed.hdr.includes("HDR")) score += 14;
-
-      if (parsed.source === "REMUX") score += 22;
-      else if (parsed.source === "BluRay") score += 16;
-      else if (parsed.source === "WEB-DL") score += 12;
-
-      if (parsed.audio === "Atmos" || parsed.audio === "TrueHD") score += 10;
-      else if (parsed.audio === "DTS-HD MA" || parsed.audio === "DTS-HD") {
-        score += 8;
-      }
-
-      if (parsed.videoCodec === "HEVC") score += 8;
-      if (isFreeleech) score += 5;
-      break;
-    }
-
-    case "small_hevc": {
-      if (parsed.videoCodec === "HEVC" || parsed.videoCodec === "AV1") {
-        score += 36;
-      } else if (parsed.videoCodec === "x264") {
-        score += 6;
-      }
-
-      if (parsed.resolution === "1080p") score += 22;
-      else if (parsed.resolution === "720p") score += 16;
-      else if (parsed.resolution === "2160p") score += 10;
-
-      if (sizeGb > 0 && sizeGb <= 2.5) score += 26;
-      else if (sizeGb > 2.5 && sizeGb <= 5) score += 16;
-      else if (sizeGb > 5 && sizeGb <= 10) score += 4;
-      else if (sizeGb > 15) score -= 22;
-
-      if (parsed.source === "REMUX") score -= 18;
-      if (isFreeleech) score += 5;
-      break;
-    }
-
-    case "freeleech_first": {
-      if (isFreeleech) score += 75;
-      else if (isHalfLeech) score += 35;
-
-      if (result.UploadVolumeFactor && result.UploadVolumeFactor > 1) {
-        score += Math.min(15, result.UploadVolumeFactor * 5);
-      }
-
-      if (parsed.resolution === "1080p" || parsed.resolution === "2160p") {
-        score += 14;
-      }
-      if (parsed.source === "WEB-DL" || parsed.source === "BluRay") {
-        score += 8;
-      }
-      break;
-    }
-  }
-
-  return score;
+  return {
+    id,
+    label,
+    shortLabel,
+    description,
+    builtIn: false,
+    weights: {
+      resolution: {
+        "2160p": clampWeight(res["2160p"], base.resolution["2160p"]),
+        "1080p": clampWeight(res["1080p"], base.resolution["1080p"]),
+        "720p": clampWeight(res["720p"], base.resolution["720p"]),
+        "480p": clampWeight(res["480p"], base.resolution["480p"]),
+      },
+      source: {
+        REMUX: clampWeight(src.REMUX, base.source.REMUX),
+        BluRay: clampWeight(src.BluRay, base.source.BluRay),
+        "WEB-DL": clampWeight(src["WEB-DL"], base.source["WEB-DL"]),
+        WEBRip: clampWeight(src.WEBRip, base.source.WEBRip),
+        HDTV: clampWeight(src.HDTV, base.source.HDTV),
+        DVDRip: clampWeight(src.DVDRip, base.source.DVDRip),
+        CAM: clampWeight(src.CAM, base.source.CAM),
+      },
+      videoCodec: {
+        HEVC: clampWeight(codec.HEVC, base.videoCodec.HEVC),
+        AV1: clampWeight(codec.AV1, base.videoCodec.AV1),
+        x264: clampWeight(codec.x264, base.videoCodec.x264),
+      },
+      hdr: {
+        DV: clampWeight(hdr.DV, base.hdr.DV),
+        "HDR10+": clampWeight(hdr["HDR10+"], base.hdr["HDR10+"]),
+        HDR: clampWeight(hdr.HDR, base.hdr.HDR),
+      },
+      audio: {
+        Atmos: clampWeight(audio.Atmos, base.audio.Atmos),
+        TrueHD: clampWeight(audio.TrueHD, base.audio.TrueHD),
+        "DTS-HD MA": clampWeight(audio["DTS-HD MA"], base.audio["DTS-HD MA"]),
+        "DTS-HD": clampWeight(audio["DTS-HD"], base.audio["DTS-HD"]),
+      },
+      sizeBands,
+      freeleech: clampWeight(rw.freeleech, base.freeleech),
+      halfLeech: clampWeight(rw.halfLeech, base.halfLeech),
+      uploadMultiplierCap: Math.max(
+        0,
+        clampWeight(rw.uploadMultiplierCap, base.uploadMultiplierCap)
+      ),
+      preferredGroups: sanitizeTermList(rw.preferredGroups),
+      preferredGroupBonus: clampWeight(
+        rw.preferredGroupBonus,
+        base.preferredGroupBonus
+      ),
+      penalizedKeywords: sanitizeTermList(rw.penalizedKeywords),
+      penalizedKeywordPenalty: clampWeight(
+        rw.penalizedKeywordPenalty,
+        base.penalizedKeywordPenalty
+      ),
+    },
+  };
 }

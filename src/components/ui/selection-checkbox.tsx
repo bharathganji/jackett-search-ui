@@ -53,9 +53,11 @@ export function SelectionCheckbox({
       title={title}
       onClick={(e) => e.stopPropagation()}
       className={cn(
-        "inline-flex items-center justify-center cursor-pointer select-none rounded",
-        size === "mobile" ? "min-h-[44px] min-w-[32px]" : "min-h-6 min-w-6",
-        disabled && "cursor-not-allowed opacity-50",
+        "ui-selection-checkbox-label",
+        size === "mobile"
+          ? "ui-selection-checkbox-label-mobile"
+          : "ui-selection-checkbox-label-desktop",
+        disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
         className
       )}
     >
@@ -67,10 +69,7 @@ export function SelectionCheckbox({
         onClick={onClick}
         disabled={disabled}
         aria-label={ariaLabel}
-        className={cn(
-          "h-4 w-4 rounded border-border accent-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1",
-          inputClassName
-        )}
+        className={cn("ui-selection-checkbox-input", inputClassName)}
       />
     </label>
   );

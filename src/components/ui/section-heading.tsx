@@ -24,21 +24,18 @@ export function SectionHeading({
   children,
 }: SectionHeadingProps) {
   return (
-    <div className={cn("flex items-center gap-3", className)}>
+    <div className={cn("ui-section-heading", className)}>
       {icon && (
         <div
           aria-hidden="true"
-          className={cn("p-2 bg-muted rounded-lg", iconContainerClassName)}
+          className={cn("ui-section-heading-icon", iconContainerClassName)}
         >
           {icon}
         </div>
       )}
       <HeadingTag
         id={id}
-        className={cn(
-          "text-[11px] font-bold tracking-tight text-foreground/80 uppercase",
-          headingClassName
-        )}
+        className={cn("ui-section-heading-title", headingClassName)}
       >
         {children}
       </HeadingTag>

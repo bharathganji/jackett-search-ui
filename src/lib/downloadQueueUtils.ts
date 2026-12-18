@@ -14,6 +14,25 @@ export const EMPTY_DOWNLOAD_TELEMETRY: DownloadQueueTelemetry = {
   altSpeedEnabled: null,
 };
 
+export function areTelemetryEqual(
+  a: DownloadQueueTelemetry,
+  b: DownloadQueueTelemetry
+): boolean {
+  return (
+    a.freeSpaceBytes === b.freeSpaceBytes &&
+    a.downloadSpeed === b.downloadSpeed &&
+    a.uploadSpeed === b.uploadSpeed &&
+    a.altSpeedEnabled === b.altSpeedEnabled
+  );
+}
+
+export function stabilizeTelemetry(
+  prev: DownloadQueueTelemetry,
+  next: DownloadQueueTelemetry
+): DownloadQueueTelemetry {
+  return areTelemetryEqual(prev, next) ? prev : next;
+}
+
 export type QueueFilterTab =
   "all" | "downloading" | "seeding" | "paused" | "error";
 

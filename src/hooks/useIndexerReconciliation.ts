@@ -59,8 +59,14 @@ export function useIndexerReconciliation({
       return;
     }
 
-    if (persistedIndexerSelection.selectedIndexers.length === 0) {
-      if (persistedIndexerSelection.searchMode === "selected") {
+    const persistedSelected = Array.isArray(
+      persistedIndexerSelection?.selectedIndexers
+    )
+      ? persistedIndexerSelection.selectedIndexers
+      : [];
+
+    if (persistedSelected.length === 0) {
+      if (persistedIndexerSelection?.searchMode === "selected") {
         setPersistedIndexerSelection({
           selectedIndexers: [],
           searchMode: "all",
@@ -69,12 +75,8 @@ export function useIndexerReconciliation({
       return;
     }
 
-    const validIds = persistedIndexerSelection.selectedIndexers.filter((id) =>
-      liveIds.has(id)
-    );
-    const removedIds = persistedIndexerSelection.selectedIndexers.filter(
-      (id) => !liveIds.has(id)
-    );
+    const validIds = persistedSelected.filter((id) => liveIds.has(id));
+    const removedIds = persistedSelected.filter((id) => !liveIds.has(id));
 
     if (removedIds.length === 0) {
       return;

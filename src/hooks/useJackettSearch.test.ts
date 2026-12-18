@@ -128,6 +128,9 @@ describe("useJackettSearch", () => {
       if (url.includes("/downloads/clients")) {
         return new Response(JSON.stringify({ clients: [] }), { status: 200 });
       }
+      if (url.includes("/downloads/torrents")) {
+        return new Response(JSON.stringify({ items: [] }), { status: 503 });
+      }
       if (url.includes("/indexers")) {
         indexersCallCount++;
         return new Response(
