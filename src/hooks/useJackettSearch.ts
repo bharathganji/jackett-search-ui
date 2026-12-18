@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
+import { shouldFocusSearchOnKeyDown } from "@/lib/searchActionHelpers";
 import {
   formatRecentEntryLabel,
   recentEntryToUrlSearchState,
@@ -10,6 +11,7 @@ import {
   DEFAULT_QUALITY_PRESET,
   type JackettSearchResult,
   type QualityPresetId,
+  type SearchMode,
   type StructuredFacetFilters,
   type StructuredSearchParams,
   hasStructuredMediaId,
@@ -44,28 +46,7 @@ import {
   parseUrlSearchState,
 } from "./useUrlSearchState";
 
-export function shouldFocusSearchOnKeyDown(event: KeyboardEvent): boolean {
-  if (event.isComposing) {
-    return false;
-  }
-
-  const target = event.target;
-  if (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
-  ) {
-    return false;
-  }
-
-  return (
-    (event.ctrlKey || event.metaKey) &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key.toLowerCase() === "k"
-  );
-}
+export { shouldFocusSearchOnKeyDown };
 
 export const useJackettSearch = () => {
   const initialUrlState = useMemo<UrlSearchState>(
@@ -82,6 +63,7 @@ export const useJackettSearch = () => {
   const [info, setInfo] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(
     Boolean(
+      initialUrlState.mode === "browse" ||
       initialUrlState.q.trim() ||
       hasStructuredMediaId(initialUrlState.structured)
     )
@@ -132,6 +114,7 @@ export const useJackettSearch = () => {
     loading: indexersLoading,
     error: indexersError,
     refetch: rawRefetchIndexers,
+    updateIndexerFromTest,
   } = useIndexers();
 
   const refetchIndexers = useCallback(
@@ -196,12 +179,16 @@ export const useJackettSearch = () => {
     initialUrlState.facets
   );
   const [activeSearchQuery, setActiveSearchQuery] = useState(initialUrlState.q);
+  const [searchMode, setSearchMode] = useState<SearchMode>(
+    initialUrlState.mode === "browse" ? "browse" : "search"
+  );
 
   const searchFormRef = useRef<SearchFormHandle | null>(null);
   const initialMountRanRef = useRef(false);
 
   const currentSnapshot: SearchSyncStateSnapshot = {
     activeSearchQuery,
+    searchMode,
     indexerSelection,
     selectedCategories,
     selectedIndexerFilters,
@@ -266,6 +253,7 @@ export const useJackettSearch = () => {
     fetchDataJackett,
     resetSearch,
     setActiveSearchQuery,
+    setSearchMode,
     setSelectedCategories,
     setSelectedIndexerFilters,
     setFilterInputState,
@@ -302,6 +290,7 @@ export const useJackettSearch = () => {
 
   const {
     fetchDataJackettWrapper,
+    handleBrowseLatest,
     handlePivotMediaSearch,
     applySearchState,
     notifyInfo,
@@ -326,6 +315,7 @@ export const useJackettSearch = () => {
     setPersistedIndexerSelection,
     setUrlIndexerOverride,
     setActiveSearchQuery,
+    setSearchMode,
     setSelectedCategories,
     setSelectedIndexerFilters,
     setFilterInputState,
@@ -350,10 +340,10 @@ export const useJackettSearch = () => {
 
   // Focus search input on initial mount (only when not hydrating an active URL search)
   useEffect(() => {
-    if (!initialUrlState.q.trim()) {
+    if (!initialUrlState.q.trim() && initialUrlState.mode !== "browse") {
       searchFormRef.current?.focus();
     }
-  }, [initialUrlState.q]);
+  }, [initialUrlState.mode, initialUrlState.q]);
 
   // Global Ctrl+K / Cmd+K keyboard shortcut to focus search input
   useEffect(() => {
@@ -421,6 +411,7 @@ export const useJackettSearch = () => {
     info,
     hasSearched,
     activeSearchQuery,
+    searchMode,
     initialQuery: initialUrlState.q,
     indexerSelection,
     setIndexerSelection,
@@ -430,6 +421,7 @@ export const useJackettSearch = () => {
     indexersLoading,
     indexersError,
     refetchIndexers,
+    updateIndexerFromTest,
     indexerStatuses,
     selectedIndexerFilters,
     handleIndexerFilterToggle,
@@ -447,6 +439,7 @@ export const useJackettSearch = () => {
     facetFilters,
     setFacetFilters,
     fetchDataJackettWrapper,
+    handleBrowseLatest,
     handleSearchAllIndexers,
     handleClearSearch,
     handleRetryFailedIndexers,

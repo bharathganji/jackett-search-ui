@@ -21,26 +21,48 @@ import { Virtuoso } from "react-virtuoso";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
-import type { DownloadTorrentItem } from "@/lib/api";
+import {
+  type DownloadTorrentActionType,
+  type DownloadTorrentItem,
+} from "@/lib/api";
+import {
+  type DownloadQueueTelemetry,
+  EMPTY_DOWNLOAD_TELEMETRY,
+  type QueueFilterTab,
+  type QueueSortKey,
+  countQueueTabs,
+  filterAndSortQueueTorrents,
+} from "@/lib/downloadQueueUtils";
 
+import { DownloadQueueBulkBar } from "./downloads/DownloadQueueBulkBar";
 import { DownloadQueueCard } from "./downloads/DownloadQueueCard";
-
-type QueueFilterTab = "all" | "downloading" | "seeding" | "paused";
+import { DownloadQueueTelemetryBar } from "./downloads/DownloadQueueTelemetryBar";
+import { DownloadQueueToolbar } from "./downloads/DownloadQueueToolbar";
 
 interface DownloadsQueueDrawerProps {
   open: boolean;
   onClose: () => void;
   clientName: string;
   torrents: DownloadTorrentItem[];
+  telemetry?: DownloadQueueTelemetry | undefined;
+  altSpeedPending?: boolean | undefined;
   loading: boolean;
   error: string | null;
   actionPendingHashes: Set<string>;
   onRefresh: () => void;
   onAction: (
     infoHash: string,
-    action: "pause" | "resume" | "remove",
+    action: DownloadTorrentActionType,
     deleteFiles?: boolean
   ) => Promise<boolean>;
+  onBulkAction?:
+    | ((
+        hashes: string[],
+        action: DownloadTorrentActionType,
+        deleteFiles?: boolean
+      ) => Promise<boolean>)
+    | undefined;
+  onToggleAltSpeed?: (() => void) | undefined;
   restoreFocusTo?:
     RefObject<HTMLElement | null> | HTMLElement | null | undefined;
 }
@@ -50,14 +72,23 @@ export function DownloadsQueueDrawer({
   onClose,
   clientName,
   torrents,
+  telemetry = EMPTY_DOWNLOAD_TELEMETRY,
+  altSpeedPending = false,
   loading,
   error,
   actionPendingHashes,
   onRefresh,
   onAction,
+  onBulkAction,
+  onToggleAltSpeed,
   restoreFocusTo,
 }: DownloadsQueueDrawerProps) {
   const [activeTab, setActiveTab] = useState<QueueFilterTab>("all");
+  const [queueSearch, setQueueSearch] = useState("");
+  const [sortKey, setSortKey] = useState<QueueSortKey>("added_desc");
+  const [selectedHashes, setSelectedHashes] = useState<Set<string>>(
+    () => new Set()
+  );
   const [confirmRemoveHash, setConfirmRemoveHash] = useState<string | null>(
     null
   );
@@ -70,48 +101,18 @@ export function DownloadsQueueDrawer({
     downloading: null,
     seeding: null,
     paused: null,
+    error: null,
   });
   const removeBtnRefsByHash = useRef<Map<string, HTMLButtonElement>>(new Map());
   const visibleTorrentsRef = useRef<DownloadTorrentItem[]>([]);
   const { scheduleFocus, scheduleListFocus } = useFocusRestoration();
 
-  const counts = useMemo(() => {
-    let downloading = 0;
-    let seeding = 0;
-    let paused = 0;
-    for (const item of torrents) {
-      if (
-        item.state === "downloading" ||
-        item.state === "queued" ||
-        item.state === "checking" ||
-        item.state === "stalled"
-      ) {
-        downloading++;
-      } else if (item.state === "seeding") {
-        seeding++;
-      } else if (item.state === "paused") {
-        paused++;
-      }
-    }
-    return { all: torrents.length, downloading, seeding, paused };
-  }, [torrents]);
+  const counts = useMemo(() => countQueueTabs(torrents), [torrents]);
 
-  const visibleTorrents = useMemo(() => {
-    if (activeTab === "all") return torrents;
-    if (activeTab === "downloading") {
-      return torrents.filter(
-        (t) =>
-          t.state === "downloading" ||
-          t.state === "queued" ||
-          t.state === "checking" ||
-          t.state === "stalled"
-      );
-    }
-    if (activeTab === "seeding") {
-      return torrents.filter((t) => t.state === "seeding");
-    }
-    return torrents.filter((t) => t.state === "paused");
-  }, [activeTab, torrents]);
+  const visibleTorrents = useMemo(
+    () => filterAndSortQueueTorrents(torrents, activeTab, queueSearch, sortKey),
+    [activeTab, queueSearch, sortKey, torrents]
+  );
 
   visibleTorrentsRef.current = visibleTorrents;
 
@@ -123,8 +124,15 @@ export function DownloadsQueueDrawer({
       { id: "downloading", label: "Downloading", count: counts.downloading },
       { id: "seeding", label: "Seeding", count: counts.seeding },
       { id: "paused", label: "Paused", count: counts.paused },
+      { id: "error", label: "Error", count: counts.error },
     ],
-    [counts.all, counts.downloading, counts.paused, counts.seeding]
+    [
+      counts.all,
+      counts.downloading,
+      counts.error,
+      counts.paused,
+      counts.seeding,
+    ]
   );
 
   const handleTabKeyDown = useCallback(
@@ -154,6 +162,56 @@ export function DownloadsQueueDrawer({
       void onAction(infoHash, isPaused ? "resume" : "pause");
     },
     [onAction]
+  );
+
+  const handleRecheck = useCallback(
+    (infoHash: string) => {
+      void onAction(infoHash, "recheck");
+    },
+    [onAction]
+  );
+
+  const handleToggleSelect = useCallback((infoHash: string) => {
+    const key = infoHash.toLowerCase();
+    setSelectedHashes((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const liveHashMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of torrents) {
+      map.set(t.info_hash.toLowerCase(), t.info_hash);
+    }
+    return map;
+  }, [torrents]);
+
+  const activeSelectedHashes = useMemo(() => {
+    const list: string[] = [];
+    for (const key of selectedHashes) {
+      const raw = liveHashMap.get(key);
+      if (raw) list.push(raw);
+    }
+    return list;
+  }, [liveHashMap, selectedHashes]);
+
+  const handleBulkAction = useCallback(
+    async (action: DownloadTorrentActionType, deleteFiles?: boolean) => {
+      if (activeSelectedHashes.length === 0) return false;
+      const ok = onBulkAction
+        ? await onBulkAction(activeSelectedHashes, action, deleteFiles)
+        : await Promise.all(
+            activeSelectedHashes.map((h) => onAction(h, action, deleteFiles))
+          ).then((res) => res.some(Boolean));
+      if (ok && action === "remove") {
+        setSelectedHashes(new Set());
+      }
+      return ok;
+    },
+    [activeSelectedHashes, onAction, onBulkAction]
   );
 
   const handleToggleConfirmRemove = useCallback(
@@ -222,7 +280,10 @@ export function DownloadsQueueDrawer({
           clientName={clientName}
           isPending={actionPendingHashes.has(hashKey)}
           isConfirmingRemove={confirmRemoveHash === hashKey}
+          isSelected={selectedHashes.has(hashKey)}
+          onToggleSelect={handleToggleSelect}
           onTogglePauseResume={handleTogglePauseResume}
+          onRecheck={handleRecheck}
           onToggleConfirmRemove={handleToggleConfirmRemove}
           onConfirmRemove={handleConfirmRemove}
           onCancelRemove={handleCancelRemove}
@@ -236,9 +297,12 @@ export function DownloadsQueueDrawer({
       confirmRemoveHash,
       handleCancelRemove,
       handleConfirmRemove,
+      handleRecheck,
       handleRegisterRemoveButton,
       handleToggleConfirmRemove,
       handleTogglePauseResume,
+      handleToggleSelect,
+      selectedHashes,
     ]
   );
 
@@ -307,42 +371,27 @@ export function DownloadsQueueDrawer({
           </div>
         </div>
 
-        {/* Filter Tabs */}
-        <div
-          role="tablist"
-          aria-label="Filter download queue"
-          className="flex items-center gap-1.5 px-5 py-2.5 border-b border-border/50 bg-secondary/20 overflow-x-auto"
-        >
-          {tabs.map((tab, index) => {
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  tabRefs.current[tab.id] = el;
-                }}
-                id={`${tabsPrefix}-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={panelId}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setActiveTab(tab.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, index)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                  selected
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className="font-mono tabular-nums text-[10px] opacity-85">
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Telemetry & Alt-Speed Bar */}
+        <DownloadQueueTelemetryBar
+          telemetry={telemetry}
+          altSpeedPending={altSpeedPending}
+          onToggleAltSpeed={onToggleAltSpeed}
+        />
+
+        {/* Filter Tabs & Search/Sort Controls */}
+        <DownloadQueueToolbar
+          tabs={tabs}
+          activeTab={activeTab}
+          tabsPrefix={tabsPrefix}
+          panelId={panelId}
+          tabRefs={tabRefs}
+          queueSearch={queueSearch}
+          sortKey={sortKey}
+          onSelectTab={setActiveTab}
+          onTabKeyDown={handleTabKeyDown}
+          onQueueSearchChange={setQueueSearch}
+          onSortKeyChange={setSortKey}
+        />
 
         {/* Body */}
         <div
@@ -397,6 +446,15 @@ export function DownloadsQueueDrawer({
             />
           )}
         </div>
+
+        {/* Sticky Bulk Actions Bar */}
+        <DownloadQueueBulkBar
+          selectedCount={activeSelectedHashes.length}
+          clientName={clientName}
+          disabled={actionPendingHashes.size > 0}
+          onBulkAction={handleBulkAction}
+          onClearSelection={() => setSelectedHashes(new Set())}
+        />
       </div>
     </ModalDialog>
   );

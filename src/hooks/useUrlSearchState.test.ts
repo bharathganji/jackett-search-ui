@@ -86,4 +86,17 @@ describe("useUrlSearchState serialization and parsing", () => {
     expect(parsed.facets.qualities).toEqual(["1080p"]);
     expect(parsed.facets.codecs).toEqual(["HEVC"]);
   });
+
+  it("parses and serializes mode=browse and defaults sort to PublishDate desc", () => {
+    const parsed = parseUrlSearchState("?mode=browse&cat=2000");
+    expect(parsed.mode).toBe("browse");
+    expect(parsed.q).toBe("");
+    expect(parsed.categories).toEqual([2000]);
+    expect(parsed.sort).toBe("PublishDate");
+    expect(parsed.dir).toBe("desc");
+
+    const qs = serializeUrlSearchState(parsed);
+    expect(qs).toContain("mode=browse");
+    expect(qs).toContain("cat=2000");
+  });
 });

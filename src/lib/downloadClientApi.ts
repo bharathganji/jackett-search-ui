@@ -103,14 +103,25 @@ export interface DownloadTorrentItem {
   category: string | null;
   tags: string[];
   save_path: string | null;
+  ratio?: number | null;
+  seeding_time?: number | null;
+  num_seeds?: number | null;
+  num_leechs?: number | null;
+  added_on?: number | null;
+  error_message?: string | null;
 }
 
 export interface DownloadTorrentsResponse {
   client_id: string;
   torrents: DownloadTorrentItem[];
+  free_space_bytes?: number | null;
+  download_speed?: number | null;
+  upload_speed?: number | null;
+  alt_speed_enabled?: boolean | null;
 }
 
-export type DownloadTorrentActionType = "pause" | "resume" | "remove";
+export type DownloadTorrentActionType =
+  "pause" | "resume" | "remove" | "recheck";
 
 export interface DownloadTorrentActionRequest {
   client_id?: string | null;
@@ -301,6 +312,14 @@ export async function fetchDownloadClients(
   }
 }
 
+function finiteOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function finiteOrZero(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
 export async function fetchDownloadTorrents(
   clientId?: string | null,
   signal?: AbortSignal
@@ -342,28 +361,11 @@ export async function fetchDownloadTorrents(
       name: String(item.name),
       state: normalizeTorrentState(item.state),
       raw_state: typeof item.raw_state === "string" ? item.raw_state : null,
-      progress:
-        typeof item.progress === "number" && Number.isFinite(item.progress)
-          ? Math.max(0, Math.min(1, item.progress))
-          : 0,
-      size:
-        typeof item.size === "number" && Number.isFinite(item.size)
-          ? item.size
-          : 0,
-      download_speed:
-        typeof item.download_speed === "number" &&
-        Number.isFinite(item.download_speed)
-          ? item.download_speed
-          : 0,
-      upload_speed:
-        typeof item.upload_speed === "number" &&
-        Number.isFinite(item.upload_speed)
-          ? item.upload_speed
-          : 0,
-      eta:
-        typeof item.eta === "number" && Number.isFinite(item.eta)
-          ? item.eta
-          : null,
+      progress: Math.max(0, Math.min(1, finiteOrZero(item.progress))),
+      size: finiteOrZero(item.size),
+      download_speed: finiteOrZero(item.download_speed),
+      upload_speed: finiteOrZero(item.upload_speed),
+      eta: finiteOrNull(item.eta),
       category:
         typeof item.category === "string" && item.category.trim()
           ? item.category.trim()
@@ -373,6 +375,15 @@ export async function fetchDownloadTorrents(
         typeof item.save_path === "string" && item.save_path.trim()
           ? item.save_path.trim()
           : null,
+      ratio: finiteOrNull(item.ratio),
+      seeding_time: finiteOrNull(item.seeding_time),
+      num_seeds: finiteOrNull(item.num_seeds),
+      num_leechs: finiteOrNull(item.num_leechs),
+      added_on: finiteOrNull(item.added_on),
+      error_message:
+        typeof item.error_message === "string" && item.error_message.trim()
+          ? item.error_message.trim()
+          : null,
     }));
 
   return {
@@ -381,6 +392,13 @@ export async function fetchDownloadTorrents(
         ? record.client_id
         : (clientId ?? ""),
     torrents,
+    free_space_bytes: finiteOrNull(record.free_space_bytes),
+    download_speed: finiteOrNull(record.download_speed),
+    upload_speed: finiteOrNull(record.upload_speed),
+    alt_speed_enabled:
+      typeof record.alt_speed_enabled === "boolean"
+        ? record.alt_speed_enabled
+        : null,
   };
 }
 

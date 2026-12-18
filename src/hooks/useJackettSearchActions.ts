@@ -1,22 +1,23 @@
-import { type MutableRefObject, useCallback } from "react";
+import { useCallback } from "react";
 
-import type { SearchFormHandle } from "@/components/SearchForm";
-import { hasActiveStructuredParams } from "@/lib/structuredSearchDisplay";
-import type { Indexer, IndexerSelectionState } from "@/types/indexer";
+import {
+  type UseJackettSearchActionsOptions,
+  buildRecentSearchMeta,
+  resolveValidIndexerSelection,
+} from "@/lib/searchActionHelpers";
+import type { IndexerSelectionState } from "@/types/indexer";
 import {
   DEFAULT_FACET_FILTERS,
   DEFAULT_QUALITY_PRESET,
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
-  type JackettSearchResult,
-  type QualityPresetId,
+  type SearchMode,
   type StructuredFacetFilters,
   type StructuredSearchParams,
   hasStructuredMediaId,
   normalizeStructuredSearchParams,
 } from "@/types/search";
 
-import type { RecentSearchEntry, RecentSearchMeta } from "./useRecentSearches";
-import type { SearchSyncStateSnapshot } from "./useSearchUrlSync";
+import type { RecentSearchEntry } from "./useRecentSearches";
 import {
   DEFAULT_SORT_DIR,
   DEFAULT_SORT_FIELD,
@@ -25,50 +26,6 @@ import {
   type UrlSearchState,
   parseUrlSearchState,
 } from "./useUrlSearchState";
-
-interface UseJackettSearchActionsOptions {
-  stateRef: MutableRefObject<SearchSyncStateSnapshot>;
-  searchFormRef: MutableRefObject<SearchFormHandle | null>;
-  indexers: Indexer[];
-  addToRecentSearches: (query: string, meta?: RecentSearchMeta) => void;
-  buildUrlState: (overrides?: Partial<UrlSearchState>) => UrlSearchState;
-  writeUrlState: (state: UrlSearchState, mode: "push" | "replace") => void;
-  fetchDataJackett: (
-    query: string,
-    options?: {
-      categories?: number[];
-      structured?: StructuredSearchParams;
-      indexerSelectionOverride?: IndexerSelectionState;
-    }
-  ) => void;
-  retryFailedIndexers: (
-    query: string,
-    failedIds: string[],
-    options?: {
-      categories?: number[];
-      structured?: StructuredSearchParams;
-      force?: boolean;
-    }
-  ) => void;
-  resetSearch: () => void;
-  announcePolite: (msg: string) => void;
-  setIndexerSelection: (next: IndexerSelectionState) => void;
-  setPersistedIndexerSelection: (next: IndexerSelectionState) => void;
-  setUrlIndexerOverride: (next: IndexerSelectionState | null) => void;
-  setActiveSearchQuery: (q: string) => void;
-  setSelectedCategories: (cats: number[]) => void;
-  setSelectedIndexerFilters: (ids: string[]) => void;
-  setFilterInputState: (f: string) => void;
-  setSortFieldState: (field: SortField) => void;
-  setSortDirectionState: (dir: SortDirection) => void;
-  setQualityPresetState: (preset: QualityPresetId) => void;
-  setStructuredParamsState: (params: StructuredSearchParams) => void;
-  setFacetFiltersState: (facets: StructuredFacetFilters) => void;
-  setHasSearched: (v: boolean) => void;
-  setResults: (results: JackettSearchResult[]) => void;
-  setError: (err: string | null) => void;
-  setInfo: (info: string | null) => void;
-}
 
 export function useJackettSearchActions({
   stateRef,
@@ -85,6 +42,7 @@ export function useJackettSearchActions({
   setPersistedIndexerSelection,
   setUrlIndexerOverride,
   setActiveSearchQuery,
+  setSearchMode,
   setSelectedCategories,
   setSelectedIndexerFilters,
   setFilterInputState,
@@ -107,6 +65,9 @@ export function useJackettSearchActions({
         structuredOverride?: StructuredSearchParams | undefined;
         filterInputOverride?: string | undefined;
         facetFiltersOverride?: StructuredFacetFilters | undefined;
+        modeOverride?: SearchMode | undefined;
+        sortOverride?: SortField | undefined;
+        dirOverride?: SortDirection | undefined;
       }
     ) => {
       const s = stateRef.current;
@@ -116,28 +77,32 @@ export function useJackettSearchActions({
       const effectiveStructured = normalizeStructuredSearchParams(
         options?.structuredOverride ?? s.structuredParams
       );
-      if (!trimmed && !hasStructuredMediaId(effectiveStructured)) return;
-
+      const effectiveMode: SearchMode =
+        options?.modeOverride ??
+        (trimmed || hasStructuredMediaId(effectiveStructured)
+          ? "search"
+          : "browse");
       const effectiveCategories =
         options?.categoriesOverride ?? s.selectedCategories;
       const effectiveSelection =
         options?.indexerSelectionOverride ?? s.indexerSelection;
-
       const targetIndexers =
         effectiveSelection.searchMode === "selected"
           ? effectiveSelection.selectedIndexers
           : [];
 
-      addToRecentSearches(trimmed, {
-        ...(effectiveCategories.length > 0
-          ? { categories: effectiveCategories }
-          : {}),
-        ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
-        ...(hasActiveStructuredParams(effectiveStructured)
-          ? { structured: effectiveStructured }
-          : {}),
-      });
+      if (effectiveMode !== "browse") {
+        addToRecentSearches(
+          trimmed,
+          buildRecentSearchMeta(
+            effectiveCategories,
+            targetIndexers,
+            effectiveStructured
+          )
+        );
+      }
       setActiveSearchQuery(trimmed);
+      setSearchMode(effectiveMode);
       setStructuredParamsState(effectiveStructured);
       setHasSearched(true);
       setSelectedIndexerFilters([]);
@@ -145,10 +110,13 @@ export function useJackettSearchActions({
       writeUrlState(
         buildUrlState({
           q: trimmed,
+          mode: effectiveMode === "browse" ? "browse" : undefined,
           indexers: targetIndexers,
           categories: effectiveCategories,
           structured: effectiveStructured,
           fi: [],
+          ...(options?.sortOverride ? { sort: options.sortOverride } : {}),
+          ...(options?.dirOverride ? { dir: options.dirOverride } : {}),
           ...(options?.filterInputOverride !== undefined
             ? { f: options.filterInputOverride }
             : {}),
@@ -163,6 +131,7 @@ export function useJackettSearchActions({
         categories: effectiveCategories,
         structured: effectiveStructured,
         indexerSelectionOverride: effectiveSelection,
+        mode: effectiveMode,
       });
     },
     [
@@ -171,10 +140,41 @@ export function useJackettSearchActions({
       fetchDataJackett,
       setActiveSearchQuery,
       setHasSearched,
+      setSearchMode,
       setSelectedIndexerFilters,
       setStructuredParamsState,
       stateRef,
       writeUrlState,
+    ]
+  );
+
+  const handleBrowseLatest = useCallback(
+    (categoryId?: number) => {
+      const nextCategories =
+        typeof categoryId === "number"
+          ? [categoryId]
+          : stateRef.current.selectedCategories;
+      setSelectedCategories(nextCategories);
+      setSortFieldState("PublishDate");
+      setSortDirectionState("desc");
+      setStructuredParamsState(DEFAULT_STRUCTURED_SEARCH_PARAMS);
+      searchFormRef.current?.setQuery("");
+      fetchDataJackettWrapper("", {
+        categoriesOverride: nextCategories,
+        structuredOverride: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+        modeOverride: "browse",
+        sortOverride: "PublishDate",
+        dirOverride: "desc",
+      });
+    },
+    [
+      fetchDataJackettWrapper,
+      searchFormRef,
+      setSelectedCategories,
+      setSortDirectionState,
+      setSortFieldState,
+      setStructuredParamsState,
+      stateRef,
     ]
   );
 
@@ -217,21 +217,20 @@ export function useJackettSearchActions({
       const nextStructured = normalizeStructuredSearchParams(
         nextState.structured
       );
-      if (!trimmedQ && !hasStructuredMediaId(nextStructured)) return;
+      const nextMode: SearchMode =
+        nextState.mode === "browse" ? "browse" : "search";
+      const hasSearchTarget =
+        nextMode === "browse" ||
+        Boolean(trimmedQ) ||
+        hasStructuredMediaId(nextStructured);
+      if (!hasSearchTarget) return;
 
-      const liveIds =
-        indexers.length > 0 ? new Set(indexers.map((idx) => idx.id)) : null;
-      const validTargetIndexers = liveIds
-        ? nextState.indexers.filter((id) => liveIds.has(id))
-        : nextState.indexers;
-      const validFi = liveIds
-        ? nextState.fi.filter((id) => liveIds.has(id))
-        : nextState.fi;
-
-      const nextSelection: IndexerSelectionState =
-        validTargetIndexers.length > 0
-          ? { selectedIndexers: validTargetIndexers, searchMode: "selected" }
-          : { selectedIndexers: [], searchMode: "all" };
+      const { validTargetIndexers, validFi, nextSelection } =
+        resolveValidIndexerSelection(
+          indexers,
+          nextState.indexers,
+          nextState.fi
+        );
 
       const normalizedFacets: StructuredFacetFilters = {
         ...DEFAULT_FACET_FILTERS,
@@ -242,6 +241,7 @@ export function useJackettSearchActions({
       setUrlIndexerOverride(null);
       setPersistedIndexerSelection(nextSelection);
       setActiveSearchQuery(trimmedQ);
+      setSearchMode(nextMode);
       searchFormRef.current?.setQuery(trimmedQ);
       setSelectedCategories(nextState.categories);
       setSelectedIndexerFilters(validFi);
@@ -253,21 +253,21 @@ export function useJackettSearchActions({
       setFacetFiltersState(normalizedFacets);
       setHasSearched(true);
 
-      addToRecentSearches(trimmedQ, {
-        ...(nextState.categories.length > 0
-          ? { categories: nextState.categories }
-          : {}),
-        ...(validTargetIndexers.length > 0
-          ? { indexers: validTargetIndexers }
-          : {}),
-        ...(hasActiveStructuredParams(nextStructured)
-          ? { structured: nextStructured }
-          : {}),
-      });
+      if (nextMode !== "browse") {
+        addToRecentSearches(
+          trimmedQ,
+          buildRecentSearchMeta(
+            nextState.categories,
+            validTargetIndexers,
+            nextStructured
+          )
+        );
+      }
 
       writeUrlState(
         {
           q: trimmedQ,
+          ...(nextMode === "browse" ? { mode: "browse" as const } : {}),
           indexers: validTargetIndexers,
           categories: nextState.categories,
           fi: validFi,
@@ -285,6 +285,7 @@ export function useJackettSearchActions({
         categories: nextState.categories,
         structured: nextStructured,
         indexerSelectionOverride: nextSelection,
+        mode: nextMode,
       });
     },
     [
@@ -298,6 +299,7 @@ export function useJackettSearchActions({
       setHasSearched,
       setPersistedIndexerSelection,
       setQualityPresetState,
+      setSearchMode,
       setSelectedCategories,
       setSelectedIndexerFilters,
       setSortDirectionState,
@@ -323,11 +325,13 @@ export function useJackettSearchActions({
     };
     setIndexerSelection(nextSelection);
     if (
+      stateRef.current.searchMode === "browse" ||
       stateRef.current.activeSearchQuery.trim() ||
       hasStructuredMediaId(stateRef.current.structuredParams)
     ) {
       fetchDataJackettWrapper(stateRef.current.activeSearchQuery, {
         indexerSelectionOverride: nextSelection,
+        modeOverride: stateRef.current.searchMode,
       });
     }
   }, [fetchDataJackettWrapper, setIndexerSelection, stateRef]);
@@ -335,6 +339,7 @@ export function useJackettSearchActions({
   const handleClearSearch = useCallback(() => {
     resetSearch();
     setActiveSearchQuery("");
+    setSearchMode("search");
     searchFormRef.current?.setQuery("");
     setHasSearched(false);
     setResults([]);
@@ -364,6 +369,7 @@ export function useJackettSearchActions({
     setInfo,
     setQualityPresetState,
     setResults,
+    setSearchMode,
     setSelectedCategories,
     setSelectedIndexerFilters,
     setSortDirectionState,
@@ -373,20 +379,46 @@ export function useJackettSearchActions({
     writeUrlState,
   ]);
 
+  const handleRelaxStructured = useCallback(
+    (next: StructuredSearchParams) => {
+      const normalized = normalizeStructuredSearchParams(next);
+      const q = stateRef.current.activeSearchQuery.trim();
+      setStructuredParamsState(normalized);
+      if (q || hasStructuredMediaId(normalized)) {
+        fetchDataJackettWrapper(q, { structuredOverride: normalized });
+      }
+    },
+    [fetchDataJackettWrapper, setStructuredParamsState, stateRef]
+  );
+
+  const handleClearCategoryAndSearch = useCallback(() => {
+    setSelectedCategories([]);
+    const s = stateRef.current;
+    if (
+      s.searchMode === "browse" ||
+      s.activeSearchQuery.trim() ||
+      hasStructuredMediaId(s.structuredParams)
+    ) {
+      fetchDataJackettWrapper(s.activeSearchQuery, {
+        categoriesOverride: [],
+        modeOverride: s.searchMode,
+      });
+    }
+  }, [fetchDataJackettWrapper, setSelectedCategories, stateRef]);
+
   const handleRetryFailedIndexers = useCallback(
     (failedIds: string[]) => {
       const s = stateRef.current;
-      if (
-        (!s.activeSearchQuery.trim() &&
-          !hasStructuredMediaId(s.structuredParams)) ||
-        failedIds.length === 0
-      ) {
-        return;
-      }
+      const canRetry =
+        s.searchMode === "browse" ||
+        Boolean(s.activeSearchQuery.trim()) ||
+        hasStructuredMediaId(s.structuredParams);
+      if (!canRetry || failedIds.length === 0) return;
       retryFailedIndexers(s.activeSearchQuery, failedIds, {
         categories: s.selectedCategories,
         structured: s.structuredParams,
         force: true,
+        mode: s.searchMode,
       });
     },
     [retryFailedIndexers, stateRef]
@@ -399,19 +431,12 @@ export function useJackettSearchActions({
         : DEFAULT_STRUCTURED_SEARCH_PARAMS;
       const trimmedQ = entry.query.trim();
       if (!trimmedQ && !hasStructuredMediaId(nextStructured)) return;
-
-      const liveIds =
-        indexers.length > 0 ? new Set(indexers.map((idx) => idx.id)) : null;
-      const entryIndexers = entry.indexers ?? [];
-      const validIndexers = liveIds
-        ? entryIndexers.filter((id) => liveIds.has(id))
-        : entryIndexers;
-      const nextSelection: IndexerSelectionState =
-        validIndexers.length > 0
-          ? { selectedIndexers: validIndexers, searchMode: "selected" }
-          : { selectedIndexers: [], searchMode: "all" };
+      const { nextSelection } = resolveValidIndexerSelection(
+        indexers,
+        entry.indexers ?? [],
+        []
+      );
       const nextCategories = entry.categories ? [...entry.categories] : [];
-
       setUrlIndexerOverride(null);
       setPersistedIndexerSelection(nextSelection);
       setSelectedCategories(nextCategories);
@@ -432,31 +457,9 @@ export function useJackettSearchActions({
     ]
   );
 
-  const handleRelaxStructured = useCallback(
-    (next: StructuredSearchParams) => {
-      const normalized = normalizeStructuredSearchParams(next);
-      const q = stateRef.current.activeSearchQuery.trim();
-      setStructuredParamsState(normalized);
-      if (q || hasStructuredMediaId(normalized)) {
-        fetchDataJackettWrapper(q, { structuredOverride: normalized });
-      }
-    },
-    [fetchDataJackettWrapper, setStructuredParamsState, stateRef]
-  );
-
-  const handleClearCategoryAndSearch = useCallback(() => {
-    setSelectedCategories([]);
-    const s = stateRef.current;
-    if (
-      s.activeSearchQuery.trim() ||
-      hasStructuredMediaId(s.structuredParams)
-    ) {
-      fetchDataJackettWrapper(s.activeSearchQuery, { categoriesOverride: [] });
-    }
-  }, [fetchDataJackettWrapper, setSelectedCategories, stateRef]);
-
   return {
     fetchDataJackettWrapper,
+    handleBrowseLatest,
     handlePivotMediaSearch,
     applySearchState,
     notifyInfo,

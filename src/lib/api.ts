@@ -127,6 +127,23 @@ export async function parseApiError(response: Response): Promise<string> {
 }
 
 export {
+  buildFileTree,
+  inspectTorrent,
+  type FileTreeNode,
+  type TorrentInspectExtensionItem,
+  type TorrentInspectFileItem,
+  type TorrentInspectResponse,
+} from "./torrentInspectApi";
+
+export {
+  buildCategoryLabelMap,
+  buildDynamicCategoryGroups,
+  testIndexer,
+  type DynamicCategoryGroup,
+  type DynamicCategoryOption,
+} from "./indexerApi";
+
+export {
   MAX_DOWNLOAD_SEND_ITEMS,
   buildProxiedTorrentUrl,
   fetchDownloadClients,
@@ -148,3 +165,9 @@ export {
   type DownloadTorrentState,
   type DownloadTorrentsResponse,
 } from "./downloadClientApi";
+
+export {
+  setDownloadSpeedLimit,
+  type DownloadSpeedLimitRequest,
+  type DownloadSpeedLimitResponse,
+} from "./downloadSpeedLimitApi";

@@ -6,6 +6,7 @@ import {
   DEFAULT_QUALITY_PRESET,
   type JackettSearchResult,
   type QualityPresetId,
+  type SearchMode,
   type StructuredFacetFilters,
   type StructuredSearchParams,
   hasStructuredMediaId,
@@ -23,6 +24,7 @@ import {
 
 export interface SearchSyncStateSnapshot {
   activeSearchQuery: string;
+  searchMode: SearchMode;
   indexerSelection: IndexerSelectionState;
   selectedCategories: number[];
   selectedIndexerFilters: string[];
@@ -47,10 +49,12 @@ interface UseSearchUrlSyncProps {
       categories?: number[];
       indexerSelectionOverride?: IndexerSelectionState;
       structured?: StructuredSearchParams | undefined;
+      mode?: SearchMode | undefined;
     }
   ) => void;
   resetSearch: () => void;
   setActiveSearchQuery: (q: string) => void;
+  setSearchMode: (mode: SearchMode) => void;
   setSelectedCategories: (cats: number[]) => void;
   setSelectedIndexerFilters: (fi: string[]) => void;
   setFilterInputState: (f: string) => void;
@@ -76,6 +80,7 @@ export function useSearchUrlSync({
   fetchDataJackett,
   resetSearch,
   setActiveSearchQuery,
+  setSearchMode,
   setSelectedCategories,
   setSelectedIndexerFilters,
   setFilterInputState,
@@ -99,6 +104,12 @@ export function useSearchUrlSync({
           : [];
       return {
         q: overrides?.q ?? s.activeSearchQuery,
+        mode:
+          overrides && "mode" in overrides
+            ? overrides.mode
+            : s.searchMode === "browse"
+              ? "browse"
+              : undefined,
         indexers: overrides?.indexers ?? targetIndexers,
         categories: overrides?.categories ?? s.selectedCategories,
         fi: overrides?.fi ?? s.selectedIndexerFilters,
@@ -120,6 +131,7 @@ export function useSearchUrlSync({
         restored.structured
       );
       setActiveSearchQuery(restored.q);
+      setSearchMode(restored.mode === "browse" ? "browse" : "search");
       searchFormRef.current?.setQuery(restored.q);
       setSelectedCategories(restored.categories);
       setSelectedIndexerFilters(restored.fi);
@@ -136,11 +148,16 @@ export function useSearchUrlSync({
           : null;
       setUrlIndexerOverride(overrideSel);
 
-      if (restored.q.trim() || hasStructuredMediaId(restoredStructured)) {
+      if (
+        restored.q.trim() ||
+        hasStructuredMediaId(restoredStructured) ||
+        restored.mode === "browse"
+      ) {
         setHasSearched(true);
         fetchDataJackett(restored.q, {
           categories: restored.categories,
           structured: restoredStructured,
+          mode: restored.mode === "browse" ? "browse" : "search",
           indexerSelectionOverride: overrideSel ?? {
             selectedIndexers: [],
             searchMode: "all",
@@ -158,6 +175,7 @@ export function useSearchUrlSync({
       resetSearch,
       searchFormRef,
       setActiveSearchQuery,
+      setSearchMode,
       setError,
       setFacetFiltersState,
       setFilterInputState,
@@ -183,25 +201,33 @@ export function useSearchUrlSync({
     const initialStructured = normalizeStructuredSearchParams(
       initialUrlState.structured
     );
-    if (initialUrlState.q.trim() || hasStructuredMediaId(initialStructured)) {
+    const isInitialBrowse = initialUrlState.mode === "browse";
+    if (
+      initialUrlState.q.trim() ||
+      hasStructuredMediaId(initialStructured) ||
+      isInitialBrowse
+    ) {
       const targetIndexers =
         initialUrlState.indexers.length > 0
           ? initialUrlState.indexers
           : persistedIndexerSelection.searchMode === "selected"
             ? persistedIndexerSelection.selectedIndexers
             : [];
-      addToRecentSearches(initialUrlState.q.trim(), {
-        ...(initialUrlState.categories.length > 0
-          ? { categories: initialUrlState.categories }
-          : {}),
-        ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
-        ...(hasActiveStructuredParams(initialStructured)
-          ? { structured: initialStructured }
-          : {}),
-      });
+      if (initialUrlState.q.trim() || hasStructuredMediaId(initialStructured)) {
+        addToRecentSearches(initialUrlState.q.trim(), {
+          ...(initialUrlState.categories.length > 0
+            ? { categories: initialUrlState.categories }
+            : {}),
+          ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
+          ...(hasActiveStructuredParams(initialStructured)
+            ? { structured: initialStructured }
+            : {}),
+        });
+      }
       fetchDataJackett(initialUrlState.q.trim(), {
         categories: initialUrlState.categories,
         structured: initialStructured,
+        mode: isInitialBrowse ? "browse" : "search",
         indexerSelectionOverride:
           initialUrlState.indexers.length > 0
             ? {
@@ -283,7 +309,8 @@ export function useSearchUrlSync({
       setSelectedCategories(nextCategories);
       if (
         stateRef.current.activeSearchQuery.trim() ||
-        hasStructuredMediaId(stateRef.current.structuredParams)
+        hasStructuredMediaId(stateRef.current.structuredParams) ||
+        stateRef.current.searchMode === "browse"
       ) {
         writeUrlState(buildUrlState({ categories: nextCategories }), "replace");
       }

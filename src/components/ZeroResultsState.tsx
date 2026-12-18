@@ -27,6 +27,7 @@ import {
 
 interface ZeroResultsStateProps {
   query: string;
+  browseLabel?: string | undefined;
   searchMode: "all" | "selected";
   selectedIndexerCount: number;
   selectedCategories: number[];
@@ -42,6 +43,7 @@ interface ZeroResultsStateProps {
 
 export function ZeroResultsState({
   query,
+  browseLabel,
   searchMode,
   selectedIndexerCount,
   selectedCategories,
@@ -90,8 +92,11 @@ export function ZeroResultsState({
     if (hasStructured) {
       return `No torrents found for ${formatStructuredSummary("", normalizedStructured)}`;
     }
+    if (browseLabel) {
+      return `No torrents found for ${browseLabel}`;
+    }
     return "No torrents found";
-  }, [hasStructured, normalizedStructured, trimmedQuery]);
+  }, [browseLabel, hasStructured, normalizedStructured, trimmedQuery]);
 
   const relaxationActions = useMemo(() => {
     if (!onRelaxStructured || !hasStructured) return [];

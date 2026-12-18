@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 
-import { ArrowRight, Loader2, Search } from "lucide-react";
+import { ArrowRight, Compass, Loader2, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
@@ -21,6 +21,7 @@ import {
 } from "@/hooks/useRecentSearches";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import { buildSearchSuggestions } from "@/lib/structuredSearchDisplay";
+import type { Indexer } from "@/types/indexer";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
   MAX_TORZNAB_CATEGORIES,
@@ -45,9 +46,11 @@ export interface SearchFormHandle {
 
 interface SearchFormProps {
   onSubmit: (query: string) => void;
+  onBrowseLatest?: (() => void) | undefined;
   onCancel: () => void;
   loading: boolean;
   initialValue?: string;
+  indexers?: Indexer[] | undefined;
   selectedCategories?: number[];
   onCategoriesChange?: (categories: number[]) => void;
   structuredParams?: StructuredSearchParams | undefined;
@@ -67,9 +70,11 @@ export const SearchForm = memo(
     (
       {
         onSubmit,
+        onBrowseLatest,
         onCancel,
         loading,
         initialValue = "",
+        indexers,
         selectedCategories = [],
         onCategoriesChange,
         structuredParams = DEFAULT_STRUCTURED_SEARCH_PARAMS,
@@ -102,12 +107,8 @@ export const SearchForm = memo(
       useImperativeHandle(
         ref,
         () => ({
-          focus: () => {
-            inputRef.current?.focus();
-          },
-          setQuery: (value: string) => {
-            setQuery(value);
-          },
+          focus: () => inputRef.current?.focus(),
+          setQuery: (value: string) => setQuery(value),
         }),
         []
       );
@@ -127,9 +128,7 @@ export const SearchForm = memo(
       useEffect(() => {
         if (activeRow >= suggestions.length) {
           setActiveRow(suggestions.length > 0 ? suggestions.length - 1 : -1);
-          if (suggestions.length === 0) {
-            setActiveCol(0);
-          }
+          if (suggestions.length === 0) setActiveCol(0);
         }
       }, [activeRow, suggestions.length]);
 
@@ -143,10 +142,9 @@ export const SearchForm = memo(
       useEffect(() => {
         if (!dropdownOpen) return;
         const handleMouseDown = (e: MouseEvent) => {
-          const target = e.target as Node;
           if (
             comboboxWrapperRef.current &&
-            !comboboxWrapperRef.current.contains(target)
+            !comboboxWrapperRef.current.contains(e.target as Node)
           ) {
             closeDropdown();
           }
@@ -163,6 +161,8 @@ export const SearchForm = memo(
       };
 
       const canSubmitStructured = hasStructuredMediaId(structuredParams);
+      const isBrowseAction =
+        Boolean(onBrowseLatest) && !query.trim() && !canSubmitStructured;
       const showInFlightSubmit =
         loading && Boolean(query.trim() || canSubmitStructured);
 
@@ -171,10 +171,13 @@ export const SearchForm = memo(
           const trimmed = value.trim();
           closeDropdown();
           setCatPopoverOpen(false);
-          if (!trimmed && !canSubmitStructured) return;
+          if (!trimmed && !canSubmitStructured) {
+            onBrowseLatest?.();
+            return;
+          }
           onSubmit(trimmed);
         },
-        [canSubmitStructured, closeDropdown, onSubmit]
+        [canSubmitStructured, closeDropdown, onBrowseLatest, onSubmit]
       );
 
       const handleSubmit = (e: React.FormEvent) => {
@@ -194,8 +197,8 @@ export const SearchForm = memo(
               onReplayRecentSearch(item.recentEntry);
               return;
             }
-            if (!item.recentEntry.structured && onStructuredParamsChange) {
-              onStructuredParamsChange(DEFAULT_STRUCTURED_SEARCH_PARAMS);
+            if (!item.recentEntry.structured) {
+              onStructuredParamsChange?.(DEFAULT_STRUCTURED_SEARCH_PARAMS);
             }
             setQuery(item.recentEntry.query);
             submitQuery(item.recentEntry.query);
@@ -234,59 +237,42 @@ export const SearchForm = memo(
       const gridVisible = dropdownOpen && suggestions.length > 0;
 
       const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "ArrowDown") {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           e.preventDefault();
+          const down = e.key === "ArrowDown";
           if (!dropdownOpen) {
             setDropdownOpen(true);
-            setActiveRow(suggestions.length > 0 ? 0 : -1);
+            setActiveRow(
+              suggestions.length > 0 ? (down ? 0 : suggestions.length - 1) : -1
+            );
             setActiveCol(0);
           } else if (suggestions.length > 0) {
             setActiveRow((prev) =>
-              prev < suggestions.length - 1 ? prev + 1 : 0
+              down
+                ? (prev + 1) % suggestions.length
+                : (prev - 1 + suggestions.length) % suggestions.length
             );
           }
           return;
         }
-
-        if (e.key === "ArrowUp") {
+        if (
+          (e.key === "ArrowRight" || e.key === "ArrowLeft") &&
+          gridVisible &&
+          activeRow >= 0
+        ) {
+          const nextCol = e.key === "ArrowRight" ? 1 : 0;
+          if (activeCol !== nextCol) {
+            e.preventDefault();
+            setActiveCol(nextCol);
+          }
+          return;
+        }
+        if (e.key === "Escape" && dropdownOpen) {
           e.preventDefault();
-          if (!dropdownOpen) {
-            setDropdownOpen(true);
-            setActiveRow(suggestions.length > 0 ? suggestions.length - 1 : -1);
-            setActiveCol(0);
-          } else if (suggestions.length > 0) {
-            setActiveRow((prev) =>
-              prev > 0 ? prev - 1 : suggestions.length - 1
-            );
-          }
+          e.stopPropagation();
+          closeDropdown();
           return;
         }
-
-        if (e.key === "ArrowRight" && gridVisible && activeRow >= 0) {
-          if (activeCol === 0) {
-            e.preventDefault();
-            setActiveCol(1);
-          }
-          return;
-        }
-
-        if (e.key === "ArrowLeft" && gridVisible && activeRow >= 0) {
-          if (activeCol === 1) {
-            e.preventDefault();
-            setActiveCol(0);
-          }
-          return;
-        }
-
-        if (e.key === "Escape") {
-          if (dropdownOpen) {
-            e.preventDefault();
-            e.stopPropagation();
-            closeDropdown();
-          }
-          return;
-        }
-
         if (
           (e.key === "Enter" || (e.key === " " && activeCol === 1)) &&
           gridVisible &&
@@ -295,11 +281,8 @@ export const SearchForm = memo(
           const selected = suggestions[activeRow];
           if (selected) {
             e.preventDefault();
-            if (activeCol === 1) {
-              handleRemoveSuggestion(selected);
-            } else {
-              handleSelectSuggestion(selected);
-            }
+            if (activeCol === 1) handleRemoveSuggestion(selected);
+            else handleSelectSuggestion(selected);
           }
         }
       };
@@ -327,10 +310,10 @@ export const SearchForm = memo(
             const remaining = chipRefs.filter((el): el is HTMLButtonElement =>
               Boolean(el && el.isConnected)
             );
-            if (remaining.length > 0) {
-              return remaining[Math.min(index, remaining.length - 1)] ?? null;
-            }
-            return catTriggerRef.current;
+            return (
+              remaining[Math.min(index, remaining.length - 1)] ??
+              catTriggerRef.current
+            );
           });
         },
         [restoreFocus, toggleCategory]
@@ -429,6 +412,7 @@ export const SearchForm = memo(
                   popoverId={catPopoverId}
                   triggerRef={catTriggerRef}
                   selectedCategories={selectedCategories}
+                  indexers={indexers}
                   onToggleCategory={toggleCategory}
                   onClearFromPopover={(refEl) =>
                     handleClearCategories(refEl.current)
@@ -456,10 +440,19 @@ export const SearchForm = memo(
                 <Button
                   variant="default"
                   type="submit"
-                  className="w-full sm:w-auto h-14 px-8 transition-all duration-300 hover:scale-105 active:scale-95 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-full shadow-md"
+                  className={`w-full sm:w-auto h-14 ${isBrowseAction ? "px-6" : "px-8"} transition-all duration-300 hover:scale-105 active:scale-95 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-full shadow-md`}
                 >
-                  <Search className="w-5 h-5 mr-3" aria-hidden="true" />
-                  Search
+                  {isBrowseAction ? (
+                    <>
+                      <Compass className="w-5 h-5 mr-2.5" aria-hidden="true" />
+                      Browse Latest
+                    </>
+                  ) : (
+                    <>
+                      <Search className="w-5 h-5 mr-3" aria-hidden="true" />
+                      Search
+                    </>
+                  )}
                 </Button>
               )}
             </div>
@@ -475,6 +468,7 @@ export const SearchForm = memo(
           {onCategoriesChange && (
             <ActiveCategoryChips
               selectedCategories={selectedCategories}
+              indexers={indexers}
               onRemoveChip={handleRemoveCategoryChip}
               onClearAll={() => handleClearCategories()}
             />

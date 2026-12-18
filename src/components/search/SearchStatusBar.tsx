@@ -13,6 +13,7 @@ import type { IndexerStatusSummary } from "@/lib/indexerStatusSummary";
 interface SearchStatusBarProps {
   statusSummary: IndexerStatusSummary;
   loading: boolean;
+  browseLabel?: string | undefined;
   onRetryFailed: (indexerIds: string[]) => void;
   onClearSearch: () => void;
 }
@@ -20,6 +21,7 @@ interface SearchStatusBarProps {
 export function SearchStatusBar({
   statusSummary,
   loading,
+  browseLabel,
   onRetryFailed,
   onClearSearch,
 }: SearchStatusBarProps) {
@@ -37,12 +39,14 @@ export function SearchStatusBar({
                 className="h-3.5 w-3.5 animate-spin"
                 aria-hidden="true"
               />
-              Searching: {statusSummary.pending} in progress
+              {browseLabel
+                ? `Browsing ${browseLabel}: ${statusSummary.pending} in progress`
+                : `Searching: ${statusSummary.pending} in progress`}
             </span>
           ) : statusSummary.cancelled > 0 ? (
             <span className="inline-flex items-center gap-1.5 font-semibold text-muted-foreground">
               <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              Search cancelled
+              {browseLabel ? "Browse cancelled" : "Search cancelled"}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 font-semibold text-foreground/90">
@@ -50,7 +54,7 @@ export function SearchStatusBar({
                 className="h-3.5 w-3.5 text-emerald-500"
                 aria-hidden="true"
               />
-              Search finished
+              {browseLabel ? browseLabel : "Search finished"}
             </span>
           )}
           <span className="text-muted-foreground">

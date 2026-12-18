@@ -15,6 +15,7 @@ describe("useJackettSearchActions", () => {
     const stateRef: { current: SearchSyncStateSnapshot } = {
       current: {
         activeSearchQuery: "old query",
+        searchMode: "search",
         indexerSelection: { searchMode: "all", selectedIndexers: [] },
         selectedCategories: [2000],
         selectedIndexerFilters: ["1337x"],
@@ -63,6 +64,7 @@ describe("useJackettSearchActions", () => {
         setPersistedIndexerSelection: vi.fn(),
         setUrlIndexerOverride: vi.fn(),
         setActiveSearchQuery: vi.fn(),
+        setSearchMode: vi.fn(),
         setSelectedCategories: vi.fn(),
         setSelectedIndexerFilters: vi.fn(),
         setFilterInputState,

@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  type DownloadTorrentActionType,
   type DownloadTorrentItem,
   fetchDownloadTorrents,
   performDownloadTorrentAction,
+  setDownloadSpeedLimit,
 } from "@/lib/api";
+import {
+  type DownloadQueueTelemetry,
+  EMPTY_DOWNLOAD_TELEMETRY,
+  isDownloadingQueueState,
+  stabilizeTorrentList,
+} from "@/lib/downloadQueueUtils";
 import {
   type LiveStatusBadge,
   computeLiveStatusBadge,
@@ -21,79 +29,16 @@ interface UseDownloadQueueOptions {
   isDrawerOpen: boolean;
 }
 
-function areTagsEqual(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-
-function areTorrentItemsEqual(
-  a: DownloadTorrentItem,
-  b: DownloadTorrentItem
-): boolean {
-  return (
-    a.info_hash === b.info_hash &&
-    a.name === b.name &&
-    a.state === b.state &&
-    (a.raw_state ?? null) === (b.raw_state ?? null) &&
-    a.progress === b.progress &&
-    a.size === b.size &&
-    a.download_speed === b.download_speed &&
-    a.upload_speed === b.upload_speed &&
-    a.eta === b.eta &&
-    a.category === b.category &&
-    a.save_path === b.save_path &&
-    areTagsEqual(a.tags, b.tags)
-  );
-}
-
-function stabilizeTorrentList(
-  prev: DownloadTorrentItem[],
-  next: DownloadTorrentItem[]
-): DownloadTorrentItem[] {
-  if (prev.length === next.length) {
-    let allIdentical = true;
-    for (let i = 0; i < prev.length; i += 1) {
-      if (!areTorrentItemsEqual(prev[i]!, next[i]!)) {
-        allIdentical = false;
-        break;
-      }
-    }
-    if (allIdentical) {
-      return prev;
-    }
-  }
-
-  if (prev.length === 0) {
-    return next;
-  }
-
-  const prevByHash = new Map<string, DownloadTorrentItem>();
-  for (const item of prev) {
-    if (item.info_hash) {
-      prevByHash.set(item.info_hash.toLowerCase(), item);
-    }
-  }
-
-  return next.map((item) => {
-    const existing = item.info_hash
-      ? prevByHash.get(item.info_hash.toLowerCase())
-      : undefined;
-    if (existing && areTorrentItemsEqual(existing, item)) {
-      return existing;
-    }
-    return item;
-  });
-}
-
 export function useDownloadQueue({
   clientId,
   hasRemoteClient,
   isDrawerOpen,
 }: UseDownloadQueueOptions) {
   const [torrents, setTorrents] = useState<DownloadTorrentItem[]>([]);
+  const [telemetry, setTelemetry] = useState<DownloadQueueTelemetry>(
+    EMPTY_DOWNLOAD_TELEMETRY
+  );
+  const [altSpeedPending, setAltSpeedPending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unreachable, setUnreachable] = useState(false);
@@ -206,6 +151,12 @@ export function useDownloadQueue({
         );
         if (!mountedRef.current || controller.signal.aborted) return;
         setTorrents((prev) => stabilizeTorrentList(prev, response.torrents));
+        setTelemetry({
+          freeSpaceBytes: response.free_space_bytes ?? null,
+          downloadSpeed: response.download_speed ?? null,
+          uploadSpeed: response.upload_speed ?? null,
+          altSpeedEnabled: response.alt_speed_enabled ?? null,
+        });
         setError(null);
         updateUnreachable(false);
         consecutiveFailuresRef.current = 0;
@@ -248,6 +199,7 @@ export function useDownloadQueue({
   // Reset queue when client changes
   useEffect(() => {
     setTorrents((prev) => (prev.length === 0 ? prev : []));
+    setTelemetry(EMPTY_DOWNLOAD_TELEMETRY);
     setError(null);
     updateUnreachable(false);
     consecutiveFailuresRef.current = 0;
@@ -361,48 +313,45 @@ export function useDownloadQueue({
   }, [liveStatusByHash]);
 
   const downloadingCount = useMemo(
-    () =>
-      torrents.filter(
-        (t) =>
-          t.state === "downloading" ||
-          t.state === "queued" ||
-          t.state === "checking" ||
-          t.state === "stalled"
-      ).length,
+    () => torrents.filter((t) => isDownloadingQueueState(t.state)).length,
     [torrents]
   );
 
-  const performAction = useCallback(
+  const performBulkAction = useCallback(
     async (
-      infoHash: string,
-      action: "pause" | "resume" | "remove",
+      hashes: string[],
+      action: DownloadTorrentActionType,
       deleteFiles: boolean = false
     ): Promise<boolean> => {
-      if (!clientId || !infoHash) return false;
-      const key = infoHash.toLowerCase();
+      const cleaned = hashes.map((h) => h.trim()).filter(Boolean);
+      if (!clientId || cleaned.length === 0) return false;
+      const keys = cleaned.map((h) => h.toLowerCase());
 
       setActionPendingHashes((prev) => {
         const next = new Set(prev);
-        next.add(key);
+        for (const k of keys) next.add(k);
         return next;
       });
 
       try {
         await performDownloadTorrentAction({
           client_id: clientId,
-          hashes: [infoHash],
+          hashes: cleaned,
           action,
           ...(action === "remove" ? { delete_files: deleteFiles } : {}),
         });
 
+        const suffix = cleaned.length > 1 ? ` (${cleaned.length})` : "";
         const verb =
           action === "pause"
-            ? "Paused"
+            ? `Paused${suffix}`
             : action === "resume"
-              ? "Resumed"
-              : deleteFiles
-                ? "Removed torrent and data"
-                : "Removed torrent";
+              ? `Resumed${suffix}`
+              : action === "recheck"
+                ? `Rechecking${suffix}`
+                : deleteFiles
+                  ? `Removed torrent${cleaned.length > 1 ? "s" : ""} and data${suffix}`
+                  : `Removed torrent${cleaned.length > 1 ? "s" : ""}${suffix}`;
         toast.success(verb);
         consecutiveFailuresRef.current = 0;
         await fetchQueue({ force: true });
@@ -416,7 +365,7 @@ export function useDownloadQueue({
         if (mountedRef.current) {
           setActionPendingHashes((prev) => {
             const next = new Set(prev);
-            next.delete(key);
+            for (const k of keys) next.delete(k);
             return next;
           });
         }
@@ -424,6 +373,51 @@ export function useDownloadQueue({
     },
     [clientId, fetchQueue]
   );
+
+  const performAction = useCallback(
+    (
+      infoHash: string,
+      action: DownloadTorrentActionType,
+      deleteFiles: boolean = false
+    ): Promise<boolean> => performBulkAction([infoHash], action, deleteFiles),
+    [performBulkAction]
+  );
+
+  const toggleAltSpeed = useCallback(async (): Promise<boolean> => {
+    if (!clientId || altSpeedPending) return false;
+    setAltSpeedPending(true);
+    try {
+      const targetEnabled =
+        telemetry.altSpeedEnabled === null ? null : !telemetry.altSpeedEnabled;
+      const res = await setDownloadSpeedLimit({
+        client_id: clientId,
+        alt_speed_enabled: targetEnabled,
+      });
+      if (mountedRef.current) {
+        setTelemetry((prev) => ({
+          ...prev,
+          altSpeedEnabled: res.alt_speed_enabled,
+        }));
+      }
+      toast.success(
+        res.alt_speed_enabled
+          ? "Alternative speed limits enabled"
+          : "Alternative speed limits disabled"
+      );
+      return true;
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to toggle alternative speed limits";
+      toast.error(message);
+      return false;
+    } finally {
+      if (mountedRef.current) {
+        setAltSpeedPending(false);
+      }
+    }
+  }, [altSpeedPending, clientId, telemetry.altSpeedEnabled]);
 
   const refresh = useCallback(() => {
     updateUnreachable(false);
@@ -433,6 +427,8 @@ export function useDownloadQueue({
 
   return {
     torrents,
+    telemetry,
+    altSpeedPending,
     loading,
     error,
     unreachable,
@@ -444,5 +440,7 @@ export function useDownloadQueue({
     actionPendingHashes,
     refresh,
     performAction,
+    performBulkAction,
+    toggleAltSpeed,
   };
 }

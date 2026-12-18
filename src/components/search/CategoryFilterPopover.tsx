@@ -7,8 +7,13 @@ import { Input } from "@/components/ui/input";
 import { PopoverDialog } from "@/components/ui/popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
 import {
+  type DynamicCategoryGroup,
+  buildCategoryLabelMap,
+  buildDynamicCategoryGroups,
+} from "@/lib/indexerApi";
+import type { Indexer } from "@/types/indexer";
+import {
   MAX_TORZNAB_CATEGORIES,
-  TORZNAB_CATEGORY_GROUPS,
   getTorznabCategoryLabel,
 } from "@/types/search";
 
@@ -22,6 +27,7 @@ interface CategoryFilterPopoverProps {
   onClearFromPopover: (
     filterInputRef: RefObject<HTMLInputElement | null>
   ) => void;
+  indexers?: Indexer[] | undefined;
 }
 
 export function CategoryFilterPopover({
@@ -32,37 +38,50 @@ export function CategoryFilterPopover({
   selectedCategories,
   onToggleCategory,
   onClearFromPopover,
+  indexers,
 }: CategoryFilterPopoverProps) {
   const [catFilter, setCatFilter] = useState("");
   const catFilterInputRef = useRef<HTMLInputElement | null>(null);
 
+  const dynamicGroups = useMemo(
+    () => buildDynamicCategoryGroups(indexers),
+    [indexers]
+  );
+
+  const categoryLabelMap = useMemo(
+    () => buildCategoryLabelMap(indexers),
+    [indexers]
+  );
+
   const filteredCategoryGroups = useMemo(() => {
     const needle = catFilter.trim().toLowerCase();
-    if (!needle) return TORZNAB_CATEGORY_GROUPS;
-    return TORZNAB_CATEGORY_GROUPS.map((group) => {
-      const parentMatches =
-        group.label.toLowerCase().includes(needle) ||
-        String(group.id).includes(needle);
-      const matchingSubs = group.subcategories.filter(
-        (sub) =>
-          sub.label.toLowerCase().includes(needle) ||
-          String(sub.id).includes(needle)
-      );
-      if (!parentMatches && matchingSubs.length === 0) return null;
-      return {
-        ...group,
-        subcategories: parentMatches ? group.subcategories : matchingSubs,
-      };
-    }).filter((g): g is (typeof TORZNAB_CATEGORY_GROUPS)[number] => g !== null);
-  }, [catFilter]);
+    if (!needle) return dynamicGroups;
+    return dynamicGroups
+      .map((group) => {
+        const parentMatches =
+          group.label.toLowerCase().includes(needle) ||
+          String(group.id).includes(needle);
+        const matchingSubs = group.subcategories.filter(
+          (sub) =>
+            sub.label.toLowerCase().includes(needle) ||
+            String(sub.id).includes(needle)
+        );
+        if (!parentMatches && matchingSubs.length === 0) return null;
+        return {
+          ...group,
+          subcategories: parentMatches ? group.subcategories : matchingSubs,
+        };
+      })
+      .filter((g): g is DynamicCategoryGroup => g !== null);
+  }, [catFilter, dynamicGroups]);
 
   const categoryButtonLabel = useMemo(() => {
     if (selectedCategories.length === 0) return "All Categories";
     if (selectedCategories.length === 1) {
-      return getTorznabCategoryLabel(selectedCategories[0]!);
+      return getTorznabCategoryLabel(selectedCategories[0]!, categoryLabelMap);
     }
     return `${selectedCategories.length} Categories`;
-  }, [selectedCategories]);
+  }, [categoryLabelMap, selectedCategories]);
 
   return (
     <div className="relative sm:w-auto w-full">
@@ -148,8 +167,15 @@ export function CategoryFilterPopover({
                       className="h-4 w-4 rounded accent-primary cursor-pointer"
                     />
                     <span>{group.label}</span>
-                    <span className="ml-auto text-[10px] font-mono text-muted-foreground">
+                    <span className="ml-auto text-[10px] font-mono text-muted-foreground whitespace-nowrap">
                       {group.id}
+                      {typeof group.indexerCount === "number" && (
+                        <span>
+                          {" "}
+                          · {group.indexerCount} indexer
+                          {group.indexerCount === 1 ? "" : "s"}
+                        </span>
+                      )}
                     </span>
                   </label>
                   <div className="pl-5 grid grid-cols-1 gap-0.5">
@@ -168,8 +194,15 @@ export function CategoryFilterPopover({
                             className="h-4 w-4 rounded accent-primary cursor-pointer"
                           />
                           <span className="truncate">{sub.label}</span>
-                          <span className="ml-auto text-[10px] font-mono text-muted-foreground">
+                          <span className="ml-auto text-[10px] font-mono text-muted-foreground whitespace-nowrap">
                             {sub.id}
+                            {typeof sub.indexerCount === "number" && (
+                              <span>
+                                {" "}
+                                · {sub.indexerCount} indexer
+                                {sub.indexerCount === 1 ? "" : "s"}
+                              </span>
+                            )}
                           </span>
                         </label>
                       );
@@ -193,15 +226,22 @@ interface ActiveCategoryChipsProps {
     chipRefs: Array<HTMLButtonElement | null>
   ) => void;
   onClearAll: () => void;
+  indexers?: Indexer[] | undefined;
 }
 
 export function ActiveCategoryChips({
   selectedCategories,
   onRemoveChip,
   onClearAll,
+  indexers,
 }: ActiveCategoryChipsProps) {
   const activeCatChipRefs = useRef<Array<HTMLButtonElement | null>>([]);
   activeCatChipRefs.current.length = selectedCategories.length;
+
+  const categoryLabelMap = useMemo(
+    () => buildCategoryLabelMap(indexers),
+    [indexers]
+  );
 
   if (selectedCategories.length === 0) return null;
 
@@ -212,7 +252,7 @@ export function ActiveCategoryChips({
       className="flex flex-wrap items-center gap-1.5 px-1"
     >
       {selectedCategories.map((catId, index) => {
-        const label = getTorznabCategoryLabel(catId);
+        const label = getTorznabCategoryLabel(catId, categoryLabelMap);
         return (
           <span
             key={catId}

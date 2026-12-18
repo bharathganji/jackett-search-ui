@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getApiBaseUrl, getApiHeaders, parseApiError } from "../lib/api";
-import type { Indexer, IndexersResponse } from "../types/indexer";
+import type {
+  Indexer,
+  IndexerTestResponse,
+  IndexersResponse,
+} from "../types/indexer";
 
 const INDEXERS_TIMEOUT_MS = 15_000;
 
@@ -83,10 +87,27 @@ export function useIndexers() {
     };
   }, [fetchIndexers]);
 
+  const updateIndexerFromTest = useCallback((result: IndexerTestResponse) => {
+    setIndexers((prev) =>
+      prev.map((idx) =>
+        idx.id === result.id
+          ? {
+              ...idx,
+              circuit_state: result.circuit_state,
+              cooldown_remaining_s: result.cooldown_remaining_s,
+              consecutive_failures: result.consecutive_failures,
+              last_error: result.status === "ok" ? null : result.error,
+            }
+          : idx
+      )
+    );
+  }, []);
+
   return {
     indexers,
     loading,
     error,
     refetch: fetchIndexers,
+    updateIndexerFromTest,
   };
 }

@@ -133,6 +133,34 @@ describe("sseSearchHelpers", () => {
       expect(multiReq.url).toContain("/api/search/multiple?");
       expect(multiReq.url).toContain("categories=2000");
       expect(multiReq.body).toEqual({ indexer_ids: ["1337x", "yts"] });
+
+      const browseReq = buildSearchStreamRequest({
+        baseUrl: "/api",
+        query: "",
+        targetMode: "all",
+        targetIndexers: [],
+        categories: [2000],
+        mode: "browse",
+      });
+      expect(browseReq.url).toContain("mode=browse");
+      expect(browseReq.url).toContain("categories=2000");
+
+      const browseKey = buildSearchCacheKey(
+        "",
+        { searchMode: "all", selectedIndexers: [] },
+        [2000],
+        undefined,
+        "browse"
+      );
+      const searchKey = buildSearchCacheKey(
+        "",
+        { searchMode: "all", selectedIndexers: [] },
+        [2000],
+        undefined,
+        "search"
+      );
+      expect(browseKey.cacheKey).not.toBe(searchKey.cacheKey);
+      expect(browseKey.cacheKey).toContain('"browse"');
     });
   });
 

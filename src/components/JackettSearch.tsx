@@ -1,6 +1,5 @@
 import {
   Suspense,
-  lazy,
   memo,
   useCallback,
   useEffect,
@@ -11,7 +10,9 @@ import {
 
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
+import { buildCategoryLabelMap } from "@/lib/indexerApi";
 import { summarizeIndexerStatuses } from "@/lib/indexerStatusSummary";
+import { formatBrowseLabel } from "@/types/search";
 
 import { useJackettSearch } from "../hooks/useJackettSearch";
 import { ErrorDisplay } from "./ErrorDisplay";
@@ -21,29 +22,14 @@ import { JackettDrawers } from "./JackettDrawers";
 import { SearchForm } from "./SearchForm";
 import { SearchSuggestions } from "./SearchSuggestions";
 import { SkeletonLoader } from "./SkeletonLoader";
+import {
+  IndexerChips,
+  InfoDisplay,
+  ResultsTable,
+  ZeroResultsState,
+  preloadResultsChunks,
+} from "./jackettLazyChunks";
 import { SearchStatusBar } from "./search/SearchStatusBar";
-
-const InfoDisplay = lazy(() =>
-  import("./InfoDisplay").then((m) => ({ default: m.InfoDisplay }))
-);
-
-const loadIndexerChips = () =>
-  import("./IndexerChips").then((m) => ({ default: m.IndexerChips }));
-const loadResultsTable = () =>
-  import("./ResultsTable").then((m) => ({ default: m.ResultsTable }));
-const loadZeroResultsState = () =>
-  import("./ZeroResultsState").then((m) => ({
-    default: m.ZeroResultsState,
-  }));
-
-const IndexerChips = lazy(loadIndexerChips);
-const ResultsTable = lazy(loadResultsTable);
-const ZeroResultsState = lazy(loadZeroResultsState);
-
-function preloadResultsChunks() {
-  void loadIndexerChips();
-  void loadResultsTable();
-}
 
 // JackettSearch component for searching and displaying results
 const JackettSearch = memo(() => {
@@ -54,6 +40,7 @@ const JackettSearch = memo(() => {
     info,
     hasSearched,
     activeSearchQuery,
+    searchMode,
     initialQuery,
     indexerSelection,
     setIndexerSelection,
@@ -63,6 +50,7 @@ const JackettSearch = memo(() => {
     indexersLoading,
     indexersError,
     refetchIndexers,
+    updateIndexerFromTest,
     indexerStatuses,
     selectedIndexerFilters,
     handleIndexerFilterToggle,
@@ -80,6 +68,7 @@ const JackettSearch = memo(() => {
     facetFilters,
     setFacetFilters,
     fetchDataJackettWrapper,
+    handleBrowseLatest,
     handleSearchAllIndexers,
     handleClearSearch,
     handleRetryFailedIndexers,
@@ -138,6 +127,14 @@ const JackettSearch = memo(() => {
     [buildUrlState, notifyInfo, savedSearchesState]
   );
 
+  const handleBrowseWithPreload = useCallback(
+    (categoryId?: number) => {
+      preloadResultsChunks();
+      handleBrowseLatest(categoryId);
+    },
+    [handleBrowseLatest]
+  );
+
   const handleApplySavedSearch = useCallback(
     (recipe: SavedSearchRecipe) => {
       preloadResultsChunks();
@@ -184,10 +181,24 @@ const JackettSearch = memo(() => {
     [indexerStatuses]
   );
 
+  const browseLabel = useMemo(() => {
+    if (searchMode !== "browse") return undefined;
+    return formatBrowseLabel(
+      selectedCategories,
+      buildCategoryLabelMap(indexers)
+    );
+  }, [indexers, searchMode, selectedCategories]);
+
   const showZeroResults =
     hasSearched && !loading && !error && results.length === 0;
   const isSearchActive =
     hasSearched || loading || results.length > 0 || Boolean(error);
+  const sendSingle = downloadClientsState.hasRemoteClient
+    ? downloadClientsState.sendSingle
+    : undefined;
+  const sendBatch = downloadClientsState.hasRemoteClient
+    ? downloadClientsState.sendBatch
+    : undefined;
 
   return (
     <div className="relative min-h-[100dvh] bg-background selection:bg-primary/20">
@@ -246,7 +257,9 @@ const JackettSearch = memo(() => {
             <SearchForm
               ref={searchFormRef}
               initialValue={initialQuery}
+              indexers={indexers}
               onSubmit={fetchDataJackettWrapper}
+              onBrowseLatest={() => handleBrowseWithPreload()}
               onCancel={cancelSearch}
               loading={loading}
               selectedCategories={selectedCategories}
@@ -277,6 +290,7 @@ const JackettSearch = memo(() => {
               <SearchStatusBar
                 statusSummary={statusSummary}
                 loading={loading}
+                browseLabel={browseLabel}
                 onRetryFailed={handleRetryFailedIndexers}
                 onClearSearch={handleClearSearch}
               />
@@ -290,6 +304,7 @@ const JackettSearch = memo(() => {
                 selectionState={indexerSelection}
                 onSelectionChange={setIndexerSelection}
                 onRefetch={refetchIndexers}
+                onIndexerTested={updateIndexerFromTest}
                 profiles={indexerProfilesState.profiles}
                 onCreateProfile={indexerProfilesState.createProfile}
                 onRenameProfile={indexerProfilesState.renameProfile}
@@ -351,16 +366,8 @@ const JackettSearch = memo(() => {
                   onExportMagnetsTxt={handleExportMagnetsTxt}
                   onCopySearchLink={handleCopySearchLink}
                   onSaveSearch={handleSaveSearch}
-                  onSendToClient={
-                    downloadClientsState.hasRemoteClient
-                      ? downloadClientsState.sendSingle
-                      : undefined
-                  }
-                  onBulkSendToClient={
-                    downloadClientsState.hasRemoteClient
-                      ? downloadClientsState.sendBatch
-                      : undefined
-                  }
+                  onSendToClient={sendSingle}
+                  onBulkSendToClient={sendBatch}
                   activeClientName={downloadClientsState.activeClient?.name}
                   sendingKeys={downloadClientsState.sendingKeys}
                   sentKeys={downloadClientsState.sentKeys}
@@ -380,6 +387,7 @@ const JackettSearch = memo(() => {
               <div className="max-w-4xl mx-auto w-full animate-fadeIn">
                 <ZeroResultsState
                   query={activeSearchQuery}
+                  browseLabel={browseLabel}
                   searchMode={indexerSelection.searchMode}
                   selectedIndexerCount={
                     indexerSelection.selectedIndexers.length
@@ -401,6 +409,7 @@ const JackettSearch = memo(() => {
               <div className="max-w-4xl mx-auto w-full animate-fadeIn">
                 <SearchSuggestions
                   onSuggestionClick={handleSuggestionClick}
+                  onBrowseLatest={handleBrowseWithPreload}
                   onReplayRecentSearch={handleReplayRecentSearch}
                   onSaveRecentSearch={handleSaveRecentSearch}
                   savedSearches={savedSearchesState.savedSearches}
@@ -426,16 +435,8 @@ const JackettSearch = memo(() => {
         onCopy={handleCopy}
         onBulkCopyMagnets={handleBulkCopyMagnets}
         onExportMagnetsTxt={handleExportMagnetsTxt}
-        onSendToClient={
-          downloadClientsState.hasRemoteClient
-            ? downloadClientsState.sendSingle
-            : undefined
-        }
-        onBulkSendToClient={
-          downloadClientsState.hasRemoteClient
-            ? downloadClientsState.sendBatch
-            : undefined
-        }
+        onSendToClient={sendSingle}
+        onBulkSendToClient={sendBatch}
         activeClientName={downloadClientsState.activeClient?.name}
         sendingKeys={downloadClientsState.sendingKeys}
         sentKeys={downloadClientsState.sentKeys}
@@ -445,11 +446,15 @@ const JackettSearch = memo(() => {
         downloadsDrawerOpen={isDownloadsDrawerOpen}
         onCloseDownloadsDrawer={() => setIsDownloadsDrawerOpen(false)}
         queueTorrents={downloadQueueState.torrents}
+        queueTelemetry={downloadQueueState.telemetry}
+        queueAltSpeedPending={downloadQueueState.altSpeedPending}
         queueLoading={downloadQueueState.loading}
         queueError={downloadQueueState.error}
         queueActionPendingHashes={downloadQueueState.actionPendingHashes}
         onRefreshQueue={downloadQueueState.refresh}
         onQueueAction={downloadQueueState.performAction}
+        onQueueBulkAction={downloadQueueState.performBulkAction}
+        onToggleAltSpeed={downloadQueueState.toggleAltSpeed}
         downloadsRestoreEl={downloadsButtonRef}
         backupModalOpen={backupModalOpen}
         onCloseBackupModal={() => setBackupModalOpen(false)}

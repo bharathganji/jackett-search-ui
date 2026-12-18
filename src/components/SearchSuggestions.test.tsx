@@ -188,4 +188,26 @@ describe("SearchSuggestions", () => {
       })
     );
   });
+
+  it("renders Browse Latest Releases category shelf and invokes onBrowseLatest", async () => {
+    const user = userEvent.setup();
+    const onBrowseLatest = vi.fn();
+
+    render(
+      <SearchSuggestions
+        onSuggestionClick={vi.fn()}
+        onBrowseLatest={onBrowseLatest}
+      />
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: /browse latest releases/i })
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /movies/i }));
+    expect(onBrowseLatest).toHaveBeenCalledWith(2000);
+
+    await user.click(screen.getByRole("button", { name: /all latest/i }));
+    expect(onBrowseLatest).toHaveBeenCalledWith(undefined);
+  });
 });

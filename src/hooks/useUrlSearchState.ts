@@ -7,6 +7,7 @@ import {
   MAX_TORZNAB_CATEGORIES,
   type PublishAgePreset,
   type QualityPresetId,
+  type SearchMode,
   type SizePreset,
   type StructuredFacetFilters,
   type StructuredSearchParams,
@@ -22,6 +23,7 @@ export type SortDirection = "asc" | "desc";
 
 export interface UrlSearchState {
   q: string;
+  mode?: SearchMode | undefined;
   indexers: string[];
   categories: number[];
   fi: string[];
@@ -96,6 +98,9 @@ export function parseUrlSearchState(search: string): UrlSearchState {
   const params = new URLSearchParams(search);
 
   const q = (params.get("q") ?? "").trim();
+  const rawMode = params.get("mode");
+  const mode: SearchMode | undefined =
+    rawMode === "browse" ? "browse" : undefined;
   const indexers = splitCsv(params.get("indexers"));
   const fi = splitCsv(params.get("fi"));
   const f = params.get("f") ?? "";
@@ -109,8 +114,10 @@ export function parseUrlSearchState(search: string): UrlSearchState {
   ).slice(0, MAX_TORZNAB_CATEGORIES);
 
   const rawSort = params.get("sort") as SortField | null;
+  const defaultSortForMode: SortField =
+    mode === "browse" ? "PublishDate" : DEFAULT_SORT_FIELD;
   const sort: SortField =
-    rawSort && VALID_SORT_FIELDS.has(rawSort) ? rawSort : DEFAULT_SORT_FIELD;
+    rawSort && VALID_SORT_FIELDS.has(rawSort) ? rawSort : defaultSortForMode;
 
   const rawDir = params.get("dir");
   const dir: SortDirection =
@@ -207,6 +214,7 @@ export function parseUrlSearchState(search: string): UrlSearchState {
 
   return {
     q,
+    ...(mode ? { mode } : {}),
     indexers,
     categories,
     fi,
@@ -245,6 +253,9 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
   const trimmedQ = state.q.trim();
   if (trimmedQ) {
     params.set("q", trimmedQ);
+  }
+  if (state.mode === "browse") {
+    params.set("mode", "browse");
   }
 
   const structured = normalizeStructuredSearchParams(state.structured);

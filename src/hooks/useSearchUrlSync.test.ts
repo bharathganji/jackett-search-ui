@@ -17,6 +17,7 @@ function makeSnapshot(
 ): SearchSyncStateSnapshot {
   return {
     activeSearchQuery: "dune",
+    searchMode: "search",
     indexerSelection: { searchMode: "all", selectedIndexers: [] },
     selectedCategories: [],
     selectedIndexerFilters: [],
@@ -62,6 +63,7 @@ describe("useSearchUrlSync", () => {
         fetchDataJackett: vi.fn(),
         resetSearch: vi.fn(),
         setActiveSearchQuery: vi.fn(),
+        setSearchMode: vi.fn(),
         setSelectedCategories: vi.fn(),
         setSelectedIndexerFilters: vi.fn(),
         setFilterInputState,

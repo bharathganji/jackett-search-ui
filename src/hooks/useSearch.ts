@@ -5,7 +5,9 @@ import { buildSearchCacheKey } from "../lib/sseSearchHelpers";
 import type { Indexer, IndexerSelectionState } from "../types/indexer";
 import {
   type JackettSearchResult,
+  type SearchMode,
   type StructuredSearchParams,
+  formatBrowseLabel,
   hasStructuredMediaId,
 } from "../types/search";
 import { useAnnouncer } from "./useAnnouncer";
@@ -90,11 +92,18 @@ export function useSearch({
         categories?: number[];
         indexerSelectionOverride?: IndexerSelectionState;
         structured?: StructuredSearchParams | undefined;
+        mode?: SearchMode | undefined;
       }
     ): void => {
       const trimmedQuery = query.trim();
       const hasMediaId = hasStructuredMediaId(options?.structured);
-      if (!trimmedQuery && !hasMediaId) return;
+      const hasCategories = Boolean(
+        options?.categories && options.categories.length > 0
+      );
+      const isBrowse =
+        options?.mode === "browse" ||
+        (!trimmedQuery && !hasMediaId && hasCategories);
+      if (!trimmedQuery && !hasMediaId && !isBrowse) return;
 
       // Always close any active stream and clear pending batches first
       abortActiveStream();
@@ -102,11 +111,15 @@ export function useSearch({
 
       const effectiveSelection =
         options?.indexerSelectionOverride ?? indexerSelection;
+      const effectiveMode: SearchMode | undefined = isBrowse
+        ? "browse"
+        : options?.mode;
       const { cacheKey, useSelected, sortedCategories } = buildSearchCacheKey(
         trimmedQuery,
         effectiveSelection,
         options?.categories,
-        options?.structured
+        options?.structured,
+        effectiveMode
       );
 
       setError(null);
@@ -114,12 +127,14 @@ export function useSearch({
 
       const displayQuery =
         trimmedQuery ||
-        options?.structured?.imdbId ||
-        (options?.structured?.tmdbId
-          ? `TMDb ${options.structured.tmdbId}`
-          : options?.structured?.tvdbId
-            ? `TVDB ${options.structured.tvdbId}`
-            : "media search");
+        (isBrowse
+          ? formatBrowseLabel(sortedCategories)
+          : options?.structured?.imdbId ||
+            (options?.structured?.tmdbId
+              ? `TMDb ${options.structured.tmdbId}`
+              : options?.structured?.tvdbId
+                ? `TVDB ${options.structured.tvdbId}`
+                : "media search"));
 
       // Check 5-minute client cache
       const cachedResults = getCachedResults(cacheKey);
@@ -140,7 +155,11 @@ export function useSearch({
         setInfo(multiMsg);
         announcePolite(multiMsg);
       } else {
-        announcePolite(`Searching for ${displayQuery}...`);
+        announcePolite(
+          isBrowse
+            ? `Browsing ${displayQuery}...`
+            : `Searching for ${displayQuery}...`
+        );
       }
 
       void executeStream({
@@ -151,6 +170,7 @@ export function useSearch({
           : [],
         categories: sortedCategories,
         structured: options?.structured,
+        mode: effectiveMode,
         force: false,
         cacheKey,
         mergeWithExisting: false,
@@ -180,12 +200,20 @@ export function useSearch({
       options?: {
         categories?: number[];
         structured?: StructuredSearchParams | undefined;
+        mode?: SearchMode | undefined;
         force?: boolean;
       }
     ): void => {
       const trimmedQuery = query.trim();
+      const hasMediaId = hasStructuredMediaId(options?.structured);
+      const hasCategories = Boolean(
+        options?.categories && options.categories.length > 0
+      );
+      const isBrowse =
+        options?.mode === "browse" ||
+        (!trimmedQuery && !hasMediaId && hasCategories);
       if (
-        (!trimmedQuery && !hasStructuredMediaId(options?.structured)) ||
+        (!trimmedQuery && !hasMediaId && !isBrowse) ||
         failedIds.length === 0
       ) {
         return;
@@ -205,6 +233,7 @@ export function useSearch({
         targetIndexers: [...failedIds],
         categories: sortedCategories,
         structured: options?.structured,
+        mode: isBrowse ? "browse" : options?.mode,
         force: options?.force ?? true,
         cacheKey: null,
         mergeWithExisting: true,
