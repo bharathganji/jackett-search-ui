@@ -1,3 +1,9 @@
+## [1.17.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.16.0...v1.17.0) (2026-12-18)
+
+### Features
+
+* Frontend Wave 11 — Security, Accessibility, Reliability, Performance & Code Health ([#64](https://github.com/bharathganji/jackett-search-ui/issues/64)) ([667bb57](https://github.com/bharathganji/jackett-search-ui/commit/667bb575fe4cb54201907cdee6e8ef11796ab7c6))
+
 ## [1.16.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.15.0...v1.16.0) (2026-12-17)
 
 ### Features
