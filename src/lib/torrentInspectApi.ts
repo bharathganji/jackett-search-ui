@@ -1,0 +1,190 @@
+import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import { convertSizeToGB } from "./searchUtils";
+
+export function formatBytesCompact(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return convertSizeToGB(bytes);
+}
+
+export interface TorrentInspectFileItem {
+  path: string;
+  size: number;
+}
+
+export interface TorrentInspectExtensionItem {
+  extension: string;
+  count: number;
+  size: number;
+}
+
+export interface TorrentInspectResponse {
+  source: "torrent" | "magnet";
+  name: string | null;
+  total_size: number;
+  total_files: number;
+  truncated: boolean;
+  files: TorrentInspectFileItem[];
+  extensions: TorrentInspectExtensionItem[];
+  suspicious_files: string[];
+  is_private: boolean;
+  comment: string | null;
+  creation_date: number | null;
+  piece_length: number | null;
+  piece_count: number | null;
+  trackers: string[];
+  info_hash: string | null;
+}
+
+export interface FileTreeNode {
+  name: string;
+  path: string;
+  isFolder: boolean;
+  size: number;
+  fileCount: number;
+  isSuspicious: boolean;
+  children: FileTreeNode[];
+}
+
+export const SUSPICIOUS_EXTENSIONS = new Set([
+  ".exe",
+  ".bat",
+  ".scr",
+  ".lnk",
+  ".msi",
+  ".vbs",
+  ".ps1",
+  ".cmd",
+  ".com",
+  ".pif",
+]);
+
+export function getFileExtension(path: string): string {
+  const filename = path.split("/").pop() ?? path;
+  const dotIndex = filename.lastIndexOf(".");
+  if (dotIndex <= 0 || dotIndex === filename.length - 1) return "";
+  return filename.slice(dotIndex).toLowerCase();
+}
+
+export function isSuspiciousFilePath(
+  path: string,
+  suspiciousSet?: ReadonlySet<string>
+): boolean {
+  if (suspiciousSet?.has(path)) return true;
+  const ext = getFileExtension(path);
+  return Boolean(ext && SUSPICIOUS_EXTENSIONS.has(ext));
+}
+
+interface MutableFolder {
+  name: string;
+  path: string;
+  folders: Map<string, MutableFolder>;
+  files: FileTreeNode[];
+}
+
+function finalizeFolder(folder: MutableFolder): FileTreeNode {
+  const childFolders = Array.from(folder.folders.values())
+    .map(finalizeFolder)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const childFiles = [...folder.files].sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const children = [...childFolders, ...childFiles];
+  let size = 0;
+  let fileCount = 0;
+  let isSuspicious = false;
+  for (const child of children) {
+    size += child.size;
+    fileCount += child.fileCount;
+    if (child.isSuspicious) isSuspicious = true;
+  }
+  return {
+    name: folder.name,
+    path: folder.path,
+    isFolder: true,
+    size,
+    fileCount,
+    isSuspicious,
+    children,
+  };
+}
+
+/**
+ * Build a sorted collapsible folder/file tree from flat torrent file paths.
+ */
+export function buildFileTree(
+  files: readonly TorrentInspectFileItem[],
+  suspiciousFiles: readonly string[] = []
+): FileTreeNode[] {
+  const suspiciousSet = new Set(suspiciousFiles);
+  const root: MutableFolder = {
+    name: "",
+    path: "",
+    folders: new Map(),
+    files: [],
+  };
+
+  for (const file of files) {
+    const cleanPath = file.path.replace(/^\/+/, "");
+    const parts = cleanPath.split("/").filter(Boolean);
+    if (parts.length === 0) continue;
+
+    let current = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const segment = parts[i]!;
+      const folderPath = parts.slice(0, i + 1).join("/");
+      let childFolder = current.folders.get(segment);
+      if (!childFolder) {
+        childFolder = {
+          name: segment,
+          path: folderPath,
+          folders: new Map(),
+          files: [],
+        };
+        current.folders.set(segment, childFolder);
+      }
+      current = childFolder;
+    }
+
+    const fileName = parts[parts.length - 1]!;
+    current.files.push({
+      name: fileName,
+      path: cleanPath,
+      isFolder: false,
+      size: file.size,
+      fileCount: 1,
+      isSuspicious: isSuspiciousFilePath(file.path, suspiciousSet),
+      children: [],
+    });
+  }
+
+  return finalizeFolder(root).children;
+}
+
+/**
+ * Fetch parsed torrent file tree and metadata on demand via
+ * GET /api/downloads/torrent/inspect?url=...
+ */
+export async function inspectTorrent(
+  downloadUrl: string,
+  signal?: AbortSignal
+): Promise<TorrentInspectResponse> {
+  const params = new URLSearchParams();
+  params.set("url", downloadUrl);
+  const url = `${getApiBaseUrl()}/downloads/torrent/inspect?${params.toString()}`;
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: getApiHeaders({ Accept: "application/json" }),
+    signal: signal ?? null,
+  });
+
+  if (!response.ok) {
+    const message = await parseApiError(response);
+    throw new Error(message);
+  }
+
+  return (await response.json()) as TorrentInspectResponse;
+}

@@ -1,11 +1,19 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
-import { ExternalLink, Info, MessageSquare, Search, X } from "lucide-react";
+import { Info, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { useSafeTimers } from "@/hooks/useSafeTimers";
+import { useTorrentInspect } from "@/hooks/useTorrentInspect";
 import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
 import { getLiveDownloadStatus } from "@/lib/downloadStatus";
 import {
@@ -24,6 +32,9 @@ import {
 
 import { DetailsFooterActions } from "./details/DetailsFooterActions";
 import { InfoHashCard } from "./details/InfoHashCard";
+import { TorrentDetailsTabBar } from "./details/TorrentDetailsTabBar";
+import { TorrentExternalLinks } from "./details/TorrentExternalLinks";
+import { TorrentFilesTab } from "./details/TorrentFilesTab";
 import { TorrentStatsGrid } from "./details/TorrentStatsGrid";
 import { TrackerMirrorsList } from "./details/TrackerMirrorsList";
 
@@ -65,12 +76,16 @@ export function TorrentDetailsDrawer({
   restoreFocusTo,
 }: TorrentDetailsDrawerProps) {
   const titleId = useId();
+  const tabsPrefix = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const overviewTabRef = useRef<HTMLButtonElement>(null);
+  const filesTabRef = useRef<HTMLButtonElement>(null);
   const { schedule, clearAll } = useSafeTimers();
   const [copiedHash, setCopiedHash] = useState(false);
   const [copiedMagnet, setCopiedMagnet] = useState(false);
   const [selectedMirrorIndex, setSelectedMirrorIndex] = useState(0);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [activeTab, setActiveTab] = useState<"overview" | "files">("overview");
 
   useEffect(() => {
     clearAll();
@@ -78,7 +93,46 @@ export function TorrentDetailsDrawer({
     setCopiedMagnet(false);
     setSelectedMirrorIndex(0);
     setPosterFailed(false);
+    setActiveTab("overview");
   }, [clearAll, result]);
+
+  const activeDownloadLinkForHook = result
+    ? getPrimaryDownloadLink(
+        getResultMirrors(result)[selectedMirrorIndex] ?? result
+      )
+    : null;
+  const inspectState = useTorrentInspect(
+    activeDownloadLinkForHook,
+    Boolean(result) && activeTab === "files"
+  );
+
+  const handleTabKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLButtonElement>) => {
+      if (
+        e.key === "ArrowRight" ||
+        e.key === "ArrowLeft" ||
+        e.key === "Home" ||
+        e.key === "End"
+      ) {
+        e.preventDefault();
+        if (e.key === "Home") {
+          setActiveTab("overview");
+          overviewTabRef.current?.focus();
+        } else if (e.key === "End") {
+          setActiveTab("files");
+          filesTabRef.current?.focus();
+        } else {
+          setActiveTab((prev) => {
+            const next = prev === "overview" ? "files" : "overview";
+            if (next === "overview") overviewTabRef.current?.focus();
+            else filesTabRef.current?.focus();
+            return next;
+          });
+        }
+      }
+    },
+    []
+  );
 
   const handleCopyHash = useCallback(
     (hash: string) => {
@@ -202,224 +256,180 @@ export function TorrentDetailsDrawer({
         </Button>
       </div>
 
+      <TorrentDetailsTabBar
+        activeTab={activeTab}
+        tabsPrefix={tabsPrefix}
+        filesCount={filesCount}
+        overviewTabRef={overviewTabRef}
+        filesTabRef={filesTabRef}
+        onSelectTab={setActiveTab}
+        onTabKeyDown={handleTabKeyDown}
+      />
+
       {/* Body */}
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
-        {/* Title + Optional Poster */}
-        <div className="flex gap-3.5 items-start">
-          {posterUrl && !posterFailed && (
-            <img
-              src={posterUrl}
-              alt={`Poster for ${activeMirror.Title}`}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={() => setPosterFailed(true)}
-              className="w-20 h-28 object-cover rounded-lg border border-border/60 shrink-0 bg-secondary/40"
-            />
-          )}
-          <div className="space-y-2 min-w-0 flex-1">
-            <h3 className="text-base font-bold text-foreground leading-snug break-words">
-              {activeMirror.Title}
-            </h3>
-            <div className="flex flex-wrap gap-1.5">
-              <Badge variant="secondary" className="text-xs font-semibold">
-                {activeMirror.IndexerId}
-              </Badge>
-              {trackerType && (
-                <Badge variant="outline" className="text-[11px] capitalize">
-                  {trackerType}
-                </Badge>
-              )}
-              {activeMirror.CategoryDesc && (
-                <Badge variant="outline" className="text-xs">
-                  {activeMirror.CategoryDesc}
-                </Badge>
-              )}
-              {activeMirror.Year && (
-                <Badge variant="outline" className="text-xs font-mono">
-                  {activeMirror.Year}
-                </Badge>
-              )}
-              {parsed.badges.map((badge) => (
-                <Badge
-                  key={badge}
-                  variant="info"
-                  className="text-[10px] font-mono"
-                >
-                  {badge}
-                </Badge>
-              ))}
-              {parsed.releaseGroup &&
-                (onFilterReleaseGroup ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onFilterReleaseGroup(parsed.releaseGroup!);
-                      onClose();
-                    }}
-                    title={`Filter results by group ${parsed.releaseGroup}`}
-                    className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
-                  >
-                    -{parsed.releaseGroup}
-                  </button>
-                ) : (
-                  <Badge variant="outline" className="text-[10px] font-mono">
-                    -{parsed.releaseGroup}
-                  </Badge>
-                ))}
-              {liveStatus && (
-                <Badge
-                  variant={
-                    liveStatus.tone === "success"
-                      ? "successSoft"
-                      : liveStatus.tone === "info"
-                        ? "info"
-                        : "secondary"
-                  }
-                  className="text-[10px] font-mono"
-                  title={liveStatus.title}
-                >
-                  {liveStatus.label}
-                </Badge>
-              )}
-              {isFreeleech && (
-                <Badge variant="success" className="text-xs">
-                  Freeleech
-                </Badge>
-              )}
-              {isHalfLeech && (
-                <Badge variant="warning" className="text-xs">
-                  {Math.round((activeMirror.DownloadVolumeFactor ?? 0) * 100)}%
-                  DL
-                </Badge>
-              )}
-              {activeMirror.UploadVolumeFactor &&
-                activeMirror.UploadVolumeFactor > 1 && (
-                  <Badge
-                    variant="outline"
-                    className="text-xs text-primary border-primary/40"
-                  >
-                    {activeMirror.UploadVolumeFactor}x Upload
-                  </Badge>
-                )}
-            </div>
-          </div>
-        </div>
-
-        {/* External Media Database Links & Structured Pivot */}
-        {(imdbUrl || tmdb !== null || tvdb !== null || commentsUrl !== "#") && (
-          <div className="flex flex-wrap items-center gap-2">
-            {imdbUrl && (
-              <a
-                href={imdbUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/30 hover:bg-secondary/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors"
-              >
-                IMDb
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-              </a>
-            )}
-            {tmdb !== null && (
-              <a
-                href={`https://www.themoviedb.org/${isTv ? "tv" : "movie"}/${tmdb}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/30 hover:bg-secondary/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors"
-              >
-                TMDb
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-              </a>
-            )}
-            {tvdb !== null && (
-              <a
-                href={`https://thetvdb.com/dereferrer/series/${tvdb}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/30 hover:bg-secondary/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors"
-              >
-                TVDB
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-              </a>
-            )}
-            {commentsUrl !== "#" && (
-              <a
-                href={commentsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/30 hover:bg-secondary/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors"
-              >
-                <MessageSquare className="h-3 w-3" aria-hidden="true" />
-                Comments
-              </a>
-            )}
-            {onPivotMediaSearch &&
-              (normalizedImdb || tmdb !== null || tvdb !== null) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handlePivotSearch}
-                  className="h-7 rounded-full px-2.5 text-xs font-semibold border-primary/40 text-primary hover:bg-primary/10"
-                >
-                  <Search className="h-3 w-3 mr-1" aria-hidden="true" />
-                  Find all releases
-                </Button>
-              )}
-          </div>
-        )}
-
-        {(genres.length > 0 || tags.length > 0) && (
-          <div className="space-y-2 rounded-xl border border-border/60 bg-secondary/20 p-3">
-            {genres.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-muted-foreground mr-1">
-                  Genres:
-                </span>
-                {genres.map((g) => (
-                  <Badge key={g} variant="secondary" className="text-[10px]">
-                    {g}
-                  </Badge>
-                ))}
-              </div>
-            )}
-            {tags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-semibold text-muted-foreground mr-1">
-                  Tags:
-                </span>
-                {tags.map((t) => (
-                  <Badge key={t} variant="outline" className="text-[10px]">
-                    {t}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        <TrackerMirrorsList
-          mirrors={mirrors}
-          selectedMirrorIndex={selectedMirrorIndex}
-          onSelectMirror={setSelectedMirrorIndex}
-          onCopy={onCopy}
-          onSendToClient={onSendToClient}
-          activeClientName={activeClientName}
-        />
-
-        <TorrentStatsGrid
-          activeMirror={activeMirror}
-          filesCount={filesCount}
-          minRatio={minRatio}
-          minSeedTime={minSeedTime}
-          description={description}
-        />
-
-        {activeMirror.InfoHash && (
-          <InfoHashCard
-            infoHash={activeMirror.InfoHash}
-            copied={copiedHash}
-            onCopyHash={() => handleCopyHash(activeMirror.InfoHash!)}
+      <div
+        id={`${tabsPrefix}-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`${tabsPrefix}-tab-${activeTab}`}
+        className="flex-1 overflow-y-auto p-5 space-y-5"
+      >
+        {activeTab === "files" ? (
+          <TorrentFilesTab
+            loading={inspectState.loading}
+            error={inspectState.error}
+            data={inspectState.data}
+            hasTorrentLink={Boolean(downloadLink)}
+            fallbackTitle={activeMirror.Title}
+            fallbackInfoHash={activeMirror.InfoHash ?? null}
+            onRetry={inspectState.retry}
           />
+        ) : (
+          <>
+            {/* Title + Optional Poster */}
+            <div className="flex gap-3.5 items-start">
+              {posterUrl && !posterFailed && (
+                <img
+                  src={posterUrl}
+                  alt={`Poster for ${activeMirror.Title}`}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={() => setPosterFailed(true)}
+                  className="w-20 h-28 object-cover rounded-lg border border-border/60 shrink-0 bg-secondary/40"
+                />
+              )}
+              <div className="space-y-2 min-w-0 flex-1">
+                <h3 className="text-base font-bold text-foreground leading-snug break-words">
+                  {activeMirror.Title}
+                </h3>
+                <div className="flex flex-wrap gap-1.5">
+                  <Badge variant="secondary" className="text-xs font-semibold">
+                    {activeMirror.IndexerId}
+                  </Badge>
+                  {trackerType && (
+                    <Badge variant="outline" className="text-[11px] capitalize">
+                      {trackerType}
+                    </Badge>
+                  )}
+                  {activeMirror.CategoryDesc && (
+                    <Badge variant="outline" className="text-xs">
+                      {activeMirror.CategoryDesc}
+                    </Badge>
+                  )}
+                  {activeMirror.Year && (
+                    <Badge variant="outline" className="text-xs font-mono">
+                      {activeMirror.Year}
+                    </Badge>
+                  )}
+                  {parsed.badges.map((badge) => (
+                    <Badge
+                      key={badge}
+                      variant="info"
+                      className="text-[10px] font-mono"
+                    >
+                      {badge}
+                    </Badge>
+                  ))}
+                  {parsed.releaseGroup &&
+                    (onFilterReleaseGroup ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onFilterReleaseGroup(parsed.releaseGroup!);
+                          onClose();
+                        }}
+                        title={`Filter results by group ${parsed.releaseGroup}`}
+                        className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
+                      >
+                        -{parsed.releaseGroup}
+                      </button>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] font-mono"
+                      >
+                        -{parsed.releaseGroup}
+                      </Badge>
+                    ))}
+                  {liveStatus && (
+                    <Badge
+                      variant={
+                        liveStatus.tone === "success"
+                          ? "successSoft"
+                          : liveStatus.tone === "info"
+                            ? "info"
+                            : "secondary"
+                      }
+                      className="text-[10px] font-mono"
+                      title={liveStatus.title}
+                    >
+                      {liveStatus.label}
+                    </Badge>
+                  )}
+                  {isFreeleech && (
+                    <Badge variant="success" className="text-xs">
+                      Freeleech
+                    </Badge>
+                  )}
+                  {isHalfLeech && (
+                    <Badge variant="warning" className="text-xs">
+                      {Math.round(
+                        (activeMirror.DownloadVolumeFactor ?? 0) * 100
+                      )}
+                      % DL
+                    </Badge>
+                  )}
+                  {activeMirror.UploadVolumeFactor &&
+                    activeMirror.UploadVolumeFactor > 1 && (
+                      <Badge
+                        variant="outline"
+                        className="text-xs text-primary border-primary/40"
+                      >
+                        {activeMirror.UploadVolumeFactor}x Upload
+                      </Badge>
+                    )}
+                </div>
+              </div>
+            </div>
+
+            <TorrentExternalLinks
+              imdbUrl={imdbUrl}
+              normalizedImdb={normalizedImdb}
+              tmdb={tmdb}
+              tvdb={tvdb}
+              isTv={isTv}
+              commentsUrl={commentsUrl}
+              genres={genres}
+              tags={tags}
+              onPivotMediaSearch={
+                onPivotMediaSearch ? handlePivotSearch : undefined
+              }
+            />
+
+            <TrackerMirrorsList
+              mirrors={mirrors}
+              selectedMirrorIndex={selectedMirrorIndex}
+              onSelectMirror={setSelectedMirrorIndex}
+              onCopy={onCopy}
+              onSendToClient={onSendToClient}
+              activeClientName={activeClientName}
+            />
+
+            <TorrentStatsGrid
+              activeMirror={activeMirror}
+              filesCount={filesCount}
+              minRatio={minRatio}
+              minSeedTime={minSeedTime}
+              description={description}
+            />
+
+            {activeMirror.InfoHash && (
+              <InfoHashCard
+                infoHash={activeMirror.InfoHash}
+                copied={copiedHash}
+                onCopyHash={() => handleCopyHash(activeMirror.InfoHash!)}
+              />
+            )}
+          </>
         )}
       </div>
 

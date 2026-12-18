@@ -601,4 +601,194 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     expect(wrongMethod.status).toBe(405);
     expect(wrongMethod.headers.get("Allow")).toBe("POST");
   });
+
+  it("proxies POST /api/indexers/:indexer_id/test, enforces POST + CSRF/JSON, and rejects invalid IDs", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: "hdbits",
+            status: "ok",
+            latency_ms: 142,
+            error: null,
+            circuit_state: "closed",
+            cooldown_remaining_s: 0,
+            consecutive_failures: 0,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const env = makeEnv();
+
+    const okRes = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers/hdbits/test", {
+        method: "POST",
+        headers: {
+          Origin: "https://ui.example.com",
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+      }),
+      env,
+      params: { path: ["indexers", "hdbits", "test"] },
+    });
+    expect(okRes.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [upstreamUrl, init] = fetchMock.mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(upstreamUrl).toBe(
+      "https://backend.example.com/indexers/hdbits/test"
+    );
+    expect(init.method).toBe("POST");
+    expect((init.headers as Headers).get("Authorization")).toBe(
+      "Bearer server-secret-token"
+    );
+
+    const wrongMethod = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers/hdbits/test", {
+        method: "GET",
+      }),
+      env,
+      params: { path: ["indexers", "hdbits", "test"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("POST");
+
+    const invalidId = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/indexers/bad%20id!/test",
+        {
+          method: "POST",
+          headers: {
+            Origin: "https://ui.example.com",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        }
+      ),
+      env,
+      params: { path: ["indexers", "bad id!", "test"] },
+    });
+    expect(invalidId.status).toBe(400);
+
+    const badOrigin = await onRequest({
+      request: new Request("https://ui.example.com/api/indexers/hdbits/test", {
+        method: "POST",
+        headers: {
+          Origin: "https://evil.example",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+      }),
+      env,
+      params: { path: ["indexers", "hdbits", "test"] },
+    });
+    expect(badOrigin.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("proxies GET /api/downloads/torrent/inspect with query string and rejects non-GET with 405", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(
+          JSON.stringify({
+            source: "torrent",
+            name: "Ubuntu.iso",
+            total_size: 1024,
+            total_files: 1,
+            truncated: false,
+            files: [{ path: "Ubuntu.iso", size: 1024 }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const env = makeEnv();
+
+    const okRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrent/inspect?url=https%3A%2F%2Fjackett.local%2Fdl%2Ftest"
+      ),
+      env,
+      params: { path: ["downloads", "torrent", "inspect"] },
+    });
+    expect(okRes.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://backend.example.com/downloads/torrent/inspect?url=https%3A%2F%2Fjackett.local%2Fdl%2Ftest"
+    );
+
+    const wrongMethod = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrent/inspect",
+        { method: "POST" }
+      ),
+      env,
+      params: { path: ["downloads", "torrent", "inspect"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("GET");
+  });
+
+  it("proxies POST /api/downloads/speed-limit and enforces POST + CSRF/JSON checks", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(
+          JSON.stringify({ client_id: "qbit", alt_speed_enabled: true }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const env = makeEnv();
+
+    const okRes = await onRequest({
+      request: new Request("https://ui.example.com/api/downloads/speed-limit", {
+        method: "POST",
+        headers: {
+          Origin: "https://ui.example.com",
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ client_id: "qbit", alt_speed_enabled: true }),
+      }),
+      env,
+      params: { path: ["downloads", "speed-limit"] },
+    });
+    expect(okRes.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://backend.example.com/downloads/speed-limit"
+    );
+
+    const wrongMethod = await onRequest({
+      request: new Request("https://ui.example.com/api/downloads/speed-limit", {
+        method: "GET",
+      }),
+      env,
+      params: { path: ["downloads", "speed-limit"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("POST");
+
+    const badContentType = await onRequest({
+      request: new Request("https://ui.example.com/api/downloads/speed-limit", {
+        method: "POST",
+        headers: {
+          Origin: "https://ui.example.com",
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "text/plain",
+        },
+        body: "toggle",
+      }),
+      env,
+      params: { path: ["downloads", "speed-limit"] },
+    });
+    expect(badContentType.status).toBe(415);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

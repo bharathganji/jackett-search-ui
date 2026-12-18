@@ -4,8 +4,13 @@ import type { HiddenReleaseEntry } from "@/hooks/useHiddenReleases";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
-import type { DownloadSendResponse, DownloadTorrentItem } from "@/lib/api";
+import type {
+  DownloadSendResponse,
+  DownloadTorrentActionType,
+  DownloadTorrentItem,
+} from "@/lib/api";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
+import type { DownloadQueueTelemetry } from "@/lib/downloadQueueUtils";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
 const SavedTorrentsDrawer = lazy(() =>
@@ -54,15 +59,25 @@ interface JackettDrawersProps {
   downloadsDrawerOpen: boolean;
   onCloseDownloadsDrawer: () => void;
   queueTorrents: DownloadTorrentItem[];
+  queueTelemetry?: DownloadQueueTelemetry | undefined;
+  queueAltSpeedPending?: boolean | undefined;
   queueLoading: boolean;
   queueError: string | null;
   queueActionPendingHashes: Set<string>;
   onRefreshQueue: () => void;
   onQueueAction: (
     infoHash: string,
-    action: "pause" | "resume" | "remove",
+    action: DownloadTorrentActionType,
     deleteFiles?: boolean
   ) => Promise<boolean>;
+  onQueueBulkAction?:
+    | ((
+        hashes: string[],
+        action: DownloadTorrentActionType,
+        deleteFiles?: boolean
+      ) => Promise<boolean>)
+    | undefined;
+  onToggleAltSpeed?: (() => void) | undefined;
   downloadsRestoreEl: RefObject<HTMLElement | null> | HTMLElement | null;
   backupModalOpen: boolean;
   onCloseBackupModal: () => void;
@@ -98,11 +113,15 @@ export function JackettDrawers({
   downloadsDrawerOpen,
   onCloseDownloadsDrawer,
   queueTorrents,
+  queueTelemetry,
+  queueAltSpeedPending,
   queueLoading,
   queueError,
   queueActionPendingHashes,
   onRefreshQueue,
   onQueueAction,
+  onQueueBulkAction,
+  onToggleAltSpeed,
   downloadsRestoreEl,
   backupModalOpen,
   onCloseBackupModal,
@@ -146,11 +165,15 @@ export function JackettDrawers({
             onClose={onCloseDownloadsDrawer}
             clientName={activeClientName ?? "Download client"}
             torrents={queueTorrents}
+            telemetry={queueTelemetry}
+            altSpeedPending={queueAltSpeedPending}
             loading={queueLoading}
             error={queueError}
             actionPendingHashes={queueActionPendingHashes}
             onRefresh={onRefreshQueue}
             onAction={onQueueAction}
+            onBulkAction={onQueueBulkAction}
+            onToggleAltSpeed={onToggleAltSpeed}
             restoreFocusTo={downloadsRestoreEl}
           />
         </Suspense>

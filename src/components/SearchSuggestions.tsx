@@ -1,6 +1,14 @@
 import { useId, useRef } from "react";
 
-import { Bookmark, BookmarkPlus, Clock, Info, Trash2, X } from "lucide-react";
+import {
+  Bookmark,
+  BookmarkPlus,
+  Clock,
+  Compass,
+  Info,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionHeading } from "@/components/ui/section-heading";
@@ -14,7 +22,11 @@ import {
   getRecentEntryScopeBadges,
   getStructuredParamChips,
 } from "@/lib/structuredSearchDisplay";
-import { getTorznabCategoryLabel } from "@/types/search";
+import {
+  BROWSE_CATEGORY_SHELF,
+  formatBrowseLabel,
+  getTorznabCategoryLabel,
+} from "@/types/search";
 
 import {
   type RecentSearchEntry,
@@ -23,6 +35,7 @@ import {
 
 interface SearchSuggestionsProps {
   onSuggestionClick: (suggestion: string) => void;
+  onBrowseLatest?: ((categoryId?: number) => void) | undefined;
   onReplayRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
   onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
   savedSearches?: SavedSearchRecipe[];
@@ -33,6 +46,9 @@ interface SearchSuggestionsProps {
 
 function summarizeRecipe(state: UrlSearchState): string[] {
   const parts: string[] = [];
+  if (state.mode === "browse") {
+    parts.push("Browse Latest");
+  }
   for (const chip of getStructuredParamChips(state.structured)) {
     parts.push(
       chip.key === "mode" ? chip.value : `${chip.label}:${chip.value}`
@@ -83,6 +99,7 @@ function summarizeRecipe(state: UrlSearchState): string[] {
 
 export function SearchSuggestions({
   onSuggestionClick,
+  onBrowseLatest,
   onReplayRecentSearch,
   onSaveRecentSearch,
   savedSearches = [],
@@ -91,6 +108,7 @@ export function SearchSuggestions({
   className = "",
 }: SearchSuggestionsProps) {
   const { recentEntries, removeFromRecentSearches } = useRecentSearches();
+  const browseHeadingId = useId();
   const savedHeadingId = useId();
   const tipHeadingId = useId();
   const recentHeadingId = useId();
@@ -153,6 +171,39 @@ export function SearchSuggestions({
     >
       <CardContent className="p-6">
         <div className="space-y-8">
+          {/* Browse Latest Releases shelf */}
+          {onBrowseLatest && (
+            <section aria-labelledby={browseHeadingId}>
+              <SectionHeading
+                id={browseHeadingId}
+                as="h2"
+                showDivider
+                className="mb-4 group/header"
+                iconContainerClassName="p-2 bg-primary/10 rounded-lg"
+                icon={<Compass className="h-4 w-4 text-primary" />}
+              >
+                Browse Latest Releases
+              </SectionHeading>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {BROWSE_CATEGORY_SHELF.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => onBrowseLatest(item.categoryId ?? undefined)}
+                    className="flex flex-col items-start gap-0.5 rounded-xl border border-border/70 bg-secondary/20 hover:bg-primary/5 hover:border-primary/40 transition-all px-3.5 py-2.5 text-left min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span className="text-sm font-semibold text-foreground">
+                      {item.label}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {item.description}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Saved Searches section */}
           {savedSearches.length > 0 && onApplySavedSearch && (
             <section aria-labelledby={savedHeadingId}>
@@ -201,6 +252,12 @@ export function SearchSuggestions({
                           <p className="text-xs text-muted-foreground truncate">
                             <span className="font-medium text-foreground/80">
                               {structuredFallback}
+                            </span>
+                          </p>
+                        ) : recipe.state.mode === "browse" ? (
+                          <p className="text-xs text-muted-foreground truncate">
+                            <span className="font-medium text-foreground/80">
+                              {formatBrowseLabel(recipe.state.categories)}
                             </span>
                           </p>
                         ) : null}

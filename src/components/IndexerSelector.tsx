@@ -26,7 +26,11 @@ import { useAnnouncer } from "@/hooks/useAnnouncer";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 
-import type { Indexer, IndexerSelectionState } from "../types/indexer";
+import type {
+  Indexer,
+  IndexerSelectionState,
+  IndexerTestResponse,
+} from "../types/indexer";
 import { ErrorDisplay } from "./ErrorDisplay";
 import { LoadingState } from "./LoadingState";
 import { SavedProfilesBar } from "./indexers/SavedProfilesBar";
@@ -53,6 +57,7 @@ interface IndexerSelectorProps {
   onRenameProfile?: (id: string, name: string) => boolean;
   onDeleteProfile?: (id: string) => void;
   onProfileNotice?: (message: string) => void;
+  onIndexerTested?: ((result: IndexerTestResponse) => void) | undefined;
 }
 
 export const IndexerSelector = memo(function IndexerSelector({
@@ -67,6 +72,7 @@ export const IndexerSelector = memo(function IndexerSelector({
   onRenameProfile,
   onDeleteProfile,
   onProfileNotice,
+  onIndexerTested,
 }: IndexerSelectorProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [hasExpandedOnce, setHasExpandedOnce] = useState(false);
@@ -369,6 +375,7 @@ export const IndexerSelector = memo(function IndexerSelector({
                 onApplyProfile={handleApplyProfile}
                 onRenameProfile={onRenameProfile}
                 onDeleteProfile={onDeleteProfile}
+                onIndexerTested={onIndexerTested}
               />
             </Suspense>
           </div>

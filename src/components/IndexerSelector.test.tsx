@@ -291,4 +291,83 @@ describe("IndexerSelector", () => {
       selectedIndexers: ["yts"],
     });
   });
+
+  it("filters by Jackett tags, displays language badge & description tooltip, and runs inline live Test button", async () => {
+    const user = userEvent.setup();
+    const onIndexerTested = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          indexer_id: "nyaa",
+          status: "ok",
+          latency_ms: 88,
+          error: null,
+          tested_at: "2026-04-01T12:00:00Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const taggedIndexers: Indexer[] = [
+      {
+        id: "nyaa",
+        name: "Nyaa.si",
+        type: "public",
+        site_link: "https://nyaa.si",
+        language: "ja-JP",
+        description: "Anime torrent community",
+        tags: ["anime", "public"],
+        categories: ["TV"],
+      },
+      {
+        id: "yts",
+        name: "YTS",
+        type: "public",
+        site_link: "https://yts.mx",
+        language: "en-US",
+        tags: ["movies"],
+        categories: ["Movies"],
+      },
+    ];
+
+    render(
+      <IndexerSelector
+        indexers={taggedIndexers}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={vi.fn()}
+        onRefetch={vi.fn()}
+        onIndexerTested={onIndexerTested}
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /expand indexer selection/i })
+    );
+
+    expect(screen.getByText("ja-JP")).toBeInTheDocument();
+    expect(screen.getByText("Nyaa.si")).toHaveAttribute(
+      "title",
+      "Nyaa.si — Anime torrent community"
+    );
+
+    // Filter by Jackett tag pill
+    await user.click(screen.getByRole("button", { name: /^anime\s*\(1\)$/i }));
+    expect(screen.getByText("Nyaa.si")).toBeInTheDocument();
+    expect(screen.queryByText("YTS")).not.toBeInTheDocument();
+
+    // Run inline Test button
+    await user.click(screen.getByRole("button", { name: /Test Nyaa\.si/i }));
+    expect(await screen.findByText(/Passed · 88 ms/i)).toBeInTheDocument();
+    expect(onIndexerTested).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indexer_id: "nyaa",
+        status: "ok",
+        latency_ms: 88,
+      })
+    );
+    vi.restoreAllMocks();
+  });
 });

@@ -1,6 +1,13 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { clearTorrentInspectCache } from "@/hooks/useTorrentInspect";
 import type { JackettSearchResult } from "@/types/search";
 
 import { TorrentDetailsDrawer } from "./TorrentDetailsDrawer";
@@ -59,6 +66,8 @@ const sampleResult: JackettSearchResult = {
 describe("TorrentDetailsDrawer", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    clearTorrentInspectCache();
   });
 
   it("renders metadata, stats, external links, and switches active tracker mirrors", () => {
@@ -229,5 +238,94 @@ describe("TorrentDetailsDrawer", () => {
       />
     );
     expect(screen.queryByRole("link", { name: /IMDb/i })).toBeNull();
+  });
+
+  it("fetches torrent file tree on-demand when Files tab is activated, flags suspicious extensions, and caches per URL", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          source: "torrent",
+          name: "Dune.Part.Two.2024",
+          info_hash: "abcdef1234567890",
+          total_size: 50_000_000_000,
+          total_files: 2,
+          files: [
+            { path: "Dune/movie.mkv", size: 49_999_000_000 },
+            { path: "Dune/codec_installer.exe", size: 1_000_000 },
+          ],
+          truncated: false,
+          piece_length: 4_194_304,
+          piece_count: 11921,
+          is_private: true,
+          comment: "Verified release",
+          created_by: "mktorrent",
+          creation_date: 1700000000,
+          trackers: ["https://tracker-fl.example/announce"],
+          suspicious_files: ["Dune/codec_installer.exe"],
+          extensions: [
+            { extension: ".mkv", count: 1, total_size: 49_999_000_000 },
+            { extension: ".exe", count: 1, total_size: 1_000_000 },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <TorrentDetailsDrawer
+        result={sampleResult}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+        isSaved={false}
+        onToggleSave={vi.fn()}
+      />
+    );
+
+    // Must NOT fetch until Files tab is opened
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const filesTab = screen.getByRole("tab", { name: /Files/i });
+    fireEvent.click(filesTab);
+
+    await waitFor(() => {
+      expect(screen.getByText("movie.mkv")).toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText(/Suspicious executable file detected/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText("Private")).toBeInTheDocument();
+
+    // Filter files by filename
+    fireEvent.change(screen.getByLabelText(/Filter torrent files/i), {
+      target: { value: "codec" },
+    });
+    expect(screen.queryByText("movie.mkv")).not.toBeInTheDocument();
+    expect(screen.getByText("codec_installer.exe")).toBeInTheDocument();
+
+    // Switching back to Overview and then Files uses session cache (no 2nd fetch)
+    fireEvent.click(screen.getByRole("tab", { name: /Overview/i }));
+    fireEvent.click(filesTab);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows magnet-only explanatory state when no .torrent Link exists", () => {
+    const { mirrors: _mirrors, ...magnetOnlyBase } = sampleResult;
+    render(
+      <TorrentDetailsDrawer
+        result={{
+          ...magnetOnlyBase,
+          Link: "",
+        }}
+        onClose={vi.fn()}
+        onCopy={vi.fn()}
+        isSaved={false}
+        onToggleSave={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: /Files/i }));
+    expect(screen.getByText(/Magnet-only release/i)).toBeInTheDocument();
   });
 });

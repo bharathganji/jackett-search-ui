@@ -3,6 +3,7 @@ import {
   type IndexerSearchStatus,
   type JackettSearchResult,
   type SearchCompleteSummary,
+  type SearchMode,
   type StructuredSearchParams,
   normalizeStructuredSearchParams,
 } from "../types/search";
@@ -94,7 +95,8 @@ export function buildSearchCacheKey(
   trimmedQuery: string,
   selection: IndexerSelectionState,
   categories?: number[],
-  structured?: Partial<StructuredSearchParams> | null
+  structured?: Partial<StructuredSearchParams> | null,
+  searchMode?: SearchMode | null
 ): {
   cacheKey: string;
   useSelected: boolean;
@@ -139,6 +141,9 @@ export function buildSearchCacheKey(
       normStructured.year,
     ]);
   }
+  if (searchMode === "browse") {
+    cacheTuple.push("browse");
+  }
   const cacheKey = JSON.stringify(cacheTuple);
   return { cacheKey, useSelected, sortedCategories };
 }
@@ -151,6 +156,7 @@ export function buildSearchStreamRequest({
   categories = [],
   force = false,
   structured,
+  mode,
 }: {
   baseUrl: string;
   query: string;
@@ -159,6 +165,7 @@ export function buildSearchStreamRequest({
   categories?: number[];
   force?: boolean;
   structured?: Partial<StructuredSearchParams> | null;
+  mode?: SearchMode | null;
 }): {
   url: string;
   method: "GET" | "POST";
@@ -170,6 +177,9 @@ export function buildSearchStreamRequest({
   }
   if (categories.length > 0) {
     params.set("categories", categories.join(","));
+  }
+  if (mode === "browse") {
+    params.set("mode", "browse");
   }
   if (force) {
     params.set("force", "true");

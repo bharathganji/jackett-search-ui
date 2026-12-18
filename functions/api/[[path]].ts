@@ -76,6 +76,8 @@ function validatePostOriginAndContentType(
   return null;
 }
 
+const INDEXER_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+
 function resolveAllowlistedUpstreamPath(
   pathParam: string | string[] | undefined,
   method: string
@@ -98,6 +100,24 @@ function resolveAllowlistedUpstreamPath(
       return { status: 405, detail: "Method not allowed", allow: "GET" };
     }
     return { upstreamPath: "/indexers" };
+  }
+
+  // POST /api/indexers/:indexer_id/test -> /indexers/:indexer_id/test
+  if (
+    segments.length === 3 &&
+    segments[0] === "indexers" &&
+    segments[2] === "test"
+  ) {
+    const indexerId = segments[1] ?? "";
+    if (!INDEXER_ID_PATTERN.test(indexerId)) {
+      return { status: 400, detail: "Invalid indexer ID" };
+    }
+    if (method !== "POST") {
+      return { status: 405, detail: "Method not allowed", allow: "POST" };
+    }
+    return {
+      upstreamPath: `/indexers/${encodeURIComponent(indexerId)}/test`,
+    };
   }
 
   // GET /api/search -> /search
@@ -156,6 +176,19 @@ function resolveAllowlistedUpstreamPath(
     return { upstreamPath: "/downloads/torrent" };
   }
 
+  // GET /api/downloads/torrent/inspect -> /downloads/torrent/inspect
+  if (
+    segments.length === 3 &&
+    segments[0] === "downloads" &&
+    segments[1] === "torrent" &&
+    segments[2] === "inspect"
+  ) {
+    if (method !== "GET") {
+      return { status: 405, detail: "Method not allowed", allow: "GET" };
+    }
+    return { upstreamPath: "/downloads/torrent/inspect" };
+  }
+
   // GET /api/downloads/torrents -> /downloads/torrents
   if (
     segments.length === 2 &&
@@ -179,6 +212,18 @@ function resolveAllowlistedUpstreamPath(
       return { status: 405, detail: "Method not allowed", allow: "POST" };
     }
     return { upstreamPath: "/downloads/torrents/action" };
+  }
+
+  // POST /api/downloads/speed-limit -> /downloads/speed-limit
+  if (
+    segments.length === 2 &&
+    segments[0] === "downloads" &&
+    segments[1] === "speed-limit"
+  ) {
+    if (method !== "POST") {
+      return { status: 405, detail: "Method not allowed", allow: "POST" };
+    }
+    return { upstreamPath: "/downloads/speed-limit" };
   }
 
   // GET /api/search/:indexer_id -> /search/:indexer_id

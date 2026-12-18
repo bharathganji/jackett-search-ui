@@ -7,7 +7,11 @@ import { CardContent } from "@/components/ui/card";
 import { SearchInput } from "@/components/ui/search-input";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 
-import type { Indexer, IndexerSelectionState } from "../types/indexer";
+import type {
+  Indexer,
+  IndexerSelectionState,
+  IndexerTestResponse,
+} from "../types/indexer";
 import { IndexerCategoryPills } from "./indexers/IndexerCategoryPills";
 import { IndexerListGrid } from "./indexers/IndexerListGrid";
 import { SavedProfilesManager } from "./indexers/SavedProfilesManager";
@@ -21,6 +25,7 @@ export interface IndexerSelectorPanelProps {
   onApplyProfile: (profile: IndexerProfile) => void;
   onRenameProfile?: ((id: string, name: string) => boolean) | undefined;
   onDeleteProfile?: ((id: string) => void) | undefined;
+  onIndexerTested?: ((result: IndexerTestResponse) => void) | undefined;
 }
 
 export function IndexerSelectorPanel({
@@ -31,9 +36,11 @@ export function IndexerSelectorPanel({
   onApplyProfile,
   onRenameProfile,
   onDeleteProfile,
+  onIndexerTested,
 }: IndexerSelectorPanelProps) {
   const [searchFilter, setSearchFilter] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const filterInputRef = useRef<HTMLInputElement | null>(null);
 
   const categoryGroups = useMemo(() => {
@@ -49,8 +56,25 @@ export function IndexerSelectorPanel({
     }));
   }, [indexers]);
 
+  const tagCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const indexer of indexers) {
+      if (!Array.isArray(indexer.tags)) continue;
+      for (const rawTag of indexer.tags) {
+        const tag = rawTag.trim();
+        if (!tag) continue;
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }, [indexers]);
+
   const isFiltered =
-    searchFilter.trim().length > 0 || selectedCategory !== null;
+    searchFilter.trim().length > 0 ||
+    selectedCategory !== null ||
+    selectedTag !== null;
 
   const filteredIndexers = useMemo(() => {
     const query = searchFilter.trim().toLowerCase();
@@ -63,9 +87,16 @@ export function IndexerSelectorPanel({
       const matchesCategory =
         !selectedCategory ||
         getIndexerGroups(indexer).includes(selectedCategory);
-      return matchesText && matchesCategory;
+      const matchesTag =
+        !selectedTag ||
+        Boolean(
+          indexer.tags?.some(
+            (t) => t.trim().toLowerCase() === selectedTag.toLowerCase()
+          )
+        );
+      return matchesText && matchesCategory && matchesTag;
     });
-  }, [indexers, searchFilter, selectedCategory]);
+  }, [indexers, searchFilter, selectedCategory, selectedTag]);
 
   const handleIndexerToggle = (indexerId: string) => {
     const isSelected = selectionState.selectedIndexers.includes(indexerId);
@@ -170,10 +201,55 @@ export function IndexerSelectorPanel({
           onSelectCategory={setSelectedCategory}
         />
 
+        {tagCounts.length > 0 && (
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              Filter by Jackett tag:
+            </span>
+            <div
+              role="group"
+              aria-label="Filter indexers by Jackett tag"
+              className="flex flex-wrap gap-1.5"
+            >
+              <button
+                type="button"
+                aria-pressed={selectedTag === null}
+                onClick={() => setSelectedTag(null)}
+                className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  selectedTag === null
+                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                    : "bg-secondary/40 text-foreground/80 border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                }`}
+              >
+                All Tags
+              </button>
+              {tagCounts.map(({ tag, count }) => {
+                const active = selectedTag === tag;
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedTag(active ? null : tag)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      active
+                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                        : "bg-secondary/40 text-foreground/80 border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                    }`}
+                  >
+                    {tag} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <IndexerListGrid
           filteredIndexers={filteredIndexers}
           selectedIndexers={selectionState.selectedIndexers}
           onToggleIndexer={handleIndexerToggle}
+          onIndexerTested={onIndexerTested}
         />
       </div>
     </CardContent>

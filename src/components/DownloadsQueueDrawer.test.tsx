@@ -135,6 +135,7 @@ describe("DownloadsQueueDrawer", () => {
     const downloadingTab = screen.getByRole("tab", { name: /Downloading/i });
     const seedingTab = screen.getByRole("tab", { name: /Seeding/i });
     const pausedTab = screen.getByRole("tab", { name: /Paused/i });
+    const errorTab = screen.getByRole("tab", { name: /Error/i });
     const panel = screen.getByRole("tabpanel");
 
     expect(allTab).toHaveAttribute("tabindex", "0");
@@ -150,21 +151,22 @@ describe("DownloadsQueueDrawer", () => {
     expect(panel).toHaveAttribute("aria-labelledby", downloadingTab.id);
 
     fireEvent.keyDown(downloadingTab, { key: "End" });
-    expect(pausedTab).toHaveAttribute("aria-selected", "true");
-    expect(document.activeElement).toBe(pausedTab);
+    expect(errorTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(errorTab);
 
-    fireEvent.keyDown(pausedTab, { key: "ArrowRight" });
+    fireEvent.keyDown(errorTab, { key: "ArrowRight" });
     expect(allTab).toHaveAttribute("aria-selected", "true");
     expect(document.activeElement).toBe(allTab);
 
     fireEvent.keyDown(allTab, { key: "ArrowLeft" });
-    expect(pausedTab).toHaveAttribute("aria-selected", "true");
-    expect(document.activeElement).toBe(pausedTab);
+    expect(errorTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(errorTab);
 
-    fireEvent.keyDown(pausedTab, { key: "Home" });
+    fireEvent.keyDown(errorTab, { key: "Home" });
     expect(allTab).toHaveAttribute("aria-selected", "true");
     expect(document.activeElement).toBe(allTab);
     expect(seedingTab).toHaveAttribute("tabindex", "-1");
+    expect(pausedTab).toHaveAttribute("tabindex", "-1");
   });
 
   it("exposes polite loading status when fetching initial torrents", () => {
@@ -234,6 +236,90 @@ describe("DownloadsQueueDrawer", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(
         screen.getByRole("button", { name: /Close downloads queue/i })
+      );
+    });
+  });
+
+  it("renders telemetry strip, toggles alt-speed, filters errors, and executes bulk actions with remove confirmation", async () => {
+    const onToggleAltSpeed = vi.fn();
+    const onBulkAction = vi.fn().mockResolvedValue(true);
+    const onAction = vi.fn().mockResolvedValue(true);
+
+    render(
+      <DownloadsQueueDrawer
+        open={true}
+        onClose={vi.fn()}
+        clientName="qBittorrent"
+        torrents={[
+          {
+            ...sampleTorrents[0]!,
+            ratio: 1.25,
+            num_seeds: 14,
+            num_leechs: 2,
+          },
+          {
+            ...sampleTorrents[1]!,
+            state: "error",
+            error_message: "Tracker returned 403",
+          },
+        ]}
+        telemetry={{
+          freeSpaceBytes: 500_000_000_000,
+          downloadSpeed: 10 * 1024 ** 2,
+          uploadSpeed: 2 * 1024 ** 2,
+          altSpeedEnabled: false,
+        }}
+        altSpeedPending={false}
+        loading={false}
+        error={null}
+        actionPendingHashes={new Set()}
+        onRefresh={vi.fn()}
+        onAction={onAction}
+        onBulkAction={onBulkAction}
+        onToggleAltSpeed={onToggleAltSpeed}
+      />
+    );
+
+    expect(screen.getByText(/10\.0 MB\/s/i)).toBeInTheDocument();
+    expect(screen.getByText(/free/i)).toBeInTheDocument();
+    expect(screen.getByText(/Ratio 1\.25/i)).toBeInTheDocument();
+    expect(screen.getByText(/S:14 L:2/i)).toBeInTheDocument();
+    expect(screen.getByText(/Tracker returned 403/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Alt Speed: Off/i }));
+    expect(onToggleAltSpeed).toHaveBeenCalledTimes(1);
+
+    // Single-item recheck
+    fireEvent.click(screen.getByRole("button", { name: /Recheck Dune/i }));
+    expect(onAction).toHaveBeenCalledWith(
+      sampleTorrents[0]!.info_hash,
+      "recheck"
+    );
+
+    // Multi-select + bulk remove confirmation
+    const checkboxes = screen.getAllByRole("checkbox");
+    fireEvent.click(checkboxes[0]!);
+    fireEvent.click(checkboxes[1]!);
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Pause$/i }));
+    await waitFor(() => {
+      expect(onBulkAction).toHaveBeenCalledWith(
+        [sampleTorrents[0]!.info_hash, sampleTorrents[1]!.info_hash],
+        "pause",
+        undefined
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Remove$/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Delete torrents & files/i })
+    );
+    await waitFor(() => {
+      expect(onBulkAction).toHaveBeenCalledWith(
+        [sampleTorrents[0]!.info_hash, sampleTorrents[1]!.info_hash],
+        "remove",
+        true
       );
     });
   });

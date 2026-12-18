@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  buildFileTree,
+  getFileExtension,
+  inspectTorrent,
+  isSuspiciousFilePath,
+} from "@/lib/torrentInspectApi";
+
+describe("torrentInspectApi", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("fetches and returns torrent inspect payload", async () => {
+    const payload = {
+      source: "torrent" as const,
+      name: "Dune.Part.Two.2024.2160p",
+      info_hash: "abc123",
+      total_size: 4000,
+      file_count: 2,
+      files: [
+        { path: "Dune/movie.mkv", size: 3500 },
+        { path: "Dune/subs/en.srt", size: 500 },
+      ],
+      truncated: false,
+      piece_length: 4194304,
+      piece_count: 100,
+      private: false,
+      comment: "Encoded by group",
+      created_by: "mktorrent",
+      creation_date: 1700000000,
+      trackers: ["udp://tracker.example:6969"],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await inspectTorrent("https://jackett.local/dl/1");
+    expect(res).toEqual(payload);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/downloads/torrent/inspect?url="),
+      expect.objectContaining({ method: "GET" })
+    );
+  });
+
+  it("throws parsed error on non-OK inspectTorrent response", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "Failed to parse torrent" }), {
+          status: 422,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+    );
+
+    await expect(inspectTorrent("https://jackett.local/bad")).rejects.toThrow(
+      "Failed to parse torrent"
+    );
+  });
+
+  it("detects suspicious executable extensions and extracts normal extensions", () => {
+    expect(isSuspiciousFilePath("Release/Codec_Install.exe")).toBe(true);
+    expect(isSuspiciousFilePath("Release/run.BAT")).toBe(true);
+    expect(isSuspiciousFilePath("Release/movie.mkv.lnk")).toBe(true);
+    expect(isSuspiciousFilePath("Release/movie.mkv")).toBe(false);
+    expect(isSuspiciousFilePath("README")).toBe(false);
+
+    expect(getFileExtension("Dune/movie.MKV")).toBe(".mkv");
+    expect(getFileExtension("Dune/README")).toBe("");
+  });
+
+  it("builds a hierarchical folder tree sorted by folders first then name asc", () => {
+    const tree = buildFileTree([
+      { path: "Root/small.nfo", size: 100 },
+      { path: "Root/Subs/en.srt", size: 500 },
+      { path: "Root/Subs/fr.srt", size: 700 },
+      { path: "Root/movie.mkv", size: 5000 },
+    ]);
+
+    expect(tree).toHaveLength(1);
+    const root = tree[0]!;
+    expect(root.name).toBe("Root");
+    expect(root.isFolder).toBe(true);
+    expect(root.size).toBe(6300);
+    // Folder "Subs" comes first, then files sorted alphabetically
+    expect(root.children.map((c) => c.name)).toEqual([
+      "Subs",
+      "movie.mkv",
+      "small.nfo",
+    ]);
+    expect(root.children[0]!.size).toBe(1200);
+    expect(root.children[0]!.children.map((c) => c.name)).toEqual([
+      "en.srt",
+      "fr.srt",
+    ]);
+  });
+});
