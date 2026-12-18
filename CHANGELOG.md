@@ -1,3 +1,9 @@
+## [1.20.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.19.0...v1.20.0) (2026-12-18)
+
+### Features
+
+* implement Frontend Wave 14 (12 P2 performance, reliability, and UX improvements) ([#67](https://github.com/bharathganji/jackett-search-ui/issues/67)) ([b2f823d](https://github.com/bharathganji/jackett-search-ui/commit/b2f823da65873e33acf9f9fedce8526d4ab0b342))
+
 ## [1.19.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.18.0...v1.19.0) (2026-12-18)
 
 ### Features
