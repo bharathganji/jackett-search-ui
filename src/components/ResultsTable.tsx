@@ -61,6 +61,7 @@ export const ResultsTable = memo(function ResultsTable({
   sendingKeys,
   sentKeys,
   liveStatusByHash,
+  liveBadgeByHash,
   batchSending = false,
   onPivotMediaSearch,
 }: ResultsTableProps) {
@@ -159,7 +160,6 @@ export const ResultsTable = memo(function ResultsTable({
     handleCopyLinkClick,
     handleSaveSearchSubmit,
   } = useResultsBadgeActions({
-    filterInput,
     setFilterInput,
     setFacets,
     onToggleIndexerFilter,
@@ -394,6 +394,7 @@ export const ResultsTable = memo(function ResultsTable({
               sendingKeys={sendingKeys}
               sentKeys={sentKeys}
               liveStatusByHash={liveStatusByHash}
+              liveBadgeByHash={liveBadgeByHash}
               rowDensity={rowDensity}
               onBadgeClick={handleBadgeClick}
               onReleaseGroupClick={handleReleaseGroupClick}

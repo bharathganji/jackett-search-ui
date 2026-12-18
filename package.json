@@ -43,6 +43,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "check:test-ratio": "node scripts/check-tested-module-ratio.mjs",
     "test:ui": "vitest --ui",
     "preview": "vite preview",
     "prepare": "husky"
@@ -85,6 +86,7 @@
     "@vitejs/plugin-react": "^5.1.1",
     "@vitest/coverage-v8": "^4.1.12",
     "autoprefixer": "^10.4.22",
+    "axe-core": "^4.14.1",
     "eslint": "^9.39.5",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-react-hooks": "^5.2.0",

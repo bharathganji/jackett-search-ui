@@ -344,4 +344,195 @@ describe("useDownloadClients", () => {
 
     expect(result.current.batchSending).toBe(false);
   });
+
+  it("surfaces 503 discovery error, recovers on refreshClients, and preserves last-known-good clients on subsequent 502", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response("Service Unavailable", { status: 503 })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            clients: [
+              {
+                id: "qbit",
+                type: "qbittorrent",
+                name: "qBittorrent",
+                configured: true,
+                reachable: true,
+                categories: [],
+                default_category: null,
+                default_tags: [],
+                default_paused: false,
+                supports_categories: true,
+                supports_tags: true,
+                supports_paused: true,
+              },
+            ],
+            default_client_id: "qbit",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+      .mockResolvedValueOnce(new Response("Bad Gateway", { status: 502 }));
+
+    const { result } = renderHook(() => useDownloadClients());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.status).toBe("error");
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.hasRemoteClient).toBe(false);
+
+    let recovered = false;
+    await act(async () => {
+      recovered = await result.current.refreshClients();
+    });
+    expect(recovered).toBe(true);
+    expect(result.current.status).toBe("ready");
+    expect(result.current.error).toBeNull();
+    expect(result.current.hasRemoteClient).toBe(true);
+    expect(result.current.clients).toHaveLength(1);
+
+    // Subsequent 502 preserves last-known-good clients and returns false
+    let refreshOk = true;
+    await act(async () => {
+      refreshOk = await result.current.refreshClients();
+    });
+    expect(refreshOk).toBe(false);
+    expect(result.current.status).toBe("error");
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.clients).toHaveLength(1);
+    expect(result.current.hasRemoteClient).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it("handles tags payload for untouched defaults, explicit clear, custom tags, and supports_tags: false", async () => {
+    const sentPayloads: Array<Record<string, unknown>> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/downloads/clients")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              clients: [
+                {
+                  id: "qbit",
+                  type: "qbittorrent",
+                  name: "qBittorrent",
+                  configured: true,
+                  reachable: true,
+                  categories: ["movies"],
+                  default_category: "movies",
+                  default_tags: ["jackett", "auto"],
+                  default_paused: false,
+                  supports_categories: true,
+                  supports_tags: true,
+                  supports_paused: true,
+                },
+                {
+                  id: "trans",
+                  type: "transmission",
+                  name: "Transmission",
+                  configured: true,
+                  reachable: true,
+                  categories: [],
+                  default_category: null,
+                  default_tags: ["ignored-default"],
+                  default_paused: false,
+                  supports_categories: false,
+                  supports_tags: false,
+                  supports_paused: true,
+                },
+              ],
+              default_client_id: "qbit",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (url.includes("/downloads/send")) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        sentPayloads.push(body);
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              client_id: String(body.client_id ?? "qbit"),
+              queued: 1,
+              failed: 0,
+              results: [
+                {
+                  index: 0,
+                  id: sampleResult.InfoHash,
+                  title: sampleResult.Title,
+                  status: "queued",
+                  error: null,
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    });
+
+    const { result } = renderHook(() => useDownloadClients());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    // 1. Untouched defaults (prefs.tags === null): UI reflects client defaults,
+    //    but payload omits `tags` so the backend inherits its configured defaults.
+    expect(result.current.tags).toEqual(["jackett", "auto"]);
+    await act(async () => {
+      await result.current.sendSingle(sampleResult);
+    });
+    expect(sentPayloads[0]).not.toHaveProperty("tags");
+
+    // 2. Explicit tag clear (setTags([])): sends explicit `tags: []` instead of
+    //    omitting `tags` and silently restoring backend defaults.
+    act(() => {
+      result.current.setTags([]);
+    });
+    expect(result.current.tags).toEqual([]);
+    await act(async () => {
+      await result.current.sendSingle(sampleResult);
+    });
+    expect(sentPayloads[1]?.tags).toEqual([]);
+
+    // 3. Custom tags: sends normalized explicit tag array.
+    act(() => {
+      result.current.setTags([" 4k ", "hdr", "4k", ""]);
+    });
+    expect(result.current.tags).toEqual(["4k", "hdr"]);
+    await act(async () => {
+      await result.current.sendSingle(sampleResult);
+    });
+    expect(sentPayloads[2]?.tags).toEqual(["4k", "hdr"]);
+
+    // 4. Client with supports_tags: false omits `tags` even when tags are set or cleared.
+    act(() => {
+      result.current.setSelectedClientId("trans");
+    });
+    act(() => {
+      result.current.setTags(["custom"]);
+    });
+    await act(async () => {
+      await result.current.sendSingle(sampleResult);
+    });
+    expect(sentPayloads[3]).not.toHaveProperty("tags");
+
+    act(() => {
+      result.current.setTags([]);
+    });
+    await act(async () => {
+      await result.current.sendSingle(sampleResult);
+    });
+    expect(sentPayloads[4]).not.toHaveProperty("tags");
+  });
 });

@@ -1,8 +1,25 @@
-import { type MouseEvent, type RefObject, Suspense, lazy, memo } from "react";
+import {
+  type MouseEvent,
+  type RefObject,
+  Suspense,
+  lazy,
+  memo,
+  useEffect,
+  useRef,
+} from "react";
 
-import { Activity, Bookmark, DatabaseBackup, Home, Star } from "lucide-react";
+import {
+  Activity,
+  AlertCircle,
+  Bookmark,
+  DatabaseBackup,
+  Home,
+  RefreshCw,
+  Star,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useAnnouncer } from "@/hooks/useAnnouncer";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { DownloadClientInfo } from "@/lib/api";
 
@@ -22,6 +39,8 @@ interface HeaderProps {
   savedCount?: number;
   onOpenSaved?: () => void;
   savedButtonRef?: RefObject<HTMLButtonElement | null>;
+  downloadsButtonRef?: RefObject<HTMLButtonElement | null>;
+  backupButtonRef?: RefObject<HTMLButtonElement | null>;
   savedSearches?: SavedSearchRecipe[];
   onApplySavedSearch?: (recipe: SavedSearchRecipe) => void;
   onDeleteSavedSearch?: (id: string) => void;
@@ -39,6 +58,7 @@ interface HeaderProps {
   downloadSavePath?: string;
   onDownloadSavePathChange?: (savePath: string) => void;
   downloadClientsRefreshing?: boolean;
+  downloadClientsError?: string | null;
   onRefreshDownloadClients?: () => Promise<boolean> | void;
   onOpenDownloadsQueue?: (() => void) | undefined;
   downloadsActiveCount?: number;
@@ -51,6 +71,8 @@ export const Header = memo(function Header({
   savedCount = 0,
   onOpenSaved,
   savedButtonRef,
+  downloadsButtonRef,
+  backupButtonRef,
   savedSearches,
   onApplySavedSearch,
   onDeleteSavedSearch,
@@ -68,11 +90,30 @@ export const Header = memo(function Header({
   downloadSavePath = "",
   onDownloadSavePathChange,
   downloadClientsRefreshing = false,
+  downloadClientsError = null,
   onRefreshDownloadClients,
   onOpenDownloadsQueue,
   downloadsActiveCount = 0,
   downloadsTotalCount = 0,
 }: HeaderProps) {
+  const { announceAssertive } = useAnnouncer();
+  const lastAnnouncedClientErrorRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (
+      !activeDownloadClient &&
+      downloadClientsError &&
+      downloadClientsError !== lastAnnouncedClientErrorRef.current
+    ) {
+      lastAnnouncedClientErrorRef.current = downloadClientsError;
+      announceAssertive(
+        `Unable to load download clients: ${downloadClientsError}`
+      );
+    } else if (!downloadClientsError) {
+      lastAnnouncedClientErrorRef.current = null;
+    }
+  }, [activeDownloadClient, announceAssertive, downloadClientsError]);
+
   const handleHomeLinkClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (
       !onResetHome ||
@@ -97,8 +138,7 @@ export const Header = memo(function Header({
           <a
             href="/"
             onClick={handleHomeLinkClick}
-            aria-label="Jackett Search — Return to homepage"
-            className="inline-flex gap-3 sm:gap-4 items-center min-w-0 max-w-full group rounded-xl py-1 pr-2 -ml-1 pl-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="relative inline-flex gap-3 sm:gap-4 items-center min-w-0 max-w-full group rounded-xl py-1 pr-2 -ml-1 pl-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <div className="relative shrink-0">
               <div
@@ -120,6 +160,7 @@ export const Header = memo(function Header({
                 Enhanced Torrent Search
               </p>
             </div>
+            <span className="sr-only"> return to homepage</span>
           </a>
         </div>
 
@@ -142,6 +183,32 @@ export const Header = memo(function Header({
               </span>
             </Button>
           )}
+          {!activeDownloadClient &&
+            downloadClientsError &&
+            onRefreshDownloadClients && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={downloadClientsRefreshing}
+                onClick={() => void onRefreshDownloadClients()}
+                title={downloadClientsError}
+                className="relative h-9 px-3 rounded-full border-destructive/50 bg-destructive/5 text-destructive hover:bg-destructive/10 gap-1.5 shadow-sm"
+              >
+                {downloadClientsRefreshing ? (
+                  <RefreshCw
+                    className="h-3.5 w-3.5 animate-spin shrink-0"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <AlertCircle
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="text-xs font-semibold">Retry clients</span>
+              </Button>
+            )}
           {activeDownloadClient &&
             onSelectDownloadClient &&
             onDownloadCategoryChange &&
@@ -162,38 +229,38 @@ export const Header = memo(function Header({
                     savePath={downloadSavePath}
                     onSavePathChange={onDownloadSavePathChange}
                     refreshing={downloadClientsRefreshing}
+                    error={downloadClientsError}
                     onRefresh={onRefreshDownloadClients}
                   />
                 </Suspense>
                 {onOpenDownloadsQueue && (
                   <Button
+                    ref={downloadsButtonRef}
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={onOpenDownloadsQueue}
-                    aria-label={`Downloads queue (${downloadsActiveCount} active, ${downloadsTotalCount} total)`}
-                    className="h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+                    className="relative h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
                   >
                     <Activity
                       className={`h-4 w-4 ${downloadsActiveCount > 0 ? "text-primary" : "text-muted-foreground"}`}
                       aria-hidden="true"
                     />
-                    <span
-                      className="text-xs font-semibold hidden lg:inline"
-                      aria-hidden="true"
-                    >
+                    <span className="sr-only lg:not-sr-only lg:inline text-xs font-semibold">
                       Queue
                     </span>
                     {downloadsTotalCount > 0 && (
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary"
-                      >
+                      <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
                         {downloadsActiveCount > 0
                           ? downloadsActiveCount
                           : downloadsTotalCount}
                       </span>
                     )}
+                    <span className="sr-only">
+                      {downloadsTotalCount > 0
+                        ? ` downloads, ${downloadsActiveCount} active, ${downloadsTotalCount} total`
+                        : " downloads"}
+                    </span>
                   </Button>
                 )}
               </>
@@ -212,29 +279,24 @@ export const Header = memo(function Header({
               variant="outline"
               size="sm"
               onClick={onOpenSaved}
-              aria-label={`Saved torrents (${savedCount})`}
-              className="h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+              className="relative h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
             >
               <Bookmark
                 className={`h-4 w-4 ${savedCount > 0 ? "text-primary fill-primary/20" : "text-muted-foreground"}`}
                 aria-hidden="true"
               />
-              <span
-                className="text-xs font-semibold hidden sm:inline"
-                aria-hidden="true"
-              >
+              <span className="sr-only sm:not-sr-only sm:inline text-xs font-semibold">
                 Saved
               </span>
-              <span
-                aria-hidden="true"
-                className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary"
-              >
+              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
                 {savedCount}
               </span>
+              <span className="sr-only"> torrents</span>
             </Button>
           )}
           {onOpenBackup && (
             <Button
+              ref={backupButtonRef}
               type="button"
               variant="outline"
               size="icon"

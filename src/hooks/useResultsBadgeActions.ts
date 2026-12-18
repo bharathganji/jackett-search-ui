@@ -13,8 +13,7 @@ import {
 } from "@/types/search";
 
 interface UseResultsBadgeActionsOptions {
-  filterInput: string;
-  setFilterInput: (value: string) => void;
+  setFilterInput: (value: string | ((prev: string) => string)) => void;
   setFacets: (
     updater:
       | StructuredFacetFilters
@@ -31,7 +30,6 @@ interface UseResultsBadgeActionsOptions {
 }
 
 export function useResultsBadgeActions({
-  filterInput,
   setFilterInput,
   setFacets,
   onToggleIndexerFilter,
@@ -68,23 +66,23 @@ export function useResultsBadgeActions({
   const handleBadgeClick = useCallback(
     (badge: string, altKey: boolean) => {
       if (altKey) {
-        setFilterInput(toggleExclusionTerm(filterInput, badge));
+        setFilterInput((prev) => toggleExclusionTerm(prev, badge));
         return;
       }
       setFacets((prev) => toggleBadgeInFacets(prev, badge) ?? prev);
     },
-    [filterInput, setFacets, setFilterInput]
+    [setFacets, setFilterInput]
   );
 
   const handleReleaseGroupClick = useCallback(
     (group: string, altKey: boolean) => {
       if (altKey) {
-        setFilterInput(toggleExclusionTerm(filterInput, group));
+        setFilterInput((prev) => toggleExclusionTerm(prev, group));
         return;
       }
       setFacets((prev) => toggleReleaseGroupInFacets(prev, group));
     },
-    [filterInput, setFacets, setFilterInput]
+    [setFacets, setFilterInput]
   );
 
   const handleFilterReleaseGroup = useCallback(
@@ -97,12 +95,12 @@ export function useResultsBadgeActions({
   const handleIndexerClick = useCallback(
     (indexerId: string, altKey: boolean) => {
       if (altKey) {
-        setFilterInput(toggleExclusionTerm(filterInput, indexerId));
+        setFilterInput((prev) => toggleExclusionTerm(prev, indexerId));
         return;
       }
       onToggleIndexerFilter?.(indexerId);
     },
-    [filterInput, onToggleIndexerFilter, setFilterInput]
+    [onToggleIndexerFilter, setFilterInput]
   );
 
   const handleClearAllFilters = useCallback(() => {

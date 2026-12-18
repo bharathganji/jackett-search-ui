@@ -69,4 +69,51 @@ describe("useSavedTorrents", () => {
 
     expect(result.current.savedTorrents).toHaveLength(200);
   });
+
+  it("returns exact numeric import counts in merge and replace modes", () => {
+    const { result } = renderHook(() => useSavedTorrents());
+    const first = makeResult(1);
+    act(() => {
+      result.current.toggleSave(first);
+    });
+
+    const existingKey = result.current.savedTorrents[0]!.savedKey;
+    let mergeCount = -1;
+    act(() => {
+      mergeCount = result.current.importSavedTorrents(
+        [
+          { ...first, savedKey: existingKey, savedAt: "2025-01-01T00:00:00Z" },
+          {
+            ...makeResult(2),
+            savedKey: "hash-2",
+            savedAt: "2025-01-02T00:00:00Z",
+          },
+          {
+            ...makeResult(3),
+            savedKey: "hash-3",
+            savedAt: "2025-01-03T00:00:00Z",
+          },
+        ],
+        "merge"
+      );
+    });
+    expect(mergeCount).toBe(2);
+    expect(result.current.savedTorrents).toHaveLength(3);
+
+    let replaceCount = -1;
+    act(() => {
+      replaceCount = result.current.importSavedTorrents(
+        [
+          {
+            ...makeResult(9),
+            savedKey: "hash-9",
+            savedAt: "2025-01-09T00:00:00Z",
+          },
+        ],
+        "replace"
+      );
+    });
+    expect(replaceCount).toBe(1);
+    expect(result.current.savedTorrents).toHaveLength(1);
+  });
 });

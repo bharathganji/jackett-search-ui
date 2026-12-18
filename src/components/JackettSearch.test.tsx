@@ -279,7 +279,9 @@ describe("JackettSearch integration", () => {
     ).toBeInTheDocument();
 
     // Open SavedTorrentsDrawer from Header
-    await user.click(screen.getByRole("button", { name: /saved torrents/i }));
+    await user.click(
+      screen.getByRole("button", { name: /saved\s*0\s*torrents/i })
+    );
     expect(
       await screen.findByRole("dialog", { name: /saved torrents/i })
     ).toBeInTheDocument();
@@ -348,7 +350,7 @@ describe("JackettSearch integration", () => {
     // 1. Click header logo/title link to return to homepage
     await user.click(
       screen.getByRole("link", {
-        name: /jackett search — return to homepage/i,
+        name: /jackett search.*return to homepage/i,
       })
     );
 

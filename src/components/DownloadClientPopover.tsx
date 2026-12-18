@@ -1,6 +1,7 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import {
+  AlertCircle,
   ChevronDown,
   HardDriveDownload,
   PauseCircle,
@@ -11,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PopoverDialog } from "@/components/ui/popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
+import { useAnnouncer } from "@/hooks/useAnnouncer";
 import type { DownloadClientInfo } from "@/lib/api";
 
 import { TagChipsInput } from "./downloads/TagChipsInput";
@@ -29,6 +31,7 @@ interface DownloadClientPopoverProps {
   savePath?: string | undefined;
   onSavePathChange?: ((savePath: string) => void) | undefined;
   refreshing?: boolean | undefined;
+  error?: string | null | undefined;
   onRefresh?: (() => Promise<boolean> | void) | undefined;
 }
 
@@ -46,17 +49,29 @@ export function DownloadClientPopover({
   savePath = "",
   onSavePathChange,
   refreshing = false,
+  error = null,
   onRefresh,
 }: DownloadClientPopoverProps) {
   const [open, setOpen] = useState(false);
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const lastAnnouncedErrorRef = useRef<string | null>(null);
+  const { announceAssertive } = useAnnouncer();
   const popoverId = useId();
   const clientSelectId = useId();
   const categorySelectId = useId();
   const categoryListId = useId();
   const savePathInputId = useId();
   const pausedToggleId = useId();
+
+  useEffect(() => {
+    if (error && error !== lastAnnouncedErrorRef.current) {
+      lastAnnouncedErrorRef.current = error;
+      announceAssertive(`Download client error: ${error}`);
+    } else if (!error) {
+      lastAnnouncedErrorRef.current = null;
+    }
+  }, [announceAssertive, error]);
 
   if (!activeClient || clients.length === 0) {
     return null;
@@ -79,8 +94,12 @@ export function DownloadClientPopover({
   const handleRefresh = async () => {
     if (!onRefresh || refreshing) return;
     setStatusAnnouncement("Refreshing download client settings...");
-    await onRefresh();
-    setStatusAnnouncement("Download client settings refreshed.");
+    const result = await onRefresh();
+    if (result === true) {
+      setStatusAnnouncement("Download client settings refreshed.");
+    } else {
+      setStatusAnnouncement("");
+    }
   };
 
   return (
@@ -164,6 +183,33 @@ export function DownloadClientPopover({
             </Badge>
           </div>
         </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-[11px] text-destructive"
+          >
+            <div className="flex items-start gap-1.5 min-w-0">
+              <AlertCircle
+                className="h-3.5 w-3.5 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <span className="break-words">{error}</span>
+            </div>
+            {onRefresh && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={refreshing}
+                onClick={() => void handleRefresh()}
+                className="h-6 px-2 text-[11px] shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10"
+              >
+                Retry
+              </Button>
+            )}
+          </div>
+        )}
 
         {clients.length > 1 && (
           <div className="space-y-1">

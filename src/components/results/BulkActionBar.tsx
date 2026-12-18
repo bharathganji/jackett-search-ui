@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { type RefObject, useEffect } from "react";
 
 import {
   Bookmark,
@@ -40,6 +40,23 @@ export function BulkActionBar({
   announcePolite,
 }: BulkActionBarProps) {
   const selectedVisibleCount = selectedVisibleResults.length;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    if (selectedVisibleCount > 0) {
+      root.classList.add("has-sticky-bulk-bar");
+      root.style.setProperty("--sticky-bar-height", "5rem");
+    } else {
+      root.classList.remove("has-sticky-bulk-bar");
+      root.style.removeProperty("--sticky-bar-height");
+    }
+    return () => {
+      root.classList.remove("has-sticky-bulk-bar");
+      root.style.removeProperty("--sticky-bar-height");
+    };
+  }, [selectedVisibleCount]);
+
   if (selectedVisibleCount === 0) return null;
 
   return (

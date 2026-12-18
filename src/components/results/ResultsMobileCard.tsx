@@ -13,7 +13,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
-import { getLiveDownloadStatus } from "@/lib/downloadStatus";
+import {
+  type LiveStatusBadge,
+  getLiveDownloadStatus,
+} from "@/lib/downloadStatus";
 import {
   convertSizeToGB,
   formatRelativeAge,
@@ -49,6 +52,7 @@ interface ResultsMobileCardProps {
   activeClientName?: string | undefined;
   isSendingToClient?: boolean | undefined;
   isSentToClient?: boolean | undefined;
+  liveStatus?: LiveStatusBadge | null | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
   onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
   onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
@@ -72,6 +76,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
   activeClientName,
   isSendingToClient = false,
   isSentToClient = false,
+  liveStatus: liveStatusProp,
   liveStatusByHash,
   onBadgeClick,
   onReleaseGroupClick,
@@ -91,7 +96,10 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
   const mirrors = getResultMirrors(result);
   const extraMirrorCount = mirrors.length - 1;
   const canSend = Boolean(onSendToClient && (magnetUri || downloadUrl));
-  const liveStatus = getLiveDownloadStatus(result, liveStatusByHash);
+  const liveStatus =
+    liveStatusProp !== undefined
+      ? liveStatusProp
+      : getLiveDownloadStatus(result, liveStatusByHash);
 
   return (
     <div
@@ -191,7 +199,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
                   onBadgeClick(badge, e.altKey);
                 }}
                 title={`Filter by ${badge} · Alt+click to exclude`}
-                className="flex-shrink-0 rounded-full border border-badge-info-border bg-badge-info px-2 py-0.5 font-mono text-[10px] font-semibold text-badge-info-foreground hover:bg-primary hover:text-primary-foreground transition-colors"
+                className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 flex-shrink-0 rounded-full border border-badge-info-border bg-badge-info px-2 py-0.5 font-mono text-[10px] font-semibold text-badge-info-foreground hover:bg-primary hover:text-primary-foreground transition-colors"
               >
                 {badge}
               </button>
@@ -215,7 +223,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
                   onReleaseGroupClick(parsed.releaseGroup!, e.altKey);
                 }}
                 title={`Filter by group ${parsed.releaseGroup} · Alt+click to exclude`}
-                className="flex-shrink-0 rounded-full border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors"
+                className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 flex-shrink-0 rounded-full border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors"
               >
                 -{parsed.releaseGroup}
               </button>
@@ -258,10 +266,10 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
                 e.stopPropagation();
                 onIndexerClick(result.IndexerId, e.altKey);
               }}
-              className="truncate text-xs font-medium text-muted-foreground/90 hover:text-primary hover:underline"
+              className="target-min-hit inline-flex items-center min-h-6 min-w-6 max-w-full text-xs font-medium text-muted-foreground/90 hover:text-primary hover:underline"
               title={`Filter by ${result.IndexerId} · Alt+click to exclude`}
             >
-              {result.IndexerId}
+              <span className="truncate">{result.IndexerId}</span>
             </button>
           ) : (
             <span className="truncate text-xs font-medium text-muted-foreground/90">
@@ -291,7 +299,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
             disabled={isSendingToClient}
             aria-label={
               isSentToClient
-                ? `Sent ${result.Title} to ${activeClientName ?? "download client"}`
+                ? `Queued ${result.Title} in ${activeClientName ?? "download client"}`
                 : `Send ${result.Title} to ${activeClientName ?? "download client"}`
             }
             className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm flex-1 min-w-[110px]"

@@ -287,7 +287,7 @@ export const IndexerSelector = memo(function IndexerSelector({
           <div className="space-y-2.5">
             <div
               role="group"
-              aria-label="Search mode"
+              aria-label="Indexer search scope"
               className="flex flex-wrap items-center gap-2"
             >
               <Button

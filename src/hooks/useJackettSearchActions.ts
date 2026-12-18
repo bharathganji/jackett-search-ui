@@ -106,6 +106,8 @@ export function useJackettSearchActions({
         categoriesOverride?: number[];
         indexerSelectionOverride?: IndexerSelectionState;
         structuredOverride?: StructuredSearchParams | undefined;
+        filterInputOverride?: string | undefined;
+        facetFiltersOverride?: StructuredFacetFilters | undefined;
       }
     ) => {
       const s = stateRef.current;
@@ -147,6 +149,12 @@ export function useJackettSearchActions({
           categories: effectiveCategories,
           structured: effectiveStructured,
           fi: [],
+          ...(options?.filterInputOverride !== undefined
+            ? { f: options.filterInputOverride }
+            : {}),
+          ...(options?.facetFiltersOverride !== undefined
+            ? { facets: options.facetFiltersOverride }
+            : {}),
         }),
         "push"
       );
@@ -188,6 +196,8 @@ export function useJackettSearchActions({
         categoriesOverride: [],
         indexerSelectionOverride: allSelection,
         structuredOverride: nextStructured,
+        filterInputOverride: "",
+        facetFiltersOverride: DEFAULT_FACET_FILTERS,
       });
     },
     [

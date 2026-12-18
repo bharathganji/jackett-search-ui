@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { JackettSearchResult } from "@/types/search";
 
 import {
+  QUALITY_PRESETS,
   compareByQualityPreset,
   isValidQualityPreset,
   scoreResultForQualityPreset,
+  sortByQualityPreset,
 } from "./qualityProfiles";
 
 function makeResult(
@@ -113,5 +115,46 @@ describe("qualityProfiles", () => {
     expect(
       scoreResultForQualityPreset(good1080, "balanced_1080p")
     ).toBeGreaterThan(scoreResultForQualityPreset(dead, "balanced_1080p"));
+  });
+
+  it("sortByQualityPreset matches compareByQualityPreset ordering for asc and desc across all presets", () => {
+    const items = [
+      makeResult({
+        Title: "Movie.2024.2160p.BluRay.REMUX.DV.HEVC.Atmos-FGT",
+        Size: 60 * 1024 ** 3,
+        Seeders: 40,
+      }),
+      makeResult({
+        Title: "Movie.2024.1080p.WEB-DL.HEVC-PSA",
+        Size: 1.8 * 1024 ** 3,
+        Seeders: 60,
+        DownloadVolumeFactor: 0,
+      }),
+      makeResult({
+        Title: "Movie.2024.1080p.WEB-DL.x264-GRP",
+        Size: 4 * 1024 ** 3,
+        Seeders: 50,
+      }),
+      makeResult({
+        Title: "Movie.2024.1080p.WEB-DL.x264-GRP",
+        Size: 3 * 1024 ** 3,
+        Seeders: 50,
+      }),
+      makeResult({
+        Title: "Movie.2024.HDCAM.x264-BAD",
+        Size: 2 * 1024 ** 3,
+        Seeders: 0,
+      }),
+    ];
+
+    for (const preset of QUALITY_PRESETS) {
+      for (const direction of ["desc", "asc"] as const) {
+        const expected = [...items].sort((a, b) =>
+          compareByQualityPreset(a, b, preset.id, direction)
+        );
+        const actual = sortByQualityPreset(items, preset.id, direction);
+        expect(actual).toEqual(expected);
+      }
+    }
   });
 });

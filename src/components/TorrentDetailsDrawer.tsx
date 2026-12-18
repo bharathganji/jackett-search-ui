@@ -16,9 +16,10 @@ import {
   getResultMirrors,
 } from "@/lib/searchUtils";
 import { getSafeUrl } from "@/lib/utils";
-import type {
-  JackettSearchResult,
-  StructuredSearchParams,
+import {
+  type JackettSearchResult,
+  type StructuredSearchParams,
+  normalizeImdbId,
 } from "@/types/search";
 
 import { DetailsFooterActions } from "./details/DetailsFooterActions";
@@ -42,15 +43,10 @@ interface TorrentDetailsDrawerProps {
   restoreFocusTo?: HTMLElement | null;
 }
 
-function buildImdbUrl(imdb: string | number): string {
-  const cleaned = String(imdb).trim();
-  const id = cleaned.toLowerCase().startsWith("tt") ? cleaned : `tt${cleaned}`;
+function buildImdbUrl(imdb: string | number): string | null {
+  const id = normalizeImdbId(imdb);
+  if (!id) return null;
   return `https://www.imdb.com/title/${encodeURIComponent(id)}`;
-}
-
-function normalizeImdbId(imdb: string | number): string {
-  const cleaned = String(imdb).trim();
-  return cleaned.toLowerCase().startsWith("tt") ? cleaned : `tt${cleaned}`;
 }
 
 export function TorrentDetailsDrawer({
@@ -129,6 +125,8 @@ export function TorrentDetailsDrawer({
 
   const posterUrl = activeMirror.Poster ?? result.Poster ?? null;
   const imdb = activeMirror.Imdb ?? result.Imdb ?? null;
+  const normalizedImdb = imdb !== null ? normalizeImdbId(imdb) : null;
+  const imdbUrl = normalizedImdb ? buildImdbUrl(normalizedImdb) : null;
   const tmdb = activeMirror.TMDb ?? result.TMDb ?? null;
   const tvdb = activeMirror.TVDBId ?? result.TVDBId ?? null;
   const filesCount = activeMirror.Files ?? result.Files ?? null;
@@ -156,7 +154,7 @@ export function TorrentDetailsDrawer({
     if (!onPivotMediaSearch) return;
     const pivotParams: StructuredSearchParams = {
       searchType: isTv ? "tvsearch" : "movie",
-      imdbId: imdb ? normalizeImdbId(imdb) : "",
+      imdbId: normalizedImdb ?? "",
       tmdbId: tmdb !== null ? String(tmdb) : "",
       tvdbId: tvdb !== null ? String(tvdb) : "",
       season: parsed.seasonNumber !== null ? String(parsed.seasonNumber) : "",
@@ -259,7 +257,7 @@ export function TorrentDetailsDrawer({
                       onClose();
                     }}
                     title={`Filter results by group ${parsed.releaseGroup}`}
-                    className="inline-flex items-center rounded-md border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
+                    className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
                   >
                     -{parsed.releaseGroup}
                   </button>
@@ -308,11 +306,11 @@ export function TorrentDetailsDrawer({
         </div>
 
         {/* External Media Database Links & Structured Pivot */}
-        {(imdb || tmdb !== null || tvdb !== null || commentsUrl !== "#") && (
+        {(imdbUrl || tmdb !== null || tvdb !== null || commentsUrl !== "#") && (
           <div className="flex flex-wrap items-center gap-2">
-            {imdb && (
+            {imdbUrl && (
               <a
-                href={buildImdbUrl(imdb)}
+                href={imdbUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/30 hover:bg-secondary/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors"
@@ -354,18 +352,19 @@ export function TorrentDetailsDrawer({
                 Comments
               </a>
             )}
-            {onPivotMediaSearch && (imdb || tmdb !== null || tvdb !== null) && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handlePivotSearch}
-                className="h-7 rounded-full px-2.5 text-xs font-semibold border-primary/40 text-primary hover:bg-primary/10"
-              >
-                <Search className="h-3 w-3 mr-1" aria-hidden="true" />
-                Find all releases
-              </Button>
-            )}
+            {onPivotMediaSearch &&
+              (normalizedImdb || tmdb !== null || tvdb !== null) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handlePivotSearch}
+                  className="h-7 rounded-full px-2.5 text-xs font-semibold border-primary/40 text-primary hover:bg-primary/10"
+                >
+                  <Search className="h-3 w-3 mr-1" aria-hidden="true" />
+                  Find all releases
+                </Button>
+              )}
           </div>
         )}
 

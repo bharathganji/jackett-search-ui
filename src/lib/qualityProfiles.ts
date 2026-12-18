@@ -68,6 +68,35 @@ export function compareByQualityPreset(
   return direction === "asc" ? -seedDiff : seedDiff;
 }
 
+/**
+ * Sorts search results by quality preset in O(N) score evaluations by precomputing
+ * each item's score once before running Array.prototype.sort.
+ */
+export function sortByQualityPreset(
+  results: JackettSearchResult[],
+  preset: QualityPresetId,
+  direction: "asc" | "desc" = "desc"
+): JackettSearchResult[] {
+  if (results.length < 2) {
+    return [...results];
+  }
+
+  const decorated = results.map((item) => ({
+    item,
+    score: scoreResultForQualityPreset(item, preset),
+    seeders: Number(item.Seeders) || 0,
+  }));
+
+  decorated.sort((a, b) => {
+    const diff = b.score - a.score;
+    if (diff !== 0) return direction === "asc" ? -diff : diff;
+    const seedDiff = b.seeders - a.seeders;
+    return direction === "asc" ? -seedDiff : seedDiff;
+  });
+
+  return decorated.map((entry) => entry.item);
+}
+
 const BYTES_PER_GB = 1024 ** 3;
 
 function getSeederScore(seeders: number): number {

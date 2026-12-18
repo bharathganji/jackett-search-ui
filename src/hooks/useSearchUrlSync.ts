@@ -226,11 +226,14 @@ export function useSearchUrlSync({
   }, [buildUrlState, setSelectedIndexerFilters, writeUrlState]);
 
   const setFilterInput = useCallback(
-    (next: string) => {
+    (updater: string | ((prev: string) => string)) => {
+      const prev = stateRef.current.filterInput;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      stateRef.current.filterInput = next;
       setFilterInputState(next);
       writeUrlState(buildUrlState({ f: next }), "replace", 300);
     },
-    [buildUrlState, setFilterInputState, writeUrlState]
+    [buildUrlState, setFilterInputState, stateRef, writeUrlState]
   );
 
   const handleSortChange = useCallback(

@@ -5,6 +5,7 @@ import { BookmarkCheck, ChevronDown, Play, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PopoverDialog } from "@/components/ui/popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 
 interface SavedSearchesPopoverProps {
@@ -20,7 +21,21 @@ export function SavedSearchesPopover({
 }: SavedSearchesPopoverProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelContentRef = useRef<HTMLDivElement>(null);
+  const deleteBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const popoverId = useId();
+  const { scheduleListFocus } = useFocusRestoration();
+
+  deleteBtnRefs.current.length = savedSearches.length;
+
+  const handleDeleteClick = (id: string, index: number) => {
+    onDeleteSavedSearch(id);
+    scheduleListFocus(
+      () => deleteBtnRefs.current,
+      index,
+      () => [panelContentRef.current, triggerRef.current]
+    );
+  };
 
   return (
     <div className="relative">
@@ -31,25 +46,19 @@ export function SavedSearchesPopover({
         variant="outline"
         size="sm"
         onClick={() => setOpen((prev) => !prev)}
-        aria-label={`Saved searches (${savedSearches.length})`}
-        className="h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+        className="relative h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
       >
         <BookmarkCheck
           className={`h-4 w-4 ${savedSearches.length > 0 ? "text-primary" : "text-muted-foreground"}`}
           aria-hidden="true"
         />
-        <span
-          className="text-xs font-semibold hidden md:inline"
-          aria-hidden="true"
-        >
+        <span className="text-xs font-semibold sr-only md:not-sr-only md:inline">
           Searches
         </span>
-        <span
-          aria-hidden="true"
-          className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary"
-        >
+        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
           {savedSearches.length}
         </span>
+        <span className="sr-only"> saved</span>
         <ChevronDown
           className={`h-3.5 w-3.5 text-muted-foreground transition-transform hidden sm:inline ${open ? "rotate-180" : ""}`}
           aria-hidden="true"
@@ -64,73 +73,78 @@ export function SavedSearchesPopover({
         ariaLabel="Saved searches"
         className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl z-40 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/50 bg-secondary/20">
-          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Saved Searches
-          </span>
-          <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
-            {savedSearches.length} saved
-          </span>
-        </div>
-
-        {savedSearches.length === 0 ? (
-          <div className="px-4 py-6 text-center text-xs text-muted-foreground">
-            No saved searches yet. Run a search and click{" "}
-            <span className="font-semibold text-foreground">Save Search</span>{" "}
-            to store reusable filter recipes.
+        <div ref={panelContentRef} tabIndex={-1} className="focus:outline-none">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/50 bg-secondary/20">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Saved Searches
+            </span>
+            <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+              {savedSearches.length} saved
+            </span>
           </div>
-        ) : (
-          <ul className="max-h-80 overflow-y-auto divide-y divide-border/40 py-1">
-            {savedSearches.map((recipe) => {
-              const subtitle =
-                recipe.state.q ||
-                recipe.state.structured?.imdbId ||
-                (recipe.state.structured?.tmdbId
-                  ? `TMDb #${recipe.state.structured.tmdbId}`
-                  : recipe.state.structured?.tvdbId
-                    ? `TVDB #${recipe.state.structured.tvdbId}`
-                    : "Structured query");
-              return (
-                <li
-                  key={recipe.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-muted/50 transition-colors"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpen(false);
-                      onApplySavedSearch(recipe);
-                    }}
-                    className="flex-1 min-w-0 text-left flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+
+          {savedSearches.length === 0 ? (
+            <div className="px-4 py-6 text-center text-xs text-muted-foreground">
+              No saved searches yet. Run a search and click{" "}
+              <span className="font-semibold text-foreground">Save Search</span>{" "}
+              to store reusable filter recipes.
+            </div>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto divide-y divide-border/40 py-1">
+              {savedSearches.map((recipe, index) => {
+                const subtitle =
+                  recipe.state.q ||
+                  recipe.state.structured?.imdbId ||
+                  (recipe.state.structured?.tmdbId
+                    ? `TMDb #${recipe.state.structured.tmdbId}`
+                    : recipe.state.structured?.tvdbId
+                      ? `TVDB #${recipe.state.structured.tvdbId}`
+                      : "Structured query");
+                return (
+                  <li
+                    key={recipe.id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-muted/50 transition-colors"
                   >
-                    <Play
-                      className="h-3.5 w-3.5 text-primary shrink-0"
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-foreground truncate">
-                        {recipe.name}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground truncate">
-                        {subtitle}
-                      </p>
-                    </div>
-                  </button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="minIcon"
-                    aria-label={`Delete saved search ${recipe.name}`}
-                    onClick={() => onDeleteSavedSearch(recipe.id)}
-                    className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        onApplySavedSearch(recipe);
+                      }}
+                      className="flex-1 min-w-0 text-left flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Play
+                        className="h-3.5 w-3.5 text-primary shrink-0"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {recipe.name}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {subtitle}
+                        </p>
+                      </div>
+                    </button>
+                    <Button
+                      ref={(el) => {
+                        deleteBtnRefs.current[index] = el;
+                      }}
+                      type="button"
+                      variant="ghost"
+                      size="minIcon"
+                      aria-label={`Delete saved search ${recipe.name}`}
+                      onClick={() => handleDeleteClick(recipe.id, index)}
+                      className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </PopoverDialog>
     </div>
   );

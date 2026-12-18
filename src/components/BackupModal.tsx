@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { type RefObject, useId, useRef, useState } from "react";
 
 import { AlertTriangle, CheckCircle2, Download, Upload, X } from "lucide-react";
 
@@ -23,7 +23,8 @@ interface BackupModalProps {
   savedTorrents: SavedTorrent[];
   qualityPreset: QualityPresetId;
   onImport: (payload: JackettBackupPayload, mode: "merge" | "replace") => void;
-  restoreFocusTo?: HTMLElement | null;
+  restoreFocusTo?:
+    RefObject<HTMLElement | null> | HTMLElement | null | undefined;
 }
 
 export function BackupModal({
@@ -172,8 +173,9 @@ export function BackupModal({
                 type="file"
                 accept="application/json,.json"
                 onChange={handleFileChange}
+                tabIndex={-1}
+                aria-hidden="true"
                 className="sr-only"
-                aria-label="Select backup JSON file"
               />
               <Button
                 type="button"
@@ -227,49 +229,52 @@ export function BackupModal({
             </div>
           )}
 
-          {parsedPayload && (
-            <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                <CheckCircle2
-                  className="h-4 w-4 text-primary shrink-0"
-                  aria-hidden="true"
-                />
-                <span>
-                  Ready to {importMode}: {parsedPayload.indexerProfiles.length}{" "}
-                  profiles, {parsedPayload.savedSearches.length} searches,{" "}
-                  {parsedPayload.savedTorrents.length} torrents
-                </span>
+          <div role="status" aria-live="polite" aria-atomic="true">
+            {parsedPayload && (
+              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                  <CheckCircle2
+                    className="h-4 w-4 text-primary shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Ready to {importMode}:{" "}
+                    {parsedPayload.indexerProfiles.length} profiles,{" "}
+                    {parsedPayload.savedSearches.length} searches,{" "}
+                    {parsedPayload.savedTorrents.length} torrents
+                  </span>
+                </div>
+                {warnings.length > 0 && (
+                  <ul className="list-disc pl-5 text-[11px] text-muted-foreground space-y-0.5">
+                    {warnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setParsedPayload(null);
+                      setWarnings([]);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={handleConfirmImport}
+                  >
+                    Apply Import
+                  </Button>
+                </div>
               </div>
-              {warnings.length > 0 && (
-                <ul className="list-disc pl-5 text-[11px] text-muted-foreground space-y-0.5">
-                  {warnings.map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                </ul>
-              )}
-              <div className="flex justify-end gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setParsedPayload(null);
-                    setWarnings([]);
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={handleConfirmImport}
-                >
-                  Apply Import
-                </Button>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </ModalDialog>

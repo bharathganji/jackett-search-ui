@@ -147,6 +147,14 @@ const JackettSearch = memo(() => {
     setSavedDrawerOpen(true);
   }, []);
 
+  const handleOpenDownloadsQueue = useCallback(() => {
+    setIsDownloadsDrawerOpen(true);
+  }, [setIsDownloadsDrawerOpen]);
+
+  const handleOpenBackup = useCallback(() => {
+    setBackupModalOpen(true);
+  }, []);
+
   const handleSaveSearch = useCallback(
     (name: string) => {
       const saved = savedSearchesState.saveSearch(name, buildUrlState());
@@ -221,17 +229,19 @@ const JackettSearch = memo(() => {
             savedCount={savedTorrentsState.savedTorrents.length}
             onOpenSaved={handleOpenSaved}
             savedButtonRef={savedButtonRef}
+            downloadsButtonRef={downloadsButtonRef}
+            backupButtonRef={backupButtonRef}
             savedSearches={savedSearchesState.savedSearches}
             onApplySavedSearch={handleApplySavedSearch}
             onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
             onOpenDownloadsQueue={
               downloadClientsState.hasRemoteClient
-                ? () => setIsDownloadsDrawerOpen(true)
+                ? handleOpenDownloadsQueue
                 : undefined
             }
             downloadsActiveCount={downloadQueueState.downloadingCount}
             downloadsTotalCount={downloadQueueState.torrents.length}
-            onOpenBackup={() => setBackupModalOpen(true)}
+            onOpenBackup={handleOpenBackup}
             downloadClients={downloadClientsState.clients}
             activeDownloadClient={downloadClientsState.activeClient}
             selectedDownloadClientId={downloadClientsState.selectedClientId}
@@ -246,6 +256,7 @@ const JackettSearch = memo(() => {
             onDownloadPausedChange={downloadClientsState.setPaused}
             onRefreshDownloadClients={downloadClientsState.refreshClients}
             downloadClientsRefreshing={downloadClientsState.refreshing}
+            downloadClientsError={downloadClientsState.error}
           />
         </div>
 
@@ -376,6 +387,7 @@ const JackettSearch = memo(() => {
                   sendingKeys={downloadClientsState.sendingKeys}
                   sentKeys={downloadClientsState.sentKeys}
                   liveStatusByHash={downloadQueueState.liveStatusByHash}
+                  liveBadgeByHash={downloadQueueState.liveBadgeByHash}
                   batchSending={downloadClientsState.batchSending}
                   onPivotMediaSearch={handlePivotMediaSearch}
                 />
@@ -442,7 +454,7 @@ const JackettSearch = memo(() => {
         sentKeys={downloadClientsState.sentKeys}
         liveStatusByHash={downloadQueueState.liveStatusByHash}
         batchSending={downloadClientsState.batchSending}
-        savedRestoreEl={savedButtonRef.current}
+        savedRestoreEl={savedButtonRef}
         downloadsDrawerOpen={isDownloadsDrawerOpen}
         onCloseDownloadsDrawer={() => setIsDownloadsDrawerOpen(false)}
         queueTorrents={downloadQueueState.torrents}
@@ -451,14 +463,14 @@ const JackettSearch = memo(() => {
         queueActionPendingHashes={downloadQueueState.actionPendingHashes}
         onRefreshQueue={downloadQueueState.refresh}
         onQueueAction={downloadQueueState.performAction}
-        downloadsRestoreEl={downloadsButtonRef.current}
+        downloadsRestoreEl={downloadsButtonRef}
         backupModalOpen={backupModalOpen}
         onCloseBackupModal={() => setBackupModalOpen(false)}
         indexerProfiles={indexerProfilesState.profiles}
         savedSearches={savedSearchesState.savedSearches}
         qualityPreset={qualityPreset}
         onImportBackup={handleImportBackup}
-        backupRestoreEl={backupButtonRef.current}
+        backupRestoreEl={backupButtonRef}
       />
     </div>
   );

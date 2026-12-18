@@ -1,7 +1,8 @@
-import { memo, useId } from "react";
+import { memo, useId, useRef } from "react";
 
 import { Film, Globe, Tv, X } from "lucide-react";
 
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
   type SearchType,
@@ -34,6 +35,8 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
   const yearInputId = useId();
   const seasonInputId = useId();
   const epInputId = useId();
+  const allModeBtnRef = useRef<HTMLButtonElement>(null);
+  const { scheduleFocus } = useFocusRestoration();
 
   const isMovie = value.searchType === "movie";
   const isTv = value.searchType === "tvsearch";
@@ -60,7 +63,7 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div
           role="group"
-          aria-label="Search mode"
+          aria-label="Media type"
           className="inline-flex items-center rounded-full border border-border/80 bg-secondary/30 p-0.5"
         >
           {MODE_OPTIONS.map((opt) => {
@@ -69,6 +72,7 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
             return (
               <button
                 key={opt.id}
+                ref={opt.id === "search" ? allModeBtnRef : undefined}
                 type="button"
                 aria-pressed={active}
                 onClick={() => handleModeChange(opt.id)}
@@ -88,7 +92,10 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
         {hasAnyStructured && (
           <button
             type="button"
-            onClick={() => onChange({ ...DEFAULT_STRUCTURED_SEARCH_PARAMS })}
+            onClick={() => {
+              onChange({ ...DEFAULT_STRUCTURED_SEARCH_PARAMS });
+              scheduleFocus(allModeBtnRef);
+            }}
             className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-destructive transition-colors"
           >
             <X className="h-3 w-3" aria-hidden="true" />

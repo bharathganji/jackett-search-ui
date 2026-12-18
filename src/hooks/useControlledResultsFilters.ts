@@ -10,7 +10,8 @@ import {
 
 interface UseControlledResultsFiltersOptions {
   filterInput?: string | undefined;
-  onFilterInputChange?: ((value: string) => void) | undefined;
+  onFilterInputChange?:
+    ((value: string | ((prev: string) => string)) => void) | undefined;
   sortField?: SortField | undefined;
   sortDirection?: SortDirection | undefined;
   onSortChange?:
@@ -44,7 +45,7 @@ export function useControlledResultsFilters({
       ? controlledFilterInput
       : localFilterInput;
   const setFilterInput = useCallback(
-    (next: string) => {
+    (next: string | ((prev: string) => string)) => {
       if (onFilterInputChange) onFilterInputChange(next);
       else setLocalFilterInput(next);
     },

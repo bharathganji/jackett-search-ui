@@ -41,5 +41,8 @@ jobs:
       - name: Run unit tests with coverage
         run: npm run test:coverage
 
+      - name: Check tested module ratio
+        run: npm run check:test-ratio
+
       - name: Build
         run: npm run build

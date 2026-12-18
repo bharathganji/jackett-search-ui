@@ -1,6 +1,8 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import { Plus, X } from "lucide-react";
+
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 
 interface TagChipsInputProps {
   label: string;
@@ -20,6 +22,11 @@ export function TagChipsInput({
   const [draft, setDraft] = useState("");
   const inputId = useId();
   const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const removeBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const { scheduleListFocus } = useFocusRestoration();
+
+  removeBtnRefs.current.length = tags.length;
 
   const suggestions = useMemo(() => {
     const existing = new Set(tags.map((t) => t.toLowerCase()));
@@ -42,8 +49,15 @@ export function TagChipsInput({
     setDraft("");
   };
 
-  const removeTag = (target: string) => {
+  const removeTag = (target: string, index?: number) => {
     onChange(tags.filter((t) => t !== target));
+    if (typeof index === "number") {
+      scheduleListFocus(
+        () => removeBtnRefs.current,
+        index,
+        () => inputRef.current
+      );
+    }
   };
 
   return (
@@ -56,20 +70,23 @@ export function TagChipsInput({
       </label>
 
       {tags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {tags.map((tag) => (
+        <div className="flex flex-wrap gap-1.5">
+          {tags.map((tag, index) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-2 py-0.5 text-[11px] font-medium"
+              className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary pl-2.5 pr-1 py-0.5 text-[11px] font-medium"
             >
               <span>{tag}</span>
               <button
+                ref={(el) => {
+                  removeBtnRefs.current[index] = el;
+                }}
                 type="button"
-                onClick={() => removeTag(tag)}
+                onClick={() => removeTag(tag, index)}
                 aria-label={`Remove ${label.toLowerCase()} ${tag}`}
-                className="rounded-full hover:bg-primary/20 p-0.5"
+                className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-full hover:bg-primary/20"
               >
-                <X className="h-2.5 w-2.5" aria-hidden="true" />
+                <X className="h-3 w-3" aria-hidden="true" />
               </button>
             </span>
           ))}
@@ -78,6 +95,7 @@ export function TagChipsInput({
 
       <div className="flex items-center gap-1.5">
         <input
+          ref={inputRef}
           id={inputId}
           type="text"
           list={availableTags.length > 0 ? listId : undefined}
