@@ -1,3 +1,9 @@
+## [1.21.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.20.0...v1.21.0) (2026-12-18)
+
+### Features
+
+* implement frontend wave 15 torznab routing, a11y primitives, and test coverage ([#68](https://github.com/bharathganji/jackett-search-ui/issues/68)) ([40ef4be](https://github.com/bharathganji/jackett-search-ui/commit/40ef4beceace102d2ef35f78557482223293f25e))
+
 ## [1.20.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.19.0...v1.20.0) (2026-12-18)
 
 ### Features
