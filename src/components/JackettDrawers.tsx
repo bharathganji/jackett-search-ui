@@ -2,6 +2,7 @@ import { type RefObject, Suspense, lazy } from "react";
 
 import type { HiddenReleaseEntry } from "@/hooks/useHiddenReleases";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
+import type { ReleaseRules } from "@/hooks/useReleaseRules";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import type {
@@ -11,7 +12,13 @@ import type {
 } from "@/lib/api";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
 import type { DownloadQueueTelemetry } from "@/lib/downloadQueueUtils";
+import type {
+  QualityProfile,
+  QualityProfileWeights,
+} from "@/lib/qualityProfiles";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
+
+import type { StudioTab } from "./studio/QualityRulesStudioModal";
 
 const SavedTorrentsDrawer = lazy(() =>
   import("./SavedTorrentsDrawer").then((m) => ({
@@ -26,6 +33,11 @@ const DownloadsQueueDrawer = lazy(() =>
 const BackupModal = lazy(() =>
   import("./BackupModal").then((m) => ({
     default: m.BackupModal,
+  }))
+);
+const QualityRulesStudioModal = lazy(() =>
+  import("./studio/QualityRulesStudioModal").then((m) => ({
+    default: m.QualityRulesStudioModal,
   }))
 );
 
@@ -85,6 +97,36 @@ interface JackettDrawersProps {
   savedSearches: SavedSearchRecipe[];
   hiddenReleases?: HiddenReleaseEntry[] | undefined;
   qualityPreset: QualityPresetId;
+  customQualityProfiles?: QualityProfile[] | undefined;
+  allQualityProfiles?: QualityProfile[] | undefined;
+  releaseRules?: ReleaseRules | undefined;
+  bypassReleaseRules?: boolean | undefined;
+  onToggleBypassReleaseRules?: (() => void) | undefined;
+  onAddBlockedGroup?: ((group: string) => boolean) | undefined;
+  onRemoveBlockedGroup?: ((group: string) => void) | undefined;
+  onAddBlockedKeyword?: ((keyword: string) => boolean) | undefined;
+  onRemoveBlockedKeyword?: ((keyword: string) => void) | undefined;
+  onSelectQualityPreset?: ((id: QualityPresetId) => void) | undefined;
+  onDuplicateQualityProfile?:
+    | ((sourceId: QualityPresetId, label?: string) => QualityProfile | null)
+    | undefined;
+  onUpdateQualityProfile?:
+    | ((
+        id: string,
+        patch: {
+          label?: string;
+          description?: string;
+          weights?: QualityProfileWeights;
+        }
+      ) => void)
+    | undefined;
+  onDeleteQualityProfile?: ((id: string) => void) | undefined;
+  onUnhideKeys?: ((keys: string[]) => void) | undefined;
+  onClearAllHidden?: (() => void) | undefined;
+  studioModalOpen?: boolean | undefined;
+  studioInitialTab?: StudioTab | undefined;
+  onCloseStudioModal?: (() => void) | undefined;
+  studioResults?: JackettSearchResult[] | undefined;
   onImportBackup: (
     payload: JackettBackupPayload,
     mode: "merge" | "replace"
@@ -129,6 +171,25 @@ export function JackettDrawers({
   savedSearches,
   hiddenReleases,
   qualityPreset,
+  customQualityProfiles,
+  allQualityProfiles,
+  releaseRules,
+  bypassReleaseRules = false,
+  onToggleBypassReleaseRules,
+  onAddBlockedGroup,
+  onRemoveBlockedGroup,
+  onAddBlockedKeyword,
+  onRemoveBlockedKeyword,
+  onSelectQualityPreset,
+  onDuplicateQualityProfile,
+  onUpdateQualityProfile,
+  onDeleteQualityProfile,
+  onUnhideKeys,
+  onClearAllHidden,
+  studioModalOpen = false,
+  studioInitialTab = "profiles",
+  onCloseStudioModal,
+  studioResults = [],
   onImportBackup,
   backupRestoreEl,
 }: JackettDrawersProps) {
@@ -188,12 +249,56 @@ export function JackettDrawers({
             savedSearches={savedSearches}
             savedTorrents={savedTorrents}
             hiddenReleases={hiddenReleases}
+            customQualityProfiles={customQualityProfiles}
+            releaseRules={releaseRules}
             qualityPreset={qualityPreset}
             onImport={onImportBackup}
             restoreFocusTo={backupRestoreEl}
           />
         </Suspense>
       )}
+
+      {studioModalOpen &&
+        onCloseStudioModal &&
+        allQualityProfiles &&
+        onSelectQualityPreset &&
+        onDuplicateQualityProfile &&
+        onUpdateQualityProfile &&
+        onDeleteQualityProfile &&
+        onToggleBypassReleaseRules &&
+        onAddBlockedGroup &&
+        onRemoveBlockedGroup &&
+        onAddBlockedKeyword &&
+        onRemoveBlockedKeyword &&
+        onUnhideKeys &&
+        onClearAllHidden && (
+          <Suspense fallback={null}>
+            <QualityRulesStudioModal
+              open={studioModalOpen}
+              initialTab={studioInitialTab}
+              onClose={onCloseStudioModal}
+              results={studioResults}
+              allProfiles={allQualityProfiles}
+              customProfileCount={customQualityProfiles?.length ?? 0}
+              activeProfileId={qualityPreset}
+              onSelectActiveProfile={onSelectQualityPreset}
+              onDuplicateProfile={onDuplicateQualityProfile}
+              onUpdateProfile={onUpdateQualityProfile}
+              onDeleteProfile={onDeleteQualityProfile}
+              blockedGroups={releaseRules?.blockedGroups ?? []}
+              blockedKeywords={releaseRules?.blockedKeywords ?? []}
+              bypassRules={bypassReleaseRules}
+              onToggleBypassRules={onToggleBypassReleaseRules}
+              onAddBlockedGroup={onAddBlockedGroup}
+              onRemoveBlockedGroup={onRemoveBlockedGroup}
+              onAddBlockedKeyword={onAddBlockedKeyword}
+              onRemoveBlockedKeyword={onRemoveBlockedKeyword}
+              hiddenReleases={hiddenReleases ?? []}
+              onUnhideKeys={onUnhideKeys}
+              onClearAllHidden={onClearAllHidden}
+            />
+          </Suspense>
+        )}
     </>
   );
 }

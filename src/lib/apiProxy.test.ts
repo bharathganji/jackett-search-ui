@@ -791,4 +791,60 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     expect(badContentType.status).toBe(415);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("returns 504 when a non-SSE upstream route exceeds proxy timeout", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+          });
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const resPromise = onRequest({
+      request: new Request("https://ui.example.com/api/indexers", {
+        method: "GET",
+      }),
+      env: makeEnv(),
+      params: { path: ["indexers"] },
+    });
+
+    await vi.advanceTimersByTimeAsync(36_000);
+    const res = await resPromise;
+    expect(res.status).toBe(504);
+    vi.useRealTimers();
+  });
+
+  it("returns 499 when the client aborts an in-flight proxied request", async () => {
+    const caller = new AbortController();
+    const fetchMock = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+          });
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const resPromise = onRequest({
+      request: new Request("https://ui.example.com/api/indexers", {
+        method: "GET",
+        signal: caller.signal,
+      }),
+      env: makeEnv(),
+      params: { path: ["indexers"] },
+    });
+
+    caller.abort();
+    const res = await resPromise;
+    expect(res.status).toBe(499);
+  });
 });

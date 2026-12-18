@@ -49,7 +49,9 @@ describe("SavedSearchesPopover", () => {
     await user.click(trigger);
 
     await user.click(
-      screen.getByRole("button", { name: /Delete saved search Dune 4K/i })
+      await screen.findByRole("button", {
+        name: /Delete saved search Dune 4K/i,
+      })
     );
     expect(onDelete).toHaveBeenCalledWith("r1");
 
@@ -69,5 +71,42 @@ describe("SavedSearchesPopover", () => {
 
     await user.click(screen.getByRole("button", { name: /^Arrival/i }));
     expect(onApply).toHaveBeenCalledWith(recipes[1]);
+  });
+
+  it("supports inline editing of saved search name, collection, tags, and current filters", async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn();
+    const recipes = [makeRecipe("r1", "Dune 4K", "dune")];
+
+    render(
+      <SavedSearchesPopover
+        savedSearches={recipes}
+        onApplySavedSearch={vi.fn()}
+        onDeleteSavedSearch={vi.fn()}
+        onUpdateSavedSearch={onUpdate}
+        canUpdateCurrentFilters={true}
+        onGetCurrentSearchState={() =>
+          makeRecipe("cur", "Cur", "dune part two").state
+        }
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /searches\s*1\s*saved/i })
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /edit saved search dune 4k/i })
+    );
+
+    const nameInput = screen.getByLabelText(/saved search name/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, "Dune Updated");
+
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
+    expect(onUpdate).toHaveBeenCalledWith(
+      "r1",
+      expect.objectContaining({ name: "Dune Updated" })
+    );
   });
 });

@@ -43,7 +43,7 @@ const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
     const inputId = id ?? generatedId;
 
     return (
-      <div className={cn("relative w-full group", className)}>
+      <div className={cn("ui-search-input-wrap group", className)}>
         <label htmlFor={inputId} className="sr-only">
           {label}
         </label>
@@ -58,10 +58,7 @@ const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         {leadingIcon && (
           <div
             aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors",
-              leadingIconClassName
-            )}
+            className={cn("ui-search-input-icon", leadingIconClassName)}
           >
             {leadingIcon}
           </div>
@@ -74,10 +71,7 @@ const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
             aria-label={clearLabel}
             title={clearLabel}
             onClick={onClear}
-            className={cn(
-              "absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 p-0 flex-shrink-0 hover:bg-destructive/10 hover:text-destructive rounded-full transition-colors duration-200",
-              clearButtonClassName
-            )}
+            className={cn("ui-search-input-clear", clearButtonClassName)}
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>

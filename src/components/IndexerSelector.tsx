@@ -25,6 +25,7 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
+import type { IndexerHealthOverride } from "@/hooks/useIndexers";
 
 import type {
   Indexer,
@@ -44,6 +45,7 @@ const IndexerSelectorPanel = lazy(loadIndexerSelectorPanel);
 
 interface IndexerSelectorProps {
   indexers: Indexer[];
+  healthOverrides?: Record<string, IndexerHealthOverride> | undefined;
   loading: boolean;
   error: string | null;
   selectionState: IndexerSelectionState;
@@ -62,6 +64,7 @@ interface IndexerSelectorProps {
 
 export const IndexerSelector = memo(function IndexerSelector({
   indexers,
+  healthOverrides,
   loading,
   error,
   selectionState,
@@ -369,6 +372,7 @@ export const IndexerSelector = memo(function IndexerSelector({
             <Suspense fallback={null}>
               <IndexerSelectorPanel
                 indexers={indexers}
+                healthOverrides={healthOverrides}
                 selectionState={selectionState}
                 onSelectionChange={onSelectionChange}
                 profiles={profiles}

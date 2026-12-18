@@ -107,7 +107,7 @@ describe("SearchForm", () => {
 
     expect(input).toHaveAttribute("aria-expanded", "true");
     expect(input).toHaveAttribute("aria-controls");
-    expect(screen.getByRole("grid")).toBeInTheDocument();
+    expect(await screen.findByRole("grid")).toBeInTheDocument();
     expect(screen.getByText("Dune Part Two")).toBeInTheDocument();
     // Popular terms are completely removed
     expect(screen.queryByText("Popular")).not.toBeInTheDocument();
@@ -157,7 +157,9 @@ describe("SearchForm", () => {
     await user.click(
       screen.getByRole("button", { name: /search categories/i })
     );
-    const moviesCheckbox = screen.getByRole("checkbox", { name: /^Movies$/i });
+    const moviesCheckbox = await screen.findByRole("checkbox", {
+      name: /^Movies$/i,
+    });
     await user.click(moviesCheckbox);
     expect(onCategoriesChange).toHaveBeenCalledWith([2045, 2000]);
   });

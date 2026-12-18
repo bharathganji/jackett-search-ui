@@ -1,5 +1,7 @@
 import {
+  Suspense,
   forwardRef,
+  lazy,
   memo,
   useCallback,
   useEffect,
@@ -33,11 +35,14 @@ import {
   ActiveCategoryChips,
   CategoryFilterPopover,
 } from "./search/CategoryFilterPopover";
-import {
-  SearchSuggestionsGrid,
-  type SuggestionItem,
-} from "./search/SearchSuggestionsGrid";
+import type { SuggestionItem } from "./search/SearchSuggestionsGrid";
 import { StructuredSearchControls } from "./search/StructuredSearchControls";
+
+const loadSearchSuggestionsGrid = () =>
+  import("./search/SearchSuggestionsGrid").then((m) => ({
+    default: m.SearchSuggestionsGrid,
+  }));
+const SearchSuggestionsGrid = lazy(loadSearchSuggestionsGrid);
 
 export interface SearchFormHandle {
   focus: () => void;
@@ -62,8 +67,6 @@ interface SearchFormProps {
   onReplayRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
   onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
 }
-
-const MAX_SUGGESTIONS = 10;
 
 export const SearchForm = memo(
   forwardRef<SearchFormHandle, SearchFormProps>(
@@ -104,14 +107,10 @@ export const SearchForm = memo(
         useRecentSearches();
       const { restoreFocus } = useFocusRestoration();
 
-      useImperativeHandle(
-        ref,
-        () => ({
-          focus: () => inputRef.current?.focus(),
-          setQuery: (value: string) => setQuery(value),
-        }),
-        []
-      );
+      useImperativeHandle(ref, () => ({
+        focus: () => inputRef.current?.focus(),
+        setQuery: (value: string) => setQuery(value),
+      }));
 
       const suggestions = useMemo<SuggestionItem[]>(
         () =>
@@ -120,7 +119,7 @@ export const SearchForm = memo(
             recentEntries,
             savedSearches,
             Boolean(onApplySavedSearch),
-            MAX_SUGGESTIONS
+            10
           ),
         [onApplySavedSearch, query, recentEntries, savedSearches]
       );
@@ -142,10 +141,7 @@ export const SearchForm = memo(
       useEffect(() => {
         if (!dropdownOpen) return;
         const handleMouseDown = (e: MouseEvent) => {
-          if (
-            comboboxWrapperRef.current &&
-            !comboboxWrapperRef.current.contains(e.target as Node)
-          ) {
+          if (!comboboxWrapperRef.current?.contains(e.target as Node)) {
             closeDropdown();
           }
         };
@@ -197,9 +193,8 @@ export const SearchForm = memo(
               onReplayRecentSearch(item.recentEntry);
               return;
             }
-            if (!item.recentEntry.structured) {
+            if (!item.recentEntry.structured)
               onStructuredParamsChange?.(DEFAULT_STRUCTURED_SEARCH_PARAMS);
-            }
             setQuery(item.recentEntry.query);
             submitQuery(item.recentEntry.query);
             return;
@@ -228,11 +223,11 @@ export const SearchForm = memo(
         [onDeleteSavedSearch, removeFromRecentSearches, restoreFocus]
       );
 
-      const handleClearHistory = useCallback(() => {
+      const handleClearHistory = () => {
         clearRecentSearches();
         closeDropdown();
         restoreFocus(() => inputRef.current);
-      }, [clearRecentSearches, closeDropdown, restoreFocus]);
+      };
 
       const gridVisible = dropdownOpen && suggestions.length > 0;
 
@@ -364,7 +359,11 @@ export const SearchForm = memo(
                     setActiveRow(-1);
                     setActiveCol(0);
                   }}
-                  onFocus={() => setDropdownOpen(true)}
+                  onFocus={() => {
+                    void loadSearchSuggestionsGrid();
+                    setDropdownOpen(true);
+                  }}
+                  onMouseEnter={() => void loadSearchSuggestionsGrid()}
                   onKeyDown={handleInputKeyDown}
                   onClear={handleClear}
                   clearLabel="Clear search"
@@ -387,21 +386,23 @@ export const SearchForm = memo(
                 )}
 
                 {gridVisible && (
-                  <SearchSuggestionsGrid
-                    gridId={gridId}
-                    query={query}
-                    suggestions={suggestions}
-                    activeRow={activeRow}
-                    activeCol={activeCol}
-                    onHoverCell={(row, col) => {
-                      setActiveRow(row);
-                      setActiveCol(col);
-                    }}
-                    onSelectSuggestion={handleSelectSuggestion}
-                    onRemoveSuggestion={handleRemoveSuggestion}
-                    onSaveRecentSearch={onSaveRecentSearch}
-                    onClearHistory={handleClearHistory}
-                  />
+                  <Suspense fallback={null}>
+                    <SearchSuggestionsGrid
+                      gridId={gridId}
+                      query={query}
+                      suggestions={suggestions}
+                      activeRow={activeRow}
+                      activeCol={activeCol}
+                      onHoverCell={(row, col) => {
+                        setActiveRow(row);
+                        setActiveCol(col);
+                      }}
+                      onSelectSuggestion={handleSelectSuggestion}
+                      onRemoveSuggestion={handleRemoveSuggestion}
+                      onSaveRecentSearch={onSaveRecentSearch}
+                      onClearHistory={handleClearHistory}
+                    />
+                  </Suspense>
                 )}
               </div>
 

@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { Ban } from "lucide-react";
+
 import {
   type FacetMatchCounts,
   PUBLISH_AGE_FACET_OPTIONS,
@@ -27,6 +29,7 @@ interface TvReleaseFacetStripProps {
   availableReleaseGroups: string[];
   hasTrackerTypes: boolean;
   onAltExclude?: ((term: string) => void) | undefined;
+  onBlockReleaseGroup?: ((group: string) => void) | undefined;
 }
 
 const AGE_LABELS: Record<PublishAgePreset, string> = {
@@ -51,6 +54,7 @@ export function TvReleaseFacetStrip({
   availableReleaseGroups,
   hasTrackerTypes,
   onAltExclude,
+  onBlockReleaseGroup,
 }: TvReleaseFacetStripProps) {
   const [showAllSeasons, setShowAllSeasons] = useState(false);
   const [showAllGroups, setShowAllGroups] = useState(false);
@@ -256,20 +260,36 @@ export function TvReleaseFacetStrip({
               0;
             if (count === 0 && !active) return null;
             return (
-              <button
-                key={grp}
-                type="button"
-                aria-pressed={active}
-                title="Click to filter · Alt+click to exclude"
-                onClick={(e) => toggleReleaseGroup(e, grp)}
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold font-mono border transition-colors ${
-                  active
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
-                }`}
-              >
-                {grp} ({count})
-              </button>
+              <span key={grp} className="shrink-0 inline-flex items-center">
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  title="Click to filter · Alt+click to exclude"
+                  onClick={(e) => toggleReleaseGroup(e, grp)}
+                  className={`px-2.5 py-1 text-[11px] font-semibold font-mono border transition-colors ${
+                    onBlockReleaseGroup
+                      ? "rounded-l-full border-r-0"
+                      : "rounded-full"
+                  } ${
+                    active
+                      ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                      : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                  }`}
+                >
+                  {grp} ({count})
+                </button>
+                {onBlockReleaseGroup && (
+                  <button
+                    type="button"
+                    aria-label={`Block group ${grp} globally`}
+                    title={`Block ${grp} globally`}
+                    onClick={() => onBlockReleaseGroup(grp)}
+                    className="rounded-r-full border border-border/70 bg-background px-1.5 py-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors"
+                  >
+                    <Ban className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
+              </span>
             );
           })}
           {mergedGroups.length > 10 && (

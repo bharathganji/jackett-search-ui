@@ -11,6 +11,7 @@ import {
   parseBackupJson,
   serializeBackupJson,
 } from "./backupUtils";
+import { BUILT_IN_QUALITY_PROFILES } from "./qualityProfiles";
 
 describe("backupUtils", () => {
   it("serializes and round-trips a valid v1 backup payload", () => {
@@ -97,5 +98,40 @@ describe("backupUtils", () => {
     expect(parsed.payload.savedTorrents).toEqual([]);
     expect(parsed.payload.qualityPreset).toBe("balanced_1080p");
     expect(parsed.warnings.length).toBe(3);
+  });
+
+  it("round-trips customQualityProfiles and releaseRules while keeping v1 backward compatibility", () => {
+    const payload = buildBackupPayload({
+      indexerProfiles: [],
+      savedSearches: [],
+      savedTorrents: [],
+      qualityPreset: "custom-anime",
+      customQualityProfiles: [
+        {
+          id: "custom-anime",
+          label: "Anime Compact",
+          shortLabel: "Anime",
+          description: "1080p HEVC",
+          builtIn: false,
+          weights: BUILT_IN_QUALITY_PROFILES[0]!.weights,
+        },
+      ],
+      releaseRules: {
+        blockedGroups: ["YTS"],
+        blockedKeywords: ["CAM"],
+      },
+    });
+
+    const parsed = parseBackupJson(serializeBackupJson(payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.payload.version).toBe(BACKUP_SCHEMA_VERSION);
+    expect(parsed.payload.qualityPreset).toBe("custom-anime");
+    expect(parsed.payload.customQualityProfiles).toHaveLength(1);
+    expect(parsed.payload.customQualityProfiles?.[0]?.id).toBe("custom-anime");
+    expect(parsed.payload.releaseRules).toEqual({
+      blockedGroups: ["YTS"],
+      blockedKeywords: ["CAM"],
+    });
   });
 });

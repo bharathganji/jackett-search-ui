@@ -8,7 +8,12 @@ import {
   useState,
 } from "react";
 
-import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import { useSavedSearchWatchlist } from "@/hooks/useSavedSearchWatchlist";
+import type {
+  SavedSearchMetaInput,
+  SavedSearchRecipe,
+} from "@/hooks/useSavedSearches";
+import { useStudioState } from "@/hooks/useStudioState";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
 import { buildCategoryLabelMap } from "@/lib/indexerApi";
 import { summarizeIndexerStatuses } from "@/lib/indexerStatusSummary";
@@ -19,84 +24,39 @@ import { ErrorDisplay } from "./ErrorDisplay";
 import { Header } from "./Header";
 import { IndexerSelector } from "./IndexerSelector";
 import { JackettDrawers } from "./JackettDrawers";
+import { JackettResultsPanel } from "./JackettResultsPanel";
 import { SearchForm } from "./SearchForm";
-import { SearchSuggestions } from "./SearchSuggestions";
-import { SkeletonLoader } from "./SkeletonLoader";
-import {
-  IndexerChips,
-  InfoDisplay,
-  ResultsTable,
-  ZeroResultsState,
-  preloadResultsChunks,
-} from "./jackettLazyChunks";
+import { InfoDisplay, preloadResultsChunks } from "./jackettLazyChunks";
 import { SearchStatusBar } from "./search/SearchStatusBar";
 
 // JackettSearch component for searching and displaying results
 const JackettSearch = memo(() => {
+  const s = useJackettSearch();
   const {
     results,
     loading,
     error,
     info,
     hasSearched,
-    activeSearchQuery,
-    searchMode,
-    initialQuery,
-    indexerSelection,
-    setIndexerSelection,
-    selectedCategories,
-    setSelectedCategories,
     indexers,
-    indexersLoading,
-    indexersError,
-    refetchIndexers,
-    updateIndexerFromTest,
+    selectedCategories,
     indexerStatuses,
-    selectedIndexerFilters,
-    handleIndexerFilterToggle,
-    handleClearIndexerFilters,
-    filterInput,
-    setFilterInput,
-    sortField,
-    sortDirection,
-    handleSortChange,
     qualityPreset,
     handleQualityPresetChange,
-    structuredParams,
-    setStructuredParams,
-    handlePivotMediaSearch,
-    facetFilters,
-    setFacetFilters,
     fetchDataJackettWrapper,
     handleBrowseLatest,
-    handleSearchAllIndexers,
     handleClearSearch,
-    handleRetryFailedIndexers,
-    handleReplayRecentSearch,
-    handleRelaxStructured,
-    handleClearCategoryAndSearch,
-    handleSaveRecentSearch,
-    cancelSearch,
-    handleCopy,
-    handleBulkCopyMagnets,
-    handleExportMagnetsTxt,
-    handleCopySearchLink,
     applySearchState,
     buildUrlState,
     notifyInfo,
     savedTorrentsState,
     hiddenReleasesState,
-    handleHideResult,
-    handleHideMany,
-    handleRestoreHidden,
     indexerProfilesState,
     savedSearchesState,
     downloadClientsState,
     downloadQueueState,
-    isDownloadsDrawerOpen,
-    setIsDownloadsDrawerOpen,
     searchFormRef,
-  } = useJackettSearch();
+  } = s;
 
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
@@ -104,24 +64,48 @@ const JackettSearch = memo(() => {
   const downloadsButtonRef = useRef<HTMLButtonElement | null>(null);
   const backupButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const studio = useStudioState();
+  const watchlist = useSavedSearchWatchlist({
+    savedSearches: savedSearchesState.savedSearches,
+    results,
+    loading,
+    hasSearched,
+    recordSavedSearchRun: savedSearchesState.recordSavedSearchRun,
+    notifyInfo,
+  });
+
   useEffect(() => {
-    if (loading || initialQuery.trim()) {
+    if (loading || s.initialQuery.trim()) {
       preloadResultsChunks();
     }
-  }, [initialQuery, loading]);
+  }, [s.initialQuery, loading]);
+
+  const handleSubmitQuery = useCallback(
+    (query?: string) => {
+      watchlist.clearActiveSavedSearch();
+      fetchDataJackettWrapper(query);
+    },
+    [fetchDataJackettWrapper, watchlist]
+  );
+
+  const handleClearAllSearch = useCallback(() => {
+    watchlist.clearActiveSavedSearch();
+    handleClearSearch();
+  }, [handleClearSearch, watchlist]);
 
   const handleSuggestionClick = useCallback(
     (suggestion: string) => {
       preloadResultsChunks();
+      watchlist.clearActiveSavedSearch();
       searchFormRef.current?.setQuery(suggestion);
       fetchDataJackettWrapper(suggestion);
     },
-    [fetchDataJackettWrapper, searchFormRef]
+    [fetchDataJackettWrapper, searchFormRef, watchlist]
   );
 
   const handleSaveSearch = useCallback(
-    (name: string) => {
-      const saved = savedSearchesState.saveSearch(name, buildUrlState());
+    (name: string, meta?: SavedSearchMetaInput) => {
+      const saved = savedSearchesState.saveSearch(name, buildUrlState(), meta);
       if (saved) notifyInfo(`Saved search "${saved.name}"`);
     },
     [buildUrlState, notifyInfo, savedSearchesState]
@@ -130,17 +114,19 @@ const JackettSearch = memo(() => {
   const handleBrowseWithPreload = useCallback(
     (categoryId?: number) => {
       preloadResultsChunks();
+      watchlist.clearActiveSavedSearch();
       handleBrowseLatest(categoryId);
     },
-    [handleBrowseLatest]
+    [handleBrowseLatest, watchlist]
   );
 
   const handleApplySavedSearch = useCallback(
     (recipe: SavedSearchRecipe) => {
       preloadResultsChunks();
+      watchlist.activateSavedSearch(recipe.id);
       applySearchState(recipe.state);
     },
-    [applySearchState]
+    [applySearchState, watchlist]
   );
 
   const handleImportBackup = useCallback(
@@ -160,8 +146,18 @@ const JackettSearch = memo(() => {
       if (payload.hiddenReleases) {
         hiddenReleasesState.importHiddenReleases(payload.hiddenReleases, mode);
       }
-      if (payload.qualityPreset)
+      if (payload.customQualityProfiles) {
+        studio.qualityProfilesState.importCustomProfiles(
+          payload.customQualityProfiles,
+          mode
+        );
+      }
+      if (payload.releaseRules) {
+        studio.releaseRulesState.importReleaseRules(payload.releaseRules, mode);
+      }
+      if (payload.qualityPreset) {
         handleQualityPresetChange(payload.qualityPreset);
+      }
       notifyInfo(
         `Imported ${p} profiles, ${s} saved searches, and ${t} saved torrents`
       );
@@ -173,6 +169,8 @@ const JackettSearch = memo(() => {
       notifyInfo,
       savedSearchesState,
       savedTorrentsState,
+      studio.qualityProfilesState,
+      studio.releaseRulesState,
     ]
   );
 
@@ -182,12 +180,12 @@ const JackettSearch = memo(() => {
   );
 
   const browseLabel = useMemo(() => {
-    if (searchMode !== "browse") return undefined;
+    if (s.searchMode !== "browse") return undefined;
     return formatBrowseLabel(
       selectedCategories,
       buildCategoryLabelMap(indexers)
     );
-  }, [indexers, searchMode, selectedCategories]);
+  }, [indexers, s.searchMode, selectedCategories]);
 
   const showZeroResults =
     hasSearched && !loading && !error && results.length === 0;
@@ -211,7 +209,7 @@ const JackettSearch = memo(() => {
       <div className="flex flex-col w-full max-w-7xl mx-auto gap-5 sm:gap-7 p-3 sm:p-6 animate-fadeIn">
         <div className="w-full max-w-5xl mx-auto">
           <Header
-            onResetHome={handleClearSearch}
+            onResetHome={handleClearAllSearch}
             showHomeAction={isSearchActive}
             savedCount={savedTorrentsState.savedTorrents.length}
             onOpenSaved={() => setSavedDrawerOpen(true)}
@@ -220,10 +218,13 @@ const JackettSearch = memo(() => {
             backupButtonRef={backupButtonRef}
             savedSearches={savedSearchesState.savedSearches}
             onApplySavedSearch={handleApplySavedSearch}
+            onUpdateSavedSearch={savedSearchesState.updateSavedSearch}
             onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
+            canUpdateCurrentFilters={isSearchActive}
+            onGetCurrentSearchState={buildUrlState}
             onOpenDownloadsQueue={
               downloadClientsState.hasRemoteClient
-                ? () => setIsDownloadsDrawerOpen(true)
+                ? () => s.setIsDownloadsDrawerOpen(true)
                 : undefined
             }
             downloadsActiveCount={downloadQueueState.downloadingCount}
@@ -256,21 +257,24 @@ const JackettSearch = memo(() => {
           <div className="flex flex-col w-full max-w-4xl mx-auto gap-4 sm:gap-6">
             <SearchForm
               ref={searchFormRef}
-              initialValue={initialQuery}
+              initialValue={s.initialQuery}
               indexers={indexers}
-              onSubmit={fetchDataJackettWrapper}
+              onSubmit={handleSubmitQuery}
               onBrowseLatest={() => handleBrowseWithPreload()}
-              onCancel={cancelSearch}
+              onCancel={s.cancelSearch}
               loading={loading}
               selectedCategories={selectedCategories}
-              onCategoriesChange={setSelectedCategories}
-              structuredParams={structuredParams}
-              onStructuredParamsChange={setStructuredParams}
+              onCategoriesChange={s.setSelectedCategories}
+              structuredParams={s.structuredParams}
+              onStructuredParamsChange={s.setStructuredParams}
               savedSearches={savedSearchesState.savedSearches}
               onApplySavedSearch={handleApplySavedSearch}
               onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
-              onReplayRecentSearch={handleReplayRecentSearch}
-              onSaveRecentSearch={handleSaveRecentSearch}
+              onReplayRecentSearch={(entry) => {
+                watchlist.clearActiveSavedSearch();
+                s.handleReplayRecentSearch(entry);
+              }}
+              onSaveRecentSearch={s.handleSaveRecentSearch}
             />
 
             {error && (
@@ -291,7 +295,7 @@ const JackettSearch = memo(() => {
                 statusSummary={statusSummary}
                 loading={loading}
                 browseLabel={browseLabel}
-                onRetryFailed={handleRetryFailedIndexers}
+                onRetryFailed={s.handleRetryFailedIndexers}
                 onClearSearch={handleClearSearch}
               />
             )}
@@ -299,12 +303,13 @@ const JackettSearch = memo(() => {
             <div className="mb-2 sm:mb-0">
               <IndexerSelector
                 indexers={indexers}
-                loading={indexersLoading}
-                error={indexersError}
-                selectionState={indexerSelection}
-                onSelectionChange={setIndexerSelection}
-                onRefetch={refetchIndexers}
-                onIndexerTested={updateIndexerFromTest}
+                healthOverrides={s.indexerHealthOverrides}
+                loading={s.indexersLoading}
+                error={s.indexersError}
+                selectionState={s.indexerSelection}
+                onSelectionChange={s.setIndexerSelection}
+                onRefetch={s.refetchIndexers}
+                onIndexerTested={s.updateIndexerFromTest}
                 profiles={indexerProfilesState.profiles}
                 onCreateProfile={indexerProfilesState.createProfile}
                 onRenameProfile={indexerProfilesState.renameProfile}
@@ -314,114 +319,87 @@ const JackettSearch = memo(() => {
             </div>
           </div>
 
-          {loading && results.length === 0 && (
-            <div className="p-2 sm:p-4 animate-fadeIn">
-              <SkeletonLoader rows={10} />
-            </div>
-          )}
-
-          {results.length > 0 ? (
-            <Suspense
-              fallback={
-                <div className="p-2 sm:p-4 animate-fadeIn">
-                  <SkeletonLoader rows={10} />
-                </div>
+          <JackettResultsPanel
+            loading={loading}
+            results={results}
+            indexers={indexers}
+            selectedIndexerFilters={s.selectedIndexerFilters}
+            onToggleIndexerFilter={s.handleIndexerFilterToggle}
+            onClearIndexerFilters={s.handleClearIndexerFilters}
+            indexerStatuses={indexerStatuses}
+            onRetryFailedIndexers={s.handleRetryFailedIndexers}
+            activeSearchQuery={s.activeSearchQuery}
+            filterInput={s.filterInput}
+            onFilterInputChange={s.setFilterInput}
+            sortField={s.sortField}
+            sortDirection={s.sortDirection}
+            onSortChange={s.handleSortChange}
+            qualityPreset={qualityPreset}
+            onQualityPresetChange={handleQualityPresetChange}
+            qualityProfiles={studio.qualityProfilesState.allProfiles}
+            customQualityProfiles={studio.qualityProfilesState.customProfiles}
+            onOpenStudio={studio.openStudio}
+            releaseRules={studio.releaseRulesState.rules}
+            bypassReleaseRules={studio.releaseRulesState.bypassRules}
+            onToggleBypassReleaseRules={
+              studio.releaseRulesState.toggleBypassRules
+            }
+            onBlockReleaseGroup={studio.handleBlockReleaseGroup}
+            facetFilters={s.facetFilters}
+            onFacetFiltersChange={s.setFacetFilters}
+            savedKeys={savedTorrentsState.savedKeys}
+            onToggleSave={savedTorrentsState.toggleSave}
+            onSaveMany={savedTorrentsState.saveMany}
+            onCopy={s.handleCopy}
+            onBulkCopyMagnets={s.handleBulkCopyMagnets}
+            onExportMagnetsTxt={s.handleExportMagnetsTxt}
+            onCopySearchLink={s.handleCopySearchLink}
+            onSaveSearch={handleSaveSearch}
+            existingSavedCollections={watchlist.existingSavedCollections}
+            hasSavedSearchBaseline={watchlist.hasSavedSearchBaseline}
+            unseenKeys={watchlist.unseenKeys}
+            onMarkSavedSearchSeen={watchlist.handleMarkSavedSearchSeen}
+            onSendToClient={sendSingle}
+            onBulkSendToClient={sendBatch}
+            activeClientName={downloadClientsState.activeClient?.name}
+            sendingKeys={downloadClientsState.sendingKeys}
+            sentKeys={downloadClientsState.sentKeys}
+            liveStatusByHash={downloadQueueState.liveStatusByHash}
+            liveBadgeByHash={downloadQueueState.liveBadgeByHash}
+            batchSending={downloadClientsState.batchSending}
+            onPivotMediaSearch={s.handlePivotMediaSearch}
+            hiddenKeys={hiddenReleasesState.hiddenKeys}
+            onHideResult={s.handleHideResult}
+            onHideMany={s.handleHideMany}
+            showZeroResults={showZeroResults}
+            browseLabel={browseLabel}
+            indexerSelection={s.indexerSelection}
+            selectedCategories={selectedCategories}
+            statusSummary={statusSummary}
+            structuredParams={s.structuredParams}
+            onSuggestionClick={handleSuggestionClick}
+            onBrowseLatest={handleBrowseWithPreload}
+            onSearchAllIndexers={s.handleSearchAllIndexers}
+            onClearSearch={handleClearSearch}
+            onClearCategoryAndSearch={s.handleClearCategoryAndSearch}
+            onRelaxStructured={s.handleRelaxStructured}
+            onReplayRecentSearch={(entry) => {
+              watchlist.clearActiveSavedSearch();
+              s.handleReplayRecentSearch(entry);
+            }}
+            onSaveRecentSearch={s.handleSaveRecentSearch}
+            savedSearches={savedSearchesState.savedSearches}
+            onApplySavedSearch={(state, recipe) => {
+              preloadResultsChunks();
+              if (recipe) {
+                watchlist.activateSavedSearch(recipe.id);
+              } else {
+                watchlist.clearActiveSavedSearch();
               }
-            >
-              <div className="space-y-4 sm:space-y-5">
-                <div className="w-full">
-                  <IndexerChips
-                    results={results}
-                    indexers={indexers}
-                    selectedIndexerFilters={selectedIndexerFilters}
-                    onToggleFilter={handleIndexerFilterToggle}
-                    onClearFilters={handleClearIndexerFilters}
-                    indexerStatuses={indexerStatuses}
-                    onRetryFailed={handleRetryFailedIndexers}
-                    loading={loading}
-                  />
-                </div>
-
-                <ResultsTable
-                  results={results}
-                  onCopy={handleCopy}
-                  selectedIndexerFilters={selectedIndexerFilters}
-                  onToggleIndexerFilter={handleIndexerFilterToggle}
-                  searchQuery={activeSearchQuery}
-                  onClearIndexerFilters={handleClearIndexerFilters}
-                  isStreaming={loading}
-                  filterInput={filterInput}
-                  onFilterInputChange={setFilterInput}
-                  sortField={sortField}
-                  sortDirection={sortDirection}
-                  onSortChange={handleSortChange}
-                  qualityPreset={qualityPreset}
-                  onQualityPresetChange={handleQualityPresetChange}
-                  facetFilters={facetFilters}
-                  onFacetFiltersChange={setFacetFilters}
-                  savedKeys={savedTorrentsState.savedKeys}
-                  onToggleSave={savedTorrentsState.toggleSave}
-                  onSaveMany={savedTorrentsState.saveMany}
-                  onBulkCopyMagnets={handleBulkCopyMagnets}
-                  onExportMagnetsTxt={handleExportMagnetsTxt}
-                  onCopySearchLink={handleCopySearchLink}
-                  onSaveSearch={handleSaveSearch}
-                  onSendToClient={sendSingle}
-                  onBulkSendToClient={sendBatch}
-                  activeClientName={downloadClientsState.activeClient?.name}
-                  sendingKeys={downloadClientsState.sendingKeys}
-                  sentKeys={downloadClientsState.sentKeys}
-                  liveStatusByHash={downloadQueueState.liveStatusByHash}
-                  liveBadgeByHash={downloadQueueState.liveBadgeByHash}
-                  batchSending={downloadClientsState.batchSending}
-                  onPivotMediaSearch={handlePivotMediaSearch}
-                  hiddenKeys={hiddenReleasesState.hiddenKeys}
-                  onHideResult={handleHideResult}
-                  onHideMany={handleHideMany}
-                  onRestoreHidden={handleRestoreHidden}
-                />
-              </div>
-            </Suspense>
-          ) : showZeroResults ? (
-            <Suspense fallback={null}>
-              <div className="max-w-4xl mx-auto w-full animate-fadeIn">
-                <ZeroResultsState
-                  query={activeSearchQuery}
-                  browseLabel={browseLabel}
-                  searchMode={indexerSelection.searchMode}
-                  selectedIndexerCount={
-                    indexerSelection.selectedIndexers.length
-                  }
-                  selectedCategories={selectedCategories}
-                  failedIndexers={statusSummary?.failed ?? []}
-                  structuredParams={structuredParams}
-                  onBroadenQuery={handleSuggestionClick}
-                  onSearchAllIndexers={handleSearchAllIndexers}
-                  onRetryFailed={handleRetryFailedIndexers}
-                  onClearSearch={handleClearSearch}
-                  onClearCategory={handleClearCategoryAndSearch}
-                  onRelaxStructured={handleRelaxStructured}
-                />
-              </div>
-            </Suspense>
-          ) : (
-            !loading && (
-              <div className="max-w-4xl mx-auto w-full animate-fadeIn">
-                <SearchSuggestions
-                  onSuggestionClick={handleSuggestionClick}
-                  onBrowseLatest={handleBrowseWithPreload}
-                  onReplayRecentSearch={handleReplayRecentSearch}
-                  onSaveRecentSearch={handleSaveRecentSearch}
-                  savedSearches={savedSearchesState.savedSearches}
-                  onApplySavedSearch={(state) => {
-                    preloadResultsChunks();
-                    applySearchState(state);
-                  }}
-                  onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
-                />
-              </div>
-            )
-          )}
+              applySearchState(state);
+            }}
+            onDeleteSavedSearch={savedSearchesState.deleteSavedSearch}
+          />
         </main>
       </div>
 
@@ -432,9 +410,9 @@ const JackettSearch = memo(() => {
         onRemoveSaved={savedTorrentsState.removeSaved}
         onClearSaved={savedTorrentsState.clearSaved}
         onUpdateSavedMeta={savedTorrentsState.updateSavedMeta}
-        onCopy={handleCopy}
-        onBulkCopyMagnets={handleBulkCopyMagnets}
-        onExportMagnetsTxt={handleExportMagnetsTxt}
+        onCopy={s.handleCopy}
+        onBulkCopyMagnets={s.handleBulkCopyMagnets}
+        onExportMagnetsTxt={s.handleExportMagnetsTxt}
         onSendToClient={sendSingle}
         onBulkSendToClient={sendBatch}
         activeClientName={downloadClientsState.activeClient?.name}
@@ -443,8 +421,8 @@ const JackettSearch = memo(() => {
         liveStatusByHash={downloadQueueState.liveStatusByHash}
         batchSending={downloadClientsState.batchSending}
         savedRestoreEl={savedButtonRef}
-        downloadsDrawerOpen={isDownloadsDrawerOpen}
-        onCloseDownloadsDrawer={() => setIsDownloadsDrawerOpen(false)}
+        downloadsDrawerOpen={s.isDownloadsDrawerOpen}
+        onCloseDownloadsDrawer={() => s.setIsDownloadsDrawerOpen(false)}
         queueTorrents={downloadQueueState.torrents}
         queueTelemetry={downloadQueueState.telemetry}
         queueAltSpeedPending={downloadQueueState.altSpeedPending}
@@ -462,6 +440,28 @@ const JackettSearch = memo(() => {
         savedSearches={savedSearchesState.savedSearches}
         hiddenReleases={hiddenReleasesState.hiddenReleases}
         qualityPreset={qualityPreset}
+        customQualityProfiles={studio.qualityProfilesState.customProfiles}
+        allQualityProfiles={studio.qualityProfilesState.allProfiles}
+        releaseRules={studio.releaseRulesState.rules}
+        bypassReleaseRules={studio.releaseRulesState.bypassRules}
+        onToggleBypassReleaseRules={studio.releaseRulesState.toggleBypassRules}
+        onAddBlockedGroup={studio.releaseRulesState.addBlockedGroup}
+        onRemoveBlockedGroup={studio.releaseRulesState.removeBlockedGroup}
+        onAddBlockedKeyword={studio.releaseRulesState.addBlockedKeyword}
+        onRemoveBlockedKeyword={studio.releaseRulesState.removeBlockedKeyword}
+        onSelectQualityPreset={handleQualityPresetChange}
+        onDuplicateQualityProfile={studio.qualityProfilesState.duplicateProfile}
+        onUpdateQualityProfile={studio.qualityProfilesState.updateProfile}
+        onDeleteQualityProfile={studio.qualityProfilesState.deleteProfile}
+        onUnhideKeys={hiddenReleasesState.unhideKeys}
+        onClearAllHidden={() => {
+          hiddenReleasesState.clearHidden();
+          notifyInfo("Cleared all hidden releases");
+        }}
+        studioModalOpen={studio.studioModalOpen}
+        studioInitialTab={studio.studioInitialTab}
+        onCloseStudioModal={studio.closeStudio}
+        studioResults={results}
         onImportBackup={handleImportBackup}
         backupRestoreEl={backupButtonRef}
       />

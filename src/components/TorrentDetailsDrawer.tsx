@@ -1,5 +1,7 @@
 import {
   type KeyboardEvent,
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useId,
@@ -34,9 +36,14 @@ import { DetailsFooterActions } from "./details/DetailsFooterActions";
 import { InfoHashCard } from "./details/InfoHashCard";
 import { TorrentDetailsTabBar } from "./details/TorrentDetailsTabBar";
 import { TorrentExternalLinks } from "./details/TorrentExternalLinks";
-import { TorrentFilesTab } from "./details/TorrentFilesTab";
 import { TorrentStatsGrid } from "./details/TorrentStatsGrid";
 import { TrackerMirrorsList } from "./details/TrackerMirrorsList";
+
+const TorrentFilesTab = lazy(() =>
+  import("./details/TorrentFilesTab").then((m) => ({
+    default: m.TorrentFilesTab,
+  }))
+);
 
 interface TorrentDetailsDrawerProps {
   result: JackettSearchResult | null;
@@ -274,15 +281,23 @@ export function TorrentDetailsDrawer({
         className="flex-1 overflow-y-auto p-5 space-y-5"
       >
         {activeTab === "files" ? (
-          <TorrentFilesTab
-            loading={inspectState.loading}
-            error={inspectState.error}
-            data={inspectState.data}
-            hasTorrentLink={Boolean(downloadLink)}
-            fallbackTitle={activeMirror.Title}
-            fallbackInfoHash={activeMirror.InfoHash ?? null}
-            onRetry={inspectState.retry}
-          />
+          <Suspense
+            fallback={
+              <div className="py-10 text-center text-xs text-muted-foreground">
+                Loading files inspector...
+              </div>
+            }
+          >
+            <TorrentFilesTab
+              loading={inspectState.loading}
+              error={inspectState.error}
+              data={inspectState.data}
+              hasTorrentLink={Boolean(downloadLink)}
+              fallbackTitle={activeMirror.Title}
+              fallbackInfoHash={activeMirror.InfoHash ?? null}
+              onRetry={inspectState.retry}
+            />
+          </Suspense>
         ) : (
           <>
             {/* Title + Optional Poster */}

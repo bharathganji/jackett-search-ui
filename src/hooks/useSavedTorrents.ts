@@ -58,10 +58,27 @@ export function normalizeSavedTorrent(raw: unknown): SavedTorrent | null {
   };
 }
 
+function sanitizeSavedTorrents(raw: unknown): SavedTorrent[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const next: SavedTorrent[] = [];
+  for (const entry of raw) {
+    if (next.length >= MAX_SAVED_TORRENTS) break;
+    const normalized = normalizeSavedTorrent(entry);
+    if (!normalized || seen.has(normalized.savedKey)) continue;
+    seen.add(normalized.savedKey);
+    next.push(normalized);
+  }
+  return next;
+}
+
+const DEFAULT_SAVED_TORRENTS: SavedTorrent[] = [];
+
 export function useSavedTorrents() {
   const [savedTorrents, setSavedTorrents] = useLocalStorage<SavedTorrent[]>(
     SAVED_TORRENTS_STORAGE_KEY,
-    []
+    DEFAULT_SAVED_TORRENTS,
+    { sanitize: sanitizeSavedTorrents }
   );
 
   const savedKeys = useMemo(

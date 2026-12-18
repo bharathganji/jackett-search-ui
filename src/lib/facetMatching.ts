@@ -1,5 +1,3 @@
-import type { DownloadTorrentItem } from "@/lib/api";
-
 import type {
   JackettSearchResult,
   PublishAgePreset,
@@ -11,11 +9,12 @@ import { getResultMirrors, normalizeMirrorTrackerType } from "./mirrorGrouping";
 import { getParsedRelease } from "./releaseParser";
 import { resolveCanonicalResult } from "./resultAliasRegistry";
 import { getResultKey } from "./resultNormalizer";
+import { BYTES_PER_GB, parseSizeBytes } from "./sizeUtils";
 
-export const BYTES_PER_GB = 1024 ** 3;
+export { BYTES_PER_GB, parseSizeBytes };
 
 export interface FacetMatchContext {
-  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  liveInfoHashes?: ReadonlySet<string> | undefined;
   sentKeys?: ReadonlySet<string> | undefined;
 }
 
@@ -24,9 +23,9 @@ export function isResultInClient(
   context?: FacetMatchContext
 ): boolean {
   if (!context) return false;
-  if (context.liveStatusByHash) {
+  if (context.liveInfoHashes) {
     const hash = result.InfoHash?.trim().toLowerCase();
-    if (hash && context.liveStatusByHash.has(hash)) {
+    if (hash && context.liveInfoHashes.has(hash)) {
       return true;
     }
   }
@@ -34,14 +33,6 @@ export function isResultInClient(
     return true;
   }
   return false;
-}
-
-export function parseSizeBytes(size: number | string): number {
-  if (typeof size === "number") {
-    return Number.isFinite(size) && size >= 0 ? size : 0;
-  }
-  const parsed = parseFloat(size);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
 
 const PUBLISH_AGE_MS: Record<PublishAgePreset, number> = {

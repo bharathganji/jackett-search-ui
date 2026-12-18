@@ -103,7 +103,7 @@ export function useIndexerStatusTracker() {
 
   const reconcilePendingStatuses = useCallback(
     (targetStatus: "failed" | "cancelled", errorReason?: string) => {
-      const counts = indexerResultCountsRef.current;
+      const counts = new Map(indexerResultCountsRef.current);
       setIndexerStatuses((prev) => {
         let changed = false;
         const next: Record<string, IndexerSearchStatus> = {};

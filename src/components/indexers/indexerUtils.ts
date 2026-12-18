@@ -1,3 +1,4 @@
+import type { IndexerHealthOverride } from "@/hooks/useIndexers";
 import type { Indexer } from "@/types/indexer";
 
 export const sortGroups = (groups: Iterable<string>): string[] =>
@@ -7,15 +8,25 @@ export const sortGroups = (groups: Iterable<string>): string[] =>
     return a.localeCompare(b);
   });
 
+const indexerGroupsCache = new WeakMap<Indexer, string[]>();
+const EMPTY_GROUPS: string[] = [];
+
 export const getIndexerGroups = (indexer: Indexer): string[] => {
-  if (!indexer.categories?.length) return [];
-  return sortGroups(
+  const cached = indexerGroupsCache.get(indexer);
+  if (cached) return cached;
+  if (!indexer.categories?.length) {
+    indexerGroupsCache.set(indexer, EMPTY_GROUPS);
+    return EMPTY_GROUPS;
+  }
+  const groups = sortGroups(
     new Set(
       indexer.categories.map((cat) =>
         typeof cat === "string" ? cat : (cat as { group: string }).group
       )
     )
   );
+  indexerGroupsCache.set(indexer, groups);
+  return groups;
 };
 
 export interface IndexerHealthBadge {
@@ -25,38 +36,53 @@ export interface IndexerHealthBadge {
 }
 
 export function getIndexerHealthBadge(
-  indexer: Indexer
+  indexer: Indexer,
+  healthOverride?: IndexerHealthOverride
 ): IndexerHealthBadge | null {
-  const circuitState = indexer.circuit_state;
+  const circuitState =
+    healthOverride !== undefined
+      ? healthOverride.circuit_state
+      : indexer.circuit_state;
+  const rawCooldown =
+    healthOverride !== undefined
+      ? healthOverride.cooldown_remaining_s
+      : indexer.cooldown_remaining_s;
+  const rawFailures =
+    healthOverride !== undefined
+      ? healthOverride.consecutive_failures
+      : indexer.consecutive_failures;
+  const rawLastError =
+    healthOverride !== undefined
+      ? healthOverride.last_error
+      : indexer.last_error;
+
   const cooldownSec =
-    typeof indexer.cooldown_remaining_s === "number" &&
-    indexer.cooldown_remaining_s > 0
-      ? Math.ceil(indexer.cooldown_remaining_s)
+    typeof rawCooldown === "number" && rawCooldown > 0
+      ? Math.ceil(rawCooldown)
       : null;
   const hasError =
-    Boolean(indexer.last_error?.trim()) ||
-    (typeof indexer.consecutive_failures === "number" &&
-      indexer.consecutive_failures > 0);
+    Boolean(rawLastError?.trim()) ||
+    (typeof rawFailures === "number" && rawFailures > 0);
 
   if (circuitState === "open") {
     return {
       label: cooldownSec ? `Cooldown ${cooldownSec}s` : "Cooldown",
       variant: "warningSoft",
-      title: indexer.last_error?.trim() || "Circuit breaker open",
+      title: rawLastError?.trim() || "Circuit breaker open",
     };
   }
   if (circuitState === "half_open") {
     return {
       label: "Probing",
       variant: "warningSoft",
-      title: indexer.last_error?.trim() || "Circuit breaker half-open",
+      title: rawLastError?.trim() || "Circuit breaker half-open",
     };
   }
   if (hasError) {
     return {
       label: "Error",
       variant: "destructive",
-      title: indexer.last_error?.trim() || "Indexer error",
+      title: rawLastError?.trim() || "Indexer error",
     };
   }
   if (circuitState === "closed") {

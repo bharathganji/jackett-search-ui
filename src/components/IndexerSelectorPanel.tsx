@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { Search } from "lucide-react";
 
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
 import { SearchInput } from "@/components/ui/search-input";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
+import type { IndexerHealthOverride } from "@/hooks/useIndexers";
 
 import type {
   Indexer,
@@ -19,6 +20,7 @@ import { getIndexerGroups, sortGroups } from "./indexers/indexerUtils";
 
 export interface IndexerSelectorPanelProps {
   indexers: Indexer[];
+  healthOverrides?: Record<string, IndexerHealthOverride> | undefined;
   selectionState: IndexerSelectionState;
   onSelectionChange: (state: IndexerSelectionState) => void;
   profiles: IndexerProfile[];
@@ -30,6 +32,7 @@ export interface IndexerSelectorPanelProps {
 
 export function IndexerSelectorPanel({
   indexers,
+  healthOverrides,
   selectionState,
   onSelectionChange,
   profiles,
@@ -42,6 +45,8 @@ export function IndexerSelectorPanel({
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const filterInputRef = useRef<HTMLInputElement | null>(null);
+  const selectionStateRef = useRef(selectionState);
+  selectionStateRef.current = selectionState;
 
   const categoryGroups = useMemo(() => {
     const counts = new Map<string, number>();
@@ -98,18 +103,22 @@ export function IndexerSelectorPanel({
     });
   }, [indexers, searchFilter, selectedCategory, selectedTag]);
 
-  const handleIndexerToggle = (indexerId: string) => {
-    const isSelected = selectionState.selectedIndexers.includes(indexerId);
-    const newSelected = isSelected
-      ? selectionState.selectedIndexers.filter((id) => id !== indexerId)
-      : [...selectionState.selectedIndexers, indexerId];
+  const handleIndexerToggle = useCallback(
+    (indexerId: string) => {
+      const current = selectionStateRef.current;
+      const isSelected = current.selectedIndexers.includes(indexerId);
+      const newSelected = isSelected
+        ? current.selectedIndexers.filter((id) => id !== indexerId)
+        : [...current.selectedIndexers, indexerId];
 
-    onSelectionChange({
-      ...selectionState,
-      selectedIndexers: newSelected,
-      searchMode: newSelected.length === 0 ? "all" : selectionState.searchMode,
-    });
-  };
+      onSelectionChange({
+        ...current,
+        selectedIndexers: newSelected,
+        searchMode: newSelected.length === 0 ? "all" : current.searchMode,
+      });
+    },
+    [onSelectionChange]
+  );
 
   const handleSelectAll = () => {
     const newSelected = isFiltered
@@ -248,6 +257,7 @@ export function IndexerSelectorPanel({
         <IndexerListGrid
           filteredIndexers={filteredIndexers}
           selectedIndexers={selectionState.selectedIndexers}
+          healthOverrides={healthOverrides}
           onToggleIndexer={handleIndexerToggle}
           onIndexerTested={onIndexerTested}
         />

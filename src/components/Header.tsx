@@ -20,7 +20,11 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
-import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import type {
+  SavedSearchRecipe,
+  UpdateSavedSearchPatch,
+} from "@/hooks/useSavedSearches";
+import type { UrlSearchState } from "@/hooks/useUrlSearchState";
 import type { DownloadClientInfo } from "@/lib/api";
 
 import jackettLogo from "../assets/jackett-icon.png";
@@ -43,7 +47,10 @@ interface HeaderProps {
   backupButtonRef?: RefObject<HTMLButtonElement | null>;
   savedSearches?: SavedSearchRecipe[];
   onApplySavedSearch?: (recipe: SavedSearchRecipe) => void;
+  onUpdateSavedSearch?: (id: string, patch: UpdateSavedSearchPatch) => void;
   onDeleteSavedSearch?: (id: string) => void;
+  canUpdateCurrentFilters?: boolean;
+  onGetCurrentSearchState?: () => UrlSearchState;
   onOpenBackup?: () => void;
   downloadClients?: DownloadClientInfo[];
   activeDownloadClient?: DownloadClientInfo | null;
@@ -75,7 +82,10 @@ export const Header = memo(function Header({
   backupButtonRef,
   savedSearches,
   onApplySavedSearch,
+  onUpdateSavedSearch,
   onDeleteSavedSearch,
+  canUpdateCurrentFilters,
+  onGetCurrentSearchState,
   onOpenBackup,
   downloadClients = [],
   activeDownloadClient = null,
@@ -269,7 +279,10 @@ export const Header = memo(function Header({
             <SavedSearchesPopover
               savedSearches={savedSearches}
               onApplySavedSearch={onApplySavedSearch}
+              onUpdateSavedSearch={onUpdateSavedSearch}
               onDeleteSavedSearch={onDeleteSavedSearch}
+              canUpdateCurrentFilters={canUpdateCurrentFilters}
+              onGetCurrentSearchState={onGetCurrentSearchState}
             />
           )}
           {onOpenSaved && (

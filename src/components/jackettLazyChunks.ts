@@ -4,6 +4,12 @@ export const InfoDisplay = lazy(() =>
   import("./InfoDisplay").then((m) => ({ default: m.InfoDisplay }))
 );
 
+export const SearchSuggestions = lazy(() =>
+  import("./SearchSuggestions").then((m) => ({
+    default: m.SearchSuggestions,
+  }))
+);
+
 const loadIndexerChips = () =>
   import("./IndexerChips").then((m) => ({ default: m.IndexerChips }));
 const loadResultsTable = () =>

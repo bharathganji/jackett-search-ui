@@ -96,7 +96,7 @@ export function PopoverDialog({
       aria-label={ariaLabel}
       aria-labelledby={labelledBy}
       tabIndex={-1}
-      className={cn("focus:outline-none", className)}
+      className={cn("ui-popover-dialog", className)}
     >
       {children}
     </div>

@@ -1,8 +1,16 @@
 import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import {
+  ApiHttpError,
+  FetchTimeoutError,
+  fetchWithTimeout,
+  isAbortError,
+} from "./fetchWithTimeout";
 
 export type DownloadClientType = "qbittorrent" | "transmission";
 
 export const MAX_DOWNLOAD_SEND_ITEMS = 50;
+export const DOWNLOAD_READ_TIMEOUT_MS = 15_000;
+export const DOWNLOAD_WRITE_TIMEOUT_MS = 30_000;
 
 export interface DownloadClientInfo {
   id: string;
@@ -181,24 +189,17 @@ function normalizeTorrentState(value: unknown): DownloadTorrentState {
   return "unknown";
 }
 
-function isAbortError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    (error as { name?: unknown }).name === "AbortError"
-  );
-}
-
 export async function fetchDownloadClients(
   signal?: AbortSignal
 ): Promise<DownloadClientsFetchResult> {
   const url = `${getApiBaseUrl()}/downloads/clients`;
   try {
-    const response = await fetch(url, {
+    const response = await fetchWithTimeout(url, {
       method: "GET",
       headers: getApiHeaders({ Accept: "application/json" }),
       signal: signal ?? null,
+      timeoutMs: DOWNLOAD_READ_TIMEOUT_MS,
+      timeoutMessage: "Request timed out while loading download clients",
     });
 
     if (response.status === 404 || response.status === 501) {
@@ -296,7 +297,10 @@ export async function fetchDownloadClients(
 
     return { status: "ok", clients, default_client_id: defaultClientId };
   } catch (error) {
-    if (signal?.aborted || isAbortError(error)) {
+    if (
+      signal?.aborted ||
+      (isAbortError(error) && !(error instanceof FetchTimeoutError))
+    ) {
       throw error;
     }
     const message =
@@ -330,15 +334,17 @@ export async function fetchDownloadTorrents(
   }
   const qs = params.toString();
   const url = `${getApiBaseUrl()}/downloads/torrents${qs ? `?${qs}` : ""}`;
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method: "GET",
     headers: getApiHeaders({ Accept: "application/json" }),
     signal: signal ?? null,
+    timeoutMs: DOWNLOAD_READ_TIMEOUT_MS,
+    timeoutMessage: "Request timed out while fetching download queue",
   });
 
   if (!response.ok) {
     const message = await parseApiError(response);
-    throw new Error(message);
+    throw new ApiHttpError(message, response.status);
   }
 
   const data: unknown = await response.json();
@@ -403,42 +409,51 @@ export async function fetchDownloadTorrents(
 }
 
 export async function performDownloadTorrentAction(
-  payload: DownloadTorrentActionRequest
+  payload: DownloadTorrentActionRequest,
+  signal?: AbortSignal
 ): Promise<DownloadTorrentActionResponse> {
   const url = `${getApiBaseUrl()}/downloads/torrents/action`;
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method: "POST",
     headers: getApiHeaders({
       "Content-Type": "application/json",
       Accept: "application/json",
     }),
     body: JSON.stringify(payload),
+    signal: signal ?? null,
+    timeoutMs: DOWNLOAD_WRITE_TIMEOUT_MS,
+    timeoutMessage: "Request timed out while performing torrent action",
   });
 
   if (!response.ok) {
     const message = await parseApiError(response);
-    throw new Error(message);
+    throw new ApiHttpError(message, response.status);
   }
 
   return (await response.json()) as DownloadTorrentActionResponse;
 }
 
 export async function sendToDownloadClient(
-  payload: DownloadSendRequest
+  payload: DownloadSendRequest,
+  signal?: AbortSignal
 ): Promise<DownloadSendResponse> {
   const url = `${getApiBaseUrl()}/downloads/send`;
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method: "POST",
     headers: getApiHeaders({
       "Content-Type": "application/json",
       Accept: "application/json",
     }),
     body: JSON.stringify(payload),
+    signal: signal ?? null,
+    timeoutMs: DOWNLOAD_WRITE_TIMEOUT_MS,
+    timeoutMessage:
+      "Request timed out while sending torrent to download client",
   });
 
   if (!response.ok) {
     const message = await parseApiError(response);
-    throw new Error(message);
+    throw new ApiHttpError(message, response.status);
   }
 
   return (await response.json()) as DownloadSendResponse;

@@ -64,8 +64,10 @@ interface ResultsTableRowProps {
   rowDensity?: RowDensity | undefined;
   onBadgeClick?: ((badge: string, altKey: boolean) => void) | undefined;
   onReleaseGroupClick?: ((group: string, altKey: boolean) => void) | undefined;
+  onBlockReleaseGroup?: ((group: string) => void) | undefined;
   onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
   onHideResult?: ((result: JackettSearchResult) => void) | undefined;
+  isNew?: boolean | undefined;
 }
 
 export const ResultsTableRow = memo(function ResultsTableRow({
@@ -90,8 +92,10 @@ export const ResultsTableRow = memo(function ResultsTableRow({
   rowDensity = "comfortable",
   onBadgeClick,
   onReleaseGroupClick,
+  onBlockReleaseGroup,
   onIndexerClick,
   onHideResult,
+  isNew = false,
 }: Readonly<ResultsTableRowProps>) {
   const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
@@ -145,7 +149,8 @@ export const ResultsTableRow = memo(function ResultsTableRow({
             />
           </button>
 
-          {(relativeAge ||
+          {(isNew ||
+            relativeAge ||
             result.CategoryDesc ||
             result.Year ||
             isFreeleech ||
@@ -153,6 +158,11 @@ export const ResultsTableRow = memo(function ResultsTableRow({
             parsed.releaseGroup ||
             liveStatus) && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              {isNew && (
+                <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                  NEW
+                </span>
+              )}
               {relativeAge && (
                 <span
                   className="font-mono tabular-nums"
@@ -178,6 +188,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
                 liveStatus={liveStatus}
                 onBadgeClick={onBadgeClick}
                 onReleaseGroupClick={onReleaseGroupClick}
+                onBlockReleaseGroup={onBlockReleaseGroup}
               />
             </div>
           )}

@@ -13,7 +13,7 @@ import {
   normalizeStructuredSearchParams,
 } from "@/types/search";
 
-import type { IndexerSelectionState } from "../types/indexer";
+import type { Indexer, IndexerSelectionState } from "../types/indexer";
 import type { RecentSearchMeta } from "./useRecentSearches";
 import {
   type SortDirection,
@@ -41,6 +41,8 @@ interface UseSearchUrlSyncProps {
   stateRef: MutableRefObject<SearchSyncStateSnapshot>;
   initialMountRanRef: MutableRefObject<boolean>;
   searchFormRef: MutableRefObject<SearchFormHandle | null>;
+  indexers?: Indexer[];
+  indexersLoaded?: boolean;
   persistedIndexerSelection: IndexerSelectionState;
   addToRecentSearches: (query: string, meta?: RecentSearchMeta) => void;
   fetchDataJackett: (
@@ -75,6 +77,8 @@ export function useSearchUrlSync({
   stateRef,
   initialMountRanRef,
   searchFormRef,
+  indexers = [],
+  indexersLoaded = true,
   persistedIndexerSelection,
   addToRecentSearches,
   fetchDataJackett,
@@ -126,6 +130,7 @@ export function useSearchUrlSync({
 
   const handlePopState = useCallback(
     (restored: UrlSearchState) => {
+      initialMountRanRef.current = true;
       resetSearch();
       const restoredStructured = normalizeStructuredSearchParams(
         restored.structured
@@ -172,6 +177,7 @@ export function useSearchUrlSync({
     },
     [
       fetchDataJackett,
+      initialMountRanRef,
       resetSearch,
       searchFormRef,
       setActiveSearchQuery,
@@ -197,49 +203,77 @@ export function useSearchUrlSync({
   // Trigger initial search on mount when URL has a non-empty `q` or structured media ID
   useEffect(() => {
     if (initialMountRanRef.current) return;
-    initialMountRanRef.current = true;
     const initialStructured = normalizeStructuredSearchParams(
       initialUrlState.structured
     );
     const isInitialBrowse = initialUrlState.mode === "browse";
-    if (
+    const hasInitialSearch = Boolean(
       initialUrlState.q.trim() ||
       hasStructuredMediaId(initialStructured) ||
       isInitialBrowse
-    ) {
-      const targetIndexers =
-        initialUrlState.indexers.length > 0
-          ? initialUrlState.indexers
-          : persistedIndexerSelection.searchMode === "selected"
-            ? persistedIndexerSelection.selectedIndexers
-            : [];
-      if (initialUrlState.q.trim() || hasStructuredMediaId(initialStructured)) {
-        addToRecentSearches(initialUrlState.q.trim(), {
-          ...(initialUrlState.categories.length > 0
-            ? { categories: initialUrlState.categories }
-            : {}),
-          ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
-          ...(hasActiveStructuredParams(initialStructured)
-            ? { structured: initialStructured }
-            : {}),
-        });
-      }
-      fetchDataJackett(initialUrlState.q.trim(), {
-        categories: initialUrlState.categories,
-        structured: initialStructured,
-        mode: isInitialBrowse ? "browse" : "search",
-        indexerSelectionOverride:
-          initialUrlState.indexers.length > 0
-            ? {
-                selectedIndexers: initialUrlState.indexers,
-                searchMode: "selected",
-              }
-            : persistedIndexerSelection,
+    );
+
+    if (!hasInitialSearch) {
+      initialMountRanRef.current = true;
+      return;
+    }
+
+    if (!indexersLoaded) return;
+
+    initialMountRanRef.current = true;
+
+    const liveIds =
+      indexers.length > 0 ? new Set(indexers.map((idx) => idx.id)) : null;
+
+    let effectiveSelection: IndexerSelectionState;
+    if (initialUrlState.indexers.length > 0) {
+      const validUrlIds = liveIds
+        ? initialUrlState.indexers.filter((id) => liveIds.has(id))
+        : initialUrlState.indexers;
+      effectiveSelection =
+        validUrlIds.length > 0
+          ? { selectedIndexers: validUrlIds, searchMode: "selected" }
+          : { selectedIndexers: [], searchMode: "all" };
+    } else if (persistedIndexerSelection.searchMode === "selected") {
+      const validPersistedIds = liveIds
+        ? persistedIndexerSelection.selectedIndexers.filter((id) =>
+            liveIds.has(id)
+          )
+        : persistedIndexerSelection.selectedIndexers;
+      effectiveSelection =
+        validPersistedIds.length > 0
+          ? { selectedIndexers: validPersistedIds, searchMode: "selected" }
+          : { selectedIndexers: [], searchMode: "all" };
+    } else {
+      effectiveSelection = persistedIndexerSelection;
+    }
+
+    const targetIndexers =
+      effectiveSelection.searchMode === "selected"
+        ? effectiveSelection.selectedIndexers
+        : [];
+    if (initialUrlState.q.trim() || hasStructuredMediaId(initialStructured)) {
+      addToRecentSearches(initialUrlState.q.trim(), {
+        ...(initialUrlState.categories.length > 0
+          ? { categories: initialUrlState.categories }
+          : {}),
+        ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
+        ...(hasActiveStructuredParams(initialStructured)
+          ? { structured: initialStructured }
+          : {}),
       });
     }
+    fetchDataJackett(initialUrlState.q.trim(), {
+      categories: initialUrlState.categories,
+      structured: initialStructured,
+      mode: isInitialBrowse ? "browse" : "search",
+      indexerSelectionOverride: effectiveSelection,
+    });
   }, [
     addToRecentSearches,
     fetchDataJackett,
+    indexers,
+    indexersLoaded,
     initialMountRanRef,
     initialUrlState,
     persistedIndexerSelection,

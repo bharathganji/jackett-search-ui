@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildFileTree,
+  flattenVisibleFileTree,
   getFileExtension,
   inspectTorrent,
   isSuspiciousFilePath,
@@ -98,6 +99,30 @@ describe("torrentInspectApi", () => {
     expect(root.children[0]!.children.map((c) => c.name)).toEqual([
       "en.srt",
       "fr.srt",
+    ]);
+  });
+
+  it("flattens visible file tree rows and omits descendants of collapsed folders", () => {
+    const tree = buildFileTree([
+      { path: "Root/Subs/en.srt", size: 500 },
+      { path: "Root/Subs/fr.srt", size: 700 },
+      { path: "Root/movie.mkv", size: 5000 },
+    ]);
+
+    const expanded = flattenVisibleFileTree(tree, new Set());
+    expect(expanded.map((r) => `${r.depth}:${r.node.name}`)).toEqual([
+      "0:Root",
+      "1:Subs",
+      "2:en.srt",
+      "2:fr.srt",
+      "1:movie.mkv",
+    ]);
+
+    const collapsedSubs = flattenVisibleFileTree(tree, new Set(["Root/Subs"]));
+    expect(collapsedSubs.map((r) => `${r.depth}:${r.node.name}`)).toEqual([
+      "0:Root",
+      "1:Subs",
+      "1:movie.mkv",
     ]);
   });
 });

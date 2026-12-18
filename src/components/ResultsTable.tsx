@@ -32,44 +32,27 @@ import { ResultsVirtuosoView } from "./results/ResultsVirtuosoView";
 import { SaveSearchForm } from "./results/SaveSearchForm";
 import type { ResultsTableProps } from "./results/types";
 
-export const ResultsTable = memo(function ResultsTable({
-  results,
-  onCopy,
-  selectedIndexerFilters,
-  onToggleIndexerFilter,
-  searchQuery,
-  onClearIndexerFilters,
-  isStreaming = false,
-  filterInput: controlledFilterInput,
-  onFilterInputChange,
-  sortField: controlledSortField,
-  sortDirection: controlledSortDirection,
-  onSortChange,
-  qualityPreset = DEFAULT_QUALITY_PRESET,
-  onQualityPresetChange,
-  facetFilters: controlledFacets,
-  onFacetFiltersChange,
-  savedKeys,
-  onToggleSave,
-  onSaveMany,
-  onBulkCopyMagnets,
-  onExportMagnetsTxt,
-  onCopySearchLink,
-  onSaveSearch,
-  onSendToClient,
-  onBulkSendToClient,
-  activeClientName,
-  sendingKeys,
-  sentKeys,
-  liveStatusByHash,
-  liveBadgeByHash,
-  batchSending = false,
-  onPivotMediaSearch,
-  hiddenKeys,
-  onHideResult,
-  onHideMany,
-  onRestoreHidden,
-}: ResultsTableProps) {
+export const ResultsTable = memo(function ResultsTable(
+  props: ResultsTableProps
+) {
+  const {
+    results,
+    onCopy,
+    selectedIndexerFilters,
+    onToggleIndexerFilter,
+    searchQuery,
+    onClearIndexerFilters,
+    isStreaming = false,
+    qualityPreset = DEFAULT_QUALITY_PRESET,
+    releaseRules,
+    bypassReleaseRules = false,
+    hasSavedSearchBaseline = false,
+    unseenKeys,
+    onMarkSavedSearchSeen,
+    onBulkSendToClient,
+    sentKeys,
+    batchSending = false,
+  } = props;
   const headingId = useId();
   const { announcePolite } = useAnnouncer();
   const { restoreFocus } = useFocusRestoration();
@@ -88,18 +71,11 @@ export const ResultsTable = memo(function ResultsTable({
     handleSortSelect,
     facets,
     setFacets,
-  } = useControlledResultsFilters({
-    filterInput: controlledFilterInput,
-    onFilterInputChange,
-    sortField: controlledSortField,
-    sortDirection: controlledSortDirection,
-    onSortChange,
-    facetFilters: controlledFacets,
-    onFacetFiltersChange,
-  });
+  } = useControlledResultsFilters(props);
 
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [showCompareModal, setShowCompareModal] = useState(false);
+  const [newOnly, setNewOnly] = useState(false);
   const [inspectedResult, setInspectedResult] =
     useState<JackettSearchResult | null>(null);
   const [drawerRestoreEl, setDrawerRestoreEl] = useState<HTMLElement | null>(
@@ -124,6 +100,7 @@ export const ResultsTable = memo(function ResultsTable({
     [onCopy, schedule]
   );
 
+  const activeNewOnly = newOnly && hasSavedSearchBaseline;
   const filtered = useFilteredResults({
     results,
     filter: deferredFilter,
@@ -132,10 +109,14 @@ export const ResultsTable = memo(function ResultsTable({
     sortField,
     sortDirection,
     qualityPreset,
+    customQualityProfiles: props.customQualityProfiles,
     facets,
-    liveStatusByHash,
     sentKeys,
-    hiddenKeys,
+    hiddenKeys: props.hiddenKeys,
+    releaseRules,
+    bypassReleaseRules,
+    newOnly: activeNewOnly,
+    unseenKeys,
   });
   const { sortedResults, totalResults } = filtered;
 
@@ -144,8 +125,8 @@ export const ResultsTable = memo(function ResultsTable({
     setFacets,
     onToggleIndexerFilter,
     onClearIndexerFilters,
-    onCopySearchLink,
-    onSaveSearch,
+    onCopySearchLink: props.onCopySearchLink,
+    onSaveSearch: props.onSaveSearch,
     filterInputRef,
     saveSearchBtnRef,
     restoreFocus,
@@ -157,19 +138,22 @@ export const ResultsTable = memo(function ResultsTable({
     () => results.some((r) => Boolean(r.PublishDate)),
     [results]
   );
-
   const activeFacetCount = countActiveFacetFilters(facets);
   const hasFacets = activeFacetCount > 0;
   const isAnyFilterActive =
     filterInput.trim().length > 0 ||
     selectedIndexerFilters.length > 0 ||
-    hasFacets;
-
+    hasFacets ||
+    activeNewOnly;
+  const hasActiveReleaseRules = Boolean(
+    releaseRules &&
+    (releaseRules.blockedGroups.length > 0 ||
+      releaseRules.blockedKeywords.length > 0)
+  );
   const parsedFilter = useMemo(
     () => parseFilterQuery(filterInput),
     [filterInput]
   );
-
   const showVideoFacetGroups =
     filtered.hasVideoFacets ||
     facets.qualities.length > 0 ||
@@ -239,10 +223,10 @@ export const ResultsTable = memo(function ResultsTable({
     onRowCopy: handleRowCopy,
     onOpenShortcuts: handleOpenShortcuts,
     onInspectResult: handleInspectDetails,
-    onToggleSave,
-    onSendToClient,
-    hasRemoteClient: Boolean(onSendToClient),
-    sendingKeys,
+    onToggleSave: props.onToggleSave,
+    onSendToClient: props.onSendToClient,
+    hasRemoteClient: Boolean(props.onSendToClient),
+    sendingKeys: props.sendingKeys,
   });
 
   useResultsAnnouncer({
@@ -274,7 +258,7 @@ export const ResultsTable = memo(function ResultsTable({
               sortDirection={sortDirection}
               hasPublishDates={hasPublishDates}
               selectedIndexerFilterCount={selectedIndexerFilters.length}
-              hasSaveSearch={Boolean(onSaveSearch)}
+              hasSaveSearch={Boolean(props.onSaveSearch)}
               searchSaved={badgeActions.searchSaved}
               saveSearchBtnRef={saveSearchBtnRef}
               onToggleSaveSearchForm={() => {
@@ -283,7 +267,7 @@ export const ResultsTable = memo(function ResultsTable({
                 );
                 badgeActions.setSavingSearch((prev) => !prev);
               }}
-              hasCopySearchLink={Boolean(onCopySearchLink)}
+              hasCopySearchLink={Boolean(props.onCopySearchLink)}
               linkCopied={badgeActions.linkCopied}
               onCopySearchLink={badgeActions.handleCopyLinkClick}
               shortcutsBtnRef={shortcutsBtnRef}
@@ -292,15 +276,38 @@ export const ResultsTable = memo(function ResultsTable({
               }
               onSort={handleSort}
               qualityPreset={qualityPreset}
-              onQualityPresetChange={onQualityPresetChange}
+              onQualityPresetChange={props.onQualityPresetChange}
+              qualityProfiles={props.qualityProfiles}
+              onOpenStudio={props.onOpenStudio}
+              hasActiveReleaseRules={hasActiveReleaseRules}
+              bypassReleaseRules={bypassReleaseRules}
+              blockedByRulesCount={filtered.blockedByRulesCount}
+              onToggleBypassReleaseRules={props.onToggleBypassReleaseRules}
+              hasSavedSearchBaseline={hasSavedSearchBaseline}
+              unseenCount={unseenKeys?.size ?? 0}
+              newOnly={activeNewOnly}
+              onToggleNewOnly={() => setNewOnly((prev) => !prev)}
+              onMarkSavedSearchSeen={
+                onMarkSavedSearchSeen
+                  ? () => {
+                      setNewOnly(false);
+                      onMarkSavedSearchSeen();
+                    }
+                  : undefined
+              }
               rowDensity={rowDensity}
               onToggleRowDensity={toggleRowDensity}
             />
 
-            {badgeActions.savingSearch && onSaveSearch && (
+            {badgeActions.savingSearch && props.onSaveSearch && (
               <SaveSearchForm
                 saveSearchName={badgeActions.saveSearchName}
                 onChangeName={badgeActions.setSaveSearchName}
+                saveSearchCollection={badgeActions.saveSearchCollection}
+                onChangeCollection={badgeActions.setSaveSearchCollection}
+                saveSearchTags={badgeActions.saveSearchTags}
+                onChangeTags={badgeActions.setSaveSearchTags}
+                existingCollections={props.existingSavedCollections}
                 onSubmit={badgeActions.handleSaveSearchSubmit}
                 onCancel={() => {
                   badgeActions.setSavingSearch(false);
@@ -315,7 +322,10 @@ export const ResultsTable = memo(function ResultsTable({
               filterInputRef={filterInputRef}
               isFiltering={isFiltering}
               isAnyFilterActive={isAnyFilterActive}
-              onClearAllFilters={badgeActions.handleClearAllFilters}
+              onClearAllFilters={() => {
+                setNewOnly(false);
+                badgeActions.handleClearAllFilters();
+              }}
               exclusions={parsedFilter.exclusions}
               facets={facets}
               onFacetsChange={setFacets}
@@ -329,12 +339,10 @@ export const ResultsTable = memo(function ResultsTable({
               hasTrackerTypes={filtered.hasTrackerTypes}
               hasFreeleech={filtered.hasFreeleech}
               availableYears={filtered.availableYears}
-              hasClientData={Boolean(
-                (liveStatusByHash && liveStatusByHash.size > 0) ||
-                (sentKeys && sentKeys.size > 0)
-              )}
+              hasClientData={Boolean(sentKeys && sentKeys.size > 0)}
               hiddenInResultsCount={filtered.hiddenInResultsCount}
-              onRestoreHidden={onRestoreHidden}
+              onRestoreHidden={props.onRestoreHidden}
+              onBlockReleaseGroup={props.onBlockReleaseGroup}
             />
           </div>
         </CardHeader>
@@ -349,7 +357,7 @@ export const ResultsTable = memo(function ResultsTable({
               sortDirection={sortDirection}
               onSortSelect={handleSortSelect}
               qualityPreset={qualityPreset}
-              onQualityPresetChange={onQualityPresetChange}
+              onQualityPresetChange={props.onQualityPresetChange}
               rowDensity={rowDensity}
               onToggleRowDensity={toggleRowDensity}
             />
@@ -394,20 +402,22 @@ export const ResultsTable = memo(function ResultsTable({
               onRowCopy={handleRowCopy}
               searchQuery={searchQuery}
               deferredFilter={deferredFilter}
-              savedKeys={savedKeys}
-              onToggleSave={onToggleSave}
+              savedKeys={props.savedKeys}
+              onToggleSave={props.onToggleSave}
               onInspectDetails={handleInspectDetails}
-              onSendToClient={onSendToClient}
-              activeClientName={activeClientName}
-              sendingKeys={sendingKeys}
+              onSendToClient={props.onSendToClient}
+              activeClientName={props.activeClientName}
+              sendingKeys={props.sendingKeys}
               sentKeys={sentKeys}
-              liveStatusByHash={liveStatusByHash}
-              liveBadgeByHash={liveBadgeByHash}
+              liveStatusByHash={props.liveStatusByHash}
+              liveBadgeByHash={props.liveBadgeByHash}
               rowDensity={rowDensity}
               onBadgeClick={badgeActions.handleBadgeClick}
               onReleaseGroupClick={badgeActions.handleReleaseGroupClick}
+              onBlockReleaseGroup={props.onBlockReleaseGroup}
               onIndexerClick={badgeActions.handleIndexerClick}
-              onHideResult={onHideResult}
+              onHideResult={props.onHideResult}
+              unseenKeys={unseenKeys}
               tableVirtuosoRef={tableVirtuosoRef}
             />
           )}
@@ -415,16 +425,16 @@ export const ResultsTable = memo(function ResultsTable({
           <BulkActionBar
             selectedVisibleResults={selectedVisibleResults}
             batchSending={batchSending}
-            activeClientName={activeClientName}
+            activeClientName={props.activeClientName}
             compareBtnRef={compareBtnRef}
             onBulkSendToClient={
               onBulkSendToClient ? handleBulkSendToClient : undefined
             }
             onOpenCompare={() => setShowCompareModal(true)}
-            onBulkCopyMagnets={onBulkCopyMagnets}
-            onExportMagnetsTxt={onExportMagnetsTxt}
-            onSaveMany={onSaveMany}
-            onHideMany={onHideMany}
+            onBulkCopyMagnets={props.onBulkCopyMagnets}
+            onExportMagnetsTxt={props.onExportMagnetsTxt}
+            onSaveMany={props.onSaveMany}
+            onHideMany={props.onHideMany}
             onClearSelection={handleClearSelection}
             announcePolite={announcePolite}
           />
@@ -447,14 +457,14 @@ export const ResultsTable = memo(function ResultsTable({
           setSingleKeyShortcutsEnabled((prev) => !prev)
         }
         onCopy={onCopy}
-        savedKeys={savedKeys}
-        onToggleSave={onToggleSave}
-        onSendToClient={onSendToClient}
-        activeClientName={activeClientName}
-        sendingKeys={sendingKeys}
+        savedKeys={props.savedKeys}
+        onToggleSave={props.onToggleSave}
+        onSendToClient={props.onSendToClient}
+        activeClientName={props.activeClientName}
+        sendingKeys={props.sendingKeys}
         sentKeys={sentKeys}
-        liveStatusByHash={liveStatusByHash}
-        onPivotMediaSearch={onPivotMediaSearch}
+        liveStatusByHash={props.liveStatusByHash}
+        onPivotMediaSearch={props.onPivotMediaSearch}
         onFilterReleaseGroup={badgeActions.handleFilterReleaseGroup}
       />
     </section>

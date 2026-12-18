@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import type { HiddenReleaseEntry } from "@/hooks/useHiddenReleases";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
+import type { ReleaseRules } from "@/hooks/useReleaseRules";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import {
@@ -14,6 +15,7 @@ import {
   parseBackupJson,
   serializeBackupJson,
 } from "@/lib/backupUtils";
+import type { QualityProfile } from "@/lib/qualityProfiles";
 import type { QualityPresetId } from "@/types/search";
 
 interface BackupModalProps {
@@ -23,6 +25,8 @@ interface BackupModalProps {
   savedSearches: SavedSearchRecipe[];
   savedTorrents: SavedTorrent[];
   hiddenReleases?: HiddenReleaseEntry[] | undefined;
+  customQualityProfiles?: QualityProfile[] | undefined;
+  releaseRules?: ReleaseRules | undefined;
   qualityPreset: QualityPresetId;
   onImport: (payload: JackettBackupPayload, mode: "merge" | "replace") => void;
   restoreFocusTo?:
@@ -36,6 +40,8 @@ export function BackupModal({
   savedSearches,
   savedTorrents,
   hiddenReleases,
+  customQualityProfiles,
+  releaseRules,
   qualityPreset,
   onImport,
   restoreFocusTo,
@@ -61,6 +67,8 @@ export function BackupModal({
       savedSearches,
       savedTorrents,
       hiddenReleases,
+      customQualityProfiles,
+      releaseRules,
       qualityPreset,
     });
     const json = serializeBackupJson(payload);

@@ -125,18 +125,12 @@ export function ModalDialog({
     <div
       ref={portalRef}
       data-modal-portal
-      className={cn(
-        "fixed inset-0 z-50 flex items-center justify-center p-4",
-        containerClassName
-      )}
+      className={cn("ui-modal-container", containerClassName)}
     >
       <div
         aria-hidden="true"
         onClick={onClose}
-        className={cn(
-          "fixed inset-0 bg-black/50 backdrop-blur-sm",
-          backdropClassName
-        )}
+        className={cn("ui-modal-backdrop", backdropClassName)}
       />
       <div
         ref={dialogRef}
@@ -145,7 +139,7 @@ export function ModalDialog({
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         tabIndex={-1}
-        className={cn("relative z-10 focus:outline-none", panelClassName)}
+        className={cn("ui-modal-panel", panelClassName)}
       >
         {children}
       </div>

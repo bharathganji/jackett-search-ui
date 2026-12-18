@@ -6,7 +6,7 @@ import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/types/search";
 import { StructuredSearchControls } from "./StructuredSearchControls";
 
 describe("StructuredSearchControls", () => {
-  it("renders compact shared Input controls for Movie mode without translucent placeholders", () => {
+  it("renders compact shared Input controls for Movie mode", async () => {
     render(
       <StructuredSearchControls
         value={{ ...DEFAULT_STRUCTURED_SEARCH_PARAMS, searchType: "movie" }}
@@ -15,17 +15,13 @@ describe("StructuredSearchControls", () => {
     );
 
     for (const label of ["IMDb ID", "TMDb ID", "Year"]) {
-      const input = screen.getByLabelText(label);
-      expect(input.className).toContain("h-8");
-      expect(input.className).toContain("placeholder:text-muted-foreground");
-      expect(input.className).toContain("placeholder:opacity-100");
-      expect(input.className).not.toContain(
-        "placeholder:text-muted-foreground/70"
-      );
+      const input = await screen.findByLabelText(label);
+      expect(input.className).toContain("ui-input");
+      expect(input.className).toContain("ui-input-size-sm");
     }
   });
 
-  it("renders compact shared Input controls for TV mode without translucent placeholders", () => {
+  it("renders compact shared Input controls for TV mode", async () => {
     render(
       <StructuredSearchControls
         value={{ ...DEFAULT_STRUCTURED_SEARCH_PARAMS, searchType: "tvsearch" }}
@@ -40,13 +36,9 @@ describe("StructuredSearchControls", () => {
       "Season",
       "Episode",
     ]) {
-      const input = screen.getByLabelText(label);
-      expect(input.className).toContain("h-8");
-      expect(input.className).toContain("placeholder:text-muted-foreground");
-      expect(input.className).toContain("placeholder:opacity-100");
-      expect(input.className).not.toContain(
-        "placeholder:text-muted-foreground/70"
-      );
+      const input = await screen.findByLabelText(label);
+      expect(input.className).toContain("ui-input");
+      expect(input.className).toContain("ui-input-size-sm");
     }
   });
 });

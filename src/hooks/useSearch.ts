@@ -244,11 +244,11 @@ export function useSearch({
 
   // Function to cancel ongoing search
   const cancelSearch = useCallback((): void => {
-    invalidateStream();
+    invalidateStream({ preserveAccumulated: true });
     abortActiveStream();
-    cleanupBatches();
+    processBatch();
+    cleanupBatches({ preserveGrouped: true });
     reconcilePendingStatuses("cancelled");
-    clearTrackedRefs();
     setLoading(false);
     const cancelMsg = "Search cancelled by user";
     setInfo(cancelMsg);
@@ -257,8 +257,8 @@ export function useSearch({
     abortActiveStream,
     announcePolite,
     cleanupBatches,
-    clearTrackedRefs,
     invalidateStream,
+    processBatch,
     reconcilePendingStatuses,
     setInfo,
     setLoading,
