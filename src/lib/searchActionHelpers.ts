@@ -18,8 +18,20 @@ import type {
   StructuredSearchParams,
 } from "@/types/search";
 
+export interface FetchDataJackettWrapperOptions {
+  categoriesOverride?: number[];
+  indexerSelectionOverride?: IndexerSelectionState;
+  structuredOverride?: StructuredSearchParams | undefined;
+  filterInputOverride?: string | undefined;
+  facetFiltersOverride?: StructuredFacetFilters | undefined;
+  modeOverride?: SearchMode | undefined;
+  sortOverride?: SortField | undefined;
+  dirOverride?: SortDirection | undefined;
+}
+
 export interface UseJackettSearchActionsOptions {
   stateRef: MutableRefObject<SearchSyncStateSnapshot>;
+  initialMountRanRef: MutableRefObject<boolean>;
   searchFormRef: MutableRefObject<SearchFormHandle | null>;
   indexers: Indexer[];
   addToRecentSearches: (query: string, meta?: RecentSearchMeta) => void;
@@ -164,6 +176,30 @@ export function filterAndSortSavedTorrents<
     if (sortMode === "title") return a.Title.localeCompare(b.Title);
     return Date.parse(b.savedAt) - Date.parse(a.savedAt);
   });
+}
+
+export function buildAppliedUrlState(
+  nextState: UrlSearchState,
+  overrides: {
+    q: string;
+    mode: SearchMode;
+    indexers: string[];
+    fi: string[];
+    qualityPreset: QualityPresetId;
+    structured: StructuredSearchParams;
+    facets: StructuredFacetFilters;
+  }
+): UrlSearchState {
+  return {
+    ...nextState,
+    q: overrides.q,
+    ...(overrides.mode === "browse" ? { mode: "browse" as const } : {}),
+    indexers: overrides.indexers,
+    fi: overrides.fi,
+    qualityPreset: overrides.qualityPreset,
+    structured: overrides.structured,
+    facets: overrides.facets,
+  };
 }
 
 export function toggleTorznabCategoryId(

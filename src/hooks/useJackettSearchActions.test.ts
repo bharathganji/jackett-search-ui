@@ -47,10 +47,12 @@ describe("useJackettSearchActions", () => {
     const fetchDataJackett = vi.fn();
     const setFilterInputState = vi.fn();
     const setFacetFiltersState = vi.fn();
+    const initialMountRanRef = { current: false };
 
     const { result } = renderHook(() =>
       useJackettSearchActions({
         stateRef,
+        initialMountRanRef,
         searchFormRef: { current: null },
         indexers: [],
         addToRecentSearches: vi.fn(),
@@ -88,6 +90,7 @@ describe("useJackettSearchActions", () => {
       });
     });
 
+    expect(initialMountRanRef.current).toBe(true);
     expect(setFilterInputState).toHaveBeenCalledWith("");
     expect(setFacetFiltersState).toHaveBeenCalledWith(DEFAULT_FACET_FILTERS);
     expect(buildUrlState).toHaveBeenCalledWith(
@@ -103,5 +106,112 @@ describe("useJackettSearchActions", () => {
         structured: expect.objectContaining({ imdbId: "tt0068646" }),
       })
     );
+  });
+
+  it("marks initialMountRanRef on fetchDataJackettWrapper, valid applySearchState, and handleClearSearch, but not empty applySearchState", () => {
+    const stateRef: { current: SearchSyncStateSnapshot } = {
+      current: {
+        activeSearchQuery: "",
+        searchMode: "search",
+        indexerSelection: { searchMode: "all", selectedIndexers: [] },
+        selectedCategories: [],
+        selectedIndexerFilters: [],
+        filterInput: "",
+        sortField: "Seeders",
+        sortDirection: "desc",
+        qualityPreset: DEFAULT_QUALITY_PRESET,
+        structuredParams: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+        facetFilters: DEFAULT_FACET_FILTERS,
+      },
+    };
+    const initialMountRanRef = { current: false };
+    const fetchDataJackett = vi.fn();
+
+    const { result } = renderHook(() =>
+      useJackettSearchActions({
+        stateRef,
+        initialMountRanRef,
+        searchFormRef: { current: null },
+        indexers: [],
+        addToRecentSearches: vi.fn(),
+        buildUrlState: vi.fn((overrides) => ({
+          q: overrides?.q ?? "",
+          indexers: [],
+          categories: overrides?.categories ?? [],
+          fi: [],
+          f: "",
+          sort: "Seeders" as const,
+          dir: "desc" as const,
+          facets: DEFAULT_FACET_FILTERS,
+        })),
+        writeUrlState: vi.fn(),
+        fetchDataJackett,
+        retryFailedIndexers: vi.fn(),
+        resetSearch: vi.fn(),
+        announcePolite: vi.fn(),
+        setIndexerSelection: vi.fn(),
+        setPersistedIndexerSelection: vi.fn(),
+        setUrlIndexerOverride: vi.fn(),
+        setActiveSearchQuery: vi.fn(),
+        setSearchMode: vi.fn(),
+        setSelectedCategories: vi.fn(),
+        setSelectedIndexerFilters: vi.fn(),
+        setFilterInputState: vi.fn(),
+        setSortFieldState: vi.fn(),
+        setSortDirectionState: vi.fn(),
+        setQualityPresetState: vi.fn(),
+        setStructuredParamsState: vi.fn(),
+        setFacetFiltersState: vi.fn(),
+        setHasSearched: vi.fn(),
+        setResults: vi.fn(),
+        setError: vi.fn(),
+        setInfo: vi.fn(),
+      })
+    );
+
+    // Empty applySearchState returns early and leaves initialMountRanRef false
+    act(() => {
+      result.current.applySearchState({
+        q: "   ",
+        indexers: [],
+        categories: [],
+        fi: [],
+        f: "",
+        sort: "Seeders",
+        dir: "desc",
+        facets: DEFAULT_FACET_FILTERS,
+      });
+    });
+    expect(initialMountRanRef.current).toBe(false);
+    expect(fetchDataJackett).not.toHaveBeenCalled();
+
+    // Non-empty applySearchState sets initialMountRanRef to true
+    act(() => {
+      result.current.applySearchState({
+        q: "debian",
+        indexers: [],
+        categories: [],
+        fi: [],
+        f: "",
+        sort: "Seeders",
+        dir: "desc",
+        facets: DEFAULT_FACET_FILTERS,
+      });
+    });
+    expect(initialMountRanRef.current).toBe(true);
+
+    // fetchDataJackettWrapper sets initialMountRanRef to true
+    initialMountRanRef.current = false;
+    act(() => {
+      result.current.fetchDataJackettWrapper("arch linux");
+    });
+    expect(initialMountRanRef.current).toBe(true);
+
+    // handleClearSearch sets initialMountRanRef to true
+    initialMountRanRef.current = false;
+    act(() => {
+      result.current.handleClearSearch();
+    });
+    expect(initialMountRanRef.current).toBe(true);
   });
 });

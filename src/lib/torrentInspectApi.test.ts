@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { FetchTimeoutError } from "@/lib/fetchWithTimeout";
 import {
   EXTENSIONLESS_SENTINEL,
+  TORRENT_INSPECT_TIMEOUT_MS,
   buildFileTree,
   flattenVisibleFileTree,
   getFileExtension,
@@ -12,6 +14,7 @@ import {
 
 describe("torrentInspectApi", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -65,6 +68,52 @@ describe("torrentInspectApi", () => {
     await expect(inspectTorrent("https://jackett.local/bad")).rejects.toThrow(
       "Failed to parse torrent"
     );
+  });
+
+  it("throws FetchTimeoutError when inspectTorrent stalls past timeout", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              const err = new Error("Aborted");
+              err.name = "AbortError";
+              reject(err);
+            });
+          })
+      )
+    );
+
+    const pending = inspectTorrent("https://jackett.local/slow.torrent");
+    const assertion = expect(pending).rejects.toThrow(FetchTimeoutError);
+    await vi.advanceTimersByTimeAsync(TORRENT_INSPECT_TIMEOUT_MS + 10);
+    await assertion;
+  });
+
+  it("aborts inspectTorrent with AbortError when caller signal aborts", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              const err = new Error("The operation was aborted.");
+              err.name = "AbortError";
+              reject(err);
+            });
+          })
+      )
+    );
+
+    const pending = inspectTorrent(
+      "https://jackett.local/cancel.torrent",
+      controller.signal
+    );
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("detects suspicious executable extensions and extracts normal extensions", () => {

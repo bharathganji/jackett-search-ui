@@ -313,6 +313,7 @@ export const useJackettSearch = () => {
     handleClearCategoryAndSearch,
   } = useJackettSearchActions({
     stateRef,
+    initialMountRanRef,
     searchFormRef,
     indexers,
     addToRecentSearches,

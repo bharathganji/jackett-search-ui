@@ -6,7 +6,6 @@ import {
   type DownloadSendItemResult,
   type DownloadSendResponse,
   MAX_DOWNLOAD_SEND_ITEMS,
-  fetchDownloadClients,
   sendToDownloadClient,
 } from "@/lib/api";
 import {
@@ -14,6 +13,7 @@ import {
   type ClientRoutingRules,
   type DownloadRoutingRule,
   type DownloadSendOverride,
+  type GlobalDownloadDestinationPrefs,
   applyItemDestinationOverrides,
   resolveBatchItemOverride,
 } from "@/lib/downloadRouting";
@@ -37,13 +37,16 @@ import {
 import { toast } from "@/lib/toast";
 import type { JackettSearchResult } from "@/types/search";
 
+import {
+  type DownloadClientsStatus,
+  useDownloadClientDiscovery,
+} from "./useDownloadClientDiscovery";
 import { useLocalStorage } from "./usePersistentState";
 
 export const SENT_TORRENT_KEYS_STORAGE_KEY = "jackett-sent-torrent-keys";
 const MAX_PERSISTED_SENT_KEYS = 500;
 
-export type DownloadClientsStatus =
-  "loading" | "ready" | "unconfigured" | "error";
+export type { DownloadClientsStatus };
 
 const DEFAULT_PREFS = DEFAULT_DOWNLOAD_CLIENT_PREFS;
 const EMPTY_CLIENT_RULES: ClientRoutingRules = {};
@@ -57,12 +60,15 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
   const liveInfoHashes = options?.liveInfoHashes;
   const onAfterSend = options?.onAfterSend;
 
-  const [clients, setClients] = useState<DownloadClientInfo[]>([]);
-  const [defaultClientId, setDefaultClientId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<DownloadClientsStatus>("loading");
+  const {
+    clients,
+    defaultClientId,
+    loading,
+    refreshing,
+    error,
+    status,
+    refreshClients,
+  } = useDownloadClientDiscovery();
   const [sendingKeys, setSendingKeys] = useState<Set<string>>(new Set());
   const [batchSending, setBatchSending] = useState(false);
 
@@ -79,66 +85,15 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
 
   const mountedRef = useRef(true);
   const batchSendingRef = useRef(false);
-  const clientsControllerRef = useRef<AbortController | null>(null);
   const onAfterSendRef = useRef(onAfterSend);
   onAfterSendRef.current = onAfterSend;
 
-  const loadClients = useCallback(async (isRefresh: boolean) => {
-    clientsControllerRef.current?.abort();
-    const controller = new AbortController();
-    clientsControllerRef.current = controller;
-    if (isRefresh) setRefreshing(true);
-
-    try {
-      const res = await fetchDownloadClients(controller.signal);
-      if (!mountedRef.current || controller.signal.aborted) return false;
-
-      if (res.status === "ok") {
-        setClients(res.clients);
-        setDefaultClientId(res.default_client_id ?? null);
-        setError(null);
-        setStatus(res.clients.length > 0 ? "ready" : "unconfigured");
-        return true;
-      }
-      if (res.status === "unconfigured") {
-        setClients([]);
-        setDefaultClientId(null);
-        setError(null);
-        setStatus("unconfigured");
-        return true;
-      }
-      setError(res.error);
-      setStatus("error");
-      return false;
-    } catch (err) {
-      if (!mountedRef.current || controller.signal.aborted) return false;
-      setError(
-        err instanceof Error && err.message
-          ? err.message
-          : "Failed to load download clients"
-      );
-      setStatus("error");
-      return false;
-    } finally {
-      if (mountedRef.current && clientsControllerRef.current === controller) {
-        clientsControllerRef.current = null;
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }
-  }, []);
-
   useEffect(() => {
     mountedRef.current = true;
-    void loadClients(false);
     return () => {
       mountedRef.current = false;
-      clientsControllerRef.current?.abort();
-      clientsControllerRef.current = null;
     };
-  }, [loadClients]);
-
-  const refreshClients = useCallback(() => loadClients(true), [loadClients]);
+  }, []);
 
   const activeClient = useMemo<DownloadClientInfo | null>(() => {
     if (clients.length === 0) return null;
@@ -251,15 +206,20 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
     [setPrefs]
   );
 
+  const destinationPrefs = useMemo<GlobalDownloadDestinationPrefs>(
+    () => ({
+      category: prefs.category,
+      paused: prefs.paused,
+      tags: prefs.tags,
+      savePath,
+    }),
+    [prefs.category, prefs.paused, prefs.tags, savePath]
+  );
+
   const buildSendPayload = useCallback(
     (client: DownloadClientInfo, items: DownloadSendItem[]) =>
-      buildDownloadSendPayload(client, items, {
-        category: prefs.category,
-        paused: prefs.paused,
-        tags: prefs.tags,
-        savePath,
-      }),
-    [prefs.category, prefs.paused, prefs.tags, savePath]
+      buildDownloadSendPayload(client, items),
+    []
   );
 
   const sendSingle = useCallback(
@@ -283,6 +243,7 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
         item: baseItem,
         result,
         client: activeClient,
+        prefs: destinationPrefs,
         routingRules: activeRoutingRules,
         override: sendOverride,
       });
@@ -336,7 +297,13 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
         }
       }
     },
-    [activeClient, activeRoutingRules, buildSendPayload, recordSentKeys]
+    [
+      activeClient,
+      activeRoutingRules,
+      buildSendPayload,
+      destinationPrefs,
+      recordSentKeys,
+    ]
   );
 
   const sendBatch = useCallback(
@@ -357,6 +324,7 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
             item: toDownloadSendItem(r),
             result: r,
             client: activeClient,
+            prefs: destinationPrefs,
             routingRules: activeRoutingRules,
             override: resolveBatchItemOverride(r, batchOverride),
           }),
@@ -454,7 +422,13 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
         if (mountedRef.current) setBatchSending(false);
       }
     },
-    [activeClient, activeRoutingRules, buildSendPayload, recordSentKeys]
+    [
+      activeClient,
+      activeRoutingRules,
+      buildSendPayload,
+      destinationPrefs,
+      recordSentKeys,
+    ]
   );
 
   return {

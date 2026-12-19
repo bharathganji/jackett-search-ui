@@ -188,4 +188,76 @@ describe("downloadRouting", () => {
     ]);
     expect(summary.every((s) => s.destination.paused === true)).toBe(true);
   });
+
+  it("omits wire fields on explicit empty overrides so backend uses client defaults instead of global prefs", () => {
+    const globalPrefs = {
+      category: "global-movies",
+      tags: ["global-tag"],
+      paused: true,
+      savePath: "/global/path",
+    };
+
+    const cleared = resolveItemDestination({
+      result: { Category: [2045] },
+      client: qbClient,
+      prefs: globalPrefs,
+      routingRules: {
+        "2000": { category: "movies", savePath: "/data/movies-rule" },
+      },
+      override: { category: "", savePath: "", tags: [], paused: false },
+    });
+
+    expect(cleared.source).toBe("override");
+    // Preview displays client defaults
+    expect(cleared.category).toBe("default-cat");
+    expect(cleared.savePath).toBe("/data/downloads");
+    expect(cleared.tags).toEqual([]);
+    expect(cleared.paused).toBe(false);
+    // Wire payload omits category & save_path (never sends client default_save_path)
+    expect(cleared.wire).toEqual({
+      tags: [],
+      paused: false,
+    });
+    expect("category" in cleared.wire).toBe(false);
+    expect("save_path" in cleared.wire).toBe(false);
+  });
+
+  it("emits global preferences on wire payload when no override or rule matches", () => {
+    const baseItem: DownloadSendItem = {
+      id: "1",
+      title: "Movie",
+      magnet_uri: "magnet:?xt=urn:btih:1234",
+    };
+    const globalPrefs = {
+      category: "movies",
+      tags: ["global-tag"],
+      paused: false,
+      savePath: "/custom/movies",
+    };
+
+    const resolvedItem = applyItemDestinationOverrides({
+      item: baseItem,
+      result: { Category: [2045] },
+      client: qbClient,
+      prefs: globalPrefs,
+    });
+
+    expect(resolvedItem).toEqual({
+      ...baseItem,
+      category: "movies",
+      tags: ["global-tag"],
+      paused: false,
+      save_path: "/custom/movies",
+    });
+
+    // Respects capability flags when global prefs are present
+    const trResolved = applyItemDestinationOverrides({
+      item: baseItem,
+      result: { Category: [2045] },
+      client: transmissionClient,
+      prefs: globalPrefs,
+    });
+    expect(trResolved.category).toBeUndefined();
+    expect(trResolved.save_path).toBe("/custom/movies");
+  });
 });

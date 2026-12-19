@@ -63,10 +63,11 @@ export function DetailsFooterActions({
   const [sendOverride, setSendOverride] = useState<
     DownloadSendOverride | undefined
   >(undefined);
+  const activeClientId = downloadRouting?.activeClient.id;
 
   useEffect(() => {
     setSendOverride(undefined);
-  }, [activeMirror]);
+  }, [activeMirror, activeClientId]);
 
   return (
     <div className="p-4 border-t border-border/60 bg-secondary/10 space-y-2">

@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import type { IndexerHealthOverride } from "@/hooks/useIndexers";
+import { FetchTimeoutError, isAbortError } from "@/lib/fetchWithTimeout";
 import { testIndexer } from "@/lib/indexerApi";
 import type { Indexer, IndexerTestResponse } from "@/types/indexer";
 
@@ -28,6 +29,20 @@ export function IndexerListGrid({
     {}
   );
   const { announcePolite, announceAssertive } = useAnnouncer();
+  const mountedRef = useRef(true);
+  const controllersRef = useRef<Map<string, AbortController>>(new Map());
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const controllers = controllersRef.current;
+    return () => {
+      mountedRef.current = false;
+      for (const controller of controllers.values()) {
+        controller.abort();
+      }
+      controllers.clear();
+    };
+  }, []);
 
   const selectedSet = useMemo(
     () => new Set(selectedIndexers),
@@ -36,6 +51,10 @@ export function IndexerListGrid({
 
   const handleTestIndexer = useCallback(
     async (indexer: Indexer) => {
+      controllersRef.current.get(indexer.id)?.abort();
+      const controller = new AbortController();
+      controllersRef.current.set(indexer.id, controller);
+
       const displayName = indexer.name?.trim() || indexer.id;
       announcePolite(`Testing ${displayName}...`);
       setTestStates((prev) => ({
@@ -43,7 +62,14 @@ export function IndexerListGrid({
         [indexer.id]: { status: "testing" },
       }));
       try {
-        const result = await testIndexer(indexer.id);
+        const result = await testIndexer(indexer.id, controller.signal);
+        if (
+          !mountedRef.current ||
+          controller.signal.aborted ||
+          controllersRef.current.get(indexer.id) !== controller
+        ) {
+          return;
+        }
         const latencyMs = Math.round(result.latency_ms);
         setTestStates((prev) => ({
           ...prev,
@@ -62,6 +88,14 @@ export function IndexerListGrid({
         }
         onIndexerTested?.(result);
       } catch (err) {
+        if (
+          !mountedRef.current ||
+          controller.signal.aborted ||
+          controllersRef.current.get(indexer.id) !== controller ||
+          (isAbortError(err) && !(err instanceof FetchTimeoutError))
+        ) {
+          return;
+        }
         const message =
           err instanceof Error && err.message
             ? err.message
@@ -74,6 +108,10 @@ export function IndexerListGrid({
           },
         }));
         announceAssertive(`${displayName} test failed: ${message}`);
+      } finally {
+        if (controllersRef.current.get(indexer.id) === controller) {
+          controllersRef.current.delete(indexer.id);
+        }
       }
     },
     [announceAssertive, announcePolite, onIndexerTested]

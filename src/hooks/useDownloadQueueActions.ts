@@ -1,7 +1,15 @@
-import { type MutableRefObject, useCallback, useEffect, useState } from "react";
+import {
+  type MutableRefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   type DownloadTorrentActionType,
+  FetchTimeoutError,
+  isAbortError,
   performDownloadTorrentAction,
   setDownloadSpeedLimit,
 } from "@/lib/api";
@@ -35,9 +43,21 @@ export function useDownloadQueueActions({
   const [actionPendingHashes, setActionPendingHashes] = useState<Set<string>>(
     () => new Set()
   );
+  const altSpeedControllerRef = useRef<AbortController | null>(null);
+  const altSpeedPendingRef = useRef(false);
 
   useEffect(() => {
     setActionPendingHashes((prev) => (prev.size === 0 ? prev : new Set()));
+    altSpeedControllerRef.current?.abort();
+    altSpeedControllerRef.current = null;
+    altSpeedPendingRef.current = false;
+    setAltSpeedPending(false);
+
+    return () => {
+      altSpeedControllerRef.current?.abort();
+      altSpeedControllerRef.current = null;
+      altSpeedPendingRef.current = false;
+    };
   }, [clientId]);
 
   const performBulkAction = useCallback(
@@ -107,23 +127,34 @@ export function useDownloadQueueActions({
   );
 
   const toggleAltSpeed = useCallback(async (): Promise<boolean> => {
-    if (!clientId || altSpeedPending) return false;
+    if (!clientId || altSpeedPendingRef.current) return false;
+    const controller = new AbortController();
+    altSpeedControllerRef.current = controller;
+    altSpeedPendingRef.current = true;
     setAltSpeedPending(true);
     try {
       const targetEnabled =
         telemetry.altSpeedEnabled === null ? null : !telemetry.altSpeedEnabled;
-      const res = await setDownloadSpeedLimit({
-        client_id: clientId,
-        alt_speed_enabled: targetEnabled,
-      });
-      if (mountedRef.current) {
-        setTelemetry((prev) =>
-          stabilizeTelemetry(prev, {
-            ...prev,
-            altSpeedEnabled: res.alt_speed_enabled,
-          })
-        );
+      const res = await setDownloadSpeedLimit(
+        {
+          client_id: clientId,
+          alt_speed_enabled: targetEnabled,
+        },
+        controller.signal
+      );
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        altSpeedControllerRef.current !== controller
+      ) {
+        return false;
       }
+      setTelemetry((prev) =>
+        stabilizeTelemetry(prev, {
+          ...prev,
+          altSpeedEnabled: res.alt_speed_enabled,
+        })
+      );
       toast.success(
         res.alt_speed_enabled
           ? "Alternative speed limits enabled"
@@ -131,6 +162,14 @@ export function useDownloadQueueActions({
       );
       return true;
     } catch (err) {
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        altSpeedControllerRef.current !== controller ||
+        (isAbortError(err) && !(err instanceof FetchTimeoutError))
+      ) {
+        return false;
+      }
       const message =
         err instanceof Error
           ? err.message
@@ -138,17 +177,15 @@ export function useDownloadQueueActions({
       toast.error(message);
       return false;
     } finally {
-      if (mountedRef.current) {
-        setAltSpeedPending(false);
+      if (altSpeedControllerRef.current === controller) {
+        altSpeedControllerRef.current = null;
+        altSpeedPendingRef.current = false;
+        if (mountedRef.current) {
+          setAltSpeedPending(false);
+        }
       }
     }
-  }, [
-    altSpeedPending,
-    clientId,
-    mountedRef,
-    setTelemetry,
-    telemetry.altSpeedEnabled,
-  ]);
+  }, [clientId, mountedRef, setTelemetry, telemetry.altSpeedEnabled]);
 
   return {
     altSpeedPending,
