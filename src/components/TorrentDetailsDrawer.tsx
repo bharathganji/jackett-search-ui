@@ -21,7 +21,10 @@ import type {
   DownloadRoutingContext,
   DownloadSendOverride,
 } from "@/lib/downloadRouting";
-import { getLiveDownloadStatus } from "@/lib/downloadStatus";
+import {
+  type LiveStatusBadge,
+  resolveLiveDownloadStatus,
+} from "@/lib/downloadStatus";
 import {
   getParsedRelease,
   getPrimaryDownloadLink,
@@ -67,33 +70,29 @@ interface TorrentDetailsDrawerProps {
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
   onFilterReleaseGroup?: ((group: string) => void) | undefined;
   restoreFocusTo?: HTMLElement | null;
 }
 
-function buildImdbUrl(imdb: string | number): string | null {
-  const id = normalizeImdbId(imdb);
-  return id ? `https://www.imdb.com/title/${encodeURIComponent(id)}` : null;
-}
-
-export function TorrentDetailsDrawer(props: TorrentDetailsDrawerProps) {
-  const {
-    result,
-    onClose,
-    onCopy,
-    isSaved,
-    onToggleSave,
-    onSendToClient,
-    activeClientName,
-    downloadRouting,
-    sendingKeys,
-    sentKeys,
-    liveStatusByHash,
-    onPivotMediaSearch,
-    onFilterReleaseGroup,
-    restoreFocusTo,
-  } = props;
+export function TorrentDetailsDrawer({
+  result,
+  onClose,
+  onCopy,
+  isSaved,
+  onToggleSave,
+  onSendToClient,
+  activeClientName,
+  downloadRouting,
+  sendingKeys,
+  sentKeys,
+  liveStatusByHash,
+  liveBadgeByHash,
+  onPivotMediaSearch,
+  onFilterReleaseGroup,
+  restoreFocusTo,
+}: TorrentDetailsDrawerProps) {
   const titleId = useId();
   const tabsPrefix = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -115,13 +114,10 @@ export function TorrentDetailsDrawer(props: TorrentDetailsDrawerProps) {
     setActiveTab("overview");
   }, [clearAll, result]);
 
-  const activeDownloadLinkForHook = result
-    ? getPrimaryDownloadLink(
-        getResultMirrors(result)[selectedMirrorIndex] ?? result
-      )
-    : null;
+  const mirrors = result ? getResultMirrors(result) : [];
+  const activeMirror = mirrors[selectedMirrorIndex] ?? result;
   const inspectState = useTorrentInspect(
-    activeDownloadLinkForHook,
+    activeMirror ? getPrimaryDownloadLink(activeMirror) : null,
     Boolean(result) && activeTab === "files"
   );
 
@@ -163,10 +159,8 @@ export function TorrentDetailsDrawer(props: TorrentDetailsDrawerProps) {
     [onCopy, schedule]
   );
 
-  if (!result) return null;
+  if (!result || !activeMirror) return null;
 
-  const mirrors = getResultMirrors(result);
-  const activeMirror = mirrors[selectedMirrorIndex] ?? result;
   const activeResultKey = getResultKey(activeMirror);
 
   const magnetUri = getPrimaryMagnetUri(activeMirror);
@@ -176,22 +170,24 @@ export function TorrentDetailsDrawer(props: TorrentDetailsDrawerProps) {
     : null;
   const safeDetailsUrl = getSafeUrl(activeMirror.Details);
   const isFreeleech = activeMirror.DownloadVolumeFactor === 0;
-  const isHalfLeech =
-    activeMirror.DownloadVolumeFactor !== null &&
-    activeMirror.DownloadVolumeFactor !== undefined &&
-    activeMirror.DownloadVolumeFactor > 0 &&
-    activeMirror.DownloadVolumeFactor < 1;
+  const dlFactor = activeMirror.DownloadVolumeFactor ?? 0;
+  const isHalfLeech = dlFactor > 0 && dlFactor < 1;
 
   const parsed = getParsedRelease(activeMirror);
   const isSending = sendingKeys?.has(activeResultKey) ?? false;
   const isSent = sentKeys?.has(activeResultKey) ?? false;
-  const liveStatus = getLiveDownloadStatus(activeMirror, liveStatusByHash);
+  const liveStatus = resolveLiveDownloadStatus(
+    activeMirror,
+    liveBadgeByHash,
+    liveStatusByHash
+  );
   const canSend = Boolean(onSendToClient && (magnetUri || downloadLink));
-
   const posterUrl = activeMirror.Poster ?? result.Poster ?? null;
   const imdb = activeMirror.Imdb ?? result.Imdb ?? null;
   const normalizedImdb = imdb !== null ? normalizeImdbId(imdb) : null;
-  const imdbUrl = normalizedImdb ? buildImdbUrl(normalizedImdb) : null;
+  const imdbUrl = normalizedImdb
+    ? `https://www.imdb.com/title/${encodeURIComponent(normalizedImdb)}`
+    : null;
   const tmdb = activeMirror.TMDb ?? result.TMDb ?? null;
   const tvdb = activeMirror.TVDBId ?? result.TVDBId ?? null;
   const filesCount = activeMirror.Files ?? result.Files ?? null;
@@ -205,7 +201,6 @@ export function TorrentDetailsDrawer(props: TorrentDetailsDrawerProps) {
   const commentsUrl = getSafeUrl(
     activeMirror.Comments ?? result.Comments ?? null
   );
-
   const isTv = Boolean(
     tvdb !== null ||
     (activeMirror.Category ?? []).some((c) => c >= 5000 && c < 6000) ||
@@ -293,7 +288,7 @@ export function TorrentDetailsDrawer(props: TorrentDetailsDrawerProps) {
             }
           >
             <TorrentFilesTab
-              key={activeDownloadLinkForHook ?? activeResultKey}
+              key={downloadLink ?? activeResultKey}
               loading={inspectState.loading}
               error={inspectState.error}
               data={inspectState.data}

@@ -6,6 +6,7 @@ import type { JackettSearchResult } from "@/types/search";
 import {
   RELEASE_RULES_STORAGE_KEY,
   isResultBlockedByRules,
+  prepareReleaseRules,
   useReleaseRules,
 } from "./useReleaseRules";
 
@@ -105,5 +106,29 @@ describe("useReleaseRules", () => {
     });
     expect(result.current.blockedGroups).toEqual(["ONLY"]);
     expect(result.current.blockedKeywords).toEqual([]);
+  });
+
+  it("matches identically with and without prepareReleaseRules across mixed casing", () => {
+    const rules = {
+      blockedGroups: ["YTS", "BadGroup"],
+      blockedKeywords: ["HDCAM", "KORSUB"],
+    };
+    const prepared = prepareReleaseRules(rules);
+    const samples = [
+      makeResult("Dune.2024.1080p.BluRay.x264-yts"),
+      makeResult("Dune.2024.1080p.WEBRip.x264-BADGROUP"),
+      makeResult("Dune.2024.hdcam.x264-CLEAN"),
+      makeResult("Dune.2024.1080p.korsub.WEB-DL-NTb"),
+      makeResult("Dune.2024.2160p.WEB-DL.DDP5.1.H.265-NTb"),
+    ];
+
+    for (const sample of samples) {
+      expect(isResultBlockedByRules(sample, rules, prepared)).toBe(
+        isResultBlockedByRules(sample, rules)
+      );
+    }
+    expect(isResultBlockedByRules(samples[0]!, rules, prepared)).toBe(true);
+    expect(isResultBlockedByRules(samples[2]!, rules, prepared)).toBe(true);
+    expect(isResultBlockedByRules(samples[4]!, rules, prepared)).toBe(false);
   });
 });

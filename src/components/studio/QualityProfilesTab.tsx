@@ -1,4 +1,11 @@
-import { useMemo, useState } from "react";
+import {
+  type MutableRefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 
@@ -7,6 +14,7 @@ import {
   MAX_CUSTOM_QUALITY_PROFILES,
   type QualityProfile,
   type QualityProfileWeights,
+  prepareQualityProfileTerms,
   scoreResultForQualityProfile,
 } from "@/lib/qualityProfiles";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
@@ -32,6 +40,16 @@ interface QualityProfilesTabProps {
     }
   ) => void;
   onDeleteProfile: (id: string) => void;
+  flushRef?: MutableRefObject<(() => void) | null> | undefined;
+}
+
+const TEXT_COMMIT_DEBOUNCE_MS = 300;
+
+interface PendingProfilePatch {
+  id: string;
+  label?: string;
+  description?: string;
+  weights?: QualityProfileWeights;
 }
 
 export function QualityProfilesTab({
@@ -43,18 +61,122 @@ export function QualityProfilesTab({
   onDuplicateProfile,
   onUpdateProfile,
   onDeleteProfile,
+  flushRef,
 }: QualityProfilesTabProps) {
   const [selectedId, setSelectedId] =
     useState<QualityPresetId>(activeProfileId);
+  const [draftProfile, setDraftProfile] = useState<QualityProfile | null>(null);
+  const pendingPatchRef = useRef<PendingProfilePatch | null>(null);
+  const textTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onUpdateProfileRef = useRef(onUpdateProfile);
+  onUpdateProfileRef.current = onUpdateProfile;
 
   const selectedProfile = useMemo(
     () => allProfiles.find((p) => p.id === selectedId) ?? allProfiles[0]!,
     [allProfiles, selectedId]
   );
 
+  const displayedProfile =
+    draftProfile && draftProfile.id === selectedProfile.id
+      ? draftProfile
+      : selectedProfile;
+
+  const clearTextTimer = useCallback(() => {
+    if (textTimerRef.current !== null) {
+      clearTimeout(textTimerRef.current);
+      textTimerRef.current = null;
+    }
+  }, []);
+
+  const flushPendingDraft = useCallback(() => {
+    clearTextTimer();
+    const pending = pendingPatchRef.current;
+    if (!pending) return;
+    pendingPatchRef.current = null;
+    const { id, ...patch } = pending;
+    onUpdateProfileRef.current(id, patch);
+  }, [clearTextTimer]);
+
+  useEffect(() => {
+    if (flushRef) {
+      flushRef.current = flushPendingDraft;
+    }
+    return () => {
+      flushPendingDraft();
+      if (flushRef) {
+        flushRef.current = null;
+      }
+    };
+  }, [flushPendingDraft, flushRef]);
+
+  const handleSelectProfile = (id: QualityPresetId) => {
+    if (id === selectedId) return;
+    flushPendingDraft();
+    setDraftProfile(null);
+    setSelectedId(id);
+  };
+
+  const handleDraftWeightsChange = useCallback(
+    (nextWeights: QualityProfileWeights) => {
+      if (selectedProfile.builtIn) return;
+      const base =
+        draftProfile && draftProfile.id === selectedProfile.id
+          ? draftProfile
+          : selectedProfile;
+      setDraftProfile({ ...base, weights: nextWeights });
+      const prev = pendingPatchRef.current;
+      pendingPatchRef.current =
+        prev && prev.id === selectedProfile.id
+          ? { ...prev, weights: nextWeights }
+          : { id: selectedProfile.id, weights: nextWeights };
+    },
+    [draftProfile, selectedProfile]
+  );
+
+  const handleImmediateWeightsChange = useCallback(
+    (nextWeights: QualityProfileWeights) => {
+      if (selectedProfile.builtIn) return;
+      const base =
+        draftProfile && draftProfile.id === selectedProfile.id
+          ? draftProfile
+          : selectedProfile;
+      setDraftProfile({ ...base, weights: nextWeights });
+      const prev = pendingPatchRef.current;
+      pendingPatchRef.current =
+        prev && prev.id === selectedProfile.id
+          ? { ...prev, weights: nextWeights }
+          : { id: selectedProfile.id, weights: nextWeights };
+      flushPendingDraft();
+    },
+    [draftProfile, flushPendingDraft, selectedProfile]
+  );
+
+  const handleDraftTextChange = useCallback(
+    (field: "label" | "description", value: string) => {
+      if (selectedProfile.builtIn) return;
+      const base =
+        draftProfile && draftProfile.id === selectedProfile.id
+          ? draftProfile
+          : selectedProfile;
+      setDraftProfile({ ...base, [field]: value });
+      const prev = pendingPatchRef.current;
+      pendingPatchRef.current =
+        prev && prev.id === selectedProfile.id
+          ? { ...prev, [field]: value }
+          : { id: selectedProfile.id, [field]: value };
+      clearTextTimer();
+      textTimerRef.current = setTimeout(() => {
+        flushPendingDraft();
+      }, TEXT_COMMIT_DEBOUNCE_MS);
+    },
+    [clearTextTimer, draftProfile, flushPendingDraft, selectedProfile]
+  );
+
   const canCreateMore = customProfileCount < MAX_CUSTOM_QUALITY_PROFILES;
 
   const handleDuplicate = (sourceId: QualityPresetId) => {
+    flushPendingDraft();
+    setDraftProfile(null);
     const created = onDuplicateProfile(sourceId);
     if (created) {
       setSelectedId(created.id);
@@ -63,22 +185,37 @@ export function QualityProfilesTab({
   };
 
   const handleDelete = (id: string) => {
+    if (pendingPatchRef.current?.id === id) {
+      clearTextTimer();
+      pendingPatchRef.current = null;
+    } else {
+      flushPendingDraft();
+    }
+    setDraftProfile(null);
     onDeleteProfile(id);
     if (selectedId === id) setSelectedId("balanced_1080p");
     if (activeProfileId === id) onSelectActiveProfile("balanced_1080p");
   };
 
+  const handleActivateProfile = (id: QualityPresetId) => {
+    flushPendingDraft();
+    onSelectActiveProfile(id);
+  };
+
   const topPreview = useMemo(() => {
     if (results.length === 0) return [];
+    const preparedTerms = prepareQualityProfileTerms(displayedProfile);
     return results
       .slice(0, 60)
       .map((item) => ({
         title: item.Title,
-        score: Math.round(scoreResultForQualityProfile(item, selectedProfile)),
+        score: Math.round(
+          scoreResultForQualityProfile(item, displayedProfile, preparedTerms)
+        ),
       }))
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
-  }, [results, selectedProfile]);
+  }, [results, displayedProfile]);
 
   return (
     <div className="space-y-4">
@@ -109,7 +246,7 @@ export function QualityProfilesTab({
                 <li key={profile.id} className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setSelectedId(profile.id)}
+                    onClick={() => handleSelectProfile(profile.id)}
                     className={`flex-1 min-w-0 text-left rounded-lg px-2.5 py-2 text-xs transition-colors border ${
                       isSelected
                         ? "border-primary bg-primary/10 text-foreground font-semibold"
@@ -147,10 +284,15 @@ export function QualityProfilesTab({
         </div>
 
         <QualityProfileEditor
-          profile={selectedProfile}
+          profile={displayedProfile}
           canCreateMore={canCreateMore}
           onDuplicate={handleDuplicate}
           onUpdateProfile={onUpdateProfile}
+          onDraftWeightsChange={handleDraftWeightsChange}
+          onCommitWeights={flushPendingDraft}
+          onDraftTextChange={handleDraftTextChange}
+          onCommitText={flushPendingDraft}
+          onImmediateWeightsChange={handleImmediateWeightsChange}
         />
       </div>
 
@@ -186,7 +328,7 @@ export function QualityProfilesTab({
           type="button"
           size="sm"
           disabled={selectedProfile.id === activeProfileId}
-          onClick={() => onSelectActiveProfile(selectedProfile.id)}
+          onClick={() => handleActivateProfile(selectedProfile.id)}
           className="rounded-full shrink-0"
         >
           {selectedProfile.id === activeProfileId

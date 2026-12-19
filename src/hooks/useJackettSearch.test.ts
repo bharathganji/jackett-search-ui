@@ -358,7 +358,7 @@ describe("useJackettSearch", () => {
 
   it("cancels pending URL hydration when user runs a manual search before /indexers finishes", async () => {
     vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
-    window.history.replaceState({}, "", "/?q=stale-url-query");
+    window.history.replaceState({}, "", "/?q=stale-url-query&indexers=1337x");
 
     let resolveIndexers!: (res: Response) => void;
     const searchUrls: string[] = [];
@@ -439,7 +439,7 @@ describe("useJackettSearch", () => {
 
   it("cancels pending URL hydration when user clears search before /indexers finishes", async () => {
     vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
-    window.history.replaceState({}, "", "/?q=stale-url-query");
+    window.history.replaceState({}, "", "/?q=stale-url-query&indexers=1337x");
 
     let resolveIndexers!: (res: Response) => void;
     const searchUrls: string[] = [];
@@ -499,6 +499,107 @@ describe("useJackettSearch", () => {
     await waitFor(() => expect(result.current.indexersLoaded).toBe(true));
     expect(searchUrls).toHaveLength(0);
     expect(result.current.hasSearched).toBe(false);
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("starts all-indexers URL search while GET /api/indexers is pending and backfills pending indexers mid-stream", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    window.history.replaceState({}, "", "/?q=ubuntu");
+
+    let resolveIndexers!: (res: Response) => void;
+    let streamController!: ReadableStreamDefaultController<Uint8Array>;
+    const searchUrls: string[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/downloads/clients")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ clients: [] }), { status: 200 })
+          );
+        }
+        if (url.includes("/downloads/torrents")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ torrents: [] }), { status: 200 })
+          );
+        }
+        if (url.includes("/indexers")) {
+          return new Promise<Response>((resolve) => {
+            resolveIndexers = resolve;
+          });
+        }
+        if (url.includes("/search")) {
+          searchUrls.push(url);
+          return Promise.resolve(
+            new Response(
+              new ReadableStream<Uint8Array>({
+                start(controller) {
+                  streamController = controller;
+                  controller.enqueue(
+                    new TextEncoder().encode(
+                      "event: indexer_complete\ndata: 1337x\n\n"
+                    )
+                  );
+                },
+              }),
+              {
+                status: 200,
+                headers: { "Content-Type": "text/event-stream" },
+              }
+            )
+          );
+        }
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      })
+    );
+
+    const { result } = renderHook(() => useJackettSearch(), {
+      wrapper: LiveAnnouncerProvider,
+    });
+
+    // Search fires immediately while indexers are still loading
+    await waitFor(() => expect(searchUrls).toHaveLength(1));
+    expect(result.current.indexersLoaded).toBe(false);
+    await waitFor(() =>
+      expect(result.current.indexerStatuses["1337x"]?.status).toBe("empty")
+    );
+
+    // Indexers load mid-stream: nyaa should backfill as pending without overwriting 1337x
+    await act(async () => {
+      resolveIndexers(
+        new Response(
+          JSON.stringify({
+            indexers: [
+              { id: "1337x", site_link: "https://1337x.to" },
+              { id: "nyaa", site_link: "https://nyaa.si" },
+            ],
+            total: 2,
+          }),
+          { status: 200 }
+        )
+      );
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(result.current.indexerStatuses["nyaa"]?.status).toBe("pending")
+    );
+    expect(result.current.indexerStatuses["1337x"]?.status).toBe("empty");
+    expect(searchUrls).toHaveLength(1);
+
+    // Stream completes and reconciles pending nyaa cleanly
+    await act(async () => {
+      streamController.enqueue(
+        new TextEncoder().encode(
+          'event: search_complete\ndata: {"completed":["1337x","nyaa"],"failed":[]}\n\n'
+        )
+      );
+      streamController.close();
+    });
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.indexerStatuses["nyaa"]?.status).toBe("empty");
     window.history.replaceState({}, "", "/");
   });
 });

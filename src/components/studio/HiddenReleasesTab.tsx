@@ -1,12 +1,66 @@
-import { useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 
 import { Eye, RotateCcw, Trash2 } from "lucide-react";
+import { Virtuoso } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { HiddenReleaseEntry } from "@/hooks/useHiddenReleases";
 import { getResultKey } from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
+
+const HIDDEN_DATE_FORMATTER = new Intl.DateTimeFormat();
+const HIDDEN_ROW_ESTIMATED_HEIGHT = 56;
+const HIDDEN_LIST_MAX_HEIGHT = 288;
+
+function formatHiddenDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : HIDDEN_DATE_FORMATTER.format(date);
+}
+
+interface HiddenReleaseRowProps {
+  entry: HiddenReleaseEntry;
+  onUnhide: (key: string) => void;
+}
+
+const HiddenReleaseRow = memo(function HiddenReleaseRow({
+  entry,
+  onUnhide,
+}: HiddenReleaseRowProps) {
+  const formattedDate = useMemo(
+    () => formatHiddenDate(entry.hiddenAt),
+    [entry.hiddenAt]
+  );
+
+  return (
+    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-border/40 hover:bg-muted/40 transition-colors">
+      <div className="min-w-0 flex-1">
+        <p
+          className="text-xs font-medium text-foreground truncate"
+          title={entry.title}
+        >
+          {entry.title}
+        </p>
+        <p className="text-[10px] text-muted-foreground font-mono">
+          Hidden {formattedDate}
+        </p>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label={`Unhide ${entry.title}`}
+        onClick={() => onUnhide(entry.key)}
+        className="h-7 px-2.5 text-xs rounded-full gap-1 shrink-0"
+      >
+        <Eye className="h-3 w-3" aria-hidden="true" />
+        Unhide
+      </Button>
+    </div>
+  );
+});
 
 interface HiddenReleasesTabProps {
   hiddenReleases: HiddenReleaseEntry[];
@@ -22,6 +76,7 @@ export function HiddenReleasesTab({
   onClearAllHidden,
 }: HiddenReleasesTabProps) {
   const [searchText, setSearchText] = useState("");
+  const deferredSearchText = useDeferredValue(searchText);
   const [thisSearchOnly, setThisSearchOnly] = useState(
     currentResults.length > 0
   );
@@ -44,7 +99,7 @@ export function HiddenReleasesTab({
   );
 
   const visibleHidden = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
+    const q = deferredSearchText.trim().toLowerCase();
     return hiddenReleases.filter((entry) => {
       if (thisSearchOnly && !currentResultKeySet.has(entry.key)) {
         return false;
@@ -52,7 +107,32 @@ export function HiddenReleasesTab({
       if (!q) return true;
       return entry.title.toLowerCase().includes(q);
     });
-  }, [currentResultKeySet, hiddenReleases, searchText, thisSearchOnly]);
+  }, [currentResultKeySet, deferredSearchText, hiddenReleases, thisSearchOnly]);
+
+  const handleUnhideOne = useCallback(
+    (key: string) => onUnhideKeys([key]),
+    [onUnhideKeys]
+  );
+
+  const computeItemKey = useCallback(
+    (_index: number, entry: HiddenReleaseEntry) => entry.key,
+    []
+  );
+
+  const renderHiddenRow = useCallback(
+    (_index: number, entry: HiddenReleaseEntry) => (
+      <HiddenReleaseRow entry={entry} onUnhide={handleUnhideOne} />
+    ),
+    [handleUnhideOne]
+  );
+
+  const listHeight = Math.min(
+    HIDDEN_LIST_MAX_HEIGHT,
+    Math.max(
+      HIDDEN_ROW_ESTIMATED_HEIGHT,
+      visibleHidden.length * HIDDEN_ROW_ESTIMATED_HEIGHT
+    )
+  );
 
   return (
     <div className="space-y-3">
@@ -145,37 +225,19 @@ export function HiddenReleasesTab({
             : "No hidden releases match your current filter."}
         </div>
       ) : (
-        <ul className="max-h-72 overflow-y-auto divide-y divide-border/40 rounded-xl border border-border/60 bg-background">
-          {visibleHidden.map((entry) => (
-            <li
-              key={entry.key}
-              className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-muted/40 transition-colors"
-            >
-              <div className="min-w-0 flex-1">
-                <p
-                  className="text-xs font-medium text-foreground truncate"
-                  title={entry.title}
-                >
-                  {entry.title}
-                </p>
-                <p className="text-[10px] text-muted-foreground font-mono">
-                  Hidden {new Date(entry.hiddenAt).toLocaleDateString()}
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label={`Unhide ${entry.title}`}
-                onClick={() => onUnhideKeys([entry.key])}
-                className="h-7 px-2.5 text-xs rounded-full gap-1 shrink-0"
-              >
-                <Eye className="h-3 w-3" aria-hidden="true" />
-                Unhide
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <div
+          className="rounded-xl border border-border/60 bg-background overflow-hidden"
+          style={{ height: listHeight }}
+        >
+          <Virtuoso
+            className="h-full scrollbar-thin scrollbar-thumb-primary/20"
+            data={visibleHidden}
+            initialItemCount={Math.min(visibleHidden.length, 6)}
+            overscan={200}
+            computeItemKey={computeItemKey}
+            itemContent={renderHiddenRow}
+          />
+        </div>
       )}
     </div>
   );

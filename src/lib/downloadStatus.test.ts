@@ -5,6 +5,7 @@ import type { DownloadTorrentItem } from "@/lib/api";
 import {
   computeLiveStatusBadge,
   getLiveDownloadStatus,
+  resolveLiveDownloadStatus,
 } from "./downloadStatus";
 
 function makeTorrent(
@@ -74,5 +75,29 @@ describe("downloadStatus", () => {
     expect(getLiveDownloadStatus({ InfoHash: "unknown" }, map)).toBeNull();
     expect(getLiveDownloadStatus({ InfoHash: "" }, map)).toBeNull();
     expect(getLiveDownloadStatus({ InfoHash: "abc123" }, undefined)).toBeNull();
+  });
+
+  it("prefers liveBadgeByHash in resolveLiveDownloadStatus and falls back to liveStatusByHash", () => {
+    const badgeMap = new Map([
+      [
+        "abc123",
+        { label: "Seeding", tone: "success" as const, title: "Seeding" },
+      ],
+    ]);
+    const statusMap = new Map<string, DownloadTorrentItem>([
+      ["abc123", makeTorrent({ state: "downloading", progress: 0.25 })],
+    ]);
+
+    expect(
+      resolveLiveDownloadStatus({ InfoHash: "ABC123" }, badgeMap, statusMap)
+        ?.label
+    ).toBe("Seeding");
+    expect(
+      resolveLiveDownloadStatus({ InfoHash: "ABC123" }, undefined, statusMap)
+        ?.label
+    ).toBe("Downloading 25%");
+    expect(
+      resolveLiveDownloadStatus({ InfoHash: "missing" }, badgeMap, statusMap)
+    ).toBeNull();
   });
 });

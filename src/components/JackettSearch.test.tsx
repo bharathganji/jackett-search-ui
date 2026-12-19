@@ -2,7 +2,15 @@ import type { ComponentProps } from "react";
 
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { IndexerSelector as IndexerSelectorType } from "./IndexerSelector";
 import JackettSearch from "./JackettSearch";
@@ -39,6 +47,20 @@ function mockIndexersFetch() {
 }
 
 describe("JackettSearch integration", () => {
+  beforeAll(async () => {
+    await Promise.all([
+      import("./lazy/SearchPipelineController"),
+      import("./lazy/DownloadsSubsystemController"),
+      import("./lazy/StudioAndListsController"),
+      import("./JackettDrawers"),
+      import("./ZeroResultsState"),
+      import("./IndexerChips"),
+      import("./ResultsTable"),
+      import("./SearchSuggestions"),
+      import("./InfoDisplay"),
+    ]);
+  }, 15_000);
+
   beforeEach(() => {
     localStorage.clear();
     indexerSelectorRenderCount = 0;

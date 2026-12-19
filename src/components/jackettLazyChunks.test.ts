@@ -23,7 +23,9 @@ describe("jackettLazyChunks", () => {
     }
   });
 
-  it("preloadResultsChunks triggers chunk preloading without throwing", () => {
-    expect(() => preloadResultsChunks()).not.toThrow();
-  });
+  it("preloadResultsChunks triggers chunk preloading without throwing", async () => {
+    const results = await preloadResultsChunks();
+    expect(results).toHaveLength(3);
+    expect(results.every((result) => result.status === "fulfilled")).toBe(true);
+  }, 15_000);
 });

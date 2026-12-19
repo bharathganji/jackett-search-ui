@@ -6,6 +6,22 @@ import { BUILT_IN_QUALITY_PROFILES } from "@/lib/qualityProfiles";
 
 import { QualityRulesStudioModal } from "./QualityRulesStudioModal";
 
+vi.mock("react-virtuoso", () => ({
+  Virtuoso: ({
+    data = [],
+    itemContent,
+  }: {
+    data?: unknown[];
+    itemContent?: (index: number, item: unknown) => React.ReactNode;
+  }) => (
+    <div data-testid="virtuoso-hidden-list">
+      {data.map((item, idx) => (
+        <div key={idx}>{itemContent?.(idx, item)}</div>
+      ))}
+    </div>
+  ),
+}));
+
 describe("QualityRulesStudioModal", () => {
   it("switches tabs, adds blocked group/keyword, duplicates profile, and selectively unhides releases", async () => {
     const user = userEvent.setup();
@@ -142,15 +158,18 @@ describe("QualityRulesStudioModal", () => {
 
     const nameInput = screen.getByLabelText("Profile name");
     await user.type(nameInput, " X");
+    fireEvent.blur(nameInput);
     expect(onUpdateProfile).toHaveBeenCalled();
 
     const descInput = screen.getByLabelText("Profile description");
     await user.type(descInput, "!");
+    fireEvent.blur(descInput);
     expect(onUpdateProfile).toHaveBeenCalled();
 
     // Exercise weight sliders
     for (const slider of screen.getAllByRole("slider")) {
       fireEvent.change(slider, { target: { value: "20" } });
+      fireEvent.pointerUp(slider);
     }
 
     // Add preferred group and penalized keyword
@@ -188,5 +207,115 @@ describe("QualityRulesStudioModal", () => {
       screen.getByRole("button", { name: /confirm clear all/i })
     );
     expect(onClearAllHidden).toHaveBeenCalled();
+  });
+
+  it("defers slider commits until release while updating live preview, debounces text edits, and flushes on modal close", async () => {
+    vi.useFakeTimers();
+    try {
+      const onUpdateProfile = vi.fn();
+      const onClose = vi.fn();
+      const customProfile = {
+        ...BUILT_IN_QUALITY_PROFILES[0]!,
+        id: "custom-draft-1",
+        label: "Draft Profile",
+        shortLabel: "Draft Profile",
+        description: "Initial desc",
+        builtIn: false,
+      };
+      const sampleResults = [
+        {
+          Title: "Dune.2024.2160p.UHD.BluRay.REMUX.HDR.HEVC-FraMeSToR",
+          Link: "magnet:?xt=urn:btih:h1",
+          InfoHash: "h1",
+          Seeders: 10,
+          Leechers: 1,
+          Size: 40 * 1024 ** 3,
+          IndexerId: "1337x",
+          Year: 2024,
+          Details: "https://example.com/1",
+        },
+        {
+          Title: "Dune.2024.1080p.WEB-DL.x264-GROUP",
+          Link: "magnet:?xt=urn:btih:h2",
+          InfoHash: "h2",
+          Seeders: 500,
+          Leechers: 10,
+          Size: 4 * 1024 ** 3,
+          IndexerId: "1337x",
+          Year: 2024,
+          Details: "https://example.com/2",
+        },
+      ];
+
+      render(
+        <QualityRulesStudioModal
+          open={true}
+          initialTab="profiles"
+          onClose={onClose}
+          results={sampleResults}
+          allProfiles={[...BUILT_IN_QUALITY_PROFILES, customProfile]}
+          customProfileCount={1}
+          activeProfileId="custom-draft-1"
+          onSelectActiveProfile={vi.fn()}
+          onDuplicateProfile={vi.fn(() => null)}
+          onUpdateProfile={onUpdateProfile}
+          onDeleteProfile={vi.fn()}
+          blockedGroups={[]}
+          blockedKeywords={[]}
+          bypassRules={false}
+          onToggleBypassRules={vi.fn()}
+          onAddBlockedGroup={vi.fn(() => true)}
+          onRemoveBlockedGroup={vi.fn()}
+          onAddBlockedKeyword={vi.fn(() => true)}
+          onRemoveBlockedKeyword={vi.fn()}
+          hiddenReleases={[]}
+          onUnhideKeys={vi.fn()}
+          onClearAllHidden={vi.fn()}
+        />
+      );
+
+      // Dragging slider 5 times produces 0 commits until release
+      const sliders = screen.getAllByRole("slider");
+      const firstSlider = sliders[0]!;
+      fireEvent.change(firstSlider, { target: { value: "10" } });
+      fireEvent.change(firstSlider, { target: { value: "15" } });
+      fireEvent.change(firstSlider, { target: { value: "20" } });
+      fireEvent.change(firstSlider, { target: { value: "25" } });
+      fireEvent.change(firstSlider, { target: { value: "30" } });
+      expect(onUpdateProfile).toHaveBeenCalledTimes(0);
+
+      // Releasing slider commits once
+      fireEvent.pointerUp(firstSlider);
+      expect(onUpdateProfile).toHaveBeenCalledTimes(1);
+
+      // Typing in name input debounces and commits once after 300ms
+      const nameInput = screen.getByLabelText("Profile name");
+      fireEvent.change(nameInput, { target: { value: "Draft Profile A" } });
+      fireEvent.change(nameInput, { target: { value: "Draft Profile AB" } });
+      expect(onUpdateProfile).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(300);
+      expect(onUpdateProfile).toHaveBeenCalledTimes(2);
+      expect(onUpdateProfile).toHaveBeenLastCalledWith(
+        "custom-draft-1",
+        expect.objectContaining({ label: "Draft Profile AB" })
+      );
+
+      // Pending text edit flushes synchronously when closing modal
+      fireEvent.change(nameInput, { target: { value: "Draft Profile Final" } });
+      expect(onUpdateProfile).toHaveBeenCalledTimes(2);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /close quality and rules studio/i })
+      );
+      expect(onUpdateProfile).toHaveBeenCalledTimes(3);
+      expect(onUpdateProfile).toHaveBeenLastCalledWith(
+        "custom-draft-1",
+        expect.objectContaining({ label: "Draft Profile Final" })
+      );
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

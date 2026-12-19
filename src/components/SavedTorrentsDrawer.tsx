@@ -1,5 +1,7 @@
 import {
   type RefObject,
+  useCallback,
+  useDeferredValue,
   useEffect,
   useId,
   useMemo,
@@ -7,23 +9,16 @@ import {
   useState,
 } from "react";
 
-import {
-  Bookmark,
-  Copy,
-  Download,
-  HardDriveDownload,
-  Loader2,
-  Scale,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Bookmark, X } from "lucide-react";
+import { Virtuoso } from "react-virtuoso";
 
 import { SavedTorrentCard } from "@/components/downloads/SavedTorrentCard";
-import { BatchRoutingPreviewControl } from "@/components/downloads/SendDestinationOverride";
+import {
+  type SavedSortMode,
+  SavedTorrentsToolbar,
+} from "@/components/downloads/SavedTorrentsToolbar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ModalDialog } from "@/components/ui/modal-dialog";
-import { Select } from "@/components/ui/select";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import type { DownloadSendResponse, DownloadTorrentItem } from "@/lib/api";
@@ -32,14 +27,16 @@ import type {
   DownloadRoutingContext,
   DownloadSendOverride,
 } from "@/lib/downloadRouting";
+import {
+  type LiveStatusBadge,
+  resolveLiveDownloadStatus,
+} from "@/lib/downloadStatus";
 import { filterAndSortSavedTorrents } from "@/lib/searchActionHelpers";
 import { getResultKey, parseSizeBytes } from "@/lib/searchUtils";
 import type { JackettSearchResult } from "@/types/search";
 
 import { CompareTorrentsModal } from "./CompareTorrentsModal";
 import { TorrentDetailsDrawer } from "./TorrentDetailsDrawer";
-
-type SavedSortMode = "newest" | "seeders" | "size" | "title";
 
 interface SavedTorrentsDrawerProps {
   open: boolean;
@@ -74,6 +71,7 @@ interface SavedTorrentsDrawerProps {
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   batchSending?: boolean | undefined;
   restoreFocusTo?:
     RefObject<HTMLElement | null> | HTMLElement | null | undefined;
@@ -96,13 +94,14 @@ export function SavedTorrentsDrawer({
   sendingKeys,
   sentKeys,
   liveStatusByHash,
+  liveBadgeByHash,
   batchSending = false,
   restoreFocusTo,
 }: SavedTorrentsDrawerProps) {
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const compareBtnRef = useRef<HTMLButtonElement>(null);
-  const removeBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const removeBtnMapRef = useRef<Map<string, HTMLButtonElement>>(new Map());
   const [compareOpen, setCompareOpen] = useState(false);
   const [inspectedItem, setInspectedItem] =
     useState<JackettSearchResult | null>(null);
@@ -110,6 +109,7 @@ export function SavedTorrentsDrawer({
     null
   );
   const [searchText, setSearchText] = useState("");
+  const deferredSearchText = useDeferredValue(searchText);
   const [sortMode, setSortMode] = useState<SavedSortMode>("newest");
   const [selectedCollection, setSelectedCollection] = useState<string | null>(
     null
@@ -140,12 +140,106 @@ export function SavedTorrentsDrawer({
     () =>
       filterAndSortSavedTorrents(
         savedTorrents,
-        searchText,
+        deferredSearchText,
         selectedCollection,
         sortMode,
         parseSizeBytes
       ),
-    [savedTorrents, searchText, selectedCollection, sortMode]
+    [savedTorrents, deferredSearchText, selectedCollection, sortMode]
+  );
+
+  const visibleTorrentsRef = useRef(visibleTorrents);
+  visibleTorrentsRef.current = visibleTorrents;
+
+  const fallbackLiveStatusByHash = liveBadgeByHash
+    ? undefined
+    : liveStatusByHash;
+
+  const handleRegisterRemoveButton = useCallback(
+    (savedKey: string, el: HTMLButtonElement | null) => {
+      if (el) {
+        removeBtnMapRef.current.set(savedKey, el);
+      } else {
+        removeBtnMapRef.current.delete(savedKey);
+      }
+    },
+    []
+  );
+
+  const handleRemoveItemClick = useCallback(
+    (savedKey: string, index: number) => {
+      onRemove(savedKey);
+      restoreFocus(() => {
+        const remainingKeys = visibleTorrentsRef.current
+          .filter((item) => item.savedKey !== savedKey)
+          .map((item) => item.savedKey);
+        if (remainingKeys.length > 0) {
+          const targetKey =
+            remainingKeys[Math.min(index, remainingKeys.length - 1)];
+          const targetEl = targetKey
+            ? removeBtnMapRef.current.get(targetKey)
+            : undefined;
+          if (targetEl && targetEl.isConnected) return targetEl;
+        }
+        return closeBtnRef.current;
+      });
+    },
+    [onRemove, restoreFocus]
+  );
+
+  const handleInspectDetails = useCallback(
+    (res: JackettSearchResult, el: HTMLElement | null) => {
+      setInspectRestoreEl(el);
+      setInspectedItem(res);
+    },
+    []
+  );
+
+  const computeItemKey = useCallback(
+    (_index: number, item: SavedTorrent) => item.savedKey,
+    []
+  );
+
+  const renderSavedItem = useCallback(
+    (index: number, item: SavedTorrent) => {
+      const resultKey = getResultKey(item);
+      const liveStatus = resolveLiveDownloadStatus(
+        item,
+        liveBadgeByHash,
+        fallbackLiveStatusByHash
+      );
+      return (
+        <div className="px-4 pb-2.5 first:pt-3">
+          <SavedTorrentCard
+            item={item}
+            index={index}
+            onRegisterRemoveButton={handleRegisterRemoveButton}
+            onRemoveKey={handleRemoveItemClick}
+            onCopySingle={onCopySingle}
+            onSendToClient={onSendToClient}
+            onInspectDetails={handleInspectDetails}
+            onUpdateMeta={onUpdateMeta}
+            activeClientName={activeClientName}
+            isSending={sendingKeys?.has(resultKey) ?? false}
+            isSent={sentKeys?.has(resultKey) ?? false}
+            liveStatus={liveStatus}
+          />
+        </div>
+      );
+    },
+    [
+      activeClientName,
+      fallbackLiveStatusByHash,
+      handleInspectDetails,
+      handleRegisterRemoveButton,
+      handleRemoveItemClick,
+      liveBadgeByHash,
+      onCopySingle,
+      onSendToClient,
+      onUpdateMeta,
+      sendingKeys,
+      sentKeys,
+    ]
   );
 
   if (!open) return null;
@@ -154,21 +248,6 @@ export function SavedTorrentsDrawer({
     onClearAll();
     restoreFocus(() => closeBtnRef.current);
   };
-
-  const handleRemoveItemClick = (savedKey: string, index: number) => {
-    onRemove(savedKey);
-    restoreFocus(() => {
-      const remaining = removeBtnRefs.current.filter(
-        (el): el is HTMLButtonElement => Boolean(el && el.isConnected)
-      );
-      if (remaining.length > 0) {
-        return remaining[Math.min(index, remaining.length - 1)] ?? null;
-      }
-      return closeBtnRef.current;
-    });
-  };
-
-  removeBtnRefs.current.length = visibleTorrents.length;
 
   return (
     <>
@@ -214,174 +293,33 @@ export function SavedTorrentsDrawer({
 
         {/* Drawer-level bulk actions */}
         {savedTorrents.length > 0 && (
-          <div className="space-y-2.5 px-5 py-3 border-b border-border/40 bg-secondary/20">
-            <div className="flex flex-wrap items-center gap-2">
-              {onBulkSendToClient && (
-                <>
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    disabled={batchSending || visibleTorrents.length === 0}
-                    aria-busy={batchSending || undefined}
-                    className="rounded-full h-8 px-3 text-xs font-semibold"
-                    onClick={() => {
-                      const unsent = sentKeys
-                        ? visibleTorrents.filter(
-                            (item) => !sentKeys.has(getResultKey(item))
-                          )
-                        : visibleTorrents;
-                      const targets =
-                        unsent.length > 0 ? unsent : visibleTorrents;
-                      if (batchOverride) {
-                        onBulkSendToClient(targets, batchOverride);
-                      } else {
-                        onBulkSendToClient(targets);
-                      }
-                    }}
-                  >
-                    {batchSending ? (
-                      <Loader2
-                        className="h-3.5 w-3.5 mr-1.5 animate-spin"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <HardDriveDownload
-                        className="h-3.5 w-3.5 mr-1.5"
-                        aria-hidden="true"
-                      />
-                    )}
-                    {batchSending
-                      ? `Sending to ${activeClientName ?? "client"}...`
-                      : `Send all to ${activeClientName ?? "client"}`}
-                  </Button>
-                  {downloadRouting && visibleTorrents.length > 0 && (
-                    <BatchRoutingPreviewControl
-                      results={visibleTorrents}
-                      activeClient={downloadRouting.activeClient}
-                      prefs={downloadRouting.prefs}
-                      routingRules={downloadRouting.routingRules}
-                      batchOverride={batchOverride}
-                      onBatchOverrideChange={setBatchOverride}
-                      align="left"
-                    />
-                  )}
-                </>
-              )}
-              {visibleTorrents.length >= 2 && (
-                <Button
-                  ref={compareBtnRef}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full h-8 px-3 text-xs font-semibold"
-                  onClick={() => setCompareOpen(true)}
-                >
-                  <Scale className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                  Compare
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant={onBulkSendToClient ? "outline" : "default"}
-                size="sm"
-                className="rounded-full h-8 px-3 text-xs font-semibold"
-                onClick={() => onCopyAllMagnets(visibleTorrents)}
-              >
-                <Copy className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                Copy all magnets
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-full h-8 px-3 text-xs font-semibold"
-                onClick={() =>
-                  onExportTxt(visibleTorrents, "jackett-saved-magnets.txt")
-                }
-              >
-                <Download className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                Export .txt
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="rounded-full h-8 px-3 text-xs font-semibold text-destructive hover:bg-destructive/10 ml-auto"
-                onClick={handleClearAllClick}
-              >
-                <Trash2 className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                Clear all
-              </Button>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Input
-                size="sm"
-                placeholder="Filter saved torrents..."
-                aria-label="Filter saved torrents"
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                className="flex-1"
-              />
-              <Select
-                size="sm"
-                aria-label="Sort saved torrents"
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as SavedSortMode)}
-                className="px-2"
-              >
-                <option value="newest">Newest</option>
-                <option value="seeders">Most seeds</option>
-                <option value="size">Largest</option>
-                <option value="title">Title A–Z</option>
-              </Select>
-            </div>
-
-            {collections.length > 0 && (
-              <div
-                role="group"
-                aria-label="Filter by collection"
-                className="flex flex-wrap items-center gap-1"
-              >
-                <button
-                  type="button"
-                  aria-pressed={selectedCollection === null}
-                  onClick={() => setSelectedCollection(null)}
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border transition-colors ${
-                    selectedCollection === null
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
-                  }`}
-                >
-                  All ({savedTorrents.length})
-                </button>
-                {collections.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    aria-pressed={selectedCollection === col}
-                    onClick={() =>
-                      setSelectedCollection((prev) =>
-                        prev === col ? null : col
-                      )
-                    }
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border transition-colors ${
-                      selectedCollection === col
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
-                    }`}
-                  >
-                    {col}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <SavedTorrentsToolbar
+            totalCount={savedTorrents.length}
+            visibleTorrents={visibleTorrents}
+            collections={collections}
+            searchText={searchText}
+            onSearchTextChange={setSearchText}
+            sortMode={sortMode}
+            onSortModeChange={setSortMode}
+            selectedCollection={selectedCollection}
+            onSelectCollection={setSelectedCollection}
+            batchOverride={batchOverride}
+            onBatchOverrideChange={setBatchOverride}
+            onBulkSendToClient={onBulkSendToClient}
+            activeClientName={activeClientName}
+            downloadRouting={downloadRouting}
+            sentKeys={sentKeys}
+            batchSending={batchSending}
+            compareBtnRef={compareBtnRef}
+            onOpenCompare={() => setCompareOpen(true)}
+            onCopyAllMagnets={onCopyAllMagnets}
+            onExportTxt={onExportTxt}
+            onClearAll={handleClearAllClick}
+          />
         )}
 
         {/* Saved items list */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+        <div className="flex-1 min-h-0 flex flex-col">
           {savedTorrents.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center h-full py-12 px-4 gap-3 text-muted-foreground">
               <Bookmark className="h-8 w-8 opacity-40" aria-hidden="true" />
@@ -398,27 +336,13 @@ export function SavedTorrentsDrawer({
               No saved torrents match the current filter.
             </div>
           ) : (
-            visibleTorrents.map((item, index) => (
-              <SavedTorrentCard
-                key={item.savedKey}
-                item={item}
-                removeButtonRef={(el) => {
-                  removeBtnRefs.current[index] = el;
-                }}
-                onRemove={() => handleRemoveItemClick(item.savedKey, index)}
-                onCopySingle={onCopySingle}
-                onSendToClient={onSendToClient}
-                onInspectDetails={(res, el) => {
-                  setInspectRestoreEl(el);
-                  setInspectedItem(res);
-                }}
-                onUpdateMeta={onUpdateMeta}
-                activeClientName={activeClientName}
-                sendingKeys={sendingKeys}
-                sentKeys={sentKeys}
-                liveStatusByHash={liveStatusByHash}
-              />
-            ))
+            <Virtuoso
+              className="flex-1 h-full scrollbar-thin scrollbar-thumb-primary/20"
+              data={visibleTorrents}
+              overscan={200}
+              computeItemKey={computeItemKey}
+              itemContent={renderSavedItem}
+            />
           )}
         </div>
       </ModalDialog>
@@ -438,6 +362,7 @@ export function SavedTorrentsDrawer({
           sendingKeys={sendingKeys}
           sentKeys={sentKeys}
           liveStatusByHash={liveStatusByHash}
+          liveBadgeByHash={liveBadgeByHash}
           restoreFocusTo={compareBtnRef.current}
         />
       )}
@@ -462,6 +387,7 @@ export function SavedTorrentsDrawer({
           sendingKeys={sendingKeys}
           sentKeys={sentKeys}
           liveStatusByHash={liveStatusByHash}
+          liveBadgeByHash={liveBadgeByHash}
           restoreFocusTo={inspectRestoreEl}
         />
       )}

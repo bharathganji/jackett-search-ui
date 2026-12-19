@@ -16,6 +16,7 @@ import {
   type QualitySizeBandRule,
 } from "./qualityProfilePresets";
 import { getParsedRelease } from "./releaseParser";
+import { getNormalizedFields } from "./searchScoring";
 import { BYTES_PER_GB, parseSizeBytes } from "./sizeUtils";
 
 export {
@@ -88,9 +89,31 @@ function matchesSizeBand(sizeGb: number, band: QualitySizeBandRule): boolean {
   return true;
 }
 
+export interface PreparedQualityProfileTerms {
+  preferredGroupsLower: ReadonlySet<string>;
+  penalizedKeywordsLower: readonly string[];
+}
+
+export function prepareQualityProfileTerms(
+  profile: QualityProfile
+): PreparedQualityProfileTerms {
+  const preferredGroupsLower = new Set<string>();
+  for (const g of profile.weights.preferredGroups) {
+    preferredGroupsLower.add(g.toLowerCase());
+  }
+  const penalizedKeywordsLower: string[] = [];
+  for (const kw of profile.weights.penalizedKeywords) {
+    if (kw) {
+      penalizedKeywordsLower.push(kw.toLowerCase());
+    }
+  }
+  return { preferredGroupsLower, penalizedKeywordsLower };
+}
+
 export function scoreResultForQualityProfile(
   result: JackettSearchResult,
-  profile: QualityProfile
+  profile: QualityProfile,
+  prepared?: PreparedQualityProfileTerms
 ): number {
   const w = profile.weights;
   const parsed = getParsedRelease(result);
@@ -158,18 +181,37 @@ export function scoreResultForQualityProfile(
     score += Math.min(w.uploadMultiplierCap, result.UploadVolumeFactor * 5);
   }
 
-  if (parsed.releaseGroup && w.preferredGroups.length > 0) {
-    const groupLower = parsed.releaseGroup.toLowerCase();
-    if (w.preferredGroups.some((g) => g.toLowerCase() === groupLower)) {
-      score += w.preferredGroupBonus;
+  if (prepared) {
+    if (parsed.releaseGroup && prepared.preferredGroupsLower.size > 0) {
+      if (
+        prepared.preferredGroupsLower.has(parsed.releaseGroup.toLowerCase())
+      ) {
+        score += w.preferredGroupBonus;
+      }
     }
-  }
 
-  if (w.penalizedKeywords.length > 0) {
-    const titleLower = result.Title.toLowerCase();
-    for (const kw of w.penalizedKeywords) {
-      if (kw && titleLower.includes(kw.toLowerCase())) {
-        score += w.penalizedKeywordPenalty;
+    if (prepared.penalizedKeywordsLower.length > 0) {
+      const { titleLower } = getNormalizedFields(result);
+      for (const kwLower of prepared.penalizedKeywordsLower) {
+        if (titleLower.includes(kwLower)) {
+          score += w.penalizedKeywordPenalty;
+        }
+      }
+    }
+  } else {
+    if (parsed.releaseGroup && w.preferredGroups.length > 0) {
+      const groupLower = parsed.releaseGroup.toLowerCase();
+      if (w.preferredGroups.some((g) => g.toLowerCase() === groupLower)) {
+        score += w.preferredGroupBonus;
+      }
+    }
+
+    if (w.penalizedKeywords.length > 0) {
+      const { titleLower } = getNormalizedFields(result);
+      for (const kw of w.penalizedKeywords) {
+        if (kw && titleLower.includes(kw.toLowerCase())) {
+          score += w.penalizedKeywordPenalty;
+        }
       }
     }
   }
@@ -217,9 +259,10 @@ export function sortByQualityPreset(
   }
 
   const profile = resolveQualityProfile(preset, customProfiles);
+  const preparedTerms = prepareQualityProfileTerms(profile);
   const decorated = results.map((item) => ({
     item,
-    score: scoreResultForQualityProfile(item, profile),
+    score: scoreResultForQualityProfile(item, profile, preparedTerms),
     seeders: Number(item.Seeders) || 0,
   }));
 

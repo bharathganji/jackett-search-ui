@@ -89,6 +89,18 @@ export function getLiveDownloadStatus(
   return computeLiveStatusBadge(item);
 }
 
+export function resolveLiveDownloadStatus(
+  result: Pick<JackettSearchResult, "InfoHash">,
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge>,
+  liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem>
+): LiveStatusBadge | null {
+  if (liveBadgeByHash) {
+    const hash = result.InfoHash?.trim().toLowerCase();
+    return hash ? (liveBadgeByHash.get(hash) ?? null) : null;
+  }
+  return getLiveDownloadStatus(result, liveStatusByHash);
+}
+
 export function extractSucceededResultKeys(
   items: JackettSearchResult[],
   response: DownloadSendResponse | null | undefined

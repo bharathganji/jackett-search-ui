@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { getApiBaseUrl } from "../lib/api";
 import { mergeGroupedResults } from "../lib/mirrorGrouping";
@@ -47,6 +47,7 @@ interface UseSearchStreamProps {
     initialIds: string[],
     mergeWithExisting: boolean
   ) => void;
+  backfillPendingIndexers?: ((discoveredIds: string[]) => void) | undefined;
   recordResultIndexer: (indexerId: string) => void;
   markIndexerComplete: (indexerId: string) => void;
   markIndexerFailed: (indexerId: string, errorMessage: string) => void;
@@ -75,6 +76,7 @@ export function useSearchStream({
   announcePolite,
   announceAssertive,
   initStreamStatuses,
+  backfillPendingIndexers,
   recordResultIndexer,
   markIndexerComplete,
   markIndexerFailed,
@@ -83,9 +85,23 @@ export function useSearchStream({
 }: UseSearchStreamProps) {
   const abortControllerRef = useRef<AbortController | null>(null);
   const searchIdRef = useRef<number>(0);
+  const activeAllIndexersSearchIdRef = useRef<number | null>(null);
   const accumulatedResultsRef = useRef<JackettSearchResult[]>([]);
 
+  useEffect(() => {
+    if (
+      activeAllIndexersSearchIdRef.current !== null &&
+      activeAllIndexersSearchIdRef.current === searchIdRef.current &&
+      abortControllerRef.current !== null &&
+      !abortControllerRef.current.signal.aborted &&
+      indexers.length > 0
+    ) {
+      backfillPendingIndexers?.(indexers.map((idx) => idx.id));
+    }
+  }, [backfillPendingIndexers, indexers]);
+
   const abortActiveStream = useCallback(() => {
+    activeAllIndexersSearchIdRef.current = null;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -96,6 +112,7 @@ export function useSearchStream({
     (
       seedOrOptions?: JackettSearchResult[] | { preserveAccumulated?: boolean }
     ) => {
+      activeAllIndexersSearchIdRef.current = null;
       searchIdRef.current++;
       if (Array.isArray(seedOrOptions)) {
         accumulatedResultsRef.current = [...seedOrOptions];
@@ -143,6 +160,8 @@ export function useSearchStream({
         targetMode === "selected" && targetIndexers.length > 0
           ? new Set(targetIndexers)
           : null;
+      activeAllIndexersSearchIdRef.current =
+        scopedTargetIds === null ? currentSearchId : null;
       const initialIds =
         scopedTargetIds !== null
           ? targetIndexers
@@ -337,6 +356,9 @@ export function useSearchStream({
         setLoading(false);
         announceAssertive(errorMessage);
       } finally {
+        if (activeAllIndexersSearchIdRef.current === currentSearchId) {
+          activeAllIndexersSearchIdRef.current = null;
+        }
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
         }

@@ -918,4 +918,46 @@ describe("Wave 6 negative exclusions and additive metadata normalization", () =>
     expect(withOmittedKeys?.Leechers).toBeNull();
     expect(withOmittedKeys?.Year).toBeNull();
   });
+
+  it("matchesStructuredFacets produces identical results with hoisted releaseGroupsLower and whitespace-padded groups", () => {
+    const item: JackettSearchResult = {
+      Title: "Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.H.265-NTb",
+      Link: "magnet:?xt=1",
+      InfoHash: "1",
+      Seeders: 50,
+      Leechers: 4,
+      Size: 12 * 1024 ** 3,
+      IndexerId: "1337x",
+      Year: 2024,
+      Details: "https://example.com",
+    };
+    const facets = {
+      ...DEFAULT_FACET_FILTERS,
+      releaseGroups: ["  ntb ", "Framestor"],
+    };
+    const releaseGroupsLower = new Set(
+      facets.releaseGroups.map((g) => g.trim().toLowerCase())
+    );
+    const now = Date.now();
+
+    expect(
+      matchesStructuredFacets(item, facets, now, { releaseGroupsLower })
+    ).toBe(matchesStructuredFacets(item, facets, now));
+    expect(
+      matchesStructuredFacets(item, facets, now, { releaseGroupsLower })
+    ).toBe(true);
+
+    const nonMatchFacets = {
+      ...DEFAULT_FACET_FILTERS,
+      releaseGroups: ["  Framestor  "],
+    };
+    const nonMatchLower = new Set(
+      nonMatchFacets.releaseGroups.map((g) => g.trim().toLowerCase())
+    );
+    expect(
+      matchesStructuredFacets(item, nonMatchFacets, now, {
+        releaseGroupsLower: nonMatchLower,
+      })
+    ).toBe(false);
+  });
 });

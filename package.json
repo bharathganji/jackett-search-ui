@@ -43,6 +43,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "check:bundle-budget": "node scripts/check-bundle-budget.mjs",
     "check:test-ratio": "node scripts/check-tested-module-ratio.mjs",
     "test:ui": "vitest --ui",
     "preview": "vite preview",

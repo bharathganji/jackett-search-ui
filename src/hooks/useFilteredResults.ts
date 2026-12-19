@@ -26,6 +26,7 @@ import type { FacetMatchContext } from "../lib/facetMatching";
 import { normalizeMirrorTrackerType } from "../lib/mirrorGrouping";
 import {
   type QualityProfile,
+  resolveQualityProfile,
   sortByQualityPreset,
 } from "../lib/qualityProfiles";
 import { getResultKey } from "../lib/resultNormalizer";
@@ -42,7 +43,11 @@ import {
   promoteMatchingMirror,
   registerRelevanceClone,
 } from "../lib/searchUtils";
-import { type ReleaseRules, isResultBlockedByRules } from "./useReleaseRules";
+import {
+  type ReleaseRules,
+  isResultBlockedByRules,
+  prepareReleaseRules,
+} from "./useReleaseRules";
 import type { SortField } from "./useUrlSearchState";
 
 export {
@@ -112,6 +117,9 @@ export function useFilteredResults({
           blockedByRulesCount: 0,
         };
       }
+      const preparedRules = hasRules
+        ? prepareReleaseRules(releaseRules!)
+        : undefined;
       const visible: JackettSearchResult[] = [];
       let hiddenCount = 0;
       let blockedCount = 0;
@@ -120,7 +128,10 @@ export function useFilteredResults({
         if (!r) continue;
         if (hasHidden && hiddenKeys!.has(getResultKey(r))) {
           hiddenCount++;
-        } else if (hasRules && isResultBlockedByRules(r, releaseRules!)) {
+        } else if (
+          hasRules &&
+          isResultBlockedByRules(r, releaseRules!, preparedRules)
+        ) {
           blockedCount++;
         } else {
           visible.push(r);
@@ -272,6 +283,14 @@ export function useFilteredResults({
         }
       : undefined;
     const nowMs = Date.now();
+    const releaseGroupsLower =
+      facets.releaseGroups && facets.releaseGroups.length > 0
+        ? new Set(facets.releaseGroups.map((g) => g.trim().toLowerCase()))
+        : undefined;
+    const effectiveFacetContext: FacetMatchContext | undefined =
+      releaseGroupsLower
+        ? { ...facetContext, releaseGroupsLower }
+        : facetContext;
     const filtered: JackettSearchResult[] = [];
 
     for (let i = 0; i < baseForFacets.length; i++) {
@@ -300,7 +319,9 @@ export function useFilteredResults({
         }
       }
 
-      if (matchesStructuredFacets(candidate, facets, nowMs, facetContext)) {
+      if (
+        matchesStructuredFacets(candidate, facets, nowMs, effectiveFacetContext)
+      ) {
         filtered.push(candidate);
       }
     }
@@ -313,25 +334,42 @@ export function useFilteredResults({
     return filteredResults.filter((item) => unseenKeys.has(getResultKey(item)));
   }, [filteredResults, newOnly, unseenKeys]);
 
+  const activeQualityProfile = useMemo<QualityProfile | null>(() => {
+    if (sortField !== "BestMatch") return null;
+    return resolveQualityProfile(qualityPreset, customQualityProfiles);
+  }, [sortField, qualityPreset, customQualityProfiles]);
+
+  const activeProfileWeights = activeQualityProfile?.weights ?? null;
+  const activeScoringProfile = useMemo<QualityProfile | null>(() => {
+    if (!activeProfileWeights) return null;
+    return {
+      id: qualityPreset,
+      label: "",
+      shortLabel: "",
+      description: "",
+      builtIn: false,
+      weights: activeProfileWeights,
+    };
+  }, [activeProfileWeights, qualityPreset]);
+
   // Decoupled sorting using O(N) quality preset sorting or safe multi-type comparator
   const sortedResults = useMemo(() => {
     if (sortField === "BestMatch") {
       return sortByQualityPreset(
         newFilteredResults,
-        qualityPreset,
-        sortDirection,
-        customQualityProfiles
+        activeScoringProfile ?? qualityPreset,
+        sortDirection
       );
     }
     return [...newFilteredResults].sort((a, b) =>
       compareSearchResults(a, b, sortField, sortDirection)
     );
   }, [
-    customQualityProfiles,
+    activeScoringProfile,
     newFilteredResults,
+    qualityPreset,
     sortField,
     sortDirection,
-    qualityPreset,
   ]);
 
   return {

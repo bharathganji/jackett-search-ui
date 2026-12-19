@@ -465,6 +465,7 @@ export const ResultsTable = memo(function ResultsTable(
         sendingKeys={props.sendingKeys}
         sentKeys={props.sentKeys}
         liveStatusByHash={props.liveStatusByHash}
+        liveBadgeByHash={props.liveBadgeByHash}
         onPivotMediaSearch={props.onPivotMediaSearch}
         onFilterReleaseGroup={badgeActions.handleFilterReleaseGroup}
       />

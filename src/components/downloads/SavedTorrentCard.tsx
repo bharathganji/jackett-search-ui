@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { memo, useCallback, useId, useMemo, useState } from "react";
 
 import {
   Check,
@@ -19,7 +19,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
-import { getLiveDownloadStatus } from "@/lib/downloadStatus";
+import {
+  type LiveStatusBadge,
+  getLiveDownloadStatus,
+} from "@/lib/downloadStatus";
 import {
   convertSizeToGB,
   getPrimaryDownloadLink,
@@ -31,8 +34,12 @@ import type { JackettSearchResult } from "@/types/search";
 
 interface SavedTorrentCardProps {
   item: SavedTorrent;
+  index?: number | undefined;
   removeButtonRef?: ((el: HTMLButtonElement | null) => void) | undefined;
-  onRemove: () => void;
+  onRegisterRemoveButton?:
+    ((savedKey: string, el: HTMLButtonElement | null) => void) | undefined;
+  onRemove?: (() => void) | undefined;
+  onRemoveKey?: ((savedKey: string, index: number) => void) | undefined;
   onCopySingle: (type: "magnet" | "source", content: string) => void;
   onSendToClient?: ((result: JackettSearchResult) => void) | undefined;
   onInspectDetails?:
@@ -45,20 +52,29 @@ interface SavedTorrentCardProps {
       ) => void)
     | undefined;
   activeClientName?: string | undefined;
+  isSending?: boolean | undefined;
+  isSent?: boolean | undefined;
+  liveStatus?: LiveStatusBadge | null | undefined;
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
 }
 
-export function SavedTorrentCard({
+export const SavedTorrentCard = memo(function SavedTorrentCard({
   item,
+  index = 0,
   removeButtonRef,
+  onRegisterRemoveButton,
   onRemove,
+  onRemoveKey,
   onCopySingle,
   onSendToClient,
   onInspectDetails,
   onUpdateMeta,
   activeClientName,
+  isSending: isSendingProp,
+  isSent: isSentProp,
+  liveStatus: liveStatusProp,
   sendingKeys,
   sentKeys,
   liveStatusByHash,
@@ -69,16 +85,41 @@ export function SavedTorrentCard({
   const collectionId = useId();
   const tagsId = useId();
 
-  const magnet = getPrimaryMagnetUri(item);
-  const downloadUrl = getPrimaryDownloadLink(item);
-  const proxiedDownloadUrl = downloadUrl
-    ? buildProxiedTorrentUrl(downloadUrl, item.Title)
-    : null;
-  const detailsUrl = getSafeUrl(item.Details);
-  const resultKey = getResultKey(item);
-  const isSending = sendingKeys?.has(resultKey) ?? false;
-  const isSent = sentKeys?.has(resultKey) ?? false;
-  const liveStatus = getLiveDownloadStatus(item, liveStatusByHash);
+  const { magnet, downloadUrl, proxiedDownloadUrl, detailsUrl, resultKey } =
+    useMemo(() => {
+      const m = getPrimaryMagnetUri(item);
+      const dl = getPrimaryDownloadLink(item);
+      return {
+        magnet: m,
+        downloadUrl: dl,
+        proxiedDownloadUrl: dl ? buildProxiedTorrentUrl(dl, item.Title) : null,
+        detailsUrl: getSafeUrl(item.Details),
+        resultKey: getResultKey(item),
+      };
+    }, [item]);
+
+  const isSending = isSendingProp ?? sendingKeys?.has(resultKey) ?? false;
+  const isSent = isSentProp ?? sentKeys?.has(resultKey) ?? false;
+  const liveStatus =
+    liveStatusProp !== undefined
+      ? liveStatusProp
+      : getLiveDownloadStatus(item, liveStatusByHash);
+
+  const handleRemoveRef = useCallback(
+    (el: HTMLButtonElement | null) => {
+      onRegisterRemoveButton?.(item.savedKey, el);
+      removeButtonRef?.(el);
+    },
+    [item.savedKey, onRegisterRemoveButton, removeButtonRef]
+  );
+
+  const handleRemoveClick = useCallback(() => {
+    if (onRemoveKey) {
+      onRemoveKey(item.savedKey, index);
+    } else {
+      onRemove?.();
+    }
+  }, [index, item.savedKey, onRemove, onRemoveKey]);
 
   const handleSaveMeta = (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,13 +145,13 @@ export function SavedTorrentCard({
           {item.Title}
         </p>
         <Button
-          ref={removeButtonRef}
+          ref={handleRemoveRef}
           type="button"
           variant="ghost"
           size="icon"
           aria-label={`Remove ${item.Title} from saved`}
           className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
-          onClick={onRemove}
+          onClick={handleRemoveClick}
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
@@ -349,4 +390,4 @@ export function SavedTorrentCard({
       </div>
     </div>
   );
-}
+});

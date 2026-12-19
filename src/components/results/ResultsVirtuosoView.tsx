@@ -14,7 +14,7 @@ import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import type { DownloadTorrentItem } from "@/lib/api";
 import {
   type LiveStatusBadge,
-  getLiveDownloadStatus,
+  resolveLiveDownloadStatus,
 } from "@/lib/downloadStatus";
 import { getResultKey, getRowId } from "@/lib/searchUtils";
 import type { JackettSearchResult, RowDensity } from "@/types/search";
@@ -203,15 +203,18 @@ export function ResultsVirtuosoView({
     ]
   );
 
+  const fallbackLiveStatusByHash = liveBadgeByHash
+    ? undefined
+    : liveStatusByHash;
+
   const resolveLiveStatus = useCallback(
-    (result: JackettSearchResult): LiveStatusBadge | null => {
-      if (liveBadgeByHash) {
-        const hash = result.InfoHash?.trim().toLowerCase();
-        return hash ? (liveBadgeByHash.get(hash) ?? null) : null;
-      }
-      return getLiveDownloadStatus(result, liveStatusByHash);
-    },
-    [liveBadgeByHash, liveStatusByHash]
+    (result: JackettSearchResult): LiveStatusBadge | null =>
+      resolveLiveDownloadStatus(
+        result,
+        liveBadgeByHash,
+        fallbackLiveStatusByHash
+      ),
+    [fallbackLiveStatusByHash, liveBadgeByHash]
   );
 
   const renderDesktopRowContent = useCallback(

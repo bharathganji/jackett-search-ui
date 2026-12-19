@@ -4,7 +4,13 @@ import {
   sanitizeRoutingRule,
   sanitizeRoutingRulesByClient,
 } from "@/lib/downloadRouting";
-import type { IndexerSelectionState } from "@/types/indexer";
+import {
+  DEFAULT_INDEXER_SELECTION,
+  isPlainObject,
+  sanitizeIndexerSelection,
+} from "@/lib/indexerSelectionSanitizer";
+
+export { DEFAULT_INDEXER_SELECTION, isPlainObject, sanitizeIndexerSelection };
 
 export interface DownloadClientPrefs {
   clientId: string;
@@ -22,39 +28,6 @@ export const DEFAULT_DOWNLOAD_CLIENT_PREFS: DownloadClientPrefs = {
   tags: null,
   savePath: "",
 };
-
-export const DEFAULT_INDEXER_SELECTION: IndexerSelectionState = {
-  selectedIndexers: [],
-  searchMode: "all",
-};
-
-export function isPlainObject(raw: unknown): raw is Record<string, unknown> {
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
-}
-
-export function sanitizeIndexerSelection(raw: unknown): IndexerSelectionState {
-  if (!isPlainObject(raw)) {
-    return DEFAULT_INDEXER_SELECTION;
-  }
-
-  const selectedIndexers = Array.isArray(raw.selectedIndexers)
-    ? Array.from(
-        new Set(
-          raw.selectedIndexers
-            .filter((item): item is string => typeof item === "string")
-            .map((item) => item.trim())
-            .filter(Boolean)
-        )
-      )
-    : [];
-
-  const searchMode = raw.searchMode === "selected" ? "selected" : "all";
-
-  return {
-    selectedIndexers,
-    searchMode,
-  };
-}
 
 export function sanitizeDownloadClientPrefs(raw: unknown): DownloadClientPrefs {
   if (!isPlainObject(raw)) {

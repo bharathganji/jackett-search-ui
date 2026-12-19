@@ -1,6 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { BUILT_IN_QUALITY_PROFILES } from "@/lib/qualityProfiles";
 import { DEFAULT_FACET_FILTERS } from "@/types/search";
 import type { JackettSearchResult } from "@/types/search";
 
@@ -97,5 +98,93 @@ describe("useFilteredResults", () => {
     const firstFacetCounts = result.current.facetCounts;
     rerender({ hashes: liveInfoHashes });
     expect(result.current.facetCounts).toBe(firstFacetCounts);
+  });
+
+  it("preserves sortedResults reference when qualityProfiles change only on inactive profiles, label/description, or non-BestMatch sort", () => {
+    const emptyFilters: string[] = [];
+    const baseWeights = BUILT_IN_QUALITY_PROFILES[0]!.weights;
+    const activeProfile = {
+      id: "custom-active",
+      label: "Active",
+      shortLabel: "Active",
+      description: "Initial",
+      builtIn: false,
+      weights: baseWeights,
+    };
+    const inactiveProfile = {
+      id: "custom-inactive",
+      label: "Inactive",
+      shortLabel: "Inactive",
+      description: "Initial",
+      builtIn: false,
+      weights: { ...baseWeights, freeleech: 15 },
+    };
+
+    const { result, rerender } = renderHook(
+      ({
+        qualityProfiles,
+        sortField,
+      }: {
+        qualityProfiles: (typeof activeProfile)[];
+        sortField: "BestMatch" | "Seeders";
+      }) =>
+        useFilteredResults({
+          results: sampleResults,
+          filter: "",
+          searchQuery: "dune",
+          selectedIndexerFilters: emptyFilters,
+          sortField,
+          sortDirection: "desc",
+          facets: DEFAULT_FACET_FILTERS,
+          qualityPreset: "custom-active",
+          customQualityProfiles: qualityProfiles,
+        }),
+      {
+        initialProps: {
+          qualityProfiles: [activeProfile, inactiveProfile],
+          sortField: "BestMatch" as "BestMatch" | "Seeders",
+        },
+      }
+    );
+
+    const initialSorted = result.current.sortedResults;
+
+    // 1. Editing an inactive profile produces a new qualityProfiles array,
+    // but activeProfile.weights is unchanged -> sortedResults ref stays identical.
+    rerender({
+      qualityProfiles: [
+        activeProfile,
+        { ...inactiveProfile, weights: { ...baseWeights, freeleech: 25 } },
+      ],
+      sortField: "BestMatch",
+    });
+    expect(result.current.sortedResults).toBe(initialSorted);
+
+    // 2. Editing only label/description on the active profile keeps weights ref
+    // unchanged -> sortedResults ref stays identical.
+    rerender({
+      qualityProfiles: [
+        { ...activeProfile, label: "Renamed", description: "Updated desc" },
+        inactiveProfile,
+      ],
+      sortField: "BestMatch",
+    });
+    expect(result.current.sortedResults).toBe(initialSorted);
+
+    // 3. When sortField is not BestMatch, even changing active weights does not
+    // invalidate sortedResults.
+    rerender({
+      qualityProfiles: [activeProfile, inactiveProfile],
+      sortField: "Seeders",
+    });
+    const seedersSorted = result.current.sortedResults;
+    rerender({
+      qualityProfiles: [
+        { ...activeProfile, weights: { ...baseWeights, freeleech: 30 } },
+        inactiveProfile,
+      ],
+      sortField: "Seeders",
+    });
+    expect(result.current.sortedResults).toBe(seedersSorted);
   });
 });

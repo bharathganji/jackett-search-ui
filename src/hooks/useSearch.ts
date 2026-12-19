@@ -51,6 +51,7 @@ export function useSearch({
   const {
     indexerStatuses,
     initStreamStatuses,
+    backfillPendingIndexers,
     recordResultIndexer,
     markIndexerComplete,
     markIndexerFailed,
@@ -77,6 +78,7 @@ export function useSearch({
       announcePolite,
       announceAssertive,
       initStreamStatuses,
+      backfillPendingIndexers,
       recordResultIndexer,
       markIndexerComplete,
       markIndexerFailed,

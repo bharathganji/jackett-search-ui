@@ -11,7 +11,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
-import { getLiveDownloadStatus } from "@/lib/downloadStatus";
+import {
+  type LiveStatusBadge,
+  resolveLiveDownloadStatus,
+} from "@/lib/downloadStatus";
 import {
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
@@ -28,6 +31,7 @@ interface CompareActionsRowProps {
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
 }
 
 export function CompareActionsRow({
@@ -38,6 +42,7 @@ export function CompareActionsRow({
   sendingKeys,
   sentKeys,
   liveStatusByHash,
+  liveBadgeByHash,
 }: CompareActionsRowProps) {
   return (
     <tr>
@@ -60,7 +65,11 @@ export function CompareActionsRow({
         const itemKey = getResultKey(item);
         const isSending = sendingKeys?.has(itemKey) ?? false;
         const isSent = sentKeys?.has(itemKey) ?? false;
-        const liveStatus = getLiveDownloadStatus(item, liveStatusByHash);
+        const liveStatus = resolveLiveDownloadStatus(
+          item,
+          liveBadgeByHash,
+          liveStatusByHash
+        );
 
         return (
           <td key={`actions-${idx}`} className="py-3 px-3 align-top">

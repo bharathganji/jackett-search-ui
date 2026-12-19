@@ -1,12 +1,31 @@
-import { render, screen } from "@testing-library/react";
+import { useState } from "react";
+
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import type { DownloadClientInfo } from "@/lib/api";
 import type { DownloadRoutingContext } from "@/lib/downloadRouting";
+import type { LiveStatusBadge } from "@/lib/downloadStatus";
 
 import { SavedTorrentsDrawer } from "./SavedTorrentsDrawer";
+
+vi.mock("react-virtuoso", () => ({
+  Virtuoso: ({
+    data = [],
+    itemContent,
+  }: {
+    data?: unknown[];
+    itemContent?: (index: number, item: unknown) => React.ReactNode;
+  }) => (
+    <div data-testid="virtuoso-saved-list">
+      {data.map((item, idx) => (
+        <div key={idx}>{itemContent?.(idx, item)}</div>
+      ))}
+    </div>
+  ),
+}));
 
 const clientA: DownloadClientInfo = {
   id: "qb-main",
@@ -253,5 +272,50 @@ describe("SavedTorrentsDrawer", () => {
       screen.getByRole("button", { name: /send all to Transmission/i })
     );
     expect(onBulkSendToClient).toHaveBeenLastCalledWith(items);
+  });
+
+  it("restores focus to the next remove button when removing a virtualized saved item and renders liveBadgeByHash", async () => {
+    const user = userEvent.setup();
+    const initialItems = [makeSavedItem(1), makeSavedItem(2), makeSavedItem(3)];
+    const liveBadgeByHash = new Map<string, LiveStatusBadge>([
+      [
+        "saved-hash-1",
+        { label: "Seeding", tone: "success", title: "Seeding (100%)" },
+      ],
+    ]);
+
+    function StatefulWrapper() {
+      const [items, setItems] = useState(initialItems);
+      return (
+        <SavedTorrentsDrawer
+          open={true}
+          savedTorrents={items}
+          onClose={vi.fn()}
+          onRemove={(key) =>
+            setItems((prev) => prev.filter((item) => item.savedKey !== key))
+          }
+          onClearAll={vi.fn()}
+          onCopySingle={vi.fn()}
+          onCopyAllMagnets={vi.fn()}
+          onExportTxt={vi.fn()}
+          liveBadgeByHash={liveBadgeByHash}
+        />
+      );
+    }
+
+    render(<StatefulWrapper />);
+    expect(screen.getByText("Seeding")).toBeInTheDocument();
+
+    const removeFirst = screen.getByRole("button", {
+      name: /remove saved\.release\.1\.2024\.1080p from saved/i,
+    });
+    await user.click(removeFirst);
+
+    const removeSecond = screen.getByRole("button", {
+      name: /remove saved\.release\.2\.2024\.1080p from saved/i,
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(removeSecond);
+    });
   });
 });

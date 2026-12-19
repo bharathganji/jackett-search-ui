@@ -5,6 +5,7 @@ import type {
   DownloadRoutingContext,
   DownloadSendOverride,
 } from "@/lib/downloadRouting";
+import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import { getResultKey } from "@/lib/searchUtils";
 import type {
   JackettSearchResult,
@@ -57,6 +58,7 @@ interface ResultsOverlaysProps {
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
   onFilterReleaseGroup?: ((group: string) => void) | undefined;
 }
@@ -83,6 +85,7 @@ export function ResultsOverlays({
   sendingKeys,
   sentKeys,
   liveStatusByHash,
+  liveBadgeByHash,
   onPivotMediaSearch,
   onFilterReleaseGroup,
 }: ResultsOverlaysProps) {
@@ -102,6 +105,7 @@ export function ResultsOverlays({
             sendingKeys={sendingKeys}
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}
+            liveBadgeByHash={liveBadgeByHash}
             onPivotMediaSearch={onPivotMediaSearch}
             onFilterReleaseGroup={onFilterReleaseGroup}
             restoreFocusTo={drawerRestoreEl}
@@ -121,6 +125,7 @@ export function ResultsOverlays({
             sendingKeys={sendingKeys}
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}
+            liveBadgeByHash={liveBadgeByHash}
             restoreFocusTo={compareRestoreEl}
           />
         </Suspense>

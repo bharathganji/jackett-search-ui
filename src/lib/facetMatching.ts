@@ -16,6 +16,7 @@ export { BYTES_PER_GB, parseSizeBytes };
 export interface FacetMatchContext {
   liveInfoHashes?: ReadonlySet<string> | undefined;
   sentKeys?: ReadonlySet<string> | undefined;
+  releaseGroupsLower?: ReadonlySet<string> | undefined;
 }
 
 export function isResultInClient(
@@ -297,9 +298,18 @@ export function matchesStructuredFacets(
   }
 
   if (facets.releaseGroups && facets.releaseGroups.length > 0) {
-    const allowed = facets.releaseGroups.map((g) => g.trim().toLowerCase());
-    if (!meta.releaseGroupLower || !allowed.includes(meta.releaseGroupLower)) {
+    if (!meta.releaseGroupLower) {
       return false;
+    }
+    if (context?.releaseGroupsLower) {
+      if (!context.releaseGroupsLower.has(meta.releaseGroupLower)) {
+        return false;
+      }
+    } else {
+      const allowed = facets.releaseGroups.map((g) => g.trim().toLowerCase());
+      if (!allowed.includes(meta.releaseGroupLower)) {
+        return false;
+      }
     }
   }
 
