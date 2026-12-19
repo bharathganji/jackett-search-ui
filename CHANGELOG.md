@@ -1,3 +1,9 @@
+## [1.22.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.21.2...v1.22.0) (2026-12-19)
+
+### Features
+
+* implement Wave 18 accessibility and code health improvements ([#71](https://github.com/bharathganji/jackett-search-ui/issues/71)) ([ec87b45](https://github.com/bharathganji/jackett-search-ui/commit/ec87b453761243ae271e829c858be175b79add21))
+
 ## [1.21.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.21.1...v1.21.2) (2026-12-19)
 
 ### Performance Improvements
