@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FetchTimeoutError } from "@/lib/fetchWithTimeout";
 import * as torrentInspectApi from "@/lib/torrentInspectApi";
 
 import {
@@ -122,5 +123,44 @@ describe("useTorrentInspect", () => {
     await waitFor(() => expect(result.current.data?.name).toBe("Recovered"));
     expect(result.current.error).toBeNull();
     expect(inspectSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("surfaces FetchTimeoutError while ignoring caller-initiated AbortError", async () => {
+    const inspectSpy = vi
+      .spyOn(torrentInspectApi, "inspectTorrent")
+      .mockRejectedValueOnce(
+        new FetchTimeoutError("Request timed out while inspecting torrent file")
+      );
+
+    const { result, unmount } = renderHook(() =>
+      useTorrentInspect("https://example.com/slow.torrent", true)
+    );
+
+    await waitFor(() =>
+      expect(result.current.error).toBe(
+        "Request timed out while inspecting torrent file"
+      )
+    );
+    expect(result.current.loading).toBe(false);
+    expect(inspectSpy).toHaveBeenCalledTimes(1);
+
+    let capturedSignal: AbortSignal | undefined;
+    inspectSpy.mockImplementationOnce((_url, signal) => {
+      capturedSignal = signal;
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => {
+          const err = new Error("The operation was aborted.");
+          err.name = "AbortError";
+          reject(err);
+        });
+      });
+    });
+
+    act(() => {
+      result.current.retry();
+    });
+    expect(capturedSignal?.aborted).toBe(false);
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
   });
 });

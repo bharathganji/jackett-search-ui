@@ -44,6 +44,11 @@ export interface DownloadRoutingContext {
   routingRules: ClientRoutingRules;
 }
 
+export type ResolvedWireDestination = Pick<
+  DownloadSendItem,
+  "category" | "tags" | "paused" | "save_path"
+>;
+
 export interface ResolvedItemDestination {
   parentGroupId: number | null;
   groupKey: string;
@@ -53,7 +58,15 @@ export interface ResolvedItemDestination {
   tags: string[];
   paused: boolean;
   savePath: string | null;
+  wire: ResolvedWireDestination;
 }
+
+const EMPTY_DESTINATION_PREFS: GlobalDownloadDestinationPrefs = {
+  category: "",
+  tags: null,
+  paused: null,
+  savePath: "",
+};
 
 export interface BatchRouteGroupSummary {
   groupKey: string;
@@ -205,8 +218,12 @@ function hasOverrideValue(override?: DownloadSendOverride): boolean {
 }
 
 /**
- * Resolves the effective display destination for an item (used for UI previews
- * in DetailsFooterActions, BulkActionBar, and SavedTorrentsDrawer).
+ * Resolves both the effective display destination (for UI previews) and the
+ * explicit wire payload fields (for DownloadSendItem) using strict precedence:
+ * explicit per-item override > matching Torznab routing rule > global prefs > client default.
+ *
+ * Explicit empty overrides (`category: ""` or `savePath: ""`) omit the wire field
+ * so the backend falls back to client defaults rather than global preferences.
  */
 export function resolveItemDestination(params: {
   result: Pick<JackettSearchResult, "Category">;
@@ -228,14 +245,22 @@ export function resolveItemDestination(params: {
       ? "rule"
       : "default";
 
+  const wire: ResolvedWireDestination = {};
+
   let category: string | null = null;
   if (client.supports_categories) {
     if (override?.category !== undefined) {
-      category = override.category.trim() || client.default_category || null;
+      const clean = override.category.trim();
+      category = clean || client.default_category || null;
+      if (clean) wire.category = clean;
     } else if (rule?.category) {
-      category = rule.category;
+      const clean = rule.category.trim();
+      category = clean || client.default_category || null;
+      if (clean) wire.category = clean;
     } else if (prefs.category.trim()) {
-      category = prefs.category.trim();
+      const clean = prefs.category.trim();
+      category = clean;
+      wire.category = clean;
     } else {
       category = client.default_category || null;
     }
@@ -245,10 +270,13 @@ export function resolveItemDestination(params: {
   if (client.supports_tags) {
     if (override?.tags !== undefined) {
       tags = override.tags;
+      wire.tags = override.tags;
     } else if (rule?.tags !== undefined) {
       tags = rule.tags;
+      wire.tags = rule.tags;
     } else if (Array.isArray(prefs.tags)) {
       tags = prefs.tags;
+      wire.tags = prefs.tags;
     } else {
       tags = client.default_tags ?? [];
     }
@@ -258,10 +286,13 @@ export function resolveItemDestination(params: {
   if (client.supports_paused) {
     if (override?.paused !== undefined && override.paused !== null) {
       paused = override.paused;
+      wire.paused = override.paused;
     } else if (rule?.paused !== undefined && rule.paused !== null) {
       paused = rule.paused;
+      wire.paused = rule.paused;
     } else if (prefs.paused !== null) {
       paused = prefs.paused;
+      wire.paused = prefs.paused;
     } else {
       paused = client.default_paused;
     }
@@ -270,15 +301,25 @@ export function resolveItemDestination(params: {
   let savePath: string | null = null;
   if (client.supports_save_path) {
     if (override?.savePath !== undefined) {
+      const clean = override.savePath.trim();
       savePath =
-        override.savePath.trim() ||
+        clean ||
         (category && client.category_save_paths?.[category]) ||
         client.default_save_path ||
         null;
+      if (clean) wire.save_path = clean;
     } else if (rule?.savePath) {
-      savePath = rule.savePath;
+      const clean = rule.savePath.trim();
+      savePath =
+        clean ||
+        (category && client.category_save_paths?.[category]) ||
+        client.default_save_path ||
+        null;
+      if (clean) wire.save_path = clean;
     } else if (prefs.savePath.trim()) {
-      savePath = prefs.savePath.trim();
+      const clean = prefs.savePath.trim();
+      savePath = clean;
+      wire.save_path = clean;
     } else {
       savePath =
         (category && client.category_save_paths?.[category]) ||
@@ -296,67 +337,36 @@ export function resolveItemDestination(params: {
     tags,
     paused,
     savePath,
+    wire,
   };
 }
 
 /**
- * Attaches only explicit per-item overrides (from inline override or Torznab routing rule)
- * onto a DownloadSendItem, respecting client capability flags and preserving explicit
- * `tags: []` and `paused: false`.
+ * Attaches resolved per-item wire destination fields (from override, routing rule,
+ * or global preferences) onto a DownloadSendItem using the shared resolver.
  */
 export function applyItemDestinationOverrides(params: {
   item: DownloadSendItem;
   result: Pick<JackettSearchResult, "Category">;
   client: DownloadClientInfo;
+  prefs?: GlobalDownloadDestinationPrefs | undefined;
   routingRules?: ClientRoutingRules | undefined;
   override?: DownloadSendOverride | undefined;
 }): DownloadSendItem {
-  const { item, result, client, routingRules, override } = params;
-  const parentGroupId = resolveTorznabParentGroupId(result.Category);
-  const rule =
-    parentGroupId !== null ? routingRules?.[String(parentGroupId)] : undefined;
+  const { item, result, client, prefs, routingRules, override } = params;
+  const { wire } = resolveItemDestination({
+    result,
+    client,
+    prefs: prefs ?? EMPTY_DESTINATION_PREFS,
+    routingRules,
+    override,
+  });
 
-  if (!rule && !hasOverrideValue(override)) {
+  if (Object.keys(wire).length === 0) {
     return item;
   }
 
-  const next: DownloadSendItem = { ...item };
-
-  if (client.supports_categories) {
-    if (override?.category !== undefined) {
-      const clean = override.category.trim();
-      if (clean) next.category = clean;
-    } else if (rule?.category) {
-      next.category = rule.category;
-    }
-  }
-
-  if (client.supports_tags) {
-    if (override?.tags !== undefined) {
-      next.tags = override.tags;
-    } else if (rule?.tags !== undefined) {
-      next.tags = rule.tags;
-    }
-  }
-
-  if (client.supports_paused) {
-    if (override?.paused !== undefined && override.paused !== null) {
-      next.paused = override.paused;
-    } else if (rule?.paused !== undefined && rule.paused !== null) {
-      next.paused = rule.paused;
-    }
-  }
-
-  if (client.supports_save_path) {
-    if (override?.savePath !== undefined) {
-      const clean = override.savePath.trim();
-      if (clean) next.save_path = clean;
-    } else if (rule?.savePath) {
-      next.save_path = rule.savePath;
-    }
-  }
-
-  return next;
+  return { ...item, ...wire };
 }
 
 export function resolveBatchItemOverride(

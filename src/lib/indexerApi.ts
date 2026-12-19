@@ -5,6 +5,9 @@ import {
 } from "@/types/search";
 
 import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import { fetchWithTimeout } from "./fetchWithTimeout";
+
+export const INDEXER_TEST_TIMEOUT_MS = 25_000;
 
 export interface DynamicCategoryOption {
   id: number;
@@ -191,7 +194,7 @@ export async function testIndexer(
   signal?: AbortSignal
 ): Promise<IndexerTestResponse> {
   const url = `${getApiBaseUrl()}/indexers/${encodeURIComponent(indexerId)}/test`;
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method: "POST",
     headers: getApiHeaders({
       "Content-Type": "application/json",
@@ -199,6 +202,8 @@ export async function testIndexer(
     }),
     body: JSON.stringify({}),
     signal: signal ?? null,
+    timeoutMs: INDEXER_TEST_TIMEOUT_MS,
+    timeoutMessage: "Request timed out while testing indexer",
   });
 
   if (!response.ok) {

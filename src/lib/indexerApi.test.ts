@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { FetchTimeoutError } from "@/lib/fetchWithTimeout";
 import {
+  INDEXER_TEST_TIMEOUT_MS,
   buildCategoryLabelMap,
   buildDynamicCategoryGroups,
   testIndexer,
@@ -9,6 +11,7 @@ import type { Indexer } from "@/types/indexer";
 
 describe("indexerApi", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -53,6 +56,49 @@ describe("indexerApi", () => {
     );
 
     await expect(testIndexer("bad-idx")).rejects.toThrow("Indexer unreachable");
+  });
+
+  it("throws FetchTimeoutError when testIndexer hangs past timeout", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              const err = new Error("Aborted");
+              err.name = "AbortError";
+              reject(err);
+            });
+          })
+      )
+    );
+
+    const pending = testIndexer("slow-idx");
+    const assertion = expect(pending).rejects.toThrow(FetchTimeoutError);
+    await vi.advanceTimersByTimeAsync(INDEXER_TEST_TIMEOUT_MS + 10);
+    await assertion;
+  });
+
+  it("forwards caller AbortSignal and throws AbortError on manual abort", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              const err = new Error("The operation was aborted.");
+              err.name = "AbortError";
+              reject(err);
+            });
+          })
+      )
+    );
+
+    const pending = testIndexer("1337x", controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("builds dynamic category groups with indexer support counts and custom 100000+ subcategories", () => {

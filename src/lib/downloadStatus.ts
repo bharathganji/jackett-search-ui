@@ -140,28 +140,9 @@ export function buildPartialBatchFailure(
 
 export function buildDownloadSendPayload(
   client: DownloadClientInfo,
-  items: DownloadSendItem[],
-  defaults: {
-    category: string;
-    paused: boolean | null;
-    tags: string[] | null;
-    savePath: string;
-  }
+  items: DownloadSendItem[]
 ): DownloadSendRequest {
-  const payload: DownloadSendRequest = { client_id: client.id, items };
-  if (client.supports_categories && defaults.category) {
-    payload.category = defaults.category;
-  }
-  if (client.supports_paused && defaults.paused !== null) {
-    payload.paused = defaults.paused;
-  }
-  if (client.supports_tags && Array.isArray(defaults.tags)) {
-    payload.tags = defaults.tags;
-  }
-  if (client.supports_save_path && defaults.savePath.trim()) {
-    payload.save_path = defaults.savePath.trim();
-  }
-  return payload;
+  return { client_id: client.id, items };
 }
 
 export function getBatchSendFeedback(

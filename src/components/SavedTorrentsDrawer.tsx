@@ -118,14 +118,15 @@ export function SavedTorrentsDrawer({
     BatchSendOverride | undefined
   >(undefined);
   const { restoreFocus } = useFocusRestoration();
+  const activeClientId = downloadRouting?.activeClient.id;
 
   useEffect(() => {
     if (!open) {
       setCompareOpen(false);
       setInspectedItem(null);
-      setBatchOverride(undefined);
     }
-  }, [open]);
+    setBatchOverride(undefined);
+  }, [open, activeClientId]);
 
   const collections = useMemo(() => {
     const names = new Set<string>();

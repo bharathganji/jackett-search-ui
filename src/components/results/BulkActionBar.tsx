@@ -59,12 +59,17 @@ export function BulkActionBar({
     BatchSendOverride | undefined
   >(undefined);
   const selectedVisibleCount = selectedVisibleResults.length;
+  const activeClientId = downloadRouting?.activeClient.id;
 
   useEffect(() => {
     if (selectedVisibleCount === 0) {
       setBatchOverride(undefined);
     }
   }, [selectedVisibleCount]);
+
+  useEffect(() => {
+    setBatchOverride(undefined);
+  }, [activeClientId]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;

@@ -3,8 +3,44 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
+import type { DownloadClientInfo } from "@/lib/api";
+import type { DownloadRoutingContext } from "@/lib/downloadRouting";
 
 import { SavedTorrentsDrawer } from "./SavedTorrentsDrawer";
+
+const clientA: DownloadClientInfo = {
+  id: "qb-main",
+  type: "qbittorrent",
+  name: "qBittorrent",
+  configured: true,
+  reachable: true,
+  categories: ["movies", "tv"],
+  category_save_paths: {},
+  available_tags: [],
+  default_save_path: "/data/downloads",
+  default_category: "movies",
+  default_tags: [],
+  default_paused: false,
+  supports_categories: true,
+  supports_tags: true,
+  supports_paused: true,
+  supports_save_path: true,
+};
+
+const clientB: DownloadClientInfo = {
+  ...clientA,
+  id: "tr-main",
+  type: "transmission",
+  name: "Transmission",
+};
+
+function makeRouting(client: DownloadClientInfo): DownloadRoutingContext {
+  return {
+    activeClient: client,
+    prefs: { category: "", tags: null, paused: null, savePath: "" },
+    routingRules: {},
+  };
+}
 
 function makeSavedItem(index: number): SavedTorrent {
   return {
@@ -159,6 +195,62 @@ describe("SavedTorrentsDrawer", () => {
     );
     await user.click(
       screen.getByRole("button", { name: /send all to qBittorrent/i })
+    );
+    expect(onBulkSendToClient).toHaveBeenLastCalledWith(items);
+  });
+
+  it("resets batchOverride when downloadRouting.activeClient.id changes", async () => {
+    const user = userEvent.setup();
+    const items = [makeSavedItem(1), makeSavedItem(2)];
+    const onBulkSendToClient = vi.fn();
+
+    const { rerender } = render(
+      <SavedTorrentsDrawer
+        open={true}
+        savedTorrents={items}
+        onClose={vi.fn()}
+        onRemove={vi.fn()}
+        onClearAll={vi.fn()}
+        onCopySingle={vi.fn()}
+        onCopyAllMagnets={vi.fn()}
+        onExportTxt={vi.fn()}
+        onSendToClient={vi.fn()}
+        onBulkSendToClient={onBulkSendToClient}
+        activeClientName="qBittorrent"
+        downloadRouting={makeRouting(clientA)}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: /default → movies/i }));
+    await user.click(screen.getByLabelText(/start all paused/i));
+
+    await user.click(
+      screen.getByRole("button", { name: /send all to qBittorrent/i })
+    );
+    expect(onBulkSendToClient).toHaveBeenLastCalledWith(
+      items,
+      expect.objectContaining({ paused: true })
+    );
+
+    rerender(
+      <SavedTorrentsDrawer
+        open={true}
+        savedTorrents={items}
+        onClose={vi.fn()}
+        onRemove={vi.fn()}
+        onClearAll={vi.fn()}
+        onCopySingle={vi.fn()}
+        onCopyAllMagnets={vi.fn()}
+        onExportTxt={vi.fn()}
+        onSendToClient={vi.fn()}
+        onBulkSendToClient={onBulkSendToClient}
+        activeClientName="Transmission"
+        downloadRouting={makeRouting(clientB)}
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /send all to Transmission/i })
     );
     expect(onBulkSendToClient).toHaveBeenLastCalledWith(items);
   });

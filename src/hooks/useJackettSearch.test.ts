@@ -355,4 +355,150 @@ describe("useJackettSearch", () => {
     expect(result.current.indexerStatuses).toEqual({});
     expect(window.location.search).toBe("");
   });
+
+  it("cancels pending URL hydration when user runs a manual search before /indexers finishes", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    window.history.replaceState({}, "", "/?q=stale-url-query");
+
+    let resolveIndexers!: (res: Response) => void;
+    const searchUrls: string[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/downloads/clients")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ clients: [] }), { status: 200 })
+          );
+        }
+        if (url.includes("/downloads/torrents")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ torrents: [] }), { status: 200 })
+          );
+        }
+        if (url.includes("/indexers")) {
+          return new Promise<Response>((resolve) => {
+            resolveIndexers = resolve;
+          });
+        }
+        if (url.includes("/search")) {
+          searchUrls.push(url);
+        }
+        return Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    'data: {"Title":"Manual Result","Link":"magnet:?xt=1","InfoHash":"h1","Seeders":10,"Leechers":1,"Size":100,"IndexerId":"1337x","Year":2024,"Details":"https://e.com"}\n\n' +
+                      'event: search_complete\ndata: {"completed":["1337x"],"failed":[]}\n\n'
+                  )
+                );
+                controller.close();
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } }
+          )
+        );
+      })
+    );
+
+    const { result } = renderHook(() => useJackettSearch(), {
+      wrapper: LiveAnnouncerProvider,
+    });
+
+    // User initiates a manual search while /indexers is still in-flight
+    await act(async () => {
+      result.current.fetchDataJackettWrapper("manual-query");
+    });
+
+    await waitFor(() => expect(searchUrls).toHaveLength(1));
+    expect(searchUrls[0]).toContain("manual-query");
+
+    // Now /indexers resolves — deferred URL hydration must NOT fire
+    await act(async () => {
+      resolveIndexers(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      );
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(result.current.indexersLoaded).toBe(true));
+    expect(searchUrls).toHaveLength(1);
+    expect(searchUrls.some((u) => u.includes("stale-url-query"))).toBe(false);
+    expect(result.current.activeSearchQuery).toBe("manual-query");
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("cancels pending URL hydration when user clears search before /indexers finishes", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    window.history.replaceState({}, "", "/?q=stale-url-query");
+
+    let resolveIndexers!: (res: Response) => void;
+    const searchUrls: string[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/downloads/clients")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ clients: [] }), { status: 200 })
+          );
+        }
+        if (url.includes("/downloads/torrents")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ torrents: [] }), { status: 200 })
+          );
+        }
+        if (url.includes("/indexers")) {
+          return new Promise<Response>((resolve) => {
+            resolveIndexers = resolve;
+          });
+        }
+        if (url.includes("/search")) {
+          searchUrls.push(url);
+        }
+        return Promise.resolve(
+          new Response("", {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          })
+        );
+      })
+    );
+
+    const { result } = renderHook(() => useJackettSearch(), {
+      wrapper: LiveAnnouncerProvider,
+    });
+
+    act(() => {
+      result.current.handleClearSearch();
+    });
+
+    await act(async () => {
+      resolveIndexers(
+        new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        )
+      );
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(result.current.indexersLoaded).toBe(true));
+    expect(searchUrls).toHaveLength(0);
+    expect(result.current.hasSearched).toBe(false);
+    window.history.replaceState({}, "", "/");
+  });
 });

@@ -1,4 +1,7 @@
 import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import { fetchWithTimeout } from "./fetchWithTimeout";
+
+export const DOWNLOAD_SPEED_LIMIT_TIMEOUT_MS = 15_000;
 
 export interface DownloadSpeedLimitRequest {
   client_id?: string | null;
@@ -11,16 +14,20 @@ export interface DownloadSpeedLimitResponse {
 }
 
 export async function setDownloadSpeedLimit(
-  payload: DownloadSpeedLimitRequest
+  payload: DownloadSpeedLimitRequest,
+  signal?: AbortSignal
 ): Promise<DownloadSpeedLimitResponse> {
   const url = `${getApiBaseUrl()}/downloads/speed-limit`;
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method: "POST",
     headers: getApiHeaders({
       "Content-Type": "application/json",
       Accept: "application/json",
     }),
     body: JSON.stringify(payload),
+    signal: signal ?? null,
+    timeoutMs: DOWNLOAD_SPEED_LIMIT_TIMEOUT_MS,
+    timeoutMessage: "Request timed out while updating speed limit",
   });
 
   if (!response.ok) {

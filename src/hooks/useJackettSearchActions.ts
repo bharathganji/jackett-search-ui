@@ -1,7 +1,9 @@
 import { useCallback } from "react";
 
 import {
+  type FetchDataJackettWrapperOptions,
   type UseJackettSearchActionsOptions,
+  buildAppliedUrlState,
   buildRecentSearchMeta,
   resolveValidIndexerSelection,
 } from "@/lib/searchActionHelpers";
@@ -21,14 +23,13 @@ import type { RecentSearchEntry } from "./useRecentSearches";
 import {
   DEFAULT_SORT_DIR,
   DEFAULT_SORT_FIELD,
-  type SortDirection,
-  type SortField,
   type UrlSearchState,
   parseUrlSearchState,
 } from "./useUrlSearchState";
 
 export function useJackettSearchActions({
   stateRef,
+  initialMountRanRef,
   searchFormRef,
   indexers,
   addToRecentSearches,
@@ -57,19 +58,8 @@ export function useJackettSearchActions({
   setInfo,
 }: UseJackettSearchActionsOptions) {
   const fetchDataJackettWrapper = useCallback(
-    (
-      queryOverride?: string,
-      options?: {
-        categoriesOverride?: number[];
-        indexerSelectionOverride?: IndexerSelectionState;
-        structuredOverride?: StructuredSearchParams | undefined;
-        filterInputOverride?: string | undefined;
-        facetFiltersOverride?: StructuredFacetFilters | undefined;
-        modeOverride?: SearchMode | undefined;
-        sortOverride?: SortField | undefined;
-        dirOverride?: SortDirection | undefined;
-      }
-    ) => {
+    (queryOverride?: string, options?: FetchDataJackettWrapperOptions) => {
+      initialMountRanRef.current = true;
       const s = stateRef.current;
       const query =
         typeof queryOverride === "string" ? queryOverride : s.activeSearchQuery;
@@ -138,6 +128,7 @@ export function useJackettSearchActions({
       addToRecentSearches,
       buildUrlState,
       fetchDataJackett,
+      initialMountRanRef,
       setActiveSearchQuery,
       setHasSearched,
       setSearchMode,
@@ -225,6 +216,8 @@ export function useJackettSearchActions({
         hasStructuredMediaId(nextStructured);
       if (!hasSearchTarget) return;
 
+      initialMountRanRef.current = true;
+
       const { validTargetIndexers, validFi, nextSelection } =
         resolveValidIndexerSelection(
           indexers,
@@ -265,19 +258,15 @@ export function useJackettSearchActions({
       }
 
       writeUrlState(
-        {
+        buildAppliedUrlState(nextState, {
           q: trimmedQ,
-          ...(nextMode === "browse" ? { mode: "browse" as const } : {}),
+          mode: nextMode,
           indexers: validTargetIndexers,
-          categories: nextState.categories,
           fi: validFi,
-          f: nextState.f,
-          sort: nextState.sort,
-          dir: nextState.dir,
           qualityPreset: nextPreset,
           structured: nextStructured,
           facets: normalizedFacets,
-        },
+        }),
         "push"
       );
 
@@ -292,6 +281,7 @@ export function useJackettSearchActions({
       addToRecentSearches,
       fetchDataJackett,
       indexers,
+      initialMountRanRef,
       searchFormRef,
       setActiveSearchQuery,
       setFacetFiltersState,
@@ -337,6 +327,7 @@ export function useJackettSearchActions({
   }, [fetchDataJackettWrapper, setIndexerSelection, stateRef]);
 
   const handleClearSearch = useCallback(() => {
+    initialMountRanRef.current = true;
     resetSearch();
     setActiveSearchQuery("");
     setSearchMode("search");
@@ -359,6 +350,7 @@ export function useJackettSearchActions({
     searchFormRef.current?.focus();
   }, [
     announcePolite,
+    initialMountRanRef,
     resetSearch,
     searchFormRef,
     setActiveSearchQuery,

@@ -1,5 +1,8 @@
 import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import { fetchWithTimeout } from "./fetchWithTimeout";
 import { convertSizeToGB } from "./searchUtils";
+
+export const TORRENT_INSPECT_TIMEOUT_MS = 25_000;
 
 export function formatBytesCompact(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -216,10 +219,12 @@ export async function inspectTorrent(
   params.set("url", downloadUrl);
   const url = `${getApiBaseUrl()}/downloads/torrent/inspect?${params.toString()}`;
 
-  const response = await fetch(url, {
+  const response = await fetchWithTimeout(url, {
     method: "GET",
     headers: getApiHeaders({ Accept: "application/json" }),
     signal: signal ?? null,
+    timeoutMs: TORRENT_INSPECT_TIMEOUT_MS,
+    timeoutMessage: "Request timed out while inspecting torrent file",
   });
 
   if (!response.ok) {
