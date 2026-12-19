@@ -256,18 +256,18 @@ export function TvReleaseFacetStrip({
               (g) => g.toLowerCase() === grp.toLowerCase()
             );
             const count =
-              facetCounts.releaseGroups[grp] ??
               facetCounts.releaseGroups[grp.toLowerCase()] ??
+              facetCounts.releaseGroups[grp] ??
               0;
             if (count === 0 && !active) return null;
             return (
-              <span key={grp} className="shrink-0 inline-flex items-center">
+              <span key={grp} className="shrink-0 ui-split-pill">
                 <button
                   type="button"
                   aria-pressed={active}
                   title="Click to filter · Alt+click to exclude"
                   onClick={(e) => toggleReleaseGroup(e, grp)}
-                  className={`px-2.5 py-1 text-[11px] font-semibold font-mono border transition-colors ${
+                  className={`ui-split-pill-action px-2.5 py-1 text-[11px] font-semibold font-mono border transition-colors ${
                     onBlockReleaseGroup
                       ? "rounded-l-full border-r-0"
                       : "rounded-full"
@@ -285,7 +285,7 @@ export function TvReleaseFacetStrip({
                     aria-label={`Block group ${grp} globally`}
                     title={`Block ${grp} globally`}
                     onClick={() => onBlockReleaseGroup(grp)}
-                    className="rounded-r-full border border-border/70 bg-background px-1.5 py-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors"
+                    className="ui-split-pill-action rounded-r-full border border-border/70 bg-background px-1.5 py-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors"
                   >
                     <Ban className="h-3 w-3" aria-hidden="true" />
                   </button>

@@ -1,206 +1,167 @@
-import { useRef, useState } from "react";
-
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "@/lib/api";
-import {
-  type DownloadQueueTelemetry,
-  EMPTY_DOWNLOAD_TELEMETRY,
-} from "@/lib/downloadQueueUtils";
-import { FetchTimeoutError } from "@/lib/fetchWithTimeout";
+import { EMPTY_DOWNLOAD_TELEMETRY } from "@/lib/downloadQueueUtils";
 import { toast } from "@/lib/toast";
 
 import { useDownloadQueueActions } from "./useDownloadQueueActions";
 
-function createTestHarness(initialClientId: string | null = "qbt-main") {
-  return renderHook(
-    ({ clientId }: { clientId: string | null }) => {
-      const [telemetry, setTelemetry] = useState<DownloadQueueTelemetry>({
-        ...EMPTY_DOWNLOAD_TELEMETRY,
-        altSpeedEnabled: false,
-      });
-      const mountedRef = useRef(true);
-      const consecutiveFailuresRef = useRef(0);
-      const fetchQueue = useRef(vi.fn(async () => {})).current;
-
-      const actions = useDownloadQueueActions({
-        clientId,
-        telemetry,
-        setTelemetry,
-        mountedRef,
-        consecutiveFailuresRef,
-        fetchQueue,
-      });
-
-      return { actions, telemetry, mountedRef };
-    },
-    { initialProps: { clientId: initialClientId } }
-  );
-}
+vi.mock("@/lib/toast", () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}));
 
 describe("useDownloadQueueActions", () => {
-  afterEach(() => {
+  beforeEach(() => {
     vi.restoreAllMocks();
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.error).mockClear();
   });
 
-  it("recovers from FetchTimeoutError, resets altSpeedPending, and allows retry", async () => {
-    const toastErrorSpy = vi.spyOn(toast, "error").mockImplementation(() => 0);
-    const toastSuccessSpy = vi
-      .spyOn(toast, "success")
-      .mockImplementation(() => 0);
-    const speedSpy = vi
-      .spyOn(api, "setDownloadSpeedLimit")
-      .mockRejectedValueOnce(
-        new FetchTimeoutError("Request timed out while updating speed limit")
-      )
-      .mockResolvedValueOnce({
-        client_id: "qbt-main",
-        alt_speed_enabled: true,
-      });
-
-    const { result } = createTestHarness("qbt-main");
-
-    let firstOk = true;
-    await act(async () => {
-      firstOk = await result.current.actions.toggleAltSpeed();
-    });
-    expect(firstOk).toBe(false);
-    expect(result.current.actions.altSpeedPending).toBe(false);
-    expect(toastErrorSpy).toHaveBeenCalledWith(
-      "Request timed out while updating speed limit"
-    );
-
-    let secondOk = false;
-    await act(async () => {
-      secondOk = await result.current.actions.toggleAltSpeed();
-    });
-    expect(secondOk).toBe(true);
-    expect(result.current.actions.altSpeedPending).toBe(false);
-    expect(result.current.telemetry.altSpeedEnabled).toBe(true);
-    expect(toastSuccessSpy).toHaveBeenCalledWith(
-      "Alternative speed limits enabled"
-    );
-    expect(speedSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it("blocks duplicate clicks while toggleAltSpeed is in flight", async () => {
-    let resolveReq:
-      | ((val: { client_id: string; alt_speed_enabled: boolean }) => void)
-      | null = null;
-    const speedSpy = vi.spyOn(api, "setDownloadSpeedLimit").mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveReq = resolve;
-        })
-    );
-
-    const { result } = createTestHarness("qbt-main");
-
-    let firstPromise: Promise<boolean>;
-    act(() => {
-      firstPromise = result.current.actions.toggleAltSpeed();
-    });
-    expect(result.current.actions.altSpeedPending).toBe(true);
-
-    let duplicateResult = true;
-    await act(async () => {
-      duplicateResult = await result.current.actions.toggleAltSpeed();
-    });
-    expect(duplicateResult).toBe(false);
-    expect(speedSpy).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      resolveReq?.({ client_id: "qbt-main", alt_speed_enabled: true });
-      await firstPromise!;
-    });
-    expect(result.current.actions.altSpeedPending).toBe(false);
-  });
-
-  it("aborts in-flight toggleAltSpeed on clientId change and prevents stale telemetry updates", async () => {
-    const toastErrorSpy = vi.spyOn(toast, "error").mockImplementation(() => 0);
-    const toastSuccessSpy = vi
-      .spyOn(toast, "success")
-      .mockImplementation(() => 0);
+  it("aborts in-flight torrent actions on clientId switch and suppresses stale toasts, failure resets, and refreshes", async () => {
     let capturedSignal: AbortSignal | undefined;
-    let resolveReq:
-      | ((val: { client_id: string; alt_speed_enabled: boolean }) => void)
-      | null = null;
+    let resolveRequest!: (val: api.DownloadTorrentActionResponse) => void;
 
-    vi.spyOn(api, "setDownloadSpeedLimit").mockImplementation(
+    vi.spyOn(api, "performDownloadTorrentAction").mockImplementation(
       (_payload, signal) => {
         capturedSignal = signal;
-        return new Promise((resolve, reject) => {
-          resolveReq = resolve;
-          signal?.addEventListener("abort", () => {
-            const err = new Error("The operation was aborted.");
-            err.name = "AbortError";
-            reject(err);
-          });
+        return new Promise((resolve) => {
+          resolveRequest = resolve;
         });
       }
     );
 
-    const { result, rerender } = createTestHarness("qbt-main");
+    const fetchQueue = vi.fn().mockResolvedValue(undefined);
+    const setTelemetry = vi.fn();
+    const mountedRef = { current: true };
+    const consecutiveFailuresRef = { current: 2 };
 
-    let pendingPromise: Promise<boolean>;
-    act(() => {
-      pendingPromise = result.current.actions.toggleAltSpeed();
-    });
-    expect(result.current.actions.altSpeedPending).toBe(true);
-    expect(capturedSignal?.aborted).toBe(false);
-
-    rerender({ clientId: "tr-secondary" });
-
-    expect(capturedSignal?.aborted).toBe(true);
-    await waitFor(() =>
-      expect(result.current.actions.altSpeedPending).toBe(false)
+    const { result, rerender } = renderHook(
+      ({ clientId }: { clientId: string | null }) =>
+        useDownloadQueueActions({
+          clientId,
+          telemetry: EMPTY_DOWNLOAD_TELEMETRY,
+          setTelemetry,
+          mountedRef,
+          consecutiveFailuresRef,
+          fetchQueue,
+        }),
+      { initialProps: { clientId: "client-a" } }
     );
 
+    let actionPromise!: Promise<boolean>;
+    act(() => {
+      actionPromise = result.current.performBulkAction(["abc123"], "pause");
+    });
+
+    expect(result.current.actionPendingHashes.has("abc123")).toBe(true);
+    expect(capturedSignal?.aborted).toBe(false);
+
+    // Switch client while action is in-flight
+    rerender({ clientId: "client-b" });
+
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(result.current.actionPendingHashes.size).toBe(0);
+
+    // Late resolution from client-a must be ignored
     await act(async () => {
-      resolveReq?.({ client_id: "qbt-main", alt_speed_enabled: true });
-      const ok = await pendingPromise!;
+      resolveRequest({
+        client_id: "client-a",
+        action: "pause",
+        hashes: ["abc123"],
+        success: true,
+      });
+      const ok = await actionPromise;
       expect(ok).toBe(false);
     });
 
-    expect(result.current.telemetry.altSpeedEnabled).toBe(false);
-    expect(toastErrorSpy).not.toHaveBeenCalled();
-    expect(toastSuccessSpy).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(fetchQueue).not.toHaveBeenCalled();
+    expect(consecutiveFailuresRef.current).toBe(2);
   });
 
-  it("aborts in-flight toggleAltSpeed on unmount without stale toasts", async () => {
-    const toastErrorSpy = vi.spyOn(toast, "error").mockImplementation(() => 0);
+  it("aborts in-flight torrent actions on unmount without emitting error toasts", async () => {
     let capturedSignal: AbortSignal | undefined;
+    let rejectRequest!: (err: unknown) => void;
 
-    vi.spyOn(api, "setDownloadSpeedLimit").mockImplementation(
+    vi.spyOn(api, "performDownloadTorrentAction").mockImplementation(
       (_payload, signal) => {
         capturedSignal = signal;
         return new Promise((_resolve, reject) => {
-          signal?.addEventListener("abort", () => {
-            const err = new Error("The operation was aborted.");
-            err.name = "AbortError";
-            reject(err);
-          });
+          rejectRequest = reject;
         });
       }
     );
 
-    const { result, unmount } = createTestHarness("qbt-main");
+    const fetchQueue = vi.fn().mockResolvedValue(undefined);
+    const mountedRef = { current: true };
+    const consecutiveFailuresRef = { current: 0 };
 
-    let pendingPromise: Promise<boolean>;
+    const { result, unmount } = renderHook(() =>
+      useDownloadQueueActions({
+        clientId: "client-a",
+        telemetry: EMPTY_DOWNLOAD_TELEMETRY,
+        setTelemetry: vi.fn(),
+        mountedRef,
+        consecutiveFailuresRef,
+        fetchQueue,
+      })
+    );
+
+    let actionPromise!: Promise<boolean>;
     act(() => {
-      pendingPromise = result.current.actions.toggleAltSpeed();
+      actionPromise = result.current.performAction("def456", "remove", true);
     });
+
     expect(capturedSignal?.aborted).toBe(false);
 
-    result.current.mountedRef.current = false;
+    mountedRef.current = false;
     unmount();
 
     expect(capturedSignal?.aborted).toBe(true);
+
     await act(async () => {
-      const ok = await pendingPromise!;
+      const abortErr = new DOMException("Aborted", "AbortError");
+      rejectRequest(abortErr);
+      const ok = await actionPromise;
       expect(ok).toBe(false);
     });
-    expect(toastErrorSpy).not.toHaveBeenCalled();
+
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("shows error toast on FetchTimeoutError while active", async () => {
+    vi.spyOn(api, "performDownloadTorrentAction").mockRejectedValue(
+      new api.FetchTimeoutError("Timed out")
+    );
+
+    const fetchQueue = vi.fn().mockResolvedValue(undefined);
+    const mountedRef = { current: true };
+    const consecutiveFailuresRef = { current: 0 };
+
+    const { result } = renderHook(() =>
+      useDownloadQueueActions({
+        clientId: "client-a",
+        telemetry: EMPTY_DOWNLOAD_TELEMETRY,
+        setTelemetry: vi.fn(),
+        mountedRef,
+        consecutiveFailuresRef,
+        fetchQueue,
+      })
+    );
+
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.performAction("hash1", "recheck");
+    });
+
+    expect(ok).toBe(false);
+    expect(toast.error).toHaveBeenCalledWith("Timed out");
+    expect(result.current.actionPendingHashes.size).toBe(0);
   });
 });

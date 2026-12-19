@@ -110,4 +110,35 @@ describe("SendDestinationOverride", () => {
     fireEvent.click(screen.getByLabelText("Start all paused for this send"));
     expect(onBatchOverrideChange).toHaveBeenCalledWith({ paused: true });
   });
+
+  it("uses viewport-aware auto placement for BatchRoutingPreviewControl popover", () => {
+    const results = [makeResult("Movie 1", [2045])];
+    render(
+      <BatchRoutingPreviewControl
+        results={results}
+        activeClient={qbClient}
+        prefs={basePrefs}
+        routingRules={{ "2000": { category: "movies" } }}
+        batchOverride={undefined}
+        onBatchOverrideChange={vi.fn()}
+      />
+    );
+
+    const trigger = screen.getByRole("button", { name: /Movies/i });
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+      top: 40,
+      bottom: 72,
+      left: 100,
+      right: 260,
+      width: 160,
+      height: 32,
+      x: 100,
+      y: 40,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveAttribute("data-placement", "bottom");
+  });
 });

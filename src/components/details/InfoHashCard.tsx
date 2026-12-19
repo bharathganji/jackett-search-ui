@@ -29,7 +29,7 @@ export function InfoHashCard({
           {copied ? (
             <>
               <Check
-                className="h-3.5 w-3.5 mr-1 text-emerald-500"
+                className="h-3.5 w-3.5 mr-1 text-badge-success"
                 aria-hidden="true"
               />
               Copied

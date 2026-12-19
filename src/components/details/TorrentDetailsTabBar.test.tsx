@@ -1,8 +1,8 @@
-import { createRef } from "react";
-
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+
+import { Tabs } from "@/components/ui/tabs";
 
 import { TorrentDetailsTabBar } from "./TorrentDetailsTabBar";
 
@@ -10,18 +10,11 @@ describe("TorrentDetailsTabBar", () => {
   it("renders Overview and Files tabs with ARIA selection and file count", async () => {
     const user = userEvent.setup();
     const onSelectTab = vi.fn();
-    const onTabKeyDown = vi.fn();
 
     render(
-      <TorrentDetailsTabBar
-        activeTab="overview"
-        tabsPrefix="details"
-        filesCount={14}
-        overviewTabRef={createRef<HTMLButtonElement>()}
-        filesTabRef={createRef<HTMLButtonElement>()}
-        onSelectTab={onSelectTab}
-        onTabKeyDown={onTabKeyDown}
-      />
+      <Tabs value="overview" onValueChange={onSelectTab} idPrefix="details">
+        <TorrentDetailsTabBar activeTab="overview" filesCount={14} />
+      </Tabs>
     );
 
     const overviewTab = screen.getByRole("tab", { name: /Overview/i });
@@ -36,21 +29,16 @@ describe("TorrentDetailsTabBar", () => {
     await user.click(filesTab);
     expect(onSelectTab).toHaveBeenCalledWith("files");
 
+    overviewTab.focus();
     await user.keyboard("{ArrowRight}");
-    expect(onTabKeyDown).toHaveBeenCalled();
+    expect(onSelectTab).toHaveBeenCalledWith("files");
   });
 
   it("omits file count badge when filesCount is null or zero", () => {
     render(
-      <TorrentDetailsTabBar
-        activeTab="files"
-        tabsPrefix="details"
-        filesCount={0}
-        overviewTabRef={createRef<HTMLButtonElement>()}
-        filesTabRef={createRef<HTMLButtonElement>()}
-        onSelectTab={vi.fn()}
-        onTabKeyDown={vi.fn()}
-      />
+      <Tabs value="files" onValueChange={vi.fn()} idPrefix="details">
+        <TorrentDetailsTabBar activeTab="files" filesCount={0} />
+      </Tabs>
     );
 
     const filesTab = screen.getByRole("tab", { name: /Files/i });

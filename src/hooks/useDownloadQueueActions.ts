@@ -45,15 +45,27 @@ export function useDownloadQueueActions({
   );
   const altSpeedControllerRef = useRef<AbortController | null>(null);
   const altSpeedPendingRef = useRef(false);
+  const activeClientIdRef = useRef<string | null>(clientId);
+  activeClientIdRef.current = clientId;
+  const actionControllersRef = useRef<Set<AbortController>>(new Set());
 
   useEffect(() => {
+    const controllers = actionControllersRef.current;
     setActionPendingHashes((prev) => (prev.size === 0 ? prev : new Set()));
+    for (const controller of controllers) {
+      controller.abort();
+    }
+    controllers.clear();
     altSpeedControllerRef.current?.abort();
     altSpeedControllerRef.current = null;
     altSpeedPendingRef.current = false;
     setAltSpeedPending(false);
 
     return () => {
+      for (const controller of controllers) {
+        controller.abort();
+      }
+      controllers.clear();
       altSpeedControllerRef.current?.abort();
       altSpeedControllerRef.current = null;
       altSpeedPendingRef.current = false;
@@ -67,8 +79,11 @@ export function useDownloadQueueActions({
       deleteFiles: boolean = false
     ): Promise<boolean> => {
       const cleaned = hashes.map((h) => h.trim()).filter(Boolean);
-      if (!clientId || cleaned.length === 0) return false;
+      const requestClientId = clientId;
+      if (!requestClientId || cleaned.length === 0) return false;
       const keys = cleaned.map((h) => h.toLowerCase());
+      const controller = new AbortController();
+      actionControllersRef.current.add(controller);
 
       setActionPendingHashes((prev) => {
         const next = new Set(prev);
@@ -76,13 +91,23 @@ export function useDownloadQueueActions({
         return next;
       });
 
+      const isStale = () =>
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        activeClientIdRef.current !== requestClientId;
+
       try {
-        await performDownloadTorrentAction({
-          client_id: clientId,
-          hashes: cleaned,
-          action,
-          ...(action === "remove" ? { delete_files: deleteFiles } : {}),
-        });
+        await performDownloadTorrentAction(
+          {
+            client_id: requestClientId,
+            hashes: cleaned,
+            action,
+            ...(action === "remove" ? { delete_files: deleteFiles } : {}),
+          },
+          controller.signal
+        );
+
+        if (isStale()) return false;
 
         const suffix = cleaned.length > 1 ? ` (${cleaned.length})` : "";
         const verb =
@@ -100,12 +125,22 @@ export function useDownloadQueueActions({
         await fetchQueue({ force: true });
         return true;
       } catch (err) {
+        if (
+          isStale() ||
+          (isAbortError(err) && !(err instanceof FetchTimeoutError))
+        ) {
+          return false;
+        }
         const message =
           err instanceof Error ? err.message : `Failed to ${action} torrent`;
         toast.error(message);
         return false;
       } finally {
-        if (mountedRef.current) {
+        actionControllersRef.current.delete(controller);
+        if (
+          mountedRef.current &&
+          activeClientIdRef.current === requestClientId
+        ) {
           setActionPendingHashes((prev) => {
             const next = new Set(prev);
             for (const k of keys) next.delete(k);

@@ -14,6 +14,7 @@ import { PopoverDialog } from "@/components/ui/popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
 import { Select } from "@/components/ui/select";
 import { StatusIndicator } from "@/components/ui/status-indicator";
+import { Tabs, TabsList, TabsPanel, TabsTrigger } from "@/components/ui/tabs";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import type { DownloadClientInfo } from "@/lib/api";
 import {
@@ -201,42 +202,6 @@ export function DownloadClientPopover({
           </div>
         </div>
 
-        {canEditRoutingRules && (
-          <div
-            role="tablist"
-            aria-label="Download client settings sections"
-            className="grid grid-cols-2 gap-1 rounded-lg bg-secondary/40 p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeView === "defaults"}
-              onClick={() => setActiveView("defaults")}
-              className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
-                activeView === "defaults"
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Defaults
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeView === "routing"}
-              onClick={() => setActiveView("routing")}
-              className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
-                activeView === "routing"
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Routing Rules
-              {routingRuleCount > 0 ? ` (${routingRuleCount})` : ""}
-            </button>
-          </div>
-        )}
-
         {error && (
           <div
             role="alert"
@@ -264,154 +229,200 @@ export function DownloadClientPopover({
           </div>
         )}
 
-        {canEditRoutingRules && activeView === "routing" && onSetRoutingRule ? (
-          <DownloadRoutingRulesEditor
-            activeClient={activeClient}
-            routingRules={routingRules ?? {}}
-            onSetRoutingRule={onSetRoutingRule}
-            onClearAllRoutingRules={onClearAllRoutingRules}
-          />
-        ) : (
-          <>
-            {clients.length > 1 && (
-              <div className="space-y-1">
-                <label
-                  htmlFor={clientSelectId}
-                  className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  Target Client
-                </label>
-                <Select
-                  id={clientSelectId}
-                  size="default"
-                  value={selectedClientId}
-                  onChange={(e) => onSelectClient(e.target.value)}
-                  className="w-full"
-                >
-                  {clients.map((client) => (
-                    <option key={client.id} value={client.id}>
-                      {client.name} ({client.type})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            )}
-
-            {supportsCategories && (
-              <div className="space-y-1">
-                <label
-                  htmlFor={categorySelectId}
-                  className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  Category
-                </label>
-                {categories.length > 0 ? (
+        {(() => {
+          const defaultsContent = (
+            <div className="space-y-3.5">
+              {clients.length > 1 && (
+                <div className="space-y-1">
+                  <label
+                    htmlFor={clientSelectId}
+                    className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                  >
+                    Target Client
+                  </label>
                   <Select
-                    id={categorySelectId}
+                    id={clientSelectId}
                     size="default"
-                    value={category}
-                    onChange={(e) => onCategoryChange(e.target.value)}
+                    value={selectedClientId}
+                    onChange={(e) => onSelectClient(e.target.value)}
                     className="w-full"
                   >
-                    <option value="">
-                      {activeClient.default_category
-                        ? `Default (${activeClient.default_category})`
-                        : "Default (none)"}
-                    </option>
-                    {categories.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
+                    {clients.map((client) => (
+                      <option key={client.id} value={client.id}>
+                        {client.name} ({client.type})
                       </option>
                     ))}
                   </Select>
-                ) : (
-                  <>
-                    <Input
+                </div>
+              )}
+
+              {supportsCategories && (
+                <div className="space-y-1">
+                  <label
+                    htmlFor={categorySelectId}
+                    className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                  >
+                    Category
+                  </label>
+                  {categories.length > 0 ? (
+                    <Select
                       id={categorySelectId}
-                      size="sm"
-                      type="text"
-                      list={categoryListId}
+                      size="default"
                       value={category}
                       onChange={(e) => onCategoryChange(e.target.value)}
-                      placeholder={
-                        activeClient.default_category
+                      className="w-full"
+                    >
+                      <option value="">
+                        {activeClient.default_category
                           ? `Default (${activeClient.default_category})`
-                          : "Enter category..."
-                      }
-                    />
-                    <datalist id={categoryListId} />
-                  </>
-                )}
-                {resolvedCategoryPath && (
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    Save path:{" "}
-                    <span className="font-mono text-foreground/80">
-                      {resolvedCategoryPath}
-                    </span>
-                  </p>
-                )}
-              </div>
-            )}
+                          : "Default (none)"}
+                      </option>
+                      {categories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <>
+                      <Input
+                        id={categorySelectId}
+                        size="sm"
+                        type="text"
+                        list={categoryListId}
+                        value={category}
+                        onChange={(e) => onCategoryChange(e.target.value)}
+                        placeholder={
+                          activeClient.default_category
+                            ? `Default (${activeClient.default_category})`
+                            : "Enter category..."
+                        }
+                      />
+                      <datalist id={categoryListId} />
+                    </>
+                  )}
+                  {resolvedCategoryPath && (
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      Save path:{" "}
+                      <span className="font-mono text-foreground/80">
+                        {resolvedCategoryPath}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
 
-            {supportsTags && onTagsChange && (
-              <TagChipsInput
-                label={activeClient.type === "transmission" ? "Labels" : "Tags"}
-                tags={tags}
-                availableTags={activeClient.available_tags ?? []}
-                onChange={onTagsChange}
-                placeholder={
-                  activeClient.type === "transmission"
-                    ? "Add label..."
-                    : "Add tag..."
-                }
-              />
-            )}
-
-            {supportsSavePath && onSavePathChange && (
-              <div className="space-y-1">
-                <label
-                  htmlFor={savePathInputId}
-                  className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
-                >
-                  Save Path
-                </label>
-                <Input
-                  id={savePathInputId}
-                  size="sm"
-                  type="text"
-                  value={savePath}
-                  onChange={(e) => onSavePathChange(e.target.value)}
-                  placeholder={
-                    activeClient.default_save_path || "/downloads/complete"
+              {supportsTags && onTagsChange && (
+                <TagChipsInput
+                  label={
+                    activeClient.type === "transmission" ? "Labels" : "Tags"
                   }
-                  className="font-mono"
+                  tags={tags}
+                  availableTags={activeClient.available_tags ?? []}
+                  onChange={onTagsChange}
+                  placeholder={
+                    activeClient.type === "transmission"
+                      ? "Add label..."
+                      : "Add tag..."
+                  }
                 />
-              </div>
-            )}
+              )}
 
-            {supportsPaused && (
-              <label
-                htmlFor={pausedToggleId}
-                className="flex items-center justify-between gap-2 min-h-6 pt-1 cursor-pointer select-none"
-              >
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
-                  <PauseCircle
-                    className="h-4 w-4 text-muted-foreground"
-                    aria-hidden="true"
+              {supportsSavePath && onSavePathChange && (
+                <div className="space-y-1">
+                  <label
+                    htmlFor={savePathInputId}
+                    className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                  >
+                    Save Path
+                  </label>
+                  <Input
+                    id={savePathInputId}
+                    size="sm"
+                    type="text"
+                    value={savePath}
+                    onChange={(e) => onSavePathChange(e.target.value)}
+                    placeholder={
+                      activeClient.default_save_path || "/downloads/complete"
+                    }
+                    className="font-mono"
                   />
-                  Start paused
-                </span>
-                <input
-                  id={pausedToggleId}
-                  type="checkbox"
-                  checked={paused}
-                  onChange={(e) => onPausedChange(e.target.checked)}
-                  className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                </div>
+              )}
+
+              {supportsPaused && (
+                <label
+                  htmlFor={pausedToggleId}
+                  className="flex items-center justify-between gap-2 min-h-6 pt-1 cursor-pointer select-none"
+                >
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                    <PauseCircle
+                      className="h-4 w-4 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    Start paused
+                  </span>
+                  <input
+                    id={pausedToggleId}
+                    type="checkbox"
+                    checked={paused}
+                    onChange={(e) => onPausedChange(e.target.checked)}
+                    className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                  />
+                </label>
+              )}
+            </div>
+          );
+
+          if (!canEditRoutingRules || !onSetRoutingRule) {
+            return defaultsContent;
+          }
+
+          return (
+            <Tabs
+              value={activeView}
+              onValueChange={setActiveView}
+              className="space-y-3.5"
+            >
+              <TabsList
+                aria-label="Download client settings sections"
+                className="grid grid-cols-2 gap-1 rounded-lg bg-secondary/40 p-1"
+              >
+                <TabsTrigger
+                  value="defaults"
+                  className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
+                    activeView === "defaults"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Defaults
+                </TabsTrigger>
+                <TabsTrigger
+                  value="routing"
+                  className={`rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
+                    activeView === "routing"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Routing Rules
+                  {routingRuleCount > 0 ? ` (${routingRuleCount})` : ""}
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsPanel value="defaults">{defaultsContent}</TabsPanel>
+              <TabsPanel value="routing">
+                <DownloadRoutingRulesEditor
+                  activeClient={activeClient}
+                  routingRules={routingRules ?? {}}
+                  onSetRoutingRule={onSetRoutingRule}
+                  onClearAllRoutingRules={onClearAllRoutingRules}
                 />
-              </label>
-            )}
-          </>
-        )}
+              </TabsPanel>
+            </Tabs>
+          );
+        })()}
       </PopoverDialog>
     </div>
   );

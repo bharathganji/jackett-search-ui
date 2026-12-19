@@ -55,4 +55,28 @@ describe("TvReleaseFacetStrip", () => {
 
     expect(onFacetsChange).toHaveBeenCalledTimes(4);
   });
+
+  it("displays canonicalized lowercase release group counts for mixed-case group labels", () => {
+    const onFacetsChange = vi.fn();
+    render(
+      <TvReleaseFacetStrip
+        facets={DEFAULT_FACET_FILTERS}
+        onFacetsChange={onFacetsChange}
+        facetCounts={{
+          ...emptyCounts,
+          releaseGroups: { ntb: 7, flux: 3 },
+        }}
+        showTvFacets={true}
+        availableSeasons={[1]}
+        availableAudio={[]}
+        availableReleaseGroups={["NTb", "FLUX"]}
+        hasTrackerTypes={false}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "NTb (7)" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "FLUX (3)" })
+    ).toBeInTheDocument();
+  });
 });

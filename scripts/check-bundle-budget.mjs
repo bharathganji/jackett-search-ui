@@ -8,7 +8,6 @@
  * 3. None of the deferred secondary subsystems (search pipeline, download client/queue,
  *    quality rules studio, saved/hidden lists, backup/export) leak into index-*.js.
  */
-
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";

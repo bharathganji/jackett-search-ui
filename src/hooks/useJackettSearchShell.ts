@@ -2,10 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
 import { preloadResultsChunks } from "@/components/jackettLazyChunks";
-import type { DownloadsSubsystemSnapshot } from "@/components/lazy/DownloadsSubsystemController";
 import type { SearchPipelineHandle } from "@/components/lazy/SearchPipelineController";
-import type { StudioAndListsSnapshot } from "@/components/lazy/StudioAndListsController";
-import type { StudioTab } from "@/components/studio/QualityRulesStudioModal";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import { useIndexerProfiles } from "@/hooks/useIndexerProfiles";
 import { useIndexerReconciliation } from "@/hooks/useIndexerReconciliation";
@@ -26,17 +23,14 @@ import {
   type UrlSearchState,
   parseUrlSearchState,
 } from "@/hooks/useUrlSearchState";
-import type { JackettBackupPayload } from "@/lib/backupUtils";
 import {
   DEFAULT_INDEXER_SELECTION,
   sanitizeIndexerSelection,
 } from "@/lib/indexerSelectionSanitizer";
 import type { IndexerStatusSummary } from "@/lib/indexerStatusSummary";
-import { readInitialSavedTorrentsCount } from "@/lib/savedTorrentsCount";
 import { shouldFocusSearchOnKeyDown } from "@/lib/searchActionHelpers";
 import {
   type PendingSearchAction,
-  applyShellBackupImport,
   buildUrlStateFromSnapshot,
   bulkCopyMagnetsFallback,
   copySingleFallback,
@@ -82,30 +76,13 @@ export function useJackettSearchShell() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(hasInitialUrlSearch);
-  const [isDownloadsDrawerOpen, setIsDownloadsDrawerOpen] = useState(false);
-  const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
-  const [backupModalOpen, setBackupModalOpen] = useState(false);
-  const [pendingStudioTab, setPendingStudioTab] = useState<StudioTab | null>(
-    null
-  );
   const [searchPipelineMounted, setSearchPipelineMounted] =
     useState(hasInitialUrlSearch);
-  const [downloadsMounted, setDownloadsMounted] = useState(hasInitialUrlSearch);
   const [statusBarState, setStatusBarState] = useState<{
     summary: IndexerStatusSummary | null;
     browseLabel: string | undefined;
   }>({ summary: null, browseLabel: undefined });
-  const [downloadsSnapshot, setDownloadsSnapshot] =
-    useState<DownloadsSubsystemSnapshot | null>(null);
-  const [studioSnapshot, setStudioSnapshot] =
-    useState<StudioAndListsSnapshot | null>(null);
-  const [initialSavedCount] = useState<number>(() =>
-    readInitialSavedTorrentsCount()
-  );
 
-  const savedButtonRef = useRef<HTMLButtonElement | null>(null);
-  const downloadsButtonRef = useRef<HTMLButtonElement | null>(null);
-  const backupButtonRef = useRef<HTMLButtonElement | null>(null);
   const searchFormRef = useRef<SearchFormHandle | null>(null);
   const initialMountRanRef = useRef(false);
   const pipelineActionsRef = useRef<SearchPipelineHandle | null>(null);
@@ -207,18 +184,6 @@ export function useJackettSearchShell() {
   });
 
   useEffect(() => {
-    if (downloadsMounted) return;
-    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-      const id = window.requestIdleCallback(() => setDownloadsMounted(true), {
-        timeout: 1500,
-      });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = setTimeout(() => setDownloadsMounted(true), 1500);
-    return () => clearTimeout(timer);
-  }, [downloadsMounted]);
-
-  useEffect(() => {
     if (loading || hasInitialUrlSearch) preloadResultsChunks();
   }, [hasInitialUrlSearch, loading]);
 
@@ -239,13 +204,6 @@ export function useJackettSearchShell() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  useEffect(() => {
-    if (pendingStudioTab && studioSnapshot) {
-      studioSnapshot.studio.openStudio(pendingStudioTab);
-      setPendingStudioTab(null);
-    }
-  }, [pendingStudioTab, studioSnapshot]);
-
   const notifyInfo = useCallback(
     (msg: string) => {
       setInfo(msg);
@@ -262,7 +220,6 @@ export function useJackettSearchShell() {
     }
     preloadResultsChunks();
     setSearchPipelineMounted(true);
-    setDownloadsMounted(true);
     if (action.type !== "clear") setLoading(true);
     pendingActionsRef.current.push(action);
   }, []);
@@ -323,6 +280,18 @@ export function useJackettSearchShell() {
     else setSelectedCategories(categories);
   }, []);
 
+  const handleRetryFailedIndexers = useCallback((failedIds: string[]) => {
+    pipelineActionsRef.current?.handleRetryFailedIndexers(failedIds);
+  }, []);
+
+  const handleSelectQualityPreset = useCallback((preset: QualityPresetId) => {
+    if (pipelineActionsRef.current) {
+      pipelineActionsRef.current.handleQualityPresetChange(preset);
+    } else {
+      setQualityPresetState(preset);
+    }
+  }, []);
+
   const handleSaveRecentSearch = useCallback(
     (entry: RecentSearchEntry) => {
       const saved = savedSearchesState.saveSearch(
@@ -366,42 +335,10 @@ export function useJackettSearchShell() {
     []
   );
 
-  const handleImportBackup = useCallback(
-    (payload: JackettBackupPayload, mode: "merge" | "replace") => {
-      applyShellBackupImport(payload, mode, {
-        importProfiles: indexerProfilesState.importProfiles,
-        importSavedSearches: savedSearchesState.importSavedSearches,
-        importSavedTorrents:
-          studioSnapshot?.savedTorrentsState.importSavedTorrents,
-        importHiddenReleases:
-          studioSnapshot?.hiddenReleasesState.importHiddenReleases,
-        importCustomProfiles:
-          studioSnapshot?.studio.qualityProfilesState.importCustomProfiles,
-        importReleaseRules:
-          studioSnapshot?.studio.releaseRulesState.importReleaseRules,
-        importDownloadClientPrefs:
-          downloadsSnapshot?.downloadClientsState.importDownloadClientPrefs,
-        setQualityPreset:
-          pipelineActionsRef.current?.handleQualityPresetChange ??
-          setQualityPresetState,
-        notifyInfo,
-      });
-    },
-    [
-      downloadsSnapshot?.downloadClientsState.importDownloadClientPrefs,
-      indexerProfilesState.importProfiles,
-      notifyInfo,
-      savedSearchesState.importSavedSearches,
-      studioSnapshot?.hiddenReleasesState.importHiddenReleases,
-      studioSnapshot?.savedTorrentsState.importSavedTorrents,
-      studioSnapshot?.studio.qualityProfilesState.importCustomProfiles,
-      studioSnapshot?.studio.releaseRulesState.importReleaseRules,
-    ]
-  );
-
   return {
     ...stateSnapshot,
     initialUrlState,
+    hasInitialUrlSearch,
     results,
     setResults,
     loading,
@@ -412,26 +349,8 @@ export function useJackettSearchShell() {
     setInfo,
     hasSearched,
     setHasSearched,
-    isDownloadsDrawerOpen,
-    setIsDownloadsDrawerOpen,
-    savedDrawerOpen,
-    setSavedDrawerOpen,
-    backupModalOpen,
-    setBackupModalOpen,
-    pendingStudioTab,
-    setPendingStudioTab,
     searchPipelineMounted,
-    downloadsMounted,
-    setDownloadsMounted,
     statusBarState,
-    downloadsSnapshot,
-    setDownloadsSnapshot,
-    studioSnapshot,
-    setStudioSnapshot,
-    initialSavedCount,
-    savedButtonRef,
-    downloadsButtonRef,
-    backupButtonRef,
     searchFormRef,
     initialMountRanRef,
     pipelineActionsRef,
@@ -467,11 +386,12 @@ export function useJackettSearchShell() {
     handleReplayRecentSearch,
     handleCancelSearch,
     handleCategoriesChange,
+    handleRetryFailedIndexers,
+    handleSelectQualityPreset,
     handleSaveRecentSearch,
     buildCurrentUrlState,
     handleCopyFallback,
     handleBulkCopyFallback,
     handleExportTxtFallback,
-    handleImportBackup,
   };
 }

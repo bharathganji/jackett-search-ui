@@ -10,6 +10,7 @@ import {
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
   MAX_CUSTOM_QUALITY_PROFILES,
   type QualityProfile,
@@ -70,6 +71,9 @@ export function QualityProfilesTab({
   const textTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onUpdateProfileRef = useRef(onUpdateProfile);
   onUpdateProfileRef.current = onUpdateProfile;
+  const profileRowRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const duplicateButtonRef = useRef<HTMLButtonElement>(null);
+  const { scheduleListFocus } = useFocusRestoration();
 
   const selectedProfile = useMemo(
     () => allProfiles.find((p) => p.id === selectedId) ?? allProfiles[0]!,
@@ -184,7 +188,7 @@ export function QualityProfilesTab({
     }
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = (id: string, index: number) => {
     if (pendingPatchRef.current?.id === id) {
       clearTextTimer();
       pendingPatchRef.current = null;
@@ -195,6 +199,11 @@ export function QualityProfilesTab({
     onDeleteProfile(id);
     if (selectedId === id) setSelectedId("balanced_1080p");
     if (activeProfileId === id) onSelectActiveProfile("balanced_1080p");
+    scheduleListFocus(
+      () => Array.from(profileRowRefs.current.values()),
+      index,
+      () => duplicateButtonRef.current
+    );
   };
 
   const handleActivateProfile = (id: QualityPresetId) => {
@@ -226,6 +235,7 @@ export function QualityProfilesTab({
               Profiles ({customProfileCount}/{MAX_CUSTOM_QUALITY_PROFILES})
             </span>
             <Button
+              ref={duplicateButtonRef}
               type="button"
               variant="outline"
               size="sm"
@@ -239,13 +249,21 @@ export function QualityProfilesTab({
           </div>
 
           <ul className="space-y-1 max-h-72 overflow-y-auto pr-1">
-            {allProfiles.map((profile) => {
+            {allProfiles.map((profile, index) => {
               const isSelected = profile.id === selectedProfile.id;
               const isActive = profile.id === activeProfileId;
               return (
                 <li key={profile.id} className="flex items-center gap-1">
                   <button
+                    ref={(node) => {
+                      if (node) {
+                        profileRowRefs.current.set(profile.id, node);
+                      } else {
+                        profileRowRefs.current.delete(profile.id);
+                      }
+                    }}
                     type="button"
+                    aria-current={isSelected ? "true" : undefined}
                     onClick={() => handleSelectProfile(profile.id)}
                     className={`flex-1 min-w-0 text-left rounded-lg px-2.5 py-2 text-xs transition-colors border ${
                       isSelected
@@ -271,7 +289,7 @@ export function QualityProfilesTab({
                       variant="ghost"
                       size="minIcon"
                       aria-label={`Delete profile ${profile.label}`}
-                      onClick={() => handleDelete(profile.id)}
+                      onClick={() => handleDelete(profile.id, index)}
                       className="text-muted-foreground hover:text-destructive shrink-0"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

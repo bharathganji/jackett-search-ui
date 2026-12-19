@@ -259,7 +259,7 @@ export function SavedTorrentsDrawer({
         restoreFocusTo={restoreFocusTo}
         containerClassName="justify-end items-stretch p-0"
         backdropClassName="bg-black/40 backdrop-blur-[1px]"
-        panelClassName="flex flex-col w-full max-w-md h-full bg-background border-l border-border shadow-2xl animate-in slide-in-from-right duration-200"
+        panelClassName="flex flex-col w-full max-w-md h-full max-h-none bg-background border-l border-border shadow-2xl animate-in slide-in-from-right duration-200"
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border/60">
           <div className="flex items-center gap-2.5">

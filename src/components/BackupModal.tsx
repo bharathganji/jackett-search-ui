@@ -124,7 +124,7 @@ export function BackupModal({
       restoreFocusTo={restoreFocusTo}
       panelClassName="max-w-lg w-full rounded-2xl border border-border bg-background shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
     >
-      <div className="p-5 space-y-5">
+      <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5">
         <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-3">
           <div>
             <h2 id={titleId} className="text-base font-bold text-foreground">

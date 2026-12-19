@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { ShieldAlert, ShieldOff, X } from "lucide-react";
+import { ShieldAlert, ShieldOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RemovableChipList } from "@/components/ui/removable-chip-list";
 import { MAX_RELEASE_RULE_ENTRIES } from "@/hooks/useReleaseRules";
 
 interface ReleaseRulesTabProps {
@@ -29,6 +30,8 @@ export function ReleaseRulesTab({
 }: ReleaseRulesTabProps) {
   const [groupInput, setGroupInput] = useState("");
   const [keywordInput, setKeywordInput] = useState("");
+  const groupInputRef = useRef<HTMLInputElement>(null);
+  const keywordInputRef = useRef<HTMLInputElement>(null);
 
   const handleAddGroup = (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +54,10 @@ export function ReleaseRulesTab({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-secondary/20 px-3.5 py-2.5">
         <div className="flex items-center gap-2 text-xs text-foreground/90">
           {bypassRules ? (
-            <ShieldOff className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <ShieldOff
+              className="h-4 w-4 text-badge-warning"
+              aria-hidden="true"
+            />
           ) : (
             <ShieldAlert className="h-4 w-4 text-primary" aria-hidden="true" />
           )}
@@ -86,6 +92,7 @@ export function ReleaseRulesTab({
           </div>
           <form onSubmit={handleAddGroup} className="flex gap-1.5">
             <Input
+              ref={groupInputRef}
               size="sm"
               value={groupInput}
               onChange={(e) => setGroupInput(e.target.value)}
@@ -105,30 +112,18 @@ export function ReleaseRulesTab({
               Block
             </Button>
           </form>
-          {blockedGroups.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-2">
-              No globally blocked release groups yet.
-            </p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
-              {blockedGroups.map((grp) => (
-                <span
-                  key={grp}
-                  className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 text-destructive px-2.5 py-0.5 text-xs font-mono font-semibold"
-                >
-                  -{grp}
-                  <button
-                    type="button"
-                    aria-label={`Unblock release group ${grp}`}
-                    onClick={() => onRemoveBlockedGroup(grp)}
-                    className="hover:text-foreground rounded-full"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
+          <RemovableChipList
+            items={blockedGroups}
+            onRemove={(grp) => onRemoveBlockedGroup(grp)}
+            renderLabel={(grp) => `-${grp}`}
+            getRemoveAriaLabel={(grp) => `Unblock release group ${grp}`}
+            emptyText="No globally blocked release groups yet."
+            emptyClassName="text-xs text-muted-foreground py-2"
+            fallbackRef={groupInputRef}
+            listClassName="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto"
+            chipClassName="border border-destructive/30 bg-destructive/10 text-destructive px-2.5 py-0.5 text-xs font-mono font-semibold"
+            removeButtonClassName="hover:text-foreground rounded-full"
+          />
         </div>
 
         {/* Blocked Keywords */}
@@ -143,6 +138,7 @@ export function ReleaseRulesTab({
           </div>
           <form onSubmit={handleAddKeyword} className="flex gap-1.5">
             <Input
+              ref={keywordInputRef}
               size="sm"
               value={keywordInput}
               onChange={(e) => setKeywordInput(e.target.value)}
@@ -162,30 +158,17 @@ export function ReleaseRulesTab({
               Block
             </Button>
           </form>
-          {blockedKeywords.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-2">
-              No globally blocked keywords yet.
-            </p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
-              {blockedKeywords.map((kw) => (
-                <span
-                  key={kw}
-                  className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 text-destructive px-2.5 py-0.5 text-xs font-semibold"
-                >
-                  {kw}
-                  <button
-                    type="button"
-                    aria-label={`Unblock keyword ${kw}`}
-                    onClick={() => onRemoveBlockedKeyword(kw)}
-                    className="hover:text-foreground rounded-full"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
+          <RemovableChipList
+            items={blockedKeywords}
+            onRemove={(kw) => onRemoveBlockedKeyword(kw)}
+            getRemoveAriaLabel={(kw) => `Unblock keyword ${kw}`}
+            emptyText="No globally blocked keywords yet."
+            emptyClassName="text-xs text-muted-foreground py-2"
+            fallbackRef={keywordInputRef}
+            listClassName="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto"
+            chipClassName="border border-destructive/30 bg-destructive/10 text-destructive px-2.5 py-0.5 text-xs font-semibold"
+            removeButtonClassName="hover:text-foreground rounded-full"
+          />
         </div>
       </div>
     </div>

@@ -1,5 +1,4 @@
 import {
-  type KeyboardEvent,
   type RefObject,
   useCallback,
   useId,
@@ -20,6 +19,7 @@ import { Virtuoso } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import { Tabs, TabsPanel } from "@/components/ui/tabs";
 import { useDownloadQueueSelection } from "@/hooks/useDownloadQueueSelection";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
@@ -102,16 +102,7 @@ export function DownloadsQueueDrawer({
     resetAll,
   } = useDownloadQueueSelection({ open, clientName, torrents });
   const titleId = useId();
-  const tabsPrefix = useId();
-  const panelId = `${tabsPrefix}-panel`;
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const tabRefs = useRef<Record<QueueFilterTab, HTMLButtonElement | null>>({
-    all: null,
-    downloading: null,
-    seeding: null,
-    paused: null,
-    error: null,
-  });
   const removeBtnRefsByHash = useRef<Map<string, HTMLButtonElement>>(new Map());
   const visibleTorrentsRef = useRef<DownloadTorrentItem[]>([]);
   const { scheduleFocus, scheduleListFocus } = useFocusRestoration();
@@ -142,28 +133,6 @@ export function DownloadsQueueDrawer({
       counts.paused,
       counts.seeding,
     ]
-  );
-
-  const handleTabKeyDown = useCallback(
-    (e: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
-      let nextIndex: number | null = null;
-      if (e.key === "ArrowRight") {
-        nextIndex = (currentIndex + 1) % tabs.length;
-      } else if (e.key === "ArrowLeft") {
-        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
-      } else if (e.key === "Home") {
-        nextIndex = 0;
-      } else if (e.key === "End") {
-        nextIndex = tabs.length - 1;
-      }
-      if (nextIndex === null) return;
-      e.preventDefault();
-      const nextTab = tabs[nextIndex];
-      if (!nextTab) return;
-      setActiveTab(nextTab.id);
-      tabRefs.current[nextTab.id]?.focus();
-    },
-    [tabs]
   );
 
   const handleTogglePauseResume = useCallback(
@@ -305,8 +274,6 @@ export function DownloadsQueueDrawer({
     ]
   );
 
-  const activeTabId = `${tabsPrefix}-tab-${activeTab}`;
-
   return (
     <ModalDialog
       open={open}
@@ -316,7 +283,7 @@ export function DownloadsQueueDrawer({
       restoreFocusTo={restoreFocusTo}
       containerClassName="justify-end items-stretch p-0"
       backdropClassName="bg-black/40 backdrop-blur-[1px]"
-      panelClassName="flex flex-col w-full max-w-lg h-full bg-background border-l border-border shadow-2xl animate-in slide-in-from-right duration-200"
+      panelClassName="flex flex-col w-full max-w-lg h-full max-h-none bg-background border-l border-border shadow-2xl animate-in slide-in-from-right duration-200"
     >
       <div className="flex flex-col h-full">
         {/* Header */}
@@ -375,74 +342,72 @@ export function DownloadsQueueDrawer({
           onToggleAltSpeed={onToggleAltSpeed}
         />
 
-        {/* Filter Tabs & Search/Sort Controls */}
-        <DownloadQueueToolbar
-          tabs={tabs}
-          activeTab={activeTab}
-          tabsPrefix={tabsPrefix}
-          panelId={panelId}
-          tabRefs={tabRefs}
-          queueSearch={queueSearch}
-          sortKey={sortKey}
-          onSelectTab={setActiveTab}
-          onTabKeyDown={handleTabKeyDown}
-          onQueueSearchChange={setQueueSearch}
-          onSortKeyChange={setSortKey}
-        />
-
-        {/* Body */}
-        <div
-          id={panelId}
-          role="tabpanel"
-          aria-labelledby={activeTabId}
-          tabIndex={0}
-          className="flex-1 min-h-0 flex flex-col p-4 gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+        {/* Filter Tabs, Search/Sort Controls & Body */}
+        <Tabs
+          value={activeTab}
+          onValueChange={setActiveTab}
+          className="flex-1 min-h-0 flex flex-col"
         >
-          {error && (
-            <div
-              role="alert"
-              className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive flex items-start gap-2 shrink-0"
-            >
-              <AlertTriangle
-                className="h-4 w-4 shrink-0 mt-0.5"
-                aria-hidden="true"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">Download client unreachable</p>
-                <p className="opacity-90 mt-0.5">{error}</p>
-              </div>
-            </div>
-          )}
+          <DownloadQueueToolbar
+            tabs={tabs}
+            activeTab={activeTab}
+            queueSearch={queueSearch}
+            sortKey={sortKey}
+            onQueueSearchChange={setQueueSearch}
+            onSortKeyChange={setSortKey}
+          />
 
-          {loading && torrents.length === 0 ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2"
-            >
-              <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
-              <p className="text-xs">Loading active torrents...</p>
-            </div>
-          ) : visibleTorrents.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground gap-2">
-              <Activity className="h-6 w-6 opacity-50" aria-hidden="true" />
-              <p className="text-sm font-medium text-foreground">
-                No torrents in this view
-              </p>
-              <p className="text-xs max-w-xs">
-                Send a torrent from search results to track live progress here.
-              </p>
-            </div>
-          ) : (
-            <Virtuoso
-              className="flex-1 min-h-0"
-              data={visibleTorrents}
-              overscan={200}
-              computeItemKey={computeItemKey}
-              itemContent={renderQueueItem}
-            />
-          )}
-        </div>
+          <TabsPanel
+            value={activeTab}
+            className="flex-1 min-h-0 flex flex-col p-4 gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          >
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive flex items-start gap-2 shrink-0"
+              >
+                <AlertTriangle
+                  className="h-4 w-4 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">Download client unreachable</p>
+                  <p className="opacity-90 mt-0.5">{error}</p>
+                </div>
+              </div>
+            )}
+
+            {loading && torrents.length === 0 ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2"
+              >
+                <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+                <p className="text-xs">Loading active torrents...</p>
+              </div>
+            ) : visibleTorrents.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground gap-2">
+                <Activity className="h-6 w-6 opacity-50" aria-hidden="true" />
+                <p className="text-sm font-medium text-foreground">
+                  No torrents in this view
+                </p>
+                <p className="text-xs max-w-xs">
+                  Send a torrent from search results to track live progress
+                  here.
+                </p>
+              </div>
+            ) : (
+              <Virtuoso
+                className="flex-1 min-h-0"
+                data={visibleTorrents}
+                overscan={200}
+                computeItemKey={computeItemKey}
+                itemContent={renderQueueItem}
+              />
+            )}
+          </TabsPanel>
+        </Tabs>
 
         {/* Sticky Bulk Actions Bar */}
         {activeSelectedHashes.length > 0 && (

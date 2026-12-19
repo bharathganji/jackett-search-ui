@@ -218,10 +218,23 @@ describe("DownloadClientPopover", () => {
     expect(trigger).toHaveTextContent(/Connected/i);
 
     await user.click(trigger);
+    const defaultsTab = screen.getByRole("tab", { name: /Defaults/i });
     const routingTab = screen.getByRole("tab", { name: /Routing Rules/i });
-    await user.click(routingTab);
+    const defaultsPanel = screen.getByRole("tabpanel");
+    expect(defaultsTab).toHaveAttribute("tabindex", "0");
+    expect(routingTab).toHaveAttribute("tabindex", "-1");
+    expect(defaultsTab.getAttribute("aria-controls")).toBe(defaultsPanel.id);
+    expect(defaultsPanel.getAttribute("aria-labelledby")).toBe(defaultsTab.id);
+
+    defaultsTab.focus();
+    await user.keyboard("{ArrowRight}");
     expect(routingTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(routingTab);
     expect(screen.getByText("Movies")).toBeInTheDocument();
     expect(screen.getByText("2000")).toBeInTheDocument();
+
+    await user.keyboard("{ArrowLeft}");
+    expect(defaultsTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(defaultsTab);
   });
 });

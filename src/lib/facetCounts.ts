@@ -8,11 +8,15 @@ import type {
 } from "@/types/search";
 
 import {
-  BYTES_PER_GB,
+  type CachedFacetMetadata,
   type FacetMatchContext,
+  RELEASE_FACET_DIMENSIONS,
+  type ReleaseFacetDimensionId,
   getResultFacetMetadata,
   isResultInClient,
+  matchesHardReleaseConstraints,
   matchesPublishAge,
+  prepareFacetFilters,
 } from "./facetMatching";
 import {
   getResultMirrors,
@@ -51,18 +55,6 @@ export const TRACKER_TYPE_FACET_OPTIONS: readonly TrackerTypeFilter[] = [
 export const TV_MODE_FACET_OPTIONS: readonly TvPackMode[] = ["pack", "episode"];
 export const TV_PACK_MODE_OPTIONS = TV_MODE_FACET_OPTIONS;
 
-const DIM_SIZE_PRESET = 0;
-const DIM_QUALITIES = 1;
-const DIM_CODECS = 2;
-const DIM_SOURCES = 3;
-const DIM_HDR = 4;
-const DIM_SEASONS = 5;
-const DIM_TV_MODE = 6;
-const DIM_AUDIO = 7;
-const DIM_RELEASE_GROUPS = 8;
-const DIM_PUBLISH_AGE = 9;
-const DIM_HIDE_IN_CLIENT = 10;
-
 export interface FacetMatchCounts {
   hideDead: number;
   hideInClient: number;
@@ -81,11 +73,76 @@ export interface FacetMatchCounts {
   trackerType: Record<TrackerTypeFilter, number>;
 }
 
+function incrementReleaseDimension(
+  dimId: ReleaseFacetDimensionId,
+  counts: FacetMatchCounts,
+  meta: CachedFacetMetadata,
+  nowMs: number,
+  inClient: boolean
+): void {
+  switch (dimId) {
+    case "sizePreset":
+      counts.sizePreset[meta.sizePreset]++;
+      break;
+    case "qualities":
+      for (const q of QUALITY_FACET_OPTIONS) {
+        if (meta.qualities.has(q)) counts.qualities[q]!++;
+      }
+      break;
+    case "codecs":
+      for (const c of CODEC_FACET_OPTIONS) {
+        if (meta.codecs.has(c)) counts.codecs[c]!++;
+      }
+      break;
+    case "sources":
+      if (meta.source && counts.sources[meta.source] !== undefined) {
+        counts.sources[meta.source]!++;
+      }
+      break;
+    case "hdr":
+      for (const h of HDR_FACET_OPTIONS) {
+        if (meta.hdr.includes(h)) counts.hdr[h]!++;
+      }
+      break;
+    case "seasons":
+      if (meta.seasonNumber !== null) {
+        counts.seasons[meta.seasonNumber] =
+          (counts.seasons[meta.seasonNumber] ?? 0) + 1;
+      }
+      break;
+    case "tvMode":
+      if (meta.isSeasonPack) counts.tvMode.pack++;
+      if (meta.isEpisode) counts.tvMode.episode++;
+      break;
+    case "audio":
+      if (meta.audio && counts.audio[meta.audio] !== undefined) {
+        counts.audio[meta.audio]!++;
+      }
+      break;
+    case "releaseGroups":
+      if (meta.releaseGroupLower) {
+        counts.releaseGroups[meta.releaseGroupLower] =
+          (counts.releaseGroups[meta.releaseGroupLower] ?? 0) + 1;
+      }
+      break;
+    case "publishAge":
+      for (const preset of PUBLISH_AGE_FACET_OPTIONS) {
+        if (matchesPublishAge(meta.publishTimestamp, preset, nowMs)) {
+          counts.publishAge[preset]++;
+        }
+      }
+      break;
+    case "hideInClient":
+      if (!inClient) counts.hideInClient++;
+      break;
+  }
+}
+
 /**
  * Single-pass cross-filtered live facet counter over `baseForFacets`.
- * Evaluates release-level and mirror-level facets separately so multi-mirror
- * groups match conjunctive mirror filters (indexer, freeleech, hideDead,
- * minSeeders, trackerType) accurately across all mirrors of a group.
+ * Shares the release-level dimension registry from `facetMatching.ts` so
+ * filtering and live counts stay in lockstep, and evaluates mirror-level
+ * facets conjunctively across all mirrors of a group.
  */
 export function computeFacetCounts(
   baseForFacets: JackettSearchResult[],
@@ -94,15 +151,8 @@ export function computeFacetCounts(
   nowMs: number = Date.now(),
   context?: FacetMatchContext
 ): FacetMatchCounts {
-  let hideDead = 0;
-  let hideInClient = 0;
   const minSeeders: Record<number, number> = {};
   for (const preset of MIN_SEEDER_FACET_OPTIONS) minSeeders[preset] = 0;
-  const sizePreset: Record<SizePreset, number> = {
-    lt2: 0,
-    "2to10": 0,
-    gt10: 0,
-  };
   const qualities: Record<string, number> = {};
   for (const q of QUALITY_FACET_OPTIONS) qualities[q] = 0;
   const codecs: Record<string, number> = {};
@@ -111,50 +161,37 @@ export function computeFacetCounts(
   for (const s of SOURCE_FACET_OPTIONS) sources[s] = 0;
   const hdr: Record<string, number> = {};
   for (const h of HDR_FACET_OPTIONS) hdr[h] = 0;
-  let freeleech = 0;
-  const seasons: Record<number, number> = {};
-  const tvMode: Record<TvPackMode, number> = { pack: 0, episode: 0 };
   const audio: Record<string, number> = {};
   for (const a of AUDIO_FACET_OPTIONS) audio[a] = 0;
-  const releaseGroups: Record<string, number> = {};
-  const publishAge: Record<PublishAgePreset, number> = {
-    "24h": 0,
-    "7d": 0,
-    "30d": 0,
-    "1y": 0,
-  };
-  const trackerType: Record<TrackerTypeFilter, number> = {
-    public: 0,
-    private: 0,
+
+  const counts: FacetMatchCounts = {
+    hideDead: 0,
+    hideInClient: 0,
+    minSeeders,
+    sizePreset: { lt2: 0, "2to10": 0, gt10: 0 },
+    qualities,
+    codecs,
+    sources,
+    hdr,
+    freeleech: 0,
+    seasons: {},
+    tvMode: { pack: 0, episode: 0 },
+    audio,
+    releaseGroups: {},
+    publishAge: { "24h": 0, "7d": 0, "30d": 0, "1y": 0 },
+    trackerType: { public: 0, private: 0 },
   };
 
+  const prepared = prepareFacetFilters(facets, context);
+  const activeReleaseDims = RELEASE_FACET_DIMENSIONS.filter((dim) =>
+    dim.isActive(prepared)
+  );
   const indexerSet =
     selectedIndexerFilters.length > 0 ? new Set(selectedIndexerFilters) : null;
   const checkHideDead = facets.hideDead;
-  const checkHideInClient = Boolean(facets.hideInClient);
   const minSeedersFilter = facets.minSeeders;
   const sizePresetFilter = facets.sizePreset;
-  const minBytesFilter =
-    facets.minGB !== null && facets.minGB !== undefined
-      ? facets.minGB * BYTES_PER_GB
-      : null;
-  const maxBytesFilter =
-    facets.maxGB !== null && facets.maxGB !== undefined
-      ? facets.maxGB * BYTES_PER_GB
-      : null;
-  const qualityFilters = facets.qualities;
-  const codecFilters = facets.codecs;
-  const sourceFilters = facets.sources ?? [];
-  const hdrFilters = facets.hdr ?? [];
-  const yearFilter = facets.year;
   const freeleechFilter = facets.freeleechOnly;
-  const seasonFilters = facets.seasons ?? [];
-  const tvModeFilter = facets.tvMode ?? null;
-  const audioFilters = facets.audio ?? [];
-  const groupFiltersLower = (facets.releaseGroups ?? []).map((g) =>
-    g.trim().toLowerCase()
-  );
-  const publishAgeFilter = facets.publishAge ?? null;
   const trackerTypeFilter = facets.trackerType ?? null;
   const hasMirrorFacetFilter =
     freeleechFilter ||
@@ -183,91 +220,24 @@ export function computeFacetCounts(
       : item;
     const meta = getResultFacetMetadata(promotedForActive ?? item);
 
-    // Hard release-level constraints (not cross-filtered into chip counts)
-    if (yearFilter !== null && meta.year !== yearFilter) continue;
-    if (minBytesFilter !== null && meta.bytes < minBytesFilter) continue;
-    if (maxBytesFilter !== null && meta.bytes > maxBytesFilter) continue;
+    if (!matchesHardReleaseConstraints(meta, prepared)) continue;
 
     const inClient = isResultInClient(item, context);
 
     let relFailCount = 0;
-    let relSoleFailDim = -1;
-    const recordRelFail = (dim: number) => {
-      relFailCount++;
-      relSoleFailDim = dim;
-    };
+    let relSoleFailDim: ReleaseFacetDimensionId | null = null;
 
-    if (sizePresetFilter !== null && meta.sizePreset !== sizePresetFilter) {
-      recordRelFail(DIM_SIZE_PRESET);
-    }
-    if (
-      relFailCount < 2 &&
-      qualityFilters.length > 0 &&
-      !qualityFilters.some((q) => meta.qualities.has(q))
-    ) {
-      recordRelFail(DIM_QUALITIES);
-    }
-    if (
-      relFailCount < 2 &&
-      codecFilters.length > 0 &&
-      !codecFilters.some((c) => meta.codecs.has(c))
-    ) {
-      recordRelFail(DIM_CODECS);
-    }
-    if (
-      relFailCount < 2 &&
-      sourceFilters.length > 0 &&
-      (!meta.source || !sourceFilters.includes(meta.source))
-    ) {
-      recordRelFail(DIM_SOURCES);
-    }
-    if (
-      relFailCount < 2 &&
-      hdrFilters.length > 0 &&
-      !hdrFilters.some((h) => meta.hdr.includes(h))
-    ) {
-      recordRelFail(DIM_HDR);
-    }
-    if (
-      relFailCount < 2 &&
-      seasonFilters.length > 0 &&
-      (meta.seasonNumber === null || !seasonFilters.includes(meta.seasonNumber))
-    ) {
-      recordRelFail(DIM_SEASONS);
-    }
-    if (relFailCount < 2 && tvModeFilter !== null) {
-      const ok = tvModeFilter === "pack" ? meta.isSeasonPack : meta.isEpisode;
-      if (!ok) recordRelFail(DIM_TV_MODE);
-    }
-    if (
-      relFailCount < 2 &&
-      audioFilters.length > 0 &&
-      (!meta.audio || !audioFilters.includes(meta.audio))
-    ) {
-      recordRelFail(DIM_AUDIO);
-    }
-    if (
-      relFailCount < 2 &&
-      groupFiltersLower.length > 0 &&
-      (!meta.releaseGroupLower ||
-        !groupFiltersLower.includes(meta.releaseGroupLower))
-    ) {
-      recordRelFail(DIM_RELEASE_GROUPS);
-    }
-    if (
-      relFailCount < 2 &&
-      publishAgeFilter !== null &&
-      !matchesPublishAge(meta.publishTimestamp, publishAgeFilter, nowMs)
-    ) {
-      recordRelFail(DIM_PUBLISH_AGE);
-    }
-    if (relFailCount < 2 && checkHideInClient && inClient) {
-      recordRelFail(DIM_HIDE_IN_CLIENT);
+    for (let d = 0; d < activeReleaseDims.length; d++) {
+      const dim = activeReleaseDims[d]!;
+      if (!dim.matches(meta, prepared, nowMs, inClient)) {
+        relFailCount++;
+        relSoleFailDim = dim.id;
+        if (relFailCount >= 2) break;
+      }
     }
 
     if (relFailCount >= 2) continue;
 
-    // Single pass over mirrors of this release to evaluate mirror-level criteria conjunctively
     const mirrors = getResultMirrors(item);
     let hasFullMirrorMatch = false;
     let canHideDead = false;
@@ -302,8 +272,8 @@ export function computeFacetCounts(
         const mirrorSizeOk =
           (sizePresetFilter === null ||
             mMeta.sizePreset === sizePresetFilter) &&
-          (minBytesFilter === null || mMeta.bytes >= minBytesFilter) &&
-          (maxBytesFilter === null || mMeta.bytes <= maxBytesFilter);
+          (prepared.minBytes === null || mMeta.bytes >= prepared.minBytes) &&
+          (prepared.maxBytes === null || mMeta.bytes <= prepared.maxBytes);
         if (mirrorSizeOk) {
           if (mAlive && !failFl && !failMinS && !failTT) {
             canHideDead = true;
@@ -328,122 +298,35 @@ export function computeFacetCounts(
     }
 
     if (relFailCount === 0) {
-      if (canHideDead) hideDead++;
+      if (canHideDead) counts.hideDead++;
       if (maxSeedersForMinSeeders >= 0) {
         for (const preset of MIN_SEEDER_FACET_OPTIONS) {
-          if (maxSeedersForMinSeeders >= preset) minSeeders[preset]!++;
+          if (maxSeedersForMinSeeders >= preset) counts.minSeeders[preset]!++;
         }
       }
-      if (canFreeleech) freeleech++;
-      if (canPublic) trackerType.public++;
-      if (canPrivate) trackerType.private++;
+      if (canFreeleech) counts.freeleech++;
+      if (canPublic) counts.trackerType.public++;
+      if (canPrivate) counts.trackerType.private++;
 
       if (!hasFullMirrorMatch) continue;
 
-      sizePreset[meta.sizePreset]++;
-      for (const q of QUALITY_FACET_OPTIONS) {
-        if (meta.qualities.has(q)) qualities[q]!++;
+      for (let d = 0; d < RELEASE_FACET_DIMENSIONS.length; d++) {
+        incrementReleaseDimension(
+          RELEASE_FACET_DIMENSIONS[d]!.id,
+          counts,
+          meta,
+          nowMs,
+          inClient
+        );
       }
-      for (const c of CODEC_FACET_OPTIONS) {
-        if (meta.codecs.has(c)) codecs[c]!++;
-      }
-      if (meta.source && sources[meta.source] !== undefined) {
-        sources[meta.source]!++;
-      }
-      for (const h of HDR_FACET_OPTIONS) {
-        if (meta.hdr.includes(h)) hdr[h]!++;
-      }
-      if (meta.seasonNumber !== null) {
-        seasons[meta.seasonNumber] = (seasons[meta.seasonNumber] ?? 0) + 1;
-      }
-      if (meta.isSeasonPack) tvMode.pack++;
-      if (meta.isEpisode) tvMode.episode++;
-      if (meta.audio && audio[meta.audio] !== undefined) {
-        audio[meta.audio]!++;
-      }
-      if (meta.releaseGroup) {
-        releaseGroups[meta.releaseGroup] =
-          (releaseGroups[meta.releaseGroup] ?? 0) + 1;
-      }
-      for (const preset of PUBLISH_AGE_FACET_OPTIONS) {
-        if (matchesPublishAge(meta.publishTimestamp, preset, nowMs)) {
-          publishAge[preset]++;
-        }
-      }
-      if (!inClient) hideInClient++;
-    } else if (hasFullMirrorMatch) {
-      switch (relSoleFailDim) {
-        case DIM_SIZE_PRESET:
-          sizePreset[meta.sizePreset]++;
-          break;
-        case DIM_QUALITIES:
-          for (const q of QUALITY_FACET_OPTIONS) {
-            if (meta.qualities.has(q)) qualities[q]!++;
-          }
-          break;
-        case DIM_CODECS:
-          for (const c of CODEC_FACET_OPTIONS) {
-            if (meta.codecs.has(c)) codecs[c]!++;
-          }
-          break;
-        case DIM_SOURCES:
-          if (meta.source && sources[meta.source] !== undefined) {
-            sources[meta.source]!++;
-          }
-          break;
-        case DIM_HDR:
-          for (const h of HDR_FACET_OPTIONS) {
-            if (meta.hdr.includes(h)) hdr[h]!++;
-          }
-          break;
-        case DIM_SEASONS:
-          if (meta.seasonNumber !== null) {
-            seasons[meta.seasonNumber] = (seasons[meta.seasonNumber] ?? 0) + 1;
-          }
-          break;
-        case DIM_TV_MODE:
-          if (meta.isSeasonPack) tvMode.pack++;
-          if (meta.isEpisode) tvMode.episode++;
-          break;
-        case DIM_AUDIO:
-          if (meta.audio && audio[meta.audio] !== undefined) {
-            audio[meta.audio]!++;
-          }
-          break;
-        case DIM_RELEASE_GROUPS:
-          if (meta.releaseGroup) {
-            releaseGroups[meta.releaseGroup] =
-              (releaseGroups[meta.releaseGroup] ?? 0) + 1;
-          }
-          break;
-        case DIM_PUBLISH_AGE:
-          for (const preset of PUBLISH_AGE_FACET_OPTIONS) {
-            if (matchesPublishAge(meta.publishTimestamp, preset, nowMs)) {
-              publishAge[preset]++;
-            }
-          }
-          break;
-        default:
-          break;
-      }
+    } else if (
+      hasFullMirrorMatch &&
+      relSoleFailDim &&
+      relSoleFailDim !== "hideInClient"
+    ) {
+      incrementReleaseDimension(relSoleFailDim, counts, meta, nowMs, inClient);
     }
   }
 
-  return {
-    hideDead,
-    hideInClient,
-    minSeeders,
-    sizePreset,
-    qualities,
-    codecs,
-    sources,
-    hdr,
-    freeleech,
-    seasons,
-    tvMode,
-    audio,
-    releaseGroups,
-    publishAge,
-    trackerType,
-  };
+  return counts;
 }

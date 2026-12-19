@@ -179,6 +179,155 @@ export function getResultFacetMetadata(
   return metadata;
 }
 
+export interface PreparedFacetFilters {
+  facets: StructuredFacetFilters;
+  minBytes: number | null;
+  maxBytes: number | null;
+  releaseGroupsLower: ReadonlySet<string> | null;
+}
+
+export function prepareFacetFilters(
+  facets: StructuredFacetFilters,
+  context?: FacetMatchContext
+): PreparedFacetFilters {
+  let releaseGroupsLower: ReadonlySet<string> | null = null;
+  if (facets.releaseGroups && facets.releaseGroups.length > 0) {
+    if (context?.releaseGroupsLower) {
+      releaseGroupsLower = context.releaseGroupsLower;
+    } else {
+      const set = new Set<string>();
+      for (const g of facets.releaseGroups) {
+        const normalized = g.trim().toLowerCase();
+        if (normalized) set.add(normalized);
+      }
+      releaseGroupsLower = set.size > 0 ? set : null;
+    }
+  }
+
+  return {
+    facets,
+    minBytes:
+      facets.minGB !== null && facets.minGB !== undefined
+        ? facets.minGB * BYTES_PER_GB
+        : null,
+    maxBytes:
+      facets.maxGB !== null && facets.maxGB !== undefined
+        ? facets.maxGB * BYTES_PER_GB
+        : null,
+    releaseGroupsLower,
+  };
+}
+
+export function matchesHardReleaseConstraints(
+  meta: CachedFacetMetadata,
+  prepared: PreparedFacetFilters
+): boolean {
+  if (prepared.facets.year !== null && meta.year !== prepared.facets.year) {
+    return false;
+  }
+  if (prepared.minBytes !== null && meta.bytes < prepared.minBytes) {
+    return false;
+  }
+  if (prepared.maxBytes !== null && meta.bytes > prepared.maxBytes) {
+    return false;
+  }
+  return true;
+}
+
+export type ReleaseFacetDimensionId =
+  | "sizePreset"
+  | "qualities"
+  | "codecs"
+  | "sources"
+  | "hdr"
+  | "seasons"
+  | "tvMode"
+  | "audio"
+  | "releaseGroups"
+  | "publishAge"
+  | "hideInClient";
+
+export interface ReleaseFacetDimension {
+  id: ReleaseFacetDimensionId;
+  isActive: (prepared: PreparedFacetFilters) => boolean;
+  matches: (
+    meta: CachedFacetMetadata,
+    prepared: PreparedFacetFilters,
+    nowMs: number,
+    inClient: boolean
+  ) => boolean;
+}
+
+export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
+  {
+    id: "sizePreset",
+    isActive: (p) => p.facets.sizePreset !== null,
+    matches: (meta, p) => meta.sizePreset === p.facets.sizePreset,
+  },
+  {
+    id: "qualities",
+    isActive: (p) => p.facets.qualities.length > 0,
+    matches: (meta, p) => p.facets.qualities.some((q) => meta.qualities.has(q)),
+  },
+  {
+    id: "codecs",
+    isActive: (p) => p.facets.codecs.length > 0,
+    matches: (meta, p) => p.facets.codecs.some((c) => meta.codecs.has(c)),
+  },
+  {
+    id: "sources",
+    isActive: (p) => Boolean(p.facets.sources && p.facets.sources.length > 0),
+    matches: (meta, p) =>
+      Boolean(meta.source && p.facets.sources?.includes(meta.source)),
+  },
+  {
+    id: "hdr",
+    isActive: (p) => Boolean(p.facets.hdr && p.facets.hdr.length > 0),
+    matches: (meta, p) =>
+      Boolean(p.facets.hdr?.some((h) => meta.hdr.includes(h))),
+  },
+  {
+    id: "seasons",
+    isActive: (p) => Boolean(p.facets.seasons && p.facets.seasons.length > 0),
+    matches: (meta, p) =>
+      meta.seasonNumber !== null &&
+      Boolean(p.facets.seasons?.includes(meta.seasonNumber)),
+  },
+  {
+    id: "tvMode",
+    isActive: (p) => Boolean(p.facets.tvMode),
+    matches: (meta, p) =>
+      p.facets.tvMode === "pack" ? meta.isSeasonPack : meta.isEpisode,
+  },
+  {
+    id: "audio",
+    isActive: (p) => Boolean(p.facets.audio && p.facets.audio.length > 0),
+    matches: (meta, p) =>
+      Boolean(meta.audio && p.facets.audio?.includes(meta.audio)),
+  },
+  {
+    id: "releaseGroups",
+    isActive: (p) => p.releaseGroupsLower !== null,
+    matches: (meta, p) =>
+      Boolean(
+        meta.releaseGroupLower &&
+        p.releaseGroupsLower?.has(meta.releaseGroupLower)
+      ),
+  },
+  {
+    id: "publishAge",
+    isActive: (p) =>
+      p.facets.publishAge !== null && p.facets.publishAge !== undefined,
+    matches: (meta, p, nowMs) =>
+      matchesPublishAge(meta.publishTimestamp, p.facets.publishAge!, nowMs),
+  },
+  {
+    id: "hideInClient",
+    isActive: (p) => Boolean(p.facets.hideInClient),
+    matches: (_meta, _p, _nowMs, inClient) => !inClient,
+  },
+];
+
 /**
  * Evaluates structured facet filters against a single result.
  */
@@ -198,126 +347,7 @@ export function matchesStructuredFacets(
     return false;
   }
 
-  if (facets.sizePreset !== null && meta.sizePreset !== facets.sizePreset) {
-    return false;
-  }
-
-  if (
-    facets.minGB !== null &&
-    facets.minGB !== undefined &&
-    meta.bytes < facets.minGB * BYTES_PER_GB
-  ) {
-    return false;
-  }
-
-  if (
-    facets.maxGB !== null &&
-    facets.maxGB !== undefined &&
-    meta.bytes > facets.maxGB * BYTES_PER_GB
-  ) {
-    return false;
-  }
-
-  if (facets.hideInClient && isResultInClient(result, context)) {
-    return false;
-  }
-
-  if (facets.qualities.length > 0) {
-    let matchesAnyQuality = false;
-    for (let i = 0; i < facets.qualities.length; i++) {
-      if (meta.qualities.has(facets.qualities[i]!)) {
-        matchesAnyQuality = true;
-        break;
-      }
-    }
-    if (!matchesAnyQuality) {
-      return false;
-    }
-  }
-
-  if (facets.codecs.length > 0) {
-    let matchesAnyCodec = false;
-    for (let i = 0; i < facets.codecs.length; i++) {
-      if (meta.codecs.has(facets.codecs[i]!)) {
-        matchesAnyCodec = true;
-        break;
-      }
-    }
-    if (!matchesAnyCodec) {
-      return false;
-    }
-  }
-
-  if (facets.sources && facets.sources.length > 0) {
-    if (!meta.source || !facets.sources.includes(meta.source)) {
-      return false;
-    }
-  }
-
-  if (facets.hdr && facets.hdr.length > 0) {
-    let matchesAnyHdr = false;
-    for (let i = 0; i < facets.hdr.length; i++) {
-      if (meta.hdr.includes(facets.hdr[i]!)) {
-        matchesAnyHdr = true;
-        break;
-      }
-    }
-    if (!matchesAnyHdr) {
-      return false;
-    }
-  }
-
-  if (facets.year !== null && meta.year !== facets.year) {
-    return false;
-  }
-
   if (facets.freeleechOnly && !meta.hasFreeleech) {
-    return false;
-  }
-
-  if (facets.seasons && facets.seasons.length > 0) {
-    if (
-      meta.seasonNumber === null ||
-      !facets.seasons.includes(meta.seasonNumber)
-    ) {
-      return false;
-    }
-  }
-
-  if (facets.tvMode === "pack" && !meta.isSeasonPack) {
-    return false;
-  }
-  if (facets.tvMode === "episode" && !meta.isEpisode) {
-    return false;
-  }
-
-  if (facets.audio && facets.audio.length > 0) {
-    if (!meta.audio || !facets.audio.includes(meta.audio)) {
-      return false;
-    }
-  }
-
-  if (facets.releaseGroups && facets.releaseGroups.length > 0) {
-    if (!meta.releaseGroupLower) {
-      return false;
-    }
-    if (context?.releaseGroupsLower) {
-      if (!context.releaseGroupsLower.has(meta.releaseGroupLower)) {
-        return false;
-      }
-    } else {
-      const allowed = facets.releaseGroups.map((g) => g.trim().toLowerCase());
-      if (!allowed.includes(meta.releaseGroupLower)) {
-        return false;
-      }
-    }
-  }
-
-  if (
-    facets.publishAge !== null &&
-    facets.publishAge !== undefined &&
-    !matchesPublishAge(meta.publishTimestamp, facets.publishAge, nowMs)
-  ) {
     return false;
   }
 
@@ -327,6 +357,25 @@ export function matchesStructuredFacets(
     meta.trackerType !== facets.trackerType
   ) {
     return false;
+  }
+
+  const prepared = prepareFacetFilters(facets, context);
+  if (!matchesHardReleaseConstraints(meta, prepared)) {
+    return false;
+  }
+
+  const inClient = facets.hideInClient
+    ? isResultInClient(result, context)
+    : false;
+
+  for (let i = 0; i < RELEASE_FACET_DIMENSIONS.length; i++) {
+    const dim = RELEASE_FACET_DIMENSIONS[i]!;
+    if (
+      dim.isActive(prepared) &&
+      !dim.matches(meta, prepared, nowMs, inClient)
+    ) {
+      return false;
+    }
   }
 
   return true;

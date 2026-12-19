@@ -1,53 +1,72 @@
-import {
-  type MouseEvent,
-  type RefObject,
-  Suspense,
-  lazy,
-  memo,
-  useEffect,
-  useRef,
-} from "react";
+import { type MouseEvent, type RefObject, memo } from "react";
 
-import {
-  Activity,
-  AlertCircle,
-  Bookmark,
-  DatabaseBackup,
-  Home,
-  RefreshCw,
-  Star,
-} from "lucide-react";
+import { Bookmark, DatabaseBackup, Home, Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useAnnouncer } from "@/hooks/useAnnouncer";
+import { useStudioActions, useStudioUi } from "@/contexts/StudioContext";
 import type {
   SavedSearchRecipe,
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
-import type { DownloadClientInfo } from "@/lib/api";
-import type {
-  ClientRoutingRules,
-  DownloadRoutingRule,
-} from "@/lib/downloadRouting";
 
 import jackettLogo from "../assets/jackett-icon.png";
+import {
+  HeaderDownloadControls,
+  type HeaderDownloadControlsProps,
+} from "./HeaderDownloadControls";
 import { SavedSearchesPopover } from "./SavedSearchesPopover";
 import { ThemeToggle } from "./ThemeToggle";
 
-const DownloadClientPopover = lazy(() =>
-  import("./DownloadClientPopover").then((m) => ({
-    default: m.DownloadClientPopover,
-  }))
-);
+interface HeaderSavedButtonProps {
+  savedCount?: number | undefined;
+  onOpenSaved?: (() => void) | undefined;
+  savedButtonRef?: RefObject<HTMLButtonElement | null> | undefined;
+}
 
-interface HeaderProps {
+const HeaderSavedButton = memo(function HeaderSavedButton({
+  savedCount,
+  onOpenSaved,
+  savedButtonRef,
+}: HeaderSavedButtonProps) {
+  const studioUi = useStudioUi();
+  const studioActions = useStudioActions();
+  const onOpen = onOpenSaved ?? studioActions?.openSavedDrawer;
+  if (!onOpen) return null;
+
+  const count = savedCount ?? studioUi?.savedCount ?? 0;
+  const buttonRef = savedButtonRef ?? studioUi?.savedButtonRef;
+
+  return (
+    <Button
+      ref={buttonRef}
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={onOpen}
+      className="relative h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+    >
+      <Bookmark
+        className={`h-4 w-4 ${count > 0 ? "text-primary fill-primary/20" : "text-muted-foreground"}`}
+        aria-hidden="true"
+      />
+      <span className="sr-only sm:not-sr-only sm:inline text-xs font-semibold">
+        Saved
+      </span>
+      <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
+        {count}
+      </span>
+      <span className="sr-only"> torrents</span>
+    </Button>
+  );
+});
+
+interface HeaderProps extends HeaderDownloadControlsProps {
   onResetHome?: () => void;
   showHomeAction?: boolean;
   savedCount?: number;
   onOpenSaved?: () => void;
   savedButtonRef?: RefObject<HTMLButtonElement | null>;
-  downloadsButtonRef?: RefObject<HTMLButtonElement | null>;
   backupButtonRef?: RefObject<HTMLButtonElement | null>;
   savedSearches?: SavedSearchRecipe[];
   onApplySavedSearch?: (recipe: SavedSearchRecipe) => void;
@@ -56,36 +75,12 @@ interface HeaderProps {
   canUpdateCurrentFilters?: boolean;
   onGetCurrentSearchState?: () => UrlSearchState;
   onOpenBackup?: () => void;
-  downloadClients?: DownloadClientInfo[];
-  activeDownloadClient?: DownloadClientInfo | null;
-  selectedDownloadClientId?: string;
-  onSelectDownloadClient?: (clientId: string) => void;
-  downloadCategory?: string;
-  onDownloadCategoryChange?: (category: string) => void;
-  downloadPaused?: boolean;
-  onDownloadPausedChange?: (paused: boolean) => void;
-  downloadTags?: string[];
-  onDownloadTagsChange?: (tags: string[]) => void;
-  downloadSavePath?: string;
-  onDownloadSavePathChange?: (savePath: string) => void;
-  downloadRoutingRules?: ClientRoutingRules;
-  onSetDownloadRoutingRule?: (
-    parentGroupId: number,
-    rule: DownloadRoutingRule | null
-  ) => void;
-  onClearAllDownloadRoutingRules?: () => void;
-  downloadClientsRefreshing?: boolean;
-  downloadClientsError?: string | null;
-  onRefreshDownloadClients?: () => Promise<boolean> | void;
-  onOpenDownloadsQueue?: (() => void) | undefined;
-  downloadsActiveCount?: number;
-  downloadsTotalCount?: number;
 }
 
 export const Header = memo(function Header({
   onResetHome,
   showHomeAction = false,
-  savedCount = 0,
+  savedCount,
   onOpenSaved,
   savedButtonRef,
   downloadsButtonRef,
@@ -97,45 +92,30 @@ export const Header = memo(function Header({
   canUpdateCurrentFilters,
   onGetCurrentSearchState,
   onOpenBackup,
-  downloadClients = [],
-  activeDownloadClient = null,
-  selectedDownloadClientId = "",
+  downloadClients,
+  activeDownloadClient,
+  selectedDownloadClientId,
   onSelectDownloadClient,
-  downloadCategory = "",
+  downloadCategory,
   onDownloadCategoryChange,
-  downloadPaused = false,
+  downloadPaused,
   onDownloadPausedChange,
-  downloadTags = [],
+  downloadTags,
   onDownloadTagsChange,
-  downloadSavePath = "",
+  downloadSavePath,
   onDownloadSavePathChange,
   downloadRoutingRules,
   onSetDownloadRoutingRule,
   onClearAllDownloadRoutingRules,
-  downloadClientsRefreshing = false,
-  downloadClientsError = null,
+  downloadClientsRefreshing,
+  downloadClientsError,
   onRefreshDownloadClients,
   onOpenDownloadsQueue,
-  downloadsActiveCount = 0,
-  downloadsTotalCount = 0,
+  downloadsActiveCount,
+  downloadsTotalCount,
 }: HeaderProps) {
-  const { announceAssertive } = useAnnouncer();
-  const lastAnnouncedClientErrorRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (
-      !activeDownloadClient &&
-      downloadClientsError &&
-      downloadClientsError !== lastAnnouncedClientErrorRef.current
-    ) {
-      lastAnnouncedClientErrorRef.current = downloadClientsError;
-      announceAssertive(
-        `Unable to load download clients: ${downloadClientsError}`
-      );
-    } else if (!downloadClientsError) {
-      lastAnnouncedClientErrorRef.current = null;
-    }
-  }, [activeDownloadClient, announceAssertive, downloadClientsError]);
+  const studioUi = useStudioUi();
+  const resolvedBackupRef = backupButtonRef ?? studioUi?.backupButtonRef;
 
   const handleHomeLinkClick = (e: MouseEvent<HTMLAnchorElement>) => {
     if (
@@ -206,91 +186,30 @@ export const Header = memo(function Header({
               </span>
             </Button>
           )}
-          {!activeDownloadClient &&
-            downloadClientsError &&
-            onRefreshDownloadClients && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={downloadClientsRefreshing}
-                onClick={() => void onRefreshDownloadClients()}
-                title={downloadClientsError}
-                className="relative h-9 px-3 rounded-full border-destructive/50 bg-destructive/5 text-destructive hover:bg-destructive/10 gap-1.5 shadow-sm"
-              >
-                {downloadClientsRefreshing ? (
-                  <RefreshCw
-                    className="h-3.5 w-3.5 animate-spin shrink-0"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <AlertCircle
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="text-xs font-semibold">Retry clients</span>
-              </Button>
-            )}
-          {activeDownloadClient &&
-            onSelectDownloadClient &&
-            onDownloadCategoryChange &&
-            onDownloadPausedChange && (
-              <>
-                <Suspense fallback={null}>
-                  <DownloadClientPopover
-                    clients={downloadClients}
-                    activeClient={activeDownloadClient}
-                    selectedClientId={selectedDownloadClientId}
-                    onSelectClient={onSelectDownloadClient}
-                    category={downloadCategory}
-                    onCategoryChange={onDownloadCategoryChange}
-                    paused={downloadPaused}
-                    onPausedChange={onDownloadPausedChange}
-                    tags={downloadTags}
-                    onTagsChange={onDownloadTagsChange}
-                    savePath={downloadSavePath}
-                    onSavePathChange={onDownloadSavePathChange}
-                    routingRules={downloadRoutingRules}
-                    onSetRoutingRule={onSetDownloadRoutingRule}
-                    onClearAllRoutingRules={onClearAllDownloadRoutingRules}
-                    refreshing={downloadClientsRefreshing}
-                    error={downloadClientsError}
-                    onRefresh={onRefreshDownloadClients}
-                  />
-                </Suspense>
-                {onOpenDownloadsQueue && (
-                  <Button
-                    ref={downloadsButtonRef}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={onOpenDownloadsQueue}
-                    className="relative h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
-                  >
-                    <Activity
-                      className={`h-4 w-4 ${downloadsActiveCount > 0 ? "text-primary" : "text-muted-foreground"}`}
-                      aria-hidden="true"
-                    />
-                    <span className="sr-only lg:not-sr-only lg:inline text-xs font-semibold">
-                      Queue
-                    </span>
-                    {downloadsTotalCount > 0 && (
-                      <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
-                        {downloadsActiveCount > 0
-                          ? downloadsActiveCount
-                          : downloadsTotalCount}
-                      </span>
-                    )}
-                    <span className="sr-only">
-                      {downloadsTotalCount > 0
-                        ? ` downloads, ${downloadsActiveCount} active, ${downloadsTotalCount} total`
-                        : " downloads"}
-                    </span>
-                  </Button>
-                )}
-              </>
-            )}
+          <HeaderDownloadControls
+            downloadsButtonRef={downloadsButtonRef}
+            downloadClients={downloadClients}
+            activeDownloadClient={activeDownloadClient}
+            selectedDownloadClientId={selectedDownloadClientId}
+            onSelectDownloadClient={onSelectDownloadClient}
+            downloadCategory={downloadCategory}
+            onDownloadCategoryChange={onDownloadCategoryChange}
+            downloadPaused={downloadPaused}
+            onDownloadPausedChange={onDownloadPausedChange}
+            downloadTags={downloadTags}
+            onDownloadTagsChange={onDownloadTagsChange}
+            downloadSavePath={downloadSavePath}
+            onDownloadSavePathChange={onDownloadSavePathChange}
+            downloadRoutingRules={downloadRoutingRules}
+            onSetDownloadRoutingRule={onSetDownloadRoutingRule}
+            onClearAllDownloadRoutingRules={onClearAllDownloadRoutingRules}
+            downloadClientsRefreshing={downloadClientsRefreshing}
+            downloadClientsError={downloadClientsError}
+            onRefreshDownloadClients={onRefreshDownloadClients}
+            onOpenDownloadsQueue={onOpenDownloadsQueue}
+            downloadsActiveCount={downloadsActiveCount}
+            downloadsTotalCount={downloadsTotalCount}
+          />
           {savedSearches && onApplySavedSearch && onDeleteSavedSearch && (
             <SavedSearchesPopover
               savedSearches={savedSearches}
@@ -301,31 +220,14 @@ export const Header = memo(function Header({
               onGetCurrentSearchState={onGetCurrentSearchState}
             />
           )}
-          {onOpenSaved && (
-            <Button
-              ref={savedButtonRef}
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onOpenSaved}
-              className="relative h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
-            >
-              <Bookmark
-                className={`h-4 w-4 ${savedCount > 0 ? "text-primary fill-primary/20" : "text-muted-foreground"}`}
-                aria-hidden="true"
-              />
-              <span className="sr-only sm:not-sr-only sm:inline text-xs font-semibold">
-                Saved
-              </span>
-              <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
-                {savedCount}
-              </span>
-              <span className="sr-only"> torrents</span>
-            </Button>
-          )}
+          <HeaderSavedButton
+            savedCount={savedCount}
+            onOpenSaved={onOpenSaved}
+            savedButtonRef={savedButtonRef}
+          />
           {onOpenBackup && (
             <Button
-              ref={backupButtonRef}
+              ref={resolvedBackupRef}
               type="button"
               variant="outline"
               size="icon"

@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { Copy, X } from "lucide-react";
+import { Copy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RangeSlider } from "@/components/ui/range-slider";
+import { RemovableChipList } from "@/components/ui/removable-chip-list";
 import {
   type QualityProfile,
   type QualityProfileWeights,
@@ -50,12 +52,11 @@ function WeightSlider({
   onCommit?: (() => void) | undefined;
 }) {
   return (
-    <label className="flex items-center justify-between gap-2 text-xs">
+    <label className="flex items-center justify-between gap-2 min-h-6 text-xs">
       <span className="text-foreground/85 font-medium w-24 shrink-0 truncate">
         {label}
       </span>
-      <input
-        type="range"
+      <RangeSlider
         min={min}
         max={max}
         step={2}
@@ -67,7 +68,7 @@ function WeightSlider({
         onTouchEnd={onCommit}
         onKeyUp={onCommit}
         onBlur={onCommit}
-        className="flex-1 accent-primary cursor-pointer disabled:opacity-50"
+        className="flex-1"
       />
       <span className="w-10 text-right font-mono tabular-nums text-[11px] font-semibold text-muted-foreground">
         {value > 0 ? `+${value}` : value}
@@ -89,6 +90,8 @@ export function QualityProfileEditor({
 }: QualityProfileEditorProps) {
   const [groupInput, setGroupInput] = useState("");
   const [keywordInput, setKeywordInput] = useState("");
+  const groupInputRef = useRef<HTMLInputElement>(null);
+  const keywordInputRef = useRef<HTMLInputElement>(null);
 
   const isReadOnly = profile.builtIn;
 
@@ -149,7 +152,7 @@ export function QualityProfileEditor({
   };
 
   return (
-    <div className="rounded-xl border border-border/70 bg-secondary/15 p-3.5 space-y-4 max-h-[380px] overflow-y-auto">
+    <div className="rounded-xl border border-border/70 bg-secondary/15 p-3.5 space-y-4 md:max-h-[380px] md:overflow-y-auto">
       {isReadOnly ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
           <p className="text-xs text-foreground/90">
@@ -200,9 +203,9 @@ export function QualityProfileEditor({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-1.5">
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
             Resolution
-          </h4>
+          </h3>
           {(["2160p", "1080p", "720p", "480p"] as const).map((res) => (
             <WeightSlider
               key={res}
@@ -220,9 +223,9 @@ export function QualityProfileEditor({
         </div>
 
         <div className="space-y-1.5">
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
             Source &amp; Freeleech
-          </h4>
+          </h3>
           {(["REMUX", "BluRay", "WEB-DL", "WEBRip"] as const).map((src) => (
             <WeightSlider
               key={src}
@@ -253,9 +256,9 @@ export function QualityProfileEditor({
         </div>
 
         <div className="space-y-1.5">
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
             Codec &amp; HDR
-          </h4>
+          </h3>
           {(["HEVC", "AV1", "x264"] as const).map((codec) => (
             <WeightSlider
               key={codec}
@@ -287,12 +290,13 @@ export function QualityProfileEditor({
         </div>
 
         <div className="space-y-2">
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
             Preferred Groups (+{profile.weights.preferredGroupBonus})
-          </h4>
+          </h3>
           {!isReadOnly && (
             <div className="flex gap-1.5">
               <Input
+                ref={groupInputRef}
                 size="sm"
                 value={groupInput}
                 aria-label="Add preferred release group"
@@ -317,45 +321,29 @@ export function QualityProfileEditor({
               </Button>
             </div>
           )}
-          <div className="flex flex-wrap gap-1">
-            {profile.weights.preferredGroups.length === 0 ? (
-              <span className="text-[11px] text-muted-foreground">
-                No boosted groups
-              </span>
-            ) : (
-              profile.weights.preferredGroups.map((grp) => (
-                <span
-                  key={grp}
-                  className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-2 py-0.5 text-[11px] font-mono font-semibold"
-                >
-                  {grp}
-                  {!isReadOnly && (
-                    <button
-                      type="button"
-                      aria-label={`Remove preferred group ${grp}`}
-                      onClick={() =>
-                        updateDiscreteWeights((d) => {
-                          d.preferredGroups = d.preferredGroups.filter(
-                            (g) => g !== grp
-                          );
-                        })
-                      }
-                      className="hover:text-destructive"
-                    >
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  )}
-                </span>
-              ))
-            )}
-          </div>
+          <RemovableChipList
+            items={profile.weights.preferredGroups}
+            readOnly={isReadOnly}
+            onRemove={(grp) =>
+              updateDiscreteWeights((d) => {
+                d.preferredGroups = d.preferredGroups.filter((g) => g !== grp);
+              })
+            }
+            getRemoveAriaLabel={(grp) => `Remove preferred group ${grp}`}
+            emptyText="No boosted groups"
+            fallbackRef={groupInputRef}
+            listClassName="flex flex-wrap gap-1"
+            chipClassName="bg-primary/10 text-primary px-2 py-0.5 text-[11px] font-mono font-semibold"
+            removeButtonClassName="hover:text-destructive"
+          />
 
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground pt-1">
+          <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground pt-1">
             Penalized Keywords ({profile.weights.penalizedKeywordPenalty})
-          </h4>
+          </h3>
           {!isReadOnly && (
             <div className="flex gap-1.5">
               <Input
+                ref={keywordInputRef}
                 size="sm"
                 value={keywordInput}
                 aria-label="Add penalized keyword"
@@ -380,38 +368,23 @@ export function QualityProfileEditor({
               </Button>
             </div>
           )}
-          <div className="flex flex-wrap gap-1">
-            {profile.weights.penalizedKeywords.length === 0 ? (
-              <span className="text-[11px] text-muted-foreground">
-                No penalized keywords
-              </span>
-            ) : (
-              profile.weights.penalizedKeywords.map((kw) => (
-                <span
-                  key={kw}
-                  className="inline-flex items-center gap-1 rounded-full bg-destructive/10 text-destructive px-2 py-0.5 text-[11px] font-mono font-semibold"
-                >
-                  {kw}
-                  {!isReadOnly && (
-                    <button
-                      type="button"
-                      aria-label={`Remove penalized keyword ${kw}`}
-                      onClick={() =>
-                        updateDiscreteWeights((d) => {
-                          d.penalizedKeywords = d.penalizedKeywords.filter(
-                            (k) => k !== kw
-                          );
-                        })
-                      }
-                      className="hover:text-foreground"
-                    >
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  )}
-                </span>
-              ))
-            )}
-          </div>
+          <RemovableChipList
+            items={profile.weights.penalizedKeywords}
+            readOnly={isReadOnly}
+            onRemove={(kw) =>
+              updateDiscreteWeights((d) => {
+                d.penalizedKeywords = d.penalizedKeywords.filter(
+                  (k) => k !== kw
+                );
+              })
+            }
+            getRemoveAriaLabel={(kw) => `Remove penalized keyword ${kw}`}
+            emptyText="No penalized keywords"
+            fallbackRef={keywordInputRef}
+            listClassName="flex flex-wrap gap-1"
+            chipClassName="bg-destructive/10 text-destructive px-2 py-0.5 text-[11px] font-mono font-semibold"
+            removeButtonClassName="hover:text-foreground"
+          />
         </div>
       </div>
     </div>

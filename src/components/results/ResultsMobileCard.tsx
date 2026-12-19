@@ -136,7 +136,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
           title={result.Title}
         >
           {isNew && (
-            <span className="inline-flex items-center mr-1.5 align-middle rounded-md border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+            <span className="inline-flex items-center mr-1.5 align-middle rounded-md border border-badge-success-soft-border bg-badge-success-soft px-1.5 py-0 text-[10px] font-bold uppercase tracking-wide text-badge-success-soft-foreground">
               NEW
             </span>
           )}

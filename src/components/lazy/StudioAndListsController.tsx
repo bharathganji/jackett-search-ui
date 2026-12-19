@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo } from "react";
 
+import { useStudioActions } from "@/contexts/StudioContext";
 import { useHiddenReleases } from "@/hooks/useHiddenReleases";
 import { useSavedTorrents } from "@/hooks/useSavedTorrents";
 import { useStudioState } from "@/hooks/useStudioState";
@@ -15,12 +16,13 @@ export interface StudioAndListsSnapshot {
 }
 
 interface StudioAndListsControllerProps {
-  onSnapshot: (snapshot: StudioAndListsSnapshot) => void;
+  onSnapshot?: (snapshot: StudioAndListsSnapshot) => void;
 }
 
 export const StudioAndListsController = memo(function StudioAndListsController({
   onSnapshot,
 }: StudioAndListsControllerProps) {
+  const studioActions = useStudioActions();
   const studio = useStudioState();
   const savedTorrentsState = useSavedTorrents();
   const hiddenReleasesState = useHiddenReleases();
@@ -70,8 +72,9 @@ export const StudioAndListsController = memo(function StudioAndListsController({
   );
 
   useEffect(() => {
-    onSnapshot(snapshot);
-  }, [onSnapshot, snapshot]);
+    studioActions?.publishStudioSnapshot(snapshot);
+    onSnapshot?.(snapshot);
+  }, [onSnapshot, snapshot, studioActions]);
 
   return null;
 });

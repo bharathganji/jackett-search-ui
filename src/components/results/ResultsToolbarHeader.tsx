@@ -247,8 +247,8 @@ export function ResultsToolbarHeader({
               onClick={onToggleNewOnly}
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                 newOnly
-                  ? "bg-emerald-600 text-white border-emerald-600"
-                  : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20"
+                  ? "bg-badge-success text-badge-success-foreground border-badge-success"
+                  : "bg-badge-success-soft text-badge-success-soft-foreground border-badge-success-soft-border hover:bg-badge-success-soft/80"
               }`}
             >
               <span>New only</span>
@@ -281,7 +281,7 @@ export function ResultsToolbarHeader({
             }
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
               bypassReleaseRules
-                ? "border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                ? "border-badge-warning-soft-border bg-badge-warning-soft text-badge-warning-soft-foreground"
                 : "border-border/70 bg-secondary/40 text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -319,7 +319,7 @@ export function ResultsToolbarHeader({
             {searchSaved ? (
               <>
                 <Check
-                  className="h-3 w-3 text-emerald-600 dark:text-emerald-400"
+                  className="h-3 w-3 text-badge-success"
                   aria-hidden="true"
                 />
                 <span>Saved</span>
@@ -345,7 +345,7 @@ export function ResultsToolbarHeader({
             {linkCopied ? (
               <>
                 <Check
-                  className="h-3 w-3 text-emerald-600 dark:text-emerald-400"
+                  className="h-3 w-3 text-badge-success"
                   aria-hidden="true"
                 />
                 <span>Copied</span>

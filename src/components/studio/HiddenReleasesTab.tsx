@@ -1,10 +1,19 @@
-import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { Eye, RotateCcw, Trash2 } from "lucide-react";
 import { Virtuoso } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
+import { InlineConfirmAction } from "@/components/ui/inline-confirm-action";
 import { Input } from "@/components/ui/input";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { HiddenReleaseEntry } from "@/hooks/useHiddenReleases";
 import { getResultKey } from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
@@ -22,12 +31,16 @@ function formatHiddenDate(iso: string): string {
 
 interface HiddenReleaseRowProps {
   entry: HiddenReleaseEntry;
-  onUnhide: (key: string) => void;
+  index: number;
+  onUnhide: (key: string, index: number) => void;
+  registerButton: (key: string, node: HTMLButtonElement | null) => void;
 }
 
 const HiddenReleaseRow = memo(function HiddenReleaseRow({
   entry,
+  index,
   onUnhide,
+  registerButton,
 }: HiddenReleaseRowProps) {
   const formattedDate = useMemo(
     () => formatHiddenDate(entry.hiddenAt),
@@ -48,11 +61,12 @@ const HiddenReleaseRow = memo(function HiddenReleaseRow({
         </p>
       </div>
       <Button
+        ref={(node) => registerButton(entry.key, node)}
         type="button"
         variant="outline"
         size="sm"
         aria-label={`Unhide ${entry.title}`}
-        onClick={() => onUnhide(entry.key)}
+        onClick={() => onUnhide(entry.key, index)}
         className="h-7 px-2.5 text-xs rounded-full gap-1 shrink-0"
       >
         <Eye className="h-3 w-3" aria-hidden="true" />
@@ -80,7 +94,9 @@ export function HiddenReleasesTab({
   const [thisSearchOnly, setThisSearchOnly] = useState(
     currentResults.length > 0
   );
-  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const unhideButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const { scheduleFocus, scheduleListFocus } = useFocusRestoration();
 
   const currentResultKeySet = useMemo(() => {
     const keys = new Set<string>();
@@ -109,10 +125,33 @@ export function HiddenReleasesTab({
     });
   }, [currentResultKeySet, deferredSearchText, hiddenReleases, thisSearchOnly]);
 
-  const handleUnhideOne = useCallback(
-    (key: string) => onUnhideKeys([key]),
-    [onUnhideKeys]
+  const registerUnhideButton = useCallback(
+    (key: string, node: HTMLButtonElement | null) => {
+      if (node) {
+        unhideButtonRefs.current.set(key, node);
+      } else {
+        unhideButtonRefs.current.delete(key);
+      }
+    },
+    []
   );
+
+  const handleUnhideOne = useCallback(
+    (key: string, index: number) => {
+      onUnhideKeys([key]);
+      scheduleListFocus(
+        () => Array.from(unhideButtonRefs.current.values()),
+        index,
+        () => searchInputRef.current
+      );
+    },
+    [onUnhideKeys, scheduleListFocus]
+  );
+
+  const handleRestoreCurrentSearch = useCallback(() => {
+    onUnhideKeys(currentSearchHiddenKeys);
+    scheduleFocus(searchInputRef);
+  }, [currentSearchHiddenKeys, onUnhideKeys, scheduleFocus]);
 
   const computeItemKey = useCallback(
     (_index: number, entry: HiddenReleaseEntry) => entry.key,
@@ -120,10 +159,15 @@ export function HiddenReleasesTab({
   );
 
   const renderHiddenRow = useCallback(
-    (_index: number, entry: HiddenReleaseEntry) => (
-      <HiddenReleaseRow entry={entry} onUnhide={handleUnhideOne} />
+    (index: number, entry: HiddenReleaseEntry) => (
+      <HiddenReleaseRow
+        entry={entry}
+        index={index}
+        onUnhide={handleUnhideOne}
+        registerButton={registerUnhideButton}
+      />
     ),
-    [handleUnhideOne]
+    [handleUnhideOne, registerUnhideButton]
   );
 
   const listHeight = Math.min(
@@ -138,6 +182,7 @@ export function HiddenReleasesTab({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <Input
+          ref={searchInputRef}
           size="sm"
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
@@ -171,50 +216,26 @@ export function HiddenReleasesTab({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => onUnhideKeys(currentSearchHiddenKeys)}
+              onClick={handleRestoreCurrentSearch}
               className="h-7 px-2.5 text-xs rounded-full gap-1"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
               Restore current search ({currentSearchHiddenKeys.length})
             </Button>
           )}
-          {hiddenReleases.length > 0 &&
-            (confirmClearAll ? (
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => {
-                    onClearAllHidden();
-                    setConfirmClearAll(false);
-                  }}
-                  className="h-7 px-2.5 text-xs rounded-full"
-                >
-                  Confirm clear all ({hiddenReleases.length})
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setConfirmClearAll(false)}
-                  className="h-7 px-2 text-xs rounded-full"
-                >
-                  Cancel
-                </Button>
-              </div>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setConfirmClearAll(true)}
-                className="h-7 px-2.5 text-xs rounded-full text-muted-foreground hover:text-destructive gap-1"
-              >
-                <Trash2 className="h-3 w-3" aria-hidden="true" />
-                Clear all
-              </Button>
-            ))}
+          {hiddenReleases.length > 0 && (
+            <InlineConfirmAction
+              triggerLabel={
+                <>
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  Clear all
+                </>
+              }
+              confirmLabel={`Confirm clear all (${hiddenReleases.length})`}
+              onConfirm={onClearAllHidden}
+              confirmFallbackRef={searchInputRef}
+            />
+          )}
         </div>
       </div>
 

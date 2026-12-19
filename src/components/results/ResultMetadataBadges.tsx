@@ -50,7 +50,7 @@ export function ResultMetadataBadges({
         )
       )}
       {releaseGroup && (
-        <span className="inline-flex items-center">
+        <span className="ui-split-pill">
           {onReleaseGroupClick ? (
             <button
               type="button"
@@ -59,7 +59,7 @@ export function ResultMetadataBadges({
                 onReleaseGroupClick(releaseGroup, e.altKey);
               }}
               title={`Filter by group ${releaseGroup} · Alt+click to exclude`}
-              className={`target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer ${
+              className={`ui-split-pill-action border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer ${
                 onBlockReleaseGroup ? "rounded-l-md border-r-0" : "rounded-md"
               }`}
             >
@@ -67,7 +67,7 @@ export function ResultMetadataBadges({
             </button>
           ) : (
             <span
-              className={`inline-flex items-center border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85 ${
+              className={`inline-flex items-center min-h-6 border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85 ${
                 onBlockReleaseGroup ? "rounded-l-md border-r-0" : "rounded-md"
               }`}
             >
@@ -83,7 +83,7 @@ export function ResultMetadataBadges({
               }}
               aria-label={`Block group ${releaseGroup} globally`}
               title={`Block ${releaseGroup} globally`}
-              className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-5 rounded-r-md border border-border/70 bg-secondary/50 px-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors cursor-pointer"
+              className="ui-split-pill-action rounded-r-md border border-border/70 bg-secondary/50 px-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors cursor-pointer"
             >
               <Ban className="h-2.5 w-2.5" aria-hidden="true" />
             </button>

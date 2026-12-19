@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { Tabs } from "@/components/ui/tabs";
 import type { QueueFilterTab } from "@/lib/downloadQueueUtils";
 
 import { DownloadQueueToolbar } from "./DownloadQueueToolbar";
@@ -18,33 +19,25 @@ describe("DownloadQueueToolbar", () => {
   it("renders filter tabs, search input, and sort select and handles changes", async () => {
     const user = userEvent.setup();
     const onSelectTab = vi.fn();
-    const onTabKeyDown = vi.fn();
     const onQueueSearchChange = vi.fn();
     const onSortKeyChange = vi.fn();
-    const tabRefs = {
-      current: {
-        all: null,
-        downloading: null,
-        paused: null,
-        seeding: null,
-        error: null,
-      },
-    };
 
     render(
-      <DownloadQueueToolbar
-        tabs={tabs}
-        activeTab="all"
-        tabsPrefix="queue"
-        panelId="queue-panel"
-        tabRefs={tabRefs}
-        queueSearch=""
-        sortKey="added_desc"
-        onSelectTab={onSelectTab}
-        onTabKeyDown={onTabKeyDown}
-        onQueueSearchChange={onQueueSearchChange}
-        onSortKeyChange={onSortKeyChange}
-      />
+      <Tabs
+        value="all"
+        onValueChange={onSelectTab}
+        idPrefix="queue"
+        sharedPanel={true}
+      >
+        <DownloadQueueToolbar
+          tabs={tabs}
+          activeTab="all"
+          queueSearch=""
+          sortKey="added_desc"
+          onQueueSearchChange={onQueueSearchChange}
+          onSortKeyChange={onSortKeyChange}
+        />
+      </Tabs>
     );
 
     const allTab = screen.getByRole("tab", { name: /All\s*5/i });
