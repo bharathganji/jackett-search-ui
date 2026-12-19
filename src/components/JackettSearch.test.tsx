@@ -50,10 +50,16 @@ describe("JackettSearch integration", () => {
   beforeAll(async () => {
     await Promise.all([
       import("./lazy/SearchPipelineController"),
+      import("./lazy/DownloadsSubsystemController"),
+      import("./lazy/StudioAndListsController"),
       import("./JackettDrawers"),
       import("./ZeroResultsState"),
+      import("./IndexerChips"),
+      import("./ResultsTable"),
+      import("./SearchSuggestions"),
+      import("./InfoDisplay"),
     ]);
-  });
+  }, 15_000);
 
   beforeEach(() => {
     localStorage.clear();

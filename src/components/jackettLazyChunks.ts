@@ -48,7 +48,9 @@ export const ResultsTable = lazy(loadResultsTable);
 export const ZeroResultsState = lazy(loadZeroResultsState);
 
 export function preloadResultsChunks() {
-  void loadSearchPipelineController();
-  void loadIndexerChips();
-  void loadResultsTable();
+  return Promise.allSettled([
+    loadSearchPipelineController(),
+    loadIndexerChips(),
+    loadResultsTable(),
+  ]);
 }

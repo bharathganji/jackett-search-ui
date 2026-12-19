@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo } from "react";
 
 import { JackettResultsPanel } from "@/components/JackettResultsPanel";
 import { preloadResultsChunks } from "@/components/jackettLazyChunks";
@@ -325,7 +325,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     [indexers, searchMode, selectedCategories]
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onStatusSummaryChange(statusSummary, browseLabel);
   }, [browseLabel, onStatusSummaryChange, statusSummary]);
 
