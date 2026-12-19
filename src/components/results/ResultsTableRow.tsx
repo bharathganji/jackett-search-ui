@@ -18,6 +18,10 @@ import {
   type LiveStatusBadge,
   getLiveDownloadStatus,
 } from "@/lib/downloadStatus";
+import type {
+  PreparedQualityProfileTerms,
+  QualityProfile,
+} from "@/lib/qualityProfiles";
 import {
   convertSizeToGB,
   formatRelativeAge,
@@ -30,6 +34,7 @@ import {
 import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult, RowDensity } from "@/types/search";
 
+import { BestMatchScorePill } from "./BestMatchScorePill";
 import { DownloadLinkIcon } from "./DownloadLinkIcon";
 import { HighlightedTitle } from "./HighlightedTitle";
 import { ResultMetadataBadges } from "./ResultMetadataBadges";
@@ -68,6 +73,8 @@ interface ResultsTableRowProps {
   onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
   onHideResult?: ((result: JackettSearchResult) => void) | undefined;
   isNew?: boolean | undefined;
+  bestMatchProfile?: QualityProfile | null | undefined;
+  preparedProfileTerms?: PreparedQualityProfileTerms | undefined;
 }
 
 export const ResultsTableRow = memo(function ResultsTableRow({
@@ -96,6 +103,8 @@ export const ResultsTableRow = memo(function ResultsTableRow({
   onIndexerClick,
   onHideResult,
   isNew = false,
+  bestMatchProfile = null,
+  preparedProfileTerms,
 }: Readonly<ResultsTableRowProps>) {
   const rowId = rowIdProp ?? getRowId(result);
   const magnetUri = getPrimaryMagnetUri(result);
@@ -150,6 +159,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
           </button>
 
           {(isNew ||
+            bestMatchProfile ||
             relativeAge ||
             result.CategoryDesc ||
             result.Year ||
@@ -158,6 +168,13 @@ export const ResultsTableRow = memo(function ResultsTableRow({
             parsed.releaseGroup ||
             liveStatus) && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              {bestMatchProfile && (
+                <BestMatchScorePill
+                  result={result}
+                  profile={bestMatchProfile}
+                  preparedTerms={preparedProfileTerms}
+                />
+              )}
               {isNew && (
                 <span className="inline-flex items-center rounded-md border border-badge-success-soft-border bg-badge-success-soft px-1.5 py-0 text-[10px] font-bold uppercase tracking-wide text-badge-success-soft-foreground">
                   NEW

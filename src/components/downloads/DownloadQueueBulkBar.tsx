@@ -1,15 +1,30 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 
-import { Pause, Play, RefreshCcw, Trash2, X } from "lucide-react";
+import {
+  Pause,
+  Play,
+  Radio,
+  RefreshCcw,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { DownloadTorrentActionType } from "@/lib/api";
+import type {
+  DownloadClientInfo,
+  DownloadTorrentActionType,
+  DownloadTorrentMetadataRequest,
+} from "@/lib/api";
 
 import { InlineRemoveConfirm } from "./InlineRemoveConfirm";
+import { QueueOrganizePopover } from "./QueueOrganizePopover";
 
 export interface DownloadQueueBulkBarProps {
   selectedCount: number;
+  selectedHashes?: string[] | undefined;
   clientName: string;
+  client?: DownloadClientInfo | undefined;
   disabled: boolean;
   confirmingRemove: boolean;
   onToggleConfirmRemove: () => void;
@@ -18,21 +33,31 @@ export interface DownloadQueueBulkBarProps {
     action: DownloadTorrentActionType,
     deleteFiles?: boolean
   ) => Promise<boolean>;
+  onUpdateMetadata?:
+    | ((
+        payload: Omit<DownloadTorrentMetadataRequest, "client_id">
+      ) => Promise<boolean>)
+    | undefined;
   onClearSelection: () => void;
 }
 
 export function DownloadQueueBulkBar({
   selectedCount,
+  selectedHashes = [],
   clientName,
+  client,
   disabled,
   confirmingRemove,
   onToggleConfirmRemove,
   onCancelConfirmRemove,
   onBulkAction,
+  onUpdateMetadata,
   onClearSelection,
 }: DownloadQueueBulkBarProps) {
   const confirmId = useId();
+  const organizeId = useId();
   const removeBtnRef = useRef<HTMLButtonElement>(null);
+  const [showOrganize, setShowOrganize] = useState(false);
 
   if (selectedCount === 0) return null;
 
@@ -86,6 +111,32 @@ export function DownloadQueueBulkBar({
             Recheck
           </Button>
           <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            onClick={() => void onBulkAction("reannounce")}
+            className="h-7 px-2.5 text-[11px]"
+          >
+            <Radio className="h-3 w-3 mr-1" aria-hidden="true" />
+            Reannounce
+          </Button>
+          {onUpdateMetadata && selectedHashes.length > 0 && (
+            <Button
+              type="button"
+              variant={showOrganize ? "secondary" : "outline"}
+              size="sm"
+              disabled={disabled}
+              aria-expanded={showOrganize}
+              aria-controls={showOrganize ? organizeId : undefined}
+              onClick={() => setShowOrganize((v) => !v)}
+              className="h-7 px-2.5 text-[11px]"
+            >
+              <SlidersHorizontal className="h-3 w-3 mr-1" aria-hidden="true" />
+              Organize
+            </Button>
+          )}
+          <Button
             ref={removeBtnRef}
             type="button"
             variant="outline"
@@ -111,6 +162,18 @@ export function DownloadQueueBulkBar({
           </Button>
         </div>
       </div>
+
+      {showOrganize && onUpdateMetadata && selectedHashes.length > 0 && (
+        <QueueOrganizePopover
+          id={organizeId}
+          client={client}
+          hashes={selectedHashes}
+          disabled={disabled}
+          onUpdateMetadata={onUpdateMetadata}
+          onPriorityAction={(action) => onBulkAction(action)}
+          onClose={() => setShowOrganize(false)}
+        />
+      )}
 
       {confirmingRemove && (
         <InlineRemoveConfirm

@@ -23,8 +23,10 @@ import { Tabs, TabsPanel } from "@/components/ui/tabs";
 import { useDownloadQueueSelection } from "@/hooks/useDownloadQueueSelection";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
+  type DownloadClientInfo,
   type DownloadTorrentActionType,
   type DownloadTorrentItem,
+  type DownloadTorrentMetadataRequest,
 } from "@/lib/api";
 import {
   type DownloadQueueTelemetry,
@@ -44,6 +46,7 @@ interface DownloadsQueueDrawerProps {
   open: boolean;
   onClose: () => void;
   clientName: string;
+  activeClient?: DownloadClientInfo | undefined;
   torrents: DownloadTorrentItem[];
   telemetry?: DownloadQueueTelemetry | undefined;
   altSpeedPending?: boolean | undefined;
@@ -63,6 +66,11 @@ interface DownloadsQueueDrawerProps {
         deleteFiles?: boolean
       ) => Promise<boolean>)
     | undefined;
+  onUpdateMetadata?:
+    | ((
+        payload: Omit<DownloadTorrentMetadataRequest, "client_id">
+      ) => Promise<boolean>)
+    | undefined;
   onToggleAltSpeed?: (() => void) | undefined;
   restoreFocusTo?:
     RefObject<HTMLElement | null> | HTMLElement | null | undefined;
@@ -72,6 +80,7 @@ export function DownloadsQueueDrawer({
   open,
   onClose,
   clientName,
+  activeClient,
   torrents,
   telemetry = EMPTY_DOWNLOAD_TELEMETRY,
   altSpeedPending = false,
@@ -81,6 +90,7 @@ export function DownloadsQueueDrawer({
   onRefresh,
   onAction,
   onBulkAction,
+  onUpdateMetadata,
   onToggleAltSpeed,
   restoreFocusTo,
 }: DownloadsQueueDrawerProps) {
@@ -146,6 +156,24 @@ export function DownloadsQueueDrawer({
     (infoHash: string) => {
       void onAction(infoHash, "recheck");
     },
+    [onAction]
+  );
+
+  const handleReannounce = useCallback(
+    (infoHash: string) => {
+      void onAction(infoHash, "reannounce");
+    },
+    [onAction]
+  );
+
+  const handlePriorityAction = useCallback(
+    (
+      infoHash: string,
+      action: Extract<
+        DownloadTorrentActionType,
+        "top_prio" | "toggle_sequential"
+      >
+    ) => onAction(infoHash, action),
     [onAction]
   );
 
@@ -246,12 +274,17 @@ export function DownloadsQueueDrawer({
           item={item}
           index={index}
           clientName={clientName}
+          client={activeClient}
           isPending={actionPendingHashes.has(hashKey)}
           isConfirmingRemove={confirmRemoveHash === hashKey}
           isSelected={selectedHashes.has(hashKey)}
           onToggleSelect={handleToggleSelect}
           onTogglePauseResume={handleTogglePauseResume}
           onRecheck={handleRecheck}
+          onReannounce={handleReannounce}
+          onPriorityAction={handlePriorityAction}
+          onUpdateMetadata={onUpdateMetadata}
+          onRefreshQueue={onRefresh}
           onToggleConfirmRemove={handleToggleConfirmRemove}
           onConfirmRemove={handleConfirmRemove}
           onCancelRemove={handleCancelRemove}
@@ -261,15 +294,20 @@ export function DownloadsQueueDrawer({
     },
     [
       actionPendingHashes,
+      activeClient,
       clientName,
       confirmRemoveHash,
       handleCancelRemove,
       handleConfirmRemove,
+      handlePriorityAction,
+      handleReannounce,
       handleRecheck,
       handleRegisterRemoveButton,
       handleToggleConfirmRemove,
       handleTogglePauseResume,
       handleToggleSelect,
+      onRefresh,
+      onUpdateMetadata,
       selectedHashes,
     ]
   );
@@ -413,12 +451,15 @@ export function DownloadsQueueDrawer({
         {activeSelectedHashes.length > 0 && (
           <DownloadQueueBulkBar
             selectedCount={activeSelectedHashes.length}
+            selectedHashes={activeSelectedHashes}
             clientName={clientName}
+            client={activeClient}
             disabled={actionPendingHashes.size > 0}
             confirmingRemove={confirmingBulkRemove}
             onToggleConfirmRemove={toggleBulkConfirmRemove}
             onCancelConfirmRemove={cancelBulkConfirmRemove}
             onBulkAction={handleBulkAction}
+            onUpdateMetadata={onUpdateMetadata}
             onClearSelection={handleClearSelection}
           />
         )}

@@ -1,8 +1,16 @@
 import type { JackettSearchResult } from "@/types/search";
 
+import {
+  type QualityProfile,
+  type QualitySizeBandRule,
+  prepareQualityProfileTerms,
+  scoreResultForQualityProfile,
+} from "./qualityProfiles";
 import { parseSizeBytes } from "./searchUtils";
+import { BYTES_PER_GB } from "./sizeUtils";
 
 export interface CompareWinners {
+  profileScore: Set<number>;
   seeds: Set<number>;
   size: Set<number>;
   age: Set<number>;
@@ -10,6 +18,31 @@ export interface CompareWinners {
   volume: Set<number>;
   minRatio: Set<number>;
   minSeedTime: Set<number>;
+}
+
+function matchesSizeBand(sizeGb: number, band: QualitySizeBandRule): boolean {
+  if (band.minGb !== undefined) {
+    if (band.minExclusive ? sizeGb <= band.minGb : sizeGb < band.minGb) {
+      return false;
+    }
+  }
+  if (band.maxGb !== undefined && sizeGb > band.maxGb) {
+    return false;
+  }
+  return true;
+}
+
+function getSizeBandWeight(
+  bytes: number,
+  sizeBands: readonly QualitySizeBandRule[]
+): number {
+  const sizeGb = bytes / BYTES_PER_GB;
+  for (const band of sizeBands) {
+    if (matchesSizeBand(sizeGb, band)) {
+      return band.weight;
+    }
+  }
+  return 0;
 }
 
 function findWinnerIndices(
@@ -42,8 +75,23 @@ function findWinnerIndices(
 }
 
 export function computeCompareWinners(
-  items: JackettSearchResult[]
+  items: JackettSearchResult[],
+  activeProfile?: QualityProfile | null
 ): CompareWinners {
+  const profileScore = activeProfile
+    ? (() => {
+        const prepared = prepareQualityProfileTerms(activeProfile);
+        return findWinnerIndices(
+          items.map((item) =>
+            Math.round(
+              scoreResultForQualityProfile(item, activeProfile, prepared) * 10
+            )
+          ),
+          "max"
+        );
+      })()
+    : new Set<number>();
+
   const seeds = findWinnerIndices(
     items.map((item) =>
       Number.isFinite(item.Seeders) ? Number(item.Seeders) : null
@@ -51,13 +99,26 @@ export function computeCompareWinners(
     "max"
   );
 
-  const size = findWinnerIndices(
-    items.map((item) => {
-      const bytes = parseSizeBytes(item.Size);
-      return bytes > 0 ? bytes : null;
-    }),
-    "min"
+  const hasProfileSizeBands = Boolean(
+    activeProfile && activeProfile.weights.sizeBands.length > 0
   );
+  const size = hasProfileSizeBands
+    ? findWinnerIndices(
+        items.map((item) => {
+          const bytes = parseSizeBytes(item.Size);
+          return bytes > 0
+            ? getSizeBandWeight(bytes, activeProfile!.weights.sizeBands)
+            : null;
+        }),
+        "max"
+      )
+    : findWinnerIndices(
+        items.map((item) => {
+          const bytes = parseSizeBytes(item.Size);
+          return bytes > 0 ? bytes : null;
+        }),
+        "min"
+      );
 
   const age = findWinnerIndices(
     items.map((item) => {
@@ -106,7 +167,22 @@ export function computeCompareWinners(
     "min"
   );
 
-  return { seeds, size, age, grabs, volume, minRatio, minSeedTime };
+  return {
+    profileScore,
+    seeds,
+    size,
+    age,
+    grabs,
+    volume,
+    minRatio,
+    minSeedTime,
+  };
+}
+
+export function allValuesEqual(values: readonly string[]): boolean {
+  if (values.length <= 1) return true;
+  const first = values[0];
+  return values.every((v) => v === first);
 }
 
 export function formatSeedTimeShort(

@@ -150,6 +150,12 @@ export function useSavedSearches() {
             ...(recipe.lastSeenKeys !== undefined
               ? { lastSeenKeys: recipe.lastSeenKeys }
               : {}),
+            ...(recipe.lastUnseenCount !== undefined
+              ? { lastUnseenCount: recipe.lastUnseenCount }
+              : {}),
+            ...(recipe.lastCheckStatus !== undefined
+              ? { lastCheckStatus: recipe.lastCheckStatus }
+              : {}),
           };
           updatedRecipe = next;
           return next;
@@ -175,6 +181,43 @@ export function useSavedSearches() {
             ...recipe,
             lastRunAt: timestamp,
             lastSeenKeys: normalizedKeys,
+            lastUnseenCount: 0,
+            lastCheckStatus: "ok",
+          };
+        });
+      });
+    },
+    [setRawSaved]
+  );
+
+  const recordSavedSearchCheck = useCallback(
+    (
+      id: string,
+      outcome:
+        | { status: "ok"; unseenCount: number; checkedAt?: number }
+        | { status: "error"; checkedAt?: number }
+    ) => {
+      const timestamp =
+        typeof outcome.checkedAt === "number" &&
+        Number.isFinite(outcome.checkedAt) &&
+        outcome.checkedAt > 0
+          ? Math.floor(outcome.checkedAt)
+          : Date.now();
+      setRawSaved((prev) => {
+        const current = sanitizeSavedSearchesList(prev);
+        return current.map((recipe) => {
+          if (recipe.id !== id) return recipe;
+          if (outcome.status === "error") {
+            return {
+              ...recipe,
+              lastCheckStatus: "error",
+            };
+          }
+          return {
+            ...recipe,
+            lastRunAt: timestamp,
+            lastUnseenCount: Math.max(0, Math.floor(outcome.unseenCount)),
+            lastCheckStatus: "ok",
           };
         });
       });
@@ -224,6 +267,7 @@ export function useSavedSearches() {
     saveSearch,
     updateSavedSearch,
     recordSavedSearchRun,
+    recordSavedSearchCheck,
     deleteSavedSearch,
     importSavedSearches,
   };

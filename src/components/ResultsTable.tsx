@@ -135,16 +135,13 @@ export const ResultsTable = memo(function ResultsTable(
     [results]
   );
   const activeFacetCount = countActiveFacetFilters(facets);
-  const hasFacets = activeFacetCount > 0;
   const isAnyFilterActive =
     filterInput.trim().length > 0 ||
     selectedIndexerFilters.length > 0 ||
-    hasFacets ||
+    activeFacetCount > 0 ||
     activeNewOnly;
   const hasActiveReleaseRules = Boolean(
-    releaseRules &&
-    (releaseRules.blockedGroups.length > 0 ||
-      releaseRules.blockedKeywords.length > 0)
+    releaseRules?.blockedGroups.length || releaseRules?.blockedKeywords.length
   );
   const parsedFilter = useMemo(
     () => parseFilterQuery(filterInput),
@@ -192,15 +189,15 @@ export const ResultsTable = memo(function ResultsTable(
     [onBulkSendToClient, deselectResults]
   );
 
-  const handleOpenShortcuts = useCallback((restoreEl: HTMLElement | null) => {
-    setShortcutsRestoreEl(restoreEl);
+  const handleOpenShortcuts = useCallback((el: HTMLElement | null) => {
+    setShortcutsRestoreEl(el);
     setShowShortcutsModal(true);
   }, []);
 
   const handleInspectDetails = useCallback(
-    (result: JackettSearchResult, triggerEl: HTMLElement | null) => {
-      setDrawerRestoreEl(triggerEl);
-      setInspectedResult(result);
+    (r: JackettSearchResult, el: HTMLElement | null) => {
+      setDrawerRestoreEl(el);
+      setInspectedResult(r);
     },
     []
   );
@@ -367,7 +364,7 @@ export const ResultsTable = memo(function ResultsTable(
               totalUnfilteredCount={results.length}
               filterText={filterInput}
               selectedIndexerCount={selectedIndexerFilters.length}
-              hasFacetFilters={hasFacets}
+              hasFacetFilters={activeFacetCount > 0}
               onClearTextFilter={() => {
                 setFilterInput("");
                 restoreFocus(() => filterInputRef.current);
@@ -417,6 +414,7 @@ export const ResultsTable = memo(function ResultsTable(
               onIndexerClick={badgeActions.handleIndexerClick}
               onHideResult={props.onHideResult}
               unseenKeys={props.unseenKeys}
+              activeQualityProfile={filtered.activeQualityProfile}
               tableVirtuosoRef={tableVirtuosoRef}
             />
           )}
@@ -468,6 +466,8 @@ export const ResultsTable = memo(function ResultsTable(
         liveBadgeByHash={props.liveBadgeByHash}
         onPivotMediaSearch={props.onPivotMediaSearch}
         onFilterReleaseGroup={badgeActions.handleFilterReleaseGroup}
+        activeQualityProfile={filtered.activeQualityProfile}
+        onRemoveCompareItem={(key) => deselectResults(new Set([key]))}
       />
     </section>
   );

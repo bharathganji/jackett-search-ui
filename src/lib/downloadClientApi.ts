@@ -65,6 +65,7 @@ export interface DownloadSendItem {
   tags?: string[] | null;
   paused?: boolean | null;
   save_path?: string | null;
+  unwanted_file_indices?: number[] | null;
 }
 
 export interface DownloadSendRequest {
@@ -133,7 +134,13 @@ export interface DownloadTorrentsResponse {
 }
 
 export type DownloadTorrentActionType =
-  "pause" | "resume" | "remove" | "recheck";
+  | "pause"
+  | "resume"
+  | "remove"
+  | "recheck"
+  | "reannounce"
+  | "top_prio"
+  | "toggle_sequential";
 
 export interface DownloadTorrentActionRequest {
   client_id?: string | null;

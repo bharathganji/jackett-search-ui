@@ -455,6 +455,7 @@ export function useDownloadQueue({
     actionPendingHashes,
     performAction,
     performBulkAction,
+    updateMetadata,
     toggleAltSpeed,
   } = useDownloadQueueActions({
     clientId,
@@ -487,6 +488,7 @@ export function useDownloadQueue({
     refresh,
     performAction,
     performBulkAction,
+    updateMetadata,
     toggleAltSpeed,
   };
 }

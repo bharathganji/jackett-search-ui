@@ -847,4 +847,171 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     const res = await resPromise;
     expect(res.status).toBe(499);
   });
+
+  it("proxies GET and POST /api/downloads/torrents/files and enforces method/CSRF checks", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(
+          JSON.stringify({
+            client_id: "qbit",
+            info_hash: "abc123",
+            files: [
+              {
+                index: 0,
+                path: "movie.mkv",
+                size: 1000,
+                progress: 0.5,
+                priority: 1,
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const env = makeEnv();
+
+    const getRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/files?hash=abc123&client_id=qbit",
+        { method: "GET" }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "files"] },
+    });
+    expect(getRes.status).toBe(200);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://backend.example.com/downloads/torrents/files?hash=abc123&client_id=qbit"
+    );
+
+    const postRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/files",
+        {
+          method: "POST",
+          headers: {
+            Origin: "https://ui.example.com",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            client_id: "qbit",
+            hash: "abc123",
+            file_indices: [0],
+            priority: 0,
+          }),
+        }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "files"] },
+    });
+    expect(postRes.status).toBe(200);
+    expect(fetchMock.mock.calls[1]![0]).toBe(
+      "https://backend.example.com/downloads/torrents/files"
+    );
+
+    const wrongMethod = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/files",
+        { method: "DELETE" }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "files"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("GET, POST");
+
+    const badOrigin = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/files",
+        {
+          method: "POST",
+          headers: {
+            Origin: "https://evil.example.com",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            hash: "abc123",
+            file_indices: [0],
+            priority: 0,
+          }),
+        }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "files"] },
+    });
+    expect(badOrigin.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("proxies POST /api/downloads/torrents/metadata and enforces method/CSRF/JSON checks", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(
+          JSON.stringify({
+            client_id: "qbit",
+            hashes: ["abc123"],
+            success: true,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const env = makeEnv();
+
+    const okRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/metadata",
+        {
+          method: "POST",
+          headers: {
+            Origin: "https://ui.example.com",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            client_id: "qbit",
+            hashes: ["abc123"],
+            category: "movies",
+          }),
+        }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "metadata"] },
+    });
+    expect(okRes.status).toBe(200);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://backend.example.com/downloads/torrents/metadata"
+    );
+
+    const wrongMethod = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/metadata",
+        { method: "GET" }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "metadata"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("POST");
+
+    const badContentType = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/metadata",
+        {
+          method: "POST",
+          headers: {
+            Origin: "https://ui.example.com",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "text/plain",
+          },
+          body: "category=movies",
+        }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "metadata"] },
+    });
+    expect(badContentType.status).toBe(415);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

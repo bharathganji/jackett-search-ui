@@ -16,6 +16,10 @@ import {
   type LiveStatusBadge,
   resolveLiveDownloadStatus,
 } from "@/lib/downloadStatus";
+import {
+  type QualityProfile,
+  prepareQualityProfileTerms,
+} from "@/lib/qualityProfiles";
 import { getResultKey, getRowId } from "@/lib/searchUtils";
 import type { JackettSearchResult, RowDensity } from "@/types/search";
 
@@ -113,6 +117,7 @@ interface ResultsVirtuosoViewProps {
   onIndexerClick?: ((indexerId: string, altKey: boolean) => void) | undefined;
   onHideResult?: ((result: JackettSearchResult) => void) | undefined;
   unseenKeys?: ReadonlySet<string> | undefined;
+  activeQualityProfile?: QualityProfile | undefined;
   tableVirtuosoRef: RefObject<TableVirtuosoHandle | null>;
 }
 
@@ -150,10 +155,21 @@ export function ResultsVirtuosoView({
   onIndexerClick,
   onHideResult,
   unseenKeys,
+  activeQualityProfile,
   tableVirtuosoRef,
 }: ResultsVirtuosoViewProps) {
   const [showScrollTop, setShowScrollTop] = useState(false);
   const mobileVirtuosoRef = useRef<VirtuosoHandle>(null);
+
+  const bestMatchProfile =
+    sortField === "BestMatch" ? (activeQualityProfile ?? null) : null;
+  const preparedProfileTerms = useMemo(
+    () =>
+      bestMatchProfile
+        ? prepareQualityProfileTerms(bestMatchProfile)
+        : undefined,
+    [bestMatchProfile]
+  );
 
   const scrollToTop = useCallback(() => {
     const activeRef = isMobile
@@ -251,11 +267,14 @@ export function ResultsVirtuosoView({
           onIndexerClick={onIndexerClick}
           onHideResult={onHideResult}
           isNew={unseenKeys?.has(resultKey) ?? false}
+          bestMatchProfile={bestMatchProfile}
+          preparedProfileTerms={preparedProfileTerms}
         />
       );
     },
     [
       activeClientName,
+      bestMatchProfile,
       copiedAction,
       deferredFilter,
       onBadgeClick,
@@ -268,6 +287,7 @@ export function ResultsVirtuosoView({
       onSendToClient,
       onToggleRowSelect,
       onToggleSave,
+      preparedProfileTerms,
       resolveLiveStatus,
       rowDensity,
       rowKeys,
@@ -313,12 +333,15 @@ export function ResultsVirtuosoView({
             onIndexerClick={onIndexerClick}
             onHideResult={onHideResult}
             isNew={unseenKeys?.has(resultKey) ?? false}
+            bestMatchProfile={bestMatchProfile}
+            preparedProfileTerms={preparedProfileTerms}
           />
         </div>
       );
     },
     [
       activeClientName,
+      bestMatchProfile,
       copiedAction,
       deferredFilter,
       onBadgeClick,
@@ -330,6 +353,7 @@ export function ResultsVirtuosoView({
       onSendToClient,
       onToggleRowSelect,
       onToggleSave,
+      preparedProfileTerms,
       resolveLiveStatus,
       rowKeys,
       savedKeys,

@@ -13,6 +13,7 @@ export function formatBytesCompact(bytes: number): string {
 }
 
 export interface TorrentInspectFileItem {
+  index?: number;
   path: string;
   size: number;
 }
@@ -48,7 +49,26 @@ export interface FileTreeNode {
   size: number;
   fileCount: number;
   isSuspicious: boolean;
+  fileIndex?: number;
   children: FileTreeNode[];
+}
+
+export function collectDescendantFileIndices(node: FileTreeNode): number[] {
+  if (!node.isFolder) {
+    return typeof node.fileIndex === "number" ? [node.fileIndex] : [];
+  }
+  const indices: number[] = [];
+  const visit = (children: readonly FileTreeNode[]) => {
+    for (const child of children) {
+      if (child.isFolder) {
+        visit(child.children);
+      } else if (typeof child.fileIndex === "number") {
+        indices.push(child.fileIndex);
+      }
+    }
+  };
+  visit(node.children);
+  return indices;
 }
 
 export const SUSPICIOUS_EXTENSIONS = new Set([
@@ -139,7 +159,14 @@ export function buildFileTree(
     files: [],
   };
 
-  for (const file of files) {
+  for (let idx = 0; idx < files.length; idx++) {
+    const file = files[idx]!;
+    const fileIndex =
+      typeof file.index === "number" &&
+      Number.isInteger(file.index) &&
+      file.index >= 0
+        ? file.index
+        : idx;
     const cleanPath = file.path.replace(/^\/+/, "");
     const parts = cleanPath.split("/").filter(Boolean);
     if (parts.length === 0) continue;
@@ -169,6 +196,7 @@ export function buildFileTree(
       size: file.size,
       fileCount: 1,
       isSuspicious: isSuspiciousFilePath(file.path, suspiciousSet),
+      fileIndex,
       children: [],
     });
   }

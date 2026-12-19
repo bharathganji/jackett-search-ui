@@ -1,7 +1,11 @@
 import { useId } from "react";
 
 import { Input } from "@/components/ui/input";
-import type { StructuredSearchParams } from "@/types/search";
+import { extractMediaIdFromField, parseMediaUrl } from "@/lib/smartQueryParser";
+import {
+  type StructuredSearchParams,
+  normalizePositiveIntString,
+} from "@/types/search";
 
 export interface StructuredSearchInputsProps {
   value: StructuredSearchParams;
@@ -22,8 +26,34 @@ export function StructuredSearchInputs({
   const isMovie = value.searchType === "movie";
   const isTv = value.searchType === "tvsearch";
 
+  const imdbCheck = extractMediaIdFromField("imdb", value.imdbId);
+  const tmdbCheck = extractMediaIdFromField("tmdb", value.tmdbId);
+  const tvdbCheck = extractMediaIdFromField("tvdb", value.tvdbId);
+  const yearValid =
+    !value.year.trim() ||
+    Boolean(normalizePositiveIntString(value.year, 1870, 2100));
+
+  const normalizeField = (field: "imdb" | "tmdb" | "tvdb", raw: string) => {
+    const parsedUrl = parseMediaUrl(raw);
+    const check = extractMediaIdFromField(field, raw);
+    if (!check.valid) return;
+    if (field === "imdb") {
+      onChange({ ...value, imdbId: check.normalized });
+    } else if (field === "tmdb") {
+      onChange({
+        ...value,
+        tmdbId: check.normalized,
+        ...(parsedUrl && parsedUrl.provider === "tmdb"
+          ? { searchType: parsedUrl.searchType }
+          : {}),
+      });
+    } else {
+      onChange({ ...value, tvdbId: check.normalized });
+    }
+  };
+
   return (
-    <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-border/70 bg-secondary/20 px-3 py-2.5">
+    <div className="flex flex-wrap items-start gap-2 rounded-2xl border border-border/70 bg-secondary/20 px-3 py-2.5">
       <div className="flex flex-col gap-1 min-w-[120px] flex-1 sm:flex-none sm:w-32">
         <label
           htmlFor={imdbInputId}
@@ -37,9 +67,24 @@ export function StructuredSearchInputs({
           type="text"
           inputMode="text"
           placeholder="tt0133093"
+          aria-invalid={!imdbCheck.valid}
           value={value.imdbId}
           onChange={(e) => onChange({ ...value, imdbId: e.target.value })}
+          onBlur={(e) => normalizeField("imdb", e.target.value)}
+          onPaste={(e) => {
+            const pasted = e.clipboardData?.getData("text") ?? "";
+            const check = extractMediaIdFromField("imdb", pasted);
+            if (check.valid && check.normalized !== pasted.trim()) {
+              e.preventDefault();
+              normalizeField("imdb", pasted);
+            }
+          }}
         />
+        {!imdbCheck.valid && imdbCheck.hint && (
+          <span className="text-[10px] text-destructive leading-tight">
+            {imdbCheck.hint}
+          </span>
+        )}
       </div>
 
       <div className="flex flex-col gap-1 min-w-[100px] flex-1 sm:flex-none sm:w-28">
@@ -55,9 +100,24 @@ export function StructuredSearchInputs({
           type="text"
           inputMode="numeric"
           placeholder="603"
+          aria-invalid={!tmdbCheck.valid}
           value={value.tmdbId}
           onChange={(e) => onChange({ ...value, tmdbId: e.target.value })}
+          onBlur={(e) => normalizeField("tmdb", e.target.value)}
+          onPaste={(e) => {
+            const pasted = e.clipboardData?.getData("text") ?? "";
+            const check = extractMediaIdFromField("tmdb", pasted);
+            if (check.valid && check.normalized !== pasted.trim()) {
+              e.preventDefault();
+              normalizeField("tmdb", pasted);
+            }
+          }}
         />
+        {!tmdbCheck.valid && tmdbCheck.hint && (
+          <span className="text-[10px] text-destructive leading-tight">
+            {tmdbCheck.hint}
+          </span>
+        )}
       </div>
 
       {isMovie && (
@@ -75,11 +135,17 @@ export function StructuredSearchInputs({
             min={1900}
             max={2099}
             placeholder="1999"
+            aria-invalid={!yearValid}
             value={value.year}
             onChange={(e) =>
               onChange({ ...value, year: e.target.value.trim() })
             }
           />
+          {!yearValid && (
+            <span className="text-[10px] text-destructive leading-tight">
+              1870–2100
+            </span>
+          )}
         </div>
       )}
 
@@ -98,9 +164,24 @@ export function StructuredSearchInputs({
               type="text"
               inputMode="numeric"
               placeholder="81189"
+              aria-invalid={!tvdbCheck.valid}
               value={value.tvdbId}
               onChange={(e) => onChange({ ...value, tvdbId: e.target.value })}
+              onBlur={(e) => normalizeField("tvdb", e.target.value)}
+              onPaste={(e) => {
+                const pasted = e.clipboardData?.getData("text") ?? "";
+                const check = extractMediaIdFromField("tvdb", pasted);
+                if (check.valid && check.normalized !== pasted.trim()) {
+                  e.preventDefault();
+                  normalizeField("tvdb", pasted);
+                }
+              }}
             />
+            {!tvdbCheck.valid && tvdbCheck.hint && (
+              <span className="text-[10px] text-destructive leading-tight">
+                {tvdbCheck.hint}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-col gap-1 w-20">

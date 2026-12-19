@@ -35,6 +35,7 @@ function makeQueueSnapshot(downloadingCount: number): DownloadQueueSnapshot {
     refresh: vi.fn(async () => {}),
     performAction: vi.fn(async () => true),
     performBulkAction: vi.fn(async () => true),
+    updateMetadata: vi.fn(async () => true),
     toggleAltSpeed: vi.fn(async () => true),
   };
 }

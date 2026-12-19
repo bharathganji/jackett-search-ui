@@ -8,10 +8,12 @@ import {
 
 import {
   type DownloadTorrentActionType,
+  type DownloadTorrentMetadataRequest,
   FetchTimeoutError,
   isAbortError,
   performDownloadTorrentAction,
   setDownloadSpeedLimit,
+  updateDownloadTorrentMetadata,
 } from "@/lib/api";
 import {
   type DownloadQueueTelemetry,
@@ -117,9 +119,15 @@ export function useDownloadQueueActions({
               ? `Resumed${suffix}`
               : action === "recheck"
                 ? `Rechecking${suffix}`
-                : deleteFiles
-                  ? `Removed torrent${cleaned.length > 1 ? "s" : ""} and data${suffix}`
-                  : `Removed torrent${cleaned.length > 1 ? "s" : ""}${suffix}`;
+                : action === "reannounce"
+                  ? `Reannounced${suffix}`
+                  : action === "top_prio"
+                    ? `Moved to top of queue${suffix}`
+                    : action === "toggle_sequential"
+                      ? `Toggled sequential download${suffix}`
+                      : deleteFiles
+                        ? `Removed torrent${cleaned.length > 1 ? "s" : ""} and data${suffix}`
+                        : `Removed torrent${cleaned.length > 1 ? "s" : ""}${suffix}`;
         toast.success(verb);
         consecutiveFailuresRef.current = 0;
         await fetchQueue({ force: true });
@@ -222,11 +230,79 @@ export function useDownloadQueueActions({
     }
   }, [clientId, mountedRef, setTelemetry, telemetry.altSpeedEnabled]);
 
+  const updateMetadata = useCallback(
+    async (
+      payload: Omit<DownloadTorrentMetadataRequest, "client_id">
+    ): Promise<boolean> => {
+      const cleaned = payload.hashes.map((h) => h.trim()).filter(Boolean);
+      const requestClientId = clientId;
+      if (!requestClientId || cleaned.length === 0) return false;
+      const keys = cleaned.map((h) => h.toLowerCase());
+      const controller = new AbortController();
+      actionControllersRef.current.add(controller);
+
+      setActionPendingHashes((prev) => {
+        const next = new Set(prev);
+        for (const k of keys) next.add(k);
+        return next;
+      });
+
+      const isStale = () =>
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        activeClientIdRef.current !== requestClientId;
+
+      try {
+        await updateDownloadTorrentMetadata(
+          {
+            ...payload,
+            client_id: requestClientId,
+            hashes: cleaned,
+          },
+          controller.signal
+        );
+        if (isStale()) return false;
+        const suffix = cleaned.length > 1 ? ` (${cleaned.length})` : "";
+        toast.success(`Updated torrent settings${suffix}`);
+        consecutiveFailuresRef.current = 0;
+        await fetchQueue({ force: true });
+        return true;
+      } catch (err) {
+        if (
+          isStale() ||
+          (isAbortError(err) && !(err instanceof FetchTimeoutError))
+        ) {
+          return false;
+        }
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to update torrent settings";
+        toast.error(message);
+        return false;
+      } finally {
+        actionControllersRef.current.delete(controller);
+        if (
+          mountedRef.current &&
+          activeClientIdRef.current === requestClientId
+        ) {
+          setActionPendingHashes((prev) => {
+            const next = new Set(prev);
+            for (const k of keys) next.delete(k);
+            return next;
+          });
+        }
+      }
+    },
+    [clientId, consecutiveFailuresRef, fetchQueue, mountedRef]
+  );
+
   return {
     altSpeedPending,
     actionPendingHashes,
     performAction,
     performBulkAction,
+    updateMetadata,
     toggleAltSpeed,
   };
 }

@@ -22,6 +22,7 @@ import {
   getRecentEntryScopeBadges,
   getStructuredParamChips,
 } from "@/lib/structuredSearchDisplay";
+import { formatWatchlistAge } from "@/lib/watchlistBatchRunner";
 import {
   BROWSE_CATEGORY_SHELF,
   formatBrowseLabel,
@@ -241,9 +242,19 @@ export function SearchSuggestions({
                         onClick={() => onApplySavedSearch(recipe.state, recipe)}
                         className="text-left flex-1 min-w-0 space-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
                       >
-                        <p className="text-sm font-semibold text-foreground truncate">
-                          {recipe.name}
-                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-sm font-semibold text-foreground truncate">
+                            {recipe.name}
+                          </p>
+                          {(recipe.lastUnseenCount ?? 0) > 0 && (
+                            <span className="inline-flex items-center rounded-full bg-badge-success-soft text-badge-success-soft-foreground border border-badge-success-soft-border px-1.5 py-0 text-[10px] font-bold font-mono tabular-nums shrink-0">
+                              {recipe.lastUnseenCount} new
+                            </span>
+                          )}
+                          <span className="text-[10px] text-muted-foreground ml-auto shrink-0">
+                            {formatWatchlistAge(recipe.lastRunAt)}
+                          </span>
+                        </div>
                         {trimmedQ ? (
                           <p className="text-xs text-muted-foreground truncate">
                             Query:{" "}

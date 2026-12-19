@@ -334,12 +334,13 @@ export function useFilteredResults({
     return filteredResults.filter((item) => unseenKeys.has(getResultKey(item)));
   }, [filteredResults, newOnly, unseenKeys]);
 
-  const activeQualityProfile = useMemo<QualityProfile | null>(() => {
-    if (sortField !== "BestMatch") return null;
-    return resolveQualityProfile(qualityPreset, customQualityProfiles);
-  }, [sortField, qualityPreset, customQualityProfiles]);
+  const activeQualityProfile = useMemo<QualityProfile>(
+    () => resolveQualityProfile(qualityPreset, customQualityProfiles),
+    [qualityPreset, customQualityProfiles]
+  );
 
-  const activeProfileWeights = activeQualityProfile?.weights ?? null;
+  const activeProfileWeights =
+    sortField === "BestMatch" ? activeQualityProfile.weights : null;
   const activeScoringProfile = useMemo<QualityProfile | null>(() => {
     if (!activeProfileWeights) return null;
     return {
@@ -375,6 +376,7 @@ export function useFilteredResults({
   return {
     sortedResults,
     totalResults: sortedResults.length,
+    activeQualityProfile,
     hiddenInResultsCount,
     blockedByRulesCount,
     availableYears,

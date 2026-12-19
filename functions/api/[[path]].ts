@@ -84,6 +84,42 @@ function validatePostOriginAndContentType(
 
 const INDEXER_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
+const STATIC_ALLOWLIST: Record<
+  string,
+  { upstreamPath: string; methods: readonly string[] }
+> = {
+  indexers: { upstreamPath: "/indexers", methods: ["GET"] },
+  search: { upstreamPath: "/search", methods: ["GET"] },
+  "search/multiple": { upstreamPath: "/search/multiple", methods: ["POST"] },
+  "downloads/clients": { upstreamPath: "/downloads/clients", methods: ["GET"] },
+  "downloads/send": { upstreamPath: "/downloads/send", methods: ["POST"] },
+  "downloads/torrent": { upstreamPath: "/downloads/torrent", methods: ["GET"] },
+  "downloads/torrent/inspect": {
+    upstreamPath: "/downloads/torrent/inspect",
+    methods: ["GET"],
+  },
+  "downloads/torrents": {
+    upstreamPath: "/downloads/torrents",
+    methods: ["GET"],
+  },
+  "downloads/torrents/action": {
+    upstreamPath: "/downloads/torrents/action",
+    methods: ["POST"],
+  },
+  "downloads/torrents/files": {
+    upstreamPath: "/downloads/torrents/files",
+    methods: ["GET", "POST"],
+  },
+  "downloads/torrents/metadata": {
+    upstreamPath: "/downloads/torrents/metadata",
+    methods: ["POST"],
+  },
+  "downloads/speed-limit": {
+    upstreamPath: "/downloads/speed-limit",
+    methods: ["POST"],
+  },
+};
+
 function resolveAllowlistedUpstreamPath(
   pathParam: string | string[] | undefined,
   method: string
@@ -100,12 +136,17 @@ function resolveAllowlistedUpstreamPath(
     return { status: 404, detail: "Not found" };
   }
 
-  // GET /api/indexers -> /indexers
-  if (segments.length === 1 && segments[0] === "indexers") {
-    if (method !== "GET") {
-      return { status: 405, detail: "Method not allowed", allow: "GET" };
+  const joined = segments.join("/");
+  const staticRoute = STATIC_ALLOWLIST[joined];
+  if (staticRoute) {
+    if (!staticRoute.methods.includes(method)) {
+      return {
+        status: 405,
+        detail: "Method not allowed",
+        allow: staticRoute.methods.join(", "),
+      };
     }
-    return { upstreamPath: "/indexers" };
+    return { upstreamPath: staticRoute.upstreamPath };
   }
 
   // POST /api/indexers/:indexer_id/test -> /indexers/:indexer_id/test
@@ -124,112 +165,6 @@ function resolveAllowlistedUpstreamPath(
     return {
       upstreamPath: `/indexers/${encodeURIComponent(indexerId)}/test`,
     };
-  }
-
-  // GET /api/search -> /search
-  if (segments.length === 1 && segments[0] === "search") {
-    if (method !== "GET") {
-      return { status: 405, detail: "Method not allowed", allow: "GET" };
-    }
-    return { upstreamPath: "/search" };
-  }
-
-  // POST /api/search/multiple -> /search/multiple
-  if (
-    segments.length === 2 &&
-    segments[0] === "search" &&
-    segments[1] === "multiple"
-  ) {
-    if (method !== "POST") {
-      return { status: 405, detail: "Method not allowed", allow: "POST" };
-    }
-    return { upstreamPath: "/search/multiple" };
-  }
-
-  // GET /api/downloads/clients -> /downloads/clients
-  if (
-    segments.length === 2 &&
-    segments[0] === "downloads" &&
-    segments[1] === "clients"
-  ) {
-    if (method !== "GET") {
-      return { status: 405, detail: "Method not allowed", allow: "GET" };
-    }
-    return { upstreamPath: "/downloads/clients" };
-  }
-
-  // POST /api/downloads/send -> /downloads/send
-  if (
-    segments.length === 2 &&
-    segments[0] === "downloads" &&
-    segments[1] === "send"
-  ) {
-    if (method !== "POST") {
-      return { status: 405, detail: "Method not allowed", allow: "POST" };
-    }
-    return { upstreamPath: "/downloads/send" };
-  }
-
-  // GET /api/downloads/torrent -> /downloads/torrent
-  if (
-    segments.length === 2 &&
-    segments[0] === "downloads" &&
-    segments[1] === "torrent"
-  ) {
-    if (method !== "GET") {
-      return { status: 405, detail: "Method not allowed", allow: "GET" };
-    }
-    return { upstreamPath: "/downloads/torrent" };
-  }
-
-  // GET /api/downloads/torrent/inspect -> /downloads/torrent/inspect
-  if (
-    segments.length === 3 &&
-    segments[0] === "downloads" &&
-    segments[1] === "torrent" &&
-    segments[2] === "inspect"
-  ) {
-    if (method !== "GET") {
-      return { status: 405, detail: "Method not allowed", allow: "GET" };
-    }
-    return { upstreamPath: "/downloads/torrent/inspect" };
-  }
-
-  // GET /api/downloads/torrents -> /downloads/torrents
-  if (
-    segments.length === 2 &&
-    segments[0] === "downloads" &&
-    segments[1] === "torrents"
-  ) {
-    if (method !== "GET") {
-      return { status: 405, detail: "Method not allowed", allow: "GET" };
-    }
-    return { upstreamPath: "/downloads/torrents" };
-  }
-
-  // POST /api/downloads/torrents/action -> /downloads/torrents/action
-  if (
-    segments.length === 3 &&
-    segments[0] === "downloads" &&
-    segments[1] === "torrents" &&
-    segments[2] === "action"
-  ) {
-    if (method !== "POST") {
-      return { status: 405, detail: "Method not allowed", allow: "POST" };
-    }
-    return { upstreamPath: "/downloads/torrents/action" };
-  }
-
-  // POST /api/downloads/speed-limit -> /downloads/speed-limit
-  if (
-    segments.length === 2 &&
-    segments[0] === "downloads" &&
-    segments[1] === "speed-limit"
-  ) {
-    if (method !== "POST") {
-      return { status: 405, detail: "Method not allowed", allow: "POST" };
-    }
-    return { upstreamPath: "/downloads/speed-limit" };
   }
 
   // GET /api/search/:indexer_id -> /search/:indexer_id

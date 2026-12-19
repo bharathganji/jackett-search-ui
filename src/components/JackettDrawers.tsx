@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useCallback } from "react";
+import { Suspense, lazy, memo, useCallback, useMemo } from "react";
 
 import {
   useDownloadClientsState,
@@ -14,6 +14,7 @@ import {
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
+import { resolveQualityProfile } from "@/lib/qualityProfiles";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
 const SavedTorrentsDrawer = lazy(() =>
@@ -94,6 +95,15 @@ export const JackettDrawers = memo(function JackettDrawers({
     ? downloadClientsState.sendBatch
     : undefined;
 
+  const activeQualityProfile = useMemo(
+    () =>
+      resolveQualityProfile(
+        qualityPreset,
+        studio?.qualityProfilesState.customProfiles
+      ),
+    [qualityPreset, studio?.qualityProfilesState.customProfiles]
+  );
+
   const handleClearAllHidden = useCallback(() => {
     hiddenReleasesState?.clearHidden();
     onNotifyInfo("Cleared all hidden releases");
@@ -121,6 +131,7 @@ export const JackettDrawers = memo(function JackettDrawers({
             sentKeys={downloadClientsState?.sentKeys ?? EMPTY_SET}
             liveBadgeByHash={queueState?.liveBadgeByHash}
             batchSending={downloadClientsState?.batchSending ?? false}
+            activeQualityProfile={activeQualityProfile}
             restoreFocusTo={studioUi?.savedButtonRef ?? null}
           />
         </Suspense>
@@ -134,6 +145,7 @@ export const JackettDrawers = memo(function JackettDrawers({
             clientName={
               downloadClientsState?.activeClient?.name ?? "Download client"
             }
+            activeClient={downloadClientsState?.activeClient ?? undefined}
             torrents={queueState?.torrents ?? []}
             telemetry={queueState?.telemetry}
             altSpeedPending={queueState?.altSpeedPending}
@@ -143,6 +155,7 @@ export const JackettDrawers = memo(function JackettDrawers({
             onRefresh={queueState?.refresh ?? NOOP}
             onAction={queueState?.performAction ?? NOOP_QUEUE_ACTION}
             onBulkAction={queueState?.performBulkAction}
+            onUpdateMetadata={queueState?.updateMetadata}
             onToggleAltSpeed={queueState?.toggleAltSpeed}
             restoreFocusTo={downloadsUi?.downloadsButtonRef ?? null}
           />
