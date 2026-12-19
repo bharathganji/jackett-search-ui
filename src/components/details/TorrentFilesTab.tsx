@@ -9,28 +9,29 @@ import {
 import {
   AlertTriangle,
   Loader2,
-  Lock,
   Magnet,
   RefreshCw,
   Search,
-  Unlock,
 } from "lucide-react";
 import { Virtuoso } from "react-virtuoso";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  type FileTreeNode,
   type FlatFileTreeRow,
   type TorrentInspectResponse,
   buildFileTree,
+  collectDescendantFileIndices,
   flattenVisibleFileTree,
-  formatBytesCompact,
   getFileExtension,
+  isSuspiciousFilePath,
   normalizeExtensionKey,
 } from "@/lib/torrentInspectApi";
 
 import { TorrentFileTreeRow } from "./TorrentFileTreeRow";
+import { TorrentFilesSelectionBar } from "./TorrentFilesSelectionBar";
+import { TorrentFilesSummaryHeader } from "./TorrentFilesSummaryHeader";
 
 const ESTIMATED_ROW_HEIGHT_PX = 40;
 const MAX_TREE_VIEWPORT_HEIGHT_PX = 380;
@@ -43,7 +44,12 @@ interface TorrentFilesTabProps {
   fallbackTitle: string;
   fallbackInfoHash: string | null;
   onRetry: () => void;
+  canSelectFiles?: boolean;
+  unwantedFileIndices?: ReadonlySet<number>;
+  onChangeUnwantedFileIndices?: (next: Set<number>) => void;
 }
+
+const EMPTY_SET: ReadonlySet<number> = new Set();
 
 export function TorrentFilesTab({
   loading,
@@ -53,6 +59,9 @@ export function TorrentFilesTab({
   fallbackTitle,
   fallbackInfoHash,
   onRetry,
+  canSelectFiles = false,
+  unwantedFileIndices = EMPTY_SET,
+  onChangeUnwantedFileIndices,
 }: TorrentFilesTabProps) {
   const [fileFilter, setFileFilter] = useState("");
   const deferredFileFilter = useDeferredValue(fileFilter);
@@ -79,16 +88,111 @@ export function TorrentFilesTab({
     });
   }, []);
 
-  const filteredFiles = useMemo(() => {
+  const indexedFiles = useMemo(() => {
     if (!data || data.source !== "torrent") return [];
+    return data.files.map((file, idx) => ({
+      ...file,
+      index:
+        typeof file.index === "number" &&
+        Number.isInteger(file.index) &&
+        file.index >= 0
+          ? file.index
+          : idx,
+    }));
+  }, [data]);
+
+  const filteredFiles = useMemo(() => {
     const needle = deferredFileFilter.trim().toLowerCase();
-    return data.files.filter((file) => {
+    return indexedFiles.filter((file) => {
       const matchesText = !needle || file.path.toLowerCase().includes(needle);
       const matchesExt =
         selectedExt === null || getFileExtension(file.path) === selectedExt;
       return matchesText && matchesExt;
     });
-  }, [data, deferredFileFilter, selectedExt]);
+  }, [indexedFiles, deferredFileFilter, selectedExt]);
+
+  const selectionEnabled = Boolean(
+    canSelectFiles &&
+    data &&
+    data.source === "torrent" &&
+    !data.truncated &&
+    indexedFiles.length > 0 &&
+    onChangeUnwantedFileIndices
+  );
+
+  const suspiciousIndices = useMemo(() => {
+    if (!data || data.source !== "torrent") return [];
+    const suspiciousSet = new Set(data.suspicious_files);
+    return indexedFiles
+      .filter((file) => isSuspiciousFilePath(file.path, suspiciousSet))
+      .map((file) => file.index);
+  }, [data, indexedFiles]);
+
+  const selectionStats = useMemo(() => {
+    let selectedCount = 0;
+    let selectedBytes = 0;
+    for (const file of indexedFiles) {
+      if (!unwantedFileIndices.has(file.index)) {
+        selectedCount += 1;
+        selectedBytes += file.size;
+      }
+    }
+    return { selectedCount, selectedBytes };
+  }, [indexedFiles, unwantedFileIndices]);
+
+  const allSuspiciousSkipped =
+    suspiciousIndices.length > 0 &&
+    suspiciousIndices.every((idx) => unwantedFileIndices.has(idx));
+
+  const handleToggleSelection = useCallback(
+    (node: FileTreeNode) => {
+      if (!onChangeUnwantedFileIndices) return;
+      const indices = collectDescendantFileIndices(node);
+      if (indices.length === 0) return;
+      const allSelected = indices.every((idx) => !unwantedFileIndices.has(idx));
+      const next = new Set(unwantedFileIndices);
+      for (const idx of indices) {
+        if (allSelected) {
+          next.add(idx);
+        } else {
+          next.delete(idx);
+        }
+      }
+      onChangeUnwantedFileIndices(next);
+    },
+    [onChangeUnwantedFileIndices, unwantedFileIndices]
+  );
+
+  const handleSelectAll = useCallback(() => {
+    onChangeUnwantedFileIndices?.(new Set());
+  }, [onChangeUnwantedFileIndices]);
+
+  const handleSelectMatching = useCallback(() => {
+    if (!onChangeUnwantedFileIndices) return;
+    const next = new Set(unwantedFileIndices);
+    for (const file of filteredFiles) {
+      next.delete(file.index);
+    }
+    onChangeUnwantedFileIndices(next);
+  }, [filteredFiles, onChangeUnwantedFileIndices, unwantedFileIndices]);
+
+  const handleDeselectMatching = useCallback(() => {
+    if (!onChangeUnwantedFileIndices) return;
+    const next = new Set(unwantedFileIndices);
+    for (const file of filteredFiles) {
+      next.add(file.index);
+    }
+    onChangeUnwantedFileIndices(next);
+  }, [filteredFiles, onChangeUnwantedFileIndices, unwantedFileIndices]);
+
+  const handleSkipSuspicious = useCallback(() => {
+    if (!onChangeUnwantedFileIndices) return;
+    const next = new Set(unwantedFileIndices);
+    for (const idx of suspiciousIndices) {
+      next.add(idx);
+    }
+    onChangeUnwantedFileIndices(next);
+  }, [onChangeUnwantedFileIndices, suspiciousIndices, unwantedFileIndices]);
 
   const treeNodes = useMemo(
     () => buildFileTree(filteredFiles, data?.suspicious_files ?? []),
@@ -109,16 +213,41 @@ export function TorrentFilesTab({
   }, [filteredFiles]);
 
   const renderRow = useCallback(
-    (_index: number, row: FlatFileTreeRow) => (
-      <TorrentFileTreeRow
-        node={row.node}
-        depth={row.depth}
-        isCollapsed={row.isCollapsed}
-        maxFileSize={maxFileSize}
-        onToggleFolder={toggleFolder}
-      />
-    ),
-    [maxFileSize, toggleFolder]
+    (_index: number, row: FlatFileTreeRow) => {
+      let checkedState: "checked" | "unchecked" | "indeterminate" = "checked";
+      if (selectionEnabled) {
+        const indices = collectDescendantFileIndices(row.node);
+        const unwantedCount = indices.filter((idx) =>
+          unwantedFileIndices.has(idx)
+        ).length;
+        if (unwantedCount === 0) {
+          checkedState = "checked";
+        } else if (unwantedCount === indices.length) {
+          checkedState = "unchecked";
+        } else {
+          checkedState = "indeterminate";
+        }
+      }
+      return (
+        <TorrentFileTreeRow
+          node={row.node}
+          depth={row.depth}
+          isCollapsed={row.isCollapsed}
+          maxFileSize={maxFileSize}
+          onToggleFolder={toggleFolder}
+          selectionEnabled={selectionEnabled}
+          checkedState={checkedState}
+          onToggleSelection={handleToggleSelection}
+        />
+      );
+    },
+    [
+      handleToggleSelection,
+      maxFileSize,
+      selectionEnabled,
+      toggleFolder,
+      unwantedFileIndices,
+    ]
   );
 
   if (!hasTorrentLink) {
@@ -229,64 +358,7 @@ export function TorrentFilesTab({
 
   return (
     <div className="space-y-3.5">
-      {/* Metadata strip */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/60 bg-secondary/20 p-2.5 text-[11px]">
-        <Badge
-          variant={data.is_private ? "warningSoft" : "secondary"}
-          className="text-[10px] gap-1"
-        >
-          {data.is_private ? (
-            <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-          ) : (
-            <Unlock className="h-2.5 w-2.5" aria-hidden="true" />
-          )}
-          {data.is_private ? "Private" : "Public"}
-        </Badge>
-        <Badge variant="outline" className="text-[10px] font-mono">
-          {data.total_files} file{data.total_files === 1 ? "" : "s"} ·{" "}
-          {formatBytesCompact(data.total_size)}
-        </Badge>
-        {data.trackers.length > 0 && (
-          <Badge variant="outline" className="text-[10px] font-mono">
-            {data.trackers.length} tracker
-            {data.trackers.length === 1 ? "" : "s"}
-          </Badge>
-        )}
-        {data.piece_length && data.piece_count && (
-          <Badge variant="outline" className="text-[10px] font-mono">
-            {data.piece_count} × {formatBytesCompact(data.piece_length)}
-          </Badge>
-        )}
-        {data.comment && (
-          <p className="w-full text-[11px] text-muted-foreground break-words pt-1 border-t border-border/40">
-            {data.comment}
-          </p>
-        )}
-      </div>
-
-      {/* Suspicious files warning */}
-      {data.suspicious_files.length > 0 && (
-        <div
-          role="alert"
-          className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 space-y-1.5 text-xs text-destructive"
-        >
-          <div className="flex items-center gap-1.5 font-semibold">
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              Suspicious executable file
-              {data.suspicious_files.length === 1 ? "" : "s"} detected (
-              {data.suspicious_files.length})
-            </span>
-          </div>
-          <ul className="list-disc pl-5 space-y-0.5 font-mono text-[11px]">
-            {data.suspicious_files.slice(0, 5).map((path) => (
-              <li key={path} className="break-all">
-                {path}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <TorrentFilesSummaryHeader data={data} />
 
       {/* Filter input */}
       <div className="relative">
@@ -349,7 +421,28 @@ export function TorrentFilesTab({
       {data.truncated && (
         <p className="text-[11px] text-muted-foreground bg-muted/40 rounded-lg px-2.5 py-1.5 border border-border/50">
           Showing first {data.files.length} of {data.total_files} files.
+          {canSelectFiles &&
+            " Pre-send file selection is unavailable for truncated file lists."}
         </p>
+      )}
+
+      {/* Selective download summary & quick actions */}
+      {selectionEnabled && (
+        <TorrentFilesSelectionBar
+          totalCount={indexedFiles.length}
+          selectedCount={selectionStats.selectedCount}
+          selectedBytes={selectionStats.selectedBytes}
+          hasActiveFilter={
+            deferredFileFilter.trim().length > 0 || selectedExt !== null
+          }
+          matchingCount={filteredFiles.length}
+          suspiciousCount={suspiciousIndices.length}
+          allSuspiciousSkipped={allSuspiciousSkipped}
+          onSelectAll={handleSelectAll}
+          onSelectMatching={handleSelectMatching}
+          onDeselectMatching={handleDeselectMatching}
+          onSkipSuspicious={handleSkipSuspicious}
+        />
       )}
 
       {/* Collapsible file tree */}

@@ -12,7 +12,7 @@ import {
   useState,
 } from "react";
 
-import { ArrowRight, Compass, Loader2, Search } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
@@ -22,6 +22,7 @@ import {
   useRecentSearches,
 } from "@/hooks/useRecentSearches";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import { useSmartQuerySuggestion } from "@/hooks/useSmartQuerySuggestion";
 import {
   clampSuggestionsGridPosition,
   resolveSuggestionsKeyDown,
@@ -40,8 +41,15 @@ import {
   ActiveCategoryChips,
   CategoryFilterPopover,
 } from "./search/CategoryFilterPopover";
+import { SearchSubmitButton } from "./search/SearchSubmitButton";
 import type { SuggestionItem } from "./search/SearchSuggestionsGrid";
 import { StructuredSearchControls } from "./search/StructuredSearchControls";
+
+const loadSmartQueryBanner = () =>
+  import("./search/SmartQueryBanner").then((m) => ({
+    default: m.SmartQueryBanner,
+  }));
+const SmartQueryBanner = lazy(loadSmartQueryBanner);
 
 const loadSearchSuggestionsGrid = () =>
   import("./search/SearchSuggestionsGrid").then((m) => ({
@@ -113,6 +121,12 @@ export const SearchForm = memo(
       const { recentEntries, removeFromRecentSearches, clearRecentSearches } =
         useRecentSearches();
       const { restoreFocus } = useFocusRestoration();
+      const smartQuery = useSmartQuerySuggestion({
+        query,
+        setQuery,
+        structuredParams,
+        onStructuredParamsChange,
+      });
 
       useImperativeHandle(ref, () => ({
         focus: () => inputRef.current?.focus(),
@@ -369,6 +383,7 @@ export const SearchForm = memo(
                   }}
                   onMouseEnter={() => void loadSearchSuggestionsGrid()}
                   onKeyDown={handleInputKeyDown}
+                  onPaste={smartQuery.handlePaste}
                   onClear={handleClear}
                   clearLabel="Clear search"
                   clearButtonClassName={
@@ -425,43 +440,30 @@ export const SearchForm = memo(
                 />
               )}
 
-              {loading ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onCancel();
-                  }}
-                  className="w-full sm:w-auto h-14 px-8 border-destructive/30 text-destructive bg-destructive/5 hover:bg-destructive/10 transition-all duration-300 rounded-full shadow-sm"
-                >
-                  <Loader2
-                    className="w-5 h-5 mr-3 animate-spin"
-                    aria-hidden="true"
-                  />
-                  Cancel
-                </Button>
-              ) : (
-                <Button
-                  variant="default"
-                  type="submit"
-                  className={`w-full sm:w-auto h-14 ${isBrowseAction ? "px-6" : "px-8"} transition-all duration-300 hover:scale-105 active:scale-95 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-full shadow-md`}
-                >
-                  {isBrowseAction ? (
-                    <>
-                      <Compass className="w-5 h-5 mr-2.5" aria-hidden="true" />
-                      Browse Latest
-                    </>
-                  ) : (
-                    <>
-                      <Search className="w-5 h-5 mr-3" aria-hidden="true" />
-                      Search
-                    </>
-                  )}
-                </Button>
-              )}
+              <SearchSubmitButton
+                loading={loading}
+                isBrowseAction={isBrowseAction}
+                onCancel={onCancel}
+              />
             </div>
           </form>
+
+          {onStructuredParamsChange &&
+            (smartQuery.pastedNotice || smartQuery.suggestion) && (
+              <Suspense fallback={null}>
+                <SmartQueryBanner
+                  pastedNotice={smartQuery.pastedNotice}
+                  onChangePastedMediaType={
+                    smartQuery.handleChangePastedMediaType
+                  }
+                  onUndoPaste={smartQuery.handleUndoPaste}
+                  onDismissPasteNotice={smartQuery.handleDismissPasteNotice}
+                  suggestion={smartQuery.suggestion}
+                  onAcceptSuggestion={smartQuery.handleAcceptSuggestion}
+                  onDismissSuggestion={smartQuery.handleDismissSuggestion}
+                />
+              </Suspense>
+            )}
 
           {onStructuredParamsChange && (
             <StructuredSearchControls

@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import type { JackettSearchResult } from "@/types/search";
 
-import { computeCompareWinners, formatSeedTimeShort } from "./compareUtils";
+import {
+  allValuesEqual,
+  computeCompareWinners,
+  formatSeedTimeShort,
+} from "./compareUtils";
+import {
+  BUILT_IN_QUALITY_PROFILES,
+  type QualityProfile,
+  cloneQualityProfileWeights,
+} from "./qualityProfiles";
 
 function makeItem(
   overrides: Partial<JackettSearchResult>
@@ -69,5 +78,48 @@ describe("compareUtils", () => {
     expect(formatSeedTimeShort(0)).toBe("0h");
     expect(formatSeedTimeShort(3600 * 12)).toBe("12h");
     expect(formatSeedTimeShort(86400 * 3)).toBe("3d");
+  });
+
+  it("computes profileScore winner and evaluates profile sizeBands for size winner", () => {
+    const weights = cloneQualityProfileWeights(
+      BUILT_IN_QUALITY_PROFILES[0]!.weights
+    );
+    weights.sizeBands = [
+      { minGb: 20, weight: 25 },
+      { maxGb: 5, weight: -10 },
+    ];
+    const remuxProfile: QualityProfile = {
+      id: "custom_remux",
+      label: "Remux",
+      shortLabel: "Remux",
+      description: "",
+      builtIn: false,
+      weights,
+    };
+
+    const bigRemux = makeItem({
+      Title: "Movie.2024.2160p.BluRay.REMUX.HEVC-Framestor",
+      Size: 45 * 1024 ** 3,
+      Seeders: 40,
+      DownloadVolumeFactor: 0,
+    });
+    const tinyCam = makeItem({
+      Title: "Movie.2024.720p.CAM.x264-BAD",
+      Size: 2 * 1024 ** 3,
+      Seeders: 10,
+      DownloadVolumeFactor: 1,
+    });
+
+    const winners = computeCompareWinners([bigRemux, tinyCam], remuxProfile);
+    expect(Array.from(winners.profileScore)).toEqual([0]);
+    // With profile sizeBands, the 45 GB item (+25) beats the 2 GB item (-10)
+    expect(Array.from(winners.size)).toEqual([0]);
+  });
+
+  it("checks allValuesEqual accurately", () => {
+    expect(allValuesEqual(["a", "a", "a"])).toBe(true);
+    expect(allValuesEqual(["a", "b"])).toBe(false);
+    expect(allValuesEqual(["only"])).toBe(true);
+    expect(allValuesEqual([])).toBe(true);
   });
 });

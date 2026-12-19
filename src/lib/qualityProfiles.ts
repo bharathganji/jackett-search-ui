@@ -31,6 +31,14 @@ export {
   type QualityProfileWeights,
   type QualitySizeBandRule,
 };
+export {
+  explainQualityProfileScore,
+  formatScoreDelta,
+  formatSizeBandLabel,
+  type QualityScoreExplanation,
+  type QualityScoreFactor,
+  type QualityScoreFactorCategory,
+} from "./qualityScoreExplain";
 
 const BUILT_IN_PROFILE_MAP = new Map<string, QualityProfile>(
   BUILT_IN_QUALITY_PROFILES.map((p) => [p.id, p])

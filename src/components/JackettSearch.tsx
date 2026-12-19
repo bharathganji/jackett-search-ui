@@ -20,17 +20,17 @@ import { ErrorDisplay } from "./ErrorDisplay";
 import { Header } from "./Header";
 import { IndexerSelector } from "./IndexerSelector";
 import { SearchForm } from "./SearchForm";
-import { SkeletonLoader } from "./SkeletonLoader";
 import {
   DownloadsSubsystemController,
   InfoDisplay,
   JackettDrawers,
   SearchPipelineController,
+  SearchStatusBar,
   SearchSuggestions,
+  SkeletonLoader,
   StudioAndListsController,
   preloadResultsChunks,
 } from "./jackettLazyChunks";
-import { SearchStatusBar } from "./search/SearchStatusBar";
 
 type ShellState = ReturnType<typeof useJackettSearchShell>;
 
@@ -164,6 +164,9 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
             onApplySavedSearch={s.handleApplySavedSearch}
             onUpdateSavedSearch={s.savedSearchesState.updateSavedSearch}
             onDeleteSavedSearch={s.savedSearchesState.deleteSavedSearch}
+            onRecordSavedSearchCheck={
+              s.savedSearchesState.recordSavedSearchCheck
+            }
             canUpdateCurrentFilters={isSearchActive}
             onGetCurrentSearchState={s.buildCurrentUrlState}
             onOpenBackup={handleOpenBackup}
@@ -210,13 +213,15 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
             )}
 
             {s.statusBarState.summary && (s.loading || s.hasSearched) && (
-              <SearchStatusBar
-                statusSummary={s.statusBarState.summary}
-                loading={s.loading}
-                browseLabel={s.statusBarState.browseLabel}
-                onRetryFailed={s.handleRetryFailedIndexers}
-                onClearSearch={s.handleClearAllSearch}
-              />
+              <Suspense fallback={null}>
+                <SearchStatusBar
+                  statusSummary={s.statusBarState.summary}
+                  loading={s.loading}
+                  browseLabel={s.statusBarState.browseLabel}
+                  onRetryFailed={s.handleRetryFailedIndexers}
+                  onClearSearch={s.handleClearAllSearch}
+                />
+              </Suspense>
             )}
 
             <div className="mb-2 sm:mb-0">
@@ -242,9 +247,11 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
             <Suspense
               fallback={
                 s.loading ? (
-                  <div className="p-2 sm:p-4 animate-fadeIn">
-                    <SkeletonLoader rows={10} />
-                  </div>
+                  <Suspense fallback={null}>
+                    <div className="p-2 sm:p-4 animate-fadeIn">
+                      <SkeletonLoader rows={10} />
+                    </div>
+                  </Suspense>
                 ) : null
               }
             >

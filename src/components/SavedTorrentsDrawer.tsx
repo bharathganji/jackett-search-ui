@@ -31,6 +31,7 @@ import {
   type LiveStatusBadge,
   resolveLiveDownloadStatus,
 } from "@/lib/downloadStatus";
+import type { QualityProfile } from "@/lib/qualityProfiles";
 import { filterAndSortSavedTorrents } from "@/lib/searchActionHelpers";
 import { getResultKey, parseSizeBytes } from "@/lib/searchUtils";
 import type { JackettSearchResult } from "@/types/search";
@@ -73,6 +74,7 @@ interface SavedTorrentsDrawerProps {
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   batchSending?: boolean | undefined;
+  activeQualityProfile?: QualityProfile | undefined;
   restoreFocusTo?:
     RefObject<HTMLElement | null> | HTMLElement | null | undefined;
 }
@@ -96,6 +98,7 @@ export function SavedTorrentsDrawer({
   liveStatusByHash,
   liveBadgeByHash,
   batchSending = false,
+  activeQualityProfile,
   restoreFocusTo,
 }: SavedTorrentsDrawerProps) {
   const titleId = useId();
@@ -363,6 +366,7 @@ export function SavedTorrentsDrawer({
           sentKeys={sentKeys}
           liveStatusByHash={liveStatusByHash}
           liveBadgeByHash={liveBadgeByHash}
+          activeQualityProfile={activeQualityProfile}
           restoreFocusTo={compareBtnRef.current}
         />
       )}
@@ -388,6 +392,7 @@ export function SavedTorrentsDrawer({
           sentKeys={sentKeys}
           liveStatusByHash={liveStatusByHash}
           liveBadgeByHash={liveBadgeByHash}
+          activeQualityProfile={activeQualityProfile}
           restoreFocusTo={inspectRestoreEl}
         />
       )}

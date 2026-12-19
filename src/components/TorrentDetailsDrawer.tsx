@@ -10,7 +10,6 @@ import {
 
 import { Info, X } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { Tabs, TabsPanel } from "@/components/ui/tabs";
@@ -25,6 +24,7 @@ import {
   type LiveStatusBadge,
   resolveLiveDownloadStatus,
 } from "@/lib/downloadStatus";
+import type { QualityProfile } from "@/lib/qualityProfiles";
 import {
   getParsedRelease,
   getPrimaryDownloadLink,
@@ -39,8 +39,10 @@ import {
   normalizeImdbId,
 } from "@/types/search";
 
+import { BestMatchBreakdownCard } from "./details/BestMatchBreakdownCard";
 import { DetailsFooterActions } from "./details/DetailsFooterActions";
 import { InfoHashCard } from "./details/InfoHashCard";
+import { TorrentDetailsOverviewHero } from "./details/TorrentDetailsOverviewHero";
 import { TorrentDetailsTabBar } from "./details/TorrentDetailsTabBar";
 import { TorrentExternalLinks } from "./details/TorrentExternalLinks";
 import { TorrentStatsGrid } from "./details/TorrentStatsGrid";
@@ -73,6 +75,7 @@ interface TorrentDetailsDrawerProps {
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
   onFilterReleaseGroup?: ((group: string) => void) | undefined;
+  activeQualityProfile?: QualityProfile | undefined;
   restoreFocusTo?: HTMLElement | null;
 }
 
@@ -91,6 +94,7 @@ export function TorrentDetailsDrawer({
   liveBadgeByHash,
   onPivotMediaSearch,
   onFilterReleaseGroup,
+  activeQualityProfile,
   restoreFocusTo,
 }: TorrentDetailsDrawerProps) {
   const titleId = useId();
@@ -101,6 +105,9 @@ export function TorrentDetailsDrawer({
   const [selectedMirrorIndex, setSelectedMirrorIndex] = useState(0);
   const [posterFailed, setPosterFailed] = useState(false);
   const [activeTab, setActiveTab] = useState<"overview" | "files">("overview");
+  const [unwantedFileIndices, setUnwantedFileIndices] = useState<Set<number>>(
+    () => new Set()
+  );
 
   useEffect(() => {
     clearAll();
@@ -109,7 +116,12 @@ export function TorrentDetailsDrawer({
     setSelectedMirrorIndex(0);
     setPosterFailed(false);
     setActiveTab("overview");
+    setUnwantedFileIndices(new Set());
   }, [clearAll, result]);
+
+  useEffect(() => {
+    setUnwantedFileIndices(new Set());
+  }, [selectedMirrorIndex]);
 
   const mirrors = result ? getResultMirrors(result) : [];
   const activeMirror = mirrors[selectedMirrorIndex] ?? result;
@@ -159,6 +171,23 @@ export function TorrentDetailsDrawer({
     liveStatusByHash
   );
   const canSend = Boolean(onSendToClient && (magnetUri || downloadLink));
+  const selectedFilesSummary =
+    inspectState.data &&
+    inspectState.data.source === "torrent" &&
+    !inspectState.data.truncated &&
+    inspectState.data.files.length > 0 &&
+    unwantedFileIndices.size > 0
+      ? {
+          totalCount: inspectState.data.files.length,
+          selectedCount: Math.max(
+            0,
+            inspectState.data.files.length - unwantedFileIndices.size
+          ),
+          unwantedIndices: Array.from(unwantedFileIndices).sort(
+            (a, b) => a - b
+          ),
+        }
+      : undefined;
   const posterUrl = activeMirror.Poster ?? result.Poster ?? null;
   const imdb = activeMirror.Imdb ?? result.Imdb ?? null;
   const normalizedImdb = imdb !== null ? normalizeImdbId(imdb) : null;
@@ -267,6 +296,9 @@ export function TorrentDetailsDrawer({
               fallbackTitle={activeMirror.Title}
               fallbackInfoHash={activeMirror.InfoHash ?? null}
               onRetry={inspectState.retry}
+              canSelectFiles={canSend}
+              unwantedFileIndices={unwantedFileIndices}
+              onChangeUnwantedFileIndices={setUnwantedFileIndices}
             />
           </Suspense>
         </TabsPanel>
@@ -275,106 +307,19 @@ export function TorrentDetailsDrawer({
           value="overview"
           className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5"
         >
-          {/* Title + Optional Poster */}
-          <div className="flex gap-3.5 items-start">
-            {posterUrl && !posterFailed && (
-              <img
-                src={posterUrl}
-                alt={`Poster for ${activeMirror.Title}`}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                onError={() => setPosterFailed(true)}
-                className="w-20 h-28 object-cover rounded-lg border border-border/60 shrink-0 bg-secondary/40"
-              />
-            )}
-            <div className="space-y-2 min-w-0 flex-1">
-              <h3 className="text-base font-bold text-foreground leading-snug break-words">
-                {activeMirror.Title}
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="secondary" className="text-xs font-semibold">
-                  {activeMirror.IndexerId}
-                </Badge>
-                {trackerType && (
-                  <Badge variant="outline" className="text-[11px] capitalize">
-                    {trackerType}
-                  </Badge>
-                )}
-                {activeMirror.CategoryDesc && (
-                  <Badge variant="outline" className="text-xs">
-                    {activeMirror.CategoryDesc}
-                  </Badge>
-                )}
-                {activeMirror.Year && (
-                  <Badge variant="outline" className="text-xs font-mono">
-                    {activeMirror.Year}
-                  </Badge>
-                )}
-                {parsed.badges.map((badge) => (
-                  <Badge
-                    key={badge}
-                    variant="info"
-                    className="text-[10px] font-mono"
-                  >
-                    {badge}
-                  </Badge>
-                ))}
-                {parsed.releaseGroup &&
-                  (onFilterReleaseGroup ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onFilterReleaseGroup(parsed.releaseGroup!);
-                        onClose();
-                      }}
-                      title={`Filter results by group ${parsed.releaseGroup}`}
-                      className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
-                    >
-                      -{parsed.releaseGroup}
-                    </button>
-                  ) : (
-                    <Badge variant="outline" className="text-[10px] font-mono">
-                      -{parsed.releaseGroup}
-                    </Badge>
-                  ))}
-                {liveStatus && (
-                  <Badge
-                    variant={
-                      liveStatus.tone === "success"
-                        ? "successSoft"
-                        : liveStatus.tone === "info"
-                          ? "info"
-                          : "secondary"
-                    }
-                    className="text-[10px] font-mono"
-                    title={liveStatus.title}
-                  >
-                    {liveStatus.label}
-                  </Badge>
-                )}
-                {isFreeleech && (
-                  <Badge variant="success" className="text-xs">
-                    Freeleech
-                  </Badge>
-                )}
-                {isHalfLeech && (
-                  <Badge variant="warning" className="text-xs">
-                    {Math.round((activeMirror.DownloadVolumeFactor ?? 0) * 100)}
-                    % DL
-                  </Badge>
-                )}
-                {activeMirror.UploadVolumeFactor &&
-                  activeMirror.UploadVolumeFactor > 1 && (
-                    <Badge
-                      variant="outline"
-                      className="text-xs text-primary border-primary/40"
-                    >
-                      {activeMirror.UploadVolumeFactor}x Upload
-                    </Badge>
-                  )}
-              </div>
-            </div>
-          </div>
+          <TorrentDetailsOverviewHero
+            activeMirror={activeMirror}
+            posterUrl={posterUrl}
+            posterFailed={posterFailed}
+            onPosterError={() => setPosterFailed(true)}
+            trackerType={trackerType}
+            parsed={parsed}
+            liveStatus={liveStatus}
+            isFreeleech={isFreeleech}
+            isHalfLeech={isHalfLeech}
+            onFilterReleaseGroup={onFilterReleaseGroup}
+            onClose={onClose}
+          />
 
           <TorrentExternalLinks
             imdbUrl={imdbUrl}
@@ -398,6 +343,13 @@ export function TorrentDetailsDrawer({
             onSendToClient={onSendToClient}
             activeClientName={activeClientName}
           />
+
+          {activeQualityProfile && (
+            <BestMatchBreakdownCard
+              result={activeMirror}
+              profile={activeQualityProfile}
+            />
+          )}
 
           <TorrentStatsGrid
             activeMirror={activeMirror}
@@ -430,6 +382,7 @@ export function TorrentDetailsDrawer({
         isSaved={isSaved}
         activeClientName={activeClientName}
         downloadRouting={downloadRouting}
+        selectedFilesSummary={selectedFilesSummary}
         onSendToClient={onSendToClient}
         onCopyMagnet={handleCopyMagnet}
         onToggleSave={onToggleSave}

@@ -9,6 +9,7 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
+import type { RecordSavedSearchCheckFn } from "@/hooks/useWatchlistBatchRunner";
 
 import jackettLogo from "../assets/jackett-icon.png";
 import {
@@ -72,6 +73,7 @@ interface HeaderProps extends HeaderDownloadControlsProps {
   onApplySavedSearch?: (recipe: SavedSearchRecipe) => void;
   onUpdateSavedSearch?: (id: string, patch: UpdateSavedSearchPatch) => void;
   onDeleteSavedSearch?: (id: string) => void;
+  onRecordSavedSearchCheck?: RecordSavedSearchCheckFn;
   canUpdateCurrentFilters?: boolean;
   onGetCurrentSearchState?: () => UrlSearchState;
   onOpenBackup?: () => void;
@@ -89,6 +91,7 @@ export const Header = memo(function Header({
   onApplySavedSearch,
   onUpdateSavedSearch,
   onDeleteSavedSearch,
+  onRecordSavedSearchCheck,
   canUpdateCurrentFilters,
   onGetCurrentSearchState,
   onOpenBackup,
@@ -216,6 +219,7 @@ export const Header = memo(function Header({
               onApplySavedSearch={onApplySavedSearch}
               onUpdateSavedSearch={onUpdateSavedSearch}
               onDeleteSavedSearch={onDeleteSavedSearch}
+              onRecordSavedSearchCheck={onRecordSavedSearchCheck}
               canUpdateCurrentFilters={canUpdateCurrentFilters}
               onGetCurrentSearchState={onGetCurrentSearchState}
             />

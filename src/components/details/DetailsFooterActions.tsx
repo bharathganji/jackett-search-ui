@@ -19,6 +19,12 @@ import type {
 } from "@/lib/downloadRouting";
 import type { JackettSearchResult } from "@/types/search";
 
+export interface SelectedFilesSummary {
+  selectedCount: number;
+  totalCount: number;
+  unwantedIndices: number[];
+}
+
 export interface DetailsFooterActionsProps {
   result: JackettSearchResult;
   activeMirror: JackettSearchResult;
@@ -32,6 +38,7 @@ export interface DetailsFooterActionsProps {
   isSaved: boolean;
   activeClientName?: string | undefined;
   downloadRouting?: DownloadRoutingContext | undefined;
+  selectedFilesSummary?: SelectedFilesSummary | undefined;
   onSendToClient?:
     | ((
         result: JackettSearchResult,
@@ -56,6 +63,7 @@ export function DetailsFooterActions({
   isSaved,
   activeClientName,
   downloadRouting,
+  selectedFilesSummary,
   onSendToClient,
   onCopyMagnet,
   onToggleSave,
@@ -68,6 +76,39 @@ export function DetailsFooterActions({
   useEffect(() => {
     setSendOverride(undefined);
   }, [activeMirror, activeClientId]);
+
+  const noFilesSelected =
+    selectedFilesSummary !== undefined &&
+    selectedFilesSummary.selectedCount === 0;
+  const isSubsetSelected =
+    selectedFilesSummary !== undefined &&
+    selectedFilesSummary.selectedCount > 0 &&
+    selectedFilesSummary.selectedCount < selectedFilesSummary.totalCount;
+
+  const handleSendClick = () => {
+    if (!onSendToClient || noFilesSelected) return;
+    const unwanted =
+      selectedFilesSummary && selectedFilesSummary.unwantedIndices.length > 0
+        ? selectedFilesSummary.unwantedIndices
+        : undefined;
+    if (sendOverride || unwanted) {
+      onSendToClient(activeMirror, undefined, {
+        ...sendOverride,
+        ...(unwanted ? { unwantedFileIndices: unwanted } : {}),
+      });
+    } else {
+      onSendToClient(activeMirror);
+    }
+  };
+
+  const clientLabel = activeClientName ?? "download client";
+  const sendButtonLabel = isSent
+    ? `Queued in ${clientLabel}`
+    : noFilesSelected
+      ? "Select at least 1 file"
+      : isSubsetSelected
+        ? `Send ${selectedFilesSummary.selectedCount} of ${selectedFilesSummary.totalCount} files to ${clientLabel}`
+        : `Send to ${clientLabel}`;
 
   return (
     <div className="p-4 border-t border-border/60 bg-secondary/10 space-y-2">
@@ -87,13 +128,9 @@ export function DetailsFooterActions({
             type="button"
             variant={isSent ? "success" : "default"}
             size="sm"
-            disabled={isSending}
+            disabled={isSending || noFilesSelected}
             className="w-full rounded-full h-10 font-semibold"
-            onClick={() =>
-              sendOverride
-                ? onSendToClient(activeMirror, undefined, sendOverride)
-                : onSendToClient(activeMirror)
-            }
+            onClick={handleSendClick}
           >
             {isSending ? (
               <Loader2
@@ -108,9 +145,7 @@ export function DetailsFooterActions({
                 aria-hidden="true"
               />
             )}
-            {isSent
-              ? `Queued in ${activeClientName ?? "download client"}`
-              : `Send to ${activeClientName ?? "download client"}`}
+            {sendButtonLabel}
           </Button>
         </div>
       )}

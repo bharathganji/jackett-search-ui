@@ -1,21 +1,32 @@
-import { memo, useId } from "react";
+import { memo, useId, useState } from "react";
 
 import {
   AlertTriangle,
+  FileText,
+  FolderOpen,
   Loader2,
   Pause,
   Play,
+  Radio,
   RefreshCcw,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { DownloadTorrentItem } from "@/lib/api";
+import type {
+  DownloadClientInfo,
+  DownloadTorrentActionType,
+  DownloadTorrentItem,
+  DownloadTorrentMetadataRequest,
+} from "@/lib/api";
 import { formatTransferSpeed } from "@/lib/downloadQueueUtils";
 import { convertSizeToGB } from "@/lib/searchUtils";
 
 import { InlineRemoveConfirm } from "./InlineRemoveConfirm";
+import { QueueOrganizePopover } from "./QueueOrganizePopover";
+import { QueueTorrentFilesPanel } from "./QueueTorrentFilesPanel";
 
 function formatEta(etaSeconds: number | null): string | null {
   if (etaSeconds === null || etaSeconds < 0 || etaSeconds >= 8640000) {
@@ -35,12 +46,29 @@ export interface DownloadQueueCardProps {
   item: DownloadTorrentItem;
   index: number;
   clientName: string;
+  client?: DownloadClientInfo | undefined;
   isPending: boolean;
   isConfirmingRemove: boolean;
   isSelected?: boolean | undefined;
   onToggleSelect?: ((infoHash: string) => void) | undefined;
   onTogglePauseResume: (infoHash: string, isPaused: boolean) => void;
   onRecheck?: ((infoHash: string) => void) | undefined;
+  onReannounce?: ((infoHash: string) => void) | undefined;
+  onPriorityAction?:
+    | ((
+        infoHash: string,
+        action: Extract<
+          DownloadTorrentActionType,
+          "top_prio" | "toggle_sequential"
+        >
+      ) => Promise<boolean> | void)
+    | undefined;
+  onUpdateMetadata?:
+    | ((
+        payload: Omit<DownloadTorrentMetadataRequest, "client_id">
+      ) => Promise<boolean>)
+    | undefined;
+  onRefreshQueue?: (() => void) | undefined;
   onToggleConfirmRemove: (hashKey: string, isConfirming: boolean) => void;
   onConfirmRemove: (
     infoHash: string,
@@ -59,18 +87,27 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
   item,
   index,
   clientName,
+  client,
   isPending,
   isConfirmingRemove,
   isSelected = false,
   onToggleSelect,
   onTogglePauseResume,
   onRecheck,
+  onReannounce,
+  onPriorityAction,
+  onUpdateMetadata,
+  onRefreshQueue,
   onToggleConfirmRemove,
   onConfirmRemove,
   onCancelRemove,
   onRegisterRemoveButton,
 }: DownloadQueueCardProps) {
   const confirmId = useId();
+  const filesPanelId = useId();
+  const organizePanelId = useId();
+  const [showFiles, setShowFiles] = useState(false);
+  const [showOrganize, setShowOrganize] = useState(false);
   const hashKey = item.info_hash.toLowerCase();
   const pct = Math.min(100, Math.max(0, Math.round(item.progress * 100)));
   const eta = formatEta(item.eta);
@@ -153,10 +190,22 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
                   </span>
                 )}
               </div>
+              {item.save_path && (
+                <p
+                  className="mt-1 flex items-center gap-1 text-[10px] font-mono text-muted-foreground/90 truncate"
+                  title={item.save_path}
+                >
+                  <FolderOpen
+                    className="h-3 w-3 shrink-0 opacity-75"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{item.save_path}</span>
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 shrink-0">
             <Button
               type="button"
               variant="ghost"
@@ -191,6 +240,55 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
                 className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
               >
                 <RefreshCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            )}
+            {onReannounce && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="minIcon"
+                disabled={isPending}
+                aria-label={`Reannounce ${item.name}`}
+                title="Force reannounce to trackers"
+                onClick={() => onReannounce(item.info_hash)}
+                className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
+              >
+                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant={showFiles ? "secondary" : "ghost"}
+              size="minIcon"
+              aria-label={`Manage files for ${item.name}`}
+              aria-expanded={showFiles}
+              aria-controls={showFiles ? filesPanelId : undefined}
+              title="Files & priorities"
+              onClick={() => {
+                setShowFiles((v) => !v);
+                setShowOrganize(false);
+              }}
+              className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+            {onUpdateMetadata && (
+              <Button
+                type="button"
+                variant={showOrganize ? "secondary" : "ghost"}
+                size="minIcon"
+                disabled={isPending}
+                aria-label={`Organize ${item.name}`}
+                aria-expanded={showOrganize}
+                aria-controls={showOrganize ? organizePanelId : undefined}
+                title="Organize category, tags, location & priority"
+                onClick={() => {
+                  setShowOrganize((v) => !v);
+                  setShowFiles(false);
+                }}
+                className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             )}
             <Button
@@ -253,6 +351,36 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
             )}
           </div>
         </div>
+
+        {/* Per-torrent files & priorities panel */}
+        {showFiles && (
+          <QueueTorrentFilesPanel
+            id={filesPanelId}
+            infoHash={item.info_hash}
+            clientId={client?.id}
+            onAfterUpdate={onRefreshQueue}
+          />
+        )}
+
+        {/* Inline organize & priority panel */}
+        {showOrganize && onUpdateMetadata && (
+          <QueueOrganizePopover
+            id={organizePanelId}
+            client={client}
+            hashes={[item.info_hash]}
+            initialCategory={item.category}
+            initialTags={item.tags}
+            initialSavePath={item.save_path}
+            disabled={isPending}
+            onUpdateMetadata={onUpdateMetadata}
+            onPriorityAction={
+              onPriorityAction
+                ? (action) => onPriorityAction(item.info_hash, action)
+                : undefined
+            }
+            onClose={() => setShowOrganize(false)}
+          />
+        )}
 
         {/* Explicit remove confirmation */}
         {isConfirmingRemove && (

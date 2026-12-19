@@ -1,6 +1,6 @@
 import { type RefObject, useId, useMemo, useRef, useState } from "react";
 
-import { Check, Folder, Pencil, Play, Trash2, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,13 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
+import {
+  type RecordSavedSearchCheckFn,
+  useWatchlistBatchRunner,
+} from "@/hooks/useWatchlistBatchRunner";
+
+import { SavedSearchRecipeRow } from "./SavedSearchRecipeRow";
+import { SavedSearchRunnerBar } from "./SavedSearchRunnerBar";
 
 export interface SavedSearchesPopoverBodyProps {
   open: boolean;
@@ -22,6 +29,7 @@ export interface SavedSearchesPopoverBodyProps {
   onUpdateSavedSearch?:
     ((id: string, patch: UpdateSavedSearchPatch) => void) | undefined;
   onDeleteSavedSearch: (id: string) => void;
+  onRecordSavedSearchCheck?: RecordSavedSearchCheckFn | undefined;
   canUpdateCurrentFilters?: boolean | undefined;
   onGetCurrentSearchState?: (() => UrlSearchState) | undefined;
 }
@@ -42,6 +50,7 @@ export function SavedSearchesPopoverBody({
   onApplySavedSearch,
   onUpdateSavedSearch,
   onDeleteSavedSearch,
+  onRecordSavedSearchCheck,
   canUpdateCurrentFilters = false,
   onGetCurrentSearchState,
 }: SavedSearchesPopoverBodyProps) {
@@ -49,12 +58,15 @@ export function SavedSearchesPopoverBody({
   const [selectedCollection, setSelectedCollection] = useState<string | null>(
     null
   );
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editCollection, setEditCollection] = useState("");
   const [editTags, setEditTags] = useState("");
   const [updateWithCurrentFilters, setUpdateWithCurrentFilters] =
     useState(false);
+
+  const runner = useWatchlistBatchRunner(onRecordSavedSearchCheck);
 
   const panelContentRef = useRef<HTMLDivElement>(null);
   const deleteBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -70,10 +82,21 @@ export function SavedSearchesPopoverBody({
     return Array.from(names).sort((a, b) => a.localeCompare(b));
   }, [savedSearches]);
 
+  const allTags = useMemo(() => {
+    const tagSet = new Set<string>();
+    for (const recipe of savedSearches) {
+      for (const tag of recipe.tags ?? []) tagSet.add(tag);
+    }
+    return Array.from(tagSet).sort((a, b) => a.localeCompare(b));
+  }, [savedSearches]);
+
   const visibleSearches = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return savedSearches.filter((recipe) => {
       if (selectedCollection && recipe.collection !== selectedCollection) {
+        return false;
+      }
+      if (selectedTag && !(recipe.tags ?? []).includes(selectedTag)) {
         return false;
       }
       if (!q) return true;
@@ -88,7 +111,7 @@ export function SavedSearchesPopoverBody({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [savedSearches, searchText, selectedCollection]);
+  }, [savedSearches, searchText, selectedCollection, selectedTag]);
 
   deleteBtnRefs.current.length = visibleSearches.length;
   editBtnRefs.current.length = visibleSearches.length;
@@ -217,6 +240,44 @@ export function SavedSearchesPopoverBody({
                   ))}
                 </div>
               )}
+              {allTags.length > 0 && (
+                <div
+                  role="group"
+                  aria-label="Filter saved searches by tag"
+                  className="flex flex-wrap items-center gap-1"
+                >
+                  {allTags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={selectedTag === tag}
+                      onClick={() =>
+                        setSelectedTag((prev) => (prev === tag ? null : tag))
+                      }
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors ${
+                        selectedTag === tag
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-secondary/60 text-muted-foreground border-border/60 hover:text-foreground"
+                      }`}
+                    >
+                      #{tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {onRecordSavedSearchCheck && (
+                <SavedSearchRunnerBar
+                  visibleCount={visibleSearches.length}
+                  selectedCollection={selectedCollection}
+                  selectedTag={selectedTag}
+                  hasSearchText={searchText.trim().length > 0}
+                  running={runner.running}
+                  completed={runner.completed}
+                  total={runner.total}
+                  onRunBatch={() => void runner.runBatch(visibleSearches)}
+                  onCancel={runner.cancel}
+                />
+              )}
             </div>
 
             {collections.length > 0 && (
@@ -336,88 +397,28 @@ export function SavedSearchesPopoverBody({
                   }
 
                   return (
-                    <li
+                    <SavedSearchRecipeRow
                       key={recipe.id}
-                      className="flex items-center justify-between gap-1.5 px-3 py-2 hover:bg-muted/50 transition-colors"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onApplySavedSearch(recipe);
-                        }}
-                        className="flex-1 min-w-0 text-left flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <Play
-                          className="h-3.5 w-3.5 text-primary shrink-0"
-                          aria-hidden="true"
-                        />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="text-xs font-semibold text-foreground truncate">
-                              {recipe.name}
-                            </p>
-                            {recipe.collection && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/10 text-primary px-1.5 py-0.2 text-[10px] font-semibold shrink-0">
-                                <Folder
-                                  className="h-2.5 w-2.5"
-                                  aria-hidden="true"
-                                />
-                                {recipe.collection}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-muted-foreground truncate">
-                            {subtitle}
-                          </p>
-                          {recipe.tags && recipe.tags.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                              {recipe.tags.map((tag) => (
-                                <span
-                                  key={tag}
-                                  className="rounded bg-secondary px-1.5 py-0 text-[10px] font-medium text-muted-foreground"
-                                >
-                                  #{tag}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </button>
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        {onUpdateSavedSearch && (
-                          <Button
-                            ref={(el) => {
-                              editBtnRefs.current[index] = el;
-                            }}
-                            type="button"
-                            variant="ghost"
-                            size="minIcon"
-                            aria-label={`Edit saved search ${recipe.name}`}
-                            onClick={() => startEditing(recipe)}
-                            className="text-muted-foreground hover:text-primary hover:bg-primary/10 shrink-0"
-                          >
-                            <Pencil
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                          </Button>
-                        )}
-                        <Button
-                          ref={(el) => {
-                            deleteBtnRefs.current[index] = el;
-                          }}
-                          type="button"
-                          variant="ghost"
-                          size="minIcon"
-                          aria-label={`Delete saved search ${recipe.name}`}
-                          onClick={() => handleDeleteClick(recipe.id, index)}
-                          className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </li>
+                      recipe={recipe}
+                      subtitle={subtitle}
+                      errorText={runner.errorsById[recipe.id]}
+                      canRetry={Boolean(onRecordSavedSearchCheck)}
+                      runnerRunning={runner.running}
+                      canEdit={Boolean(onUpdateSavedSearch)}
+                      editBtnRef={(el) => {
+                        editBtnRefs.current[index] = el;
+                      }}
+                      deleteBtnRef={(el) => {
+                        deleteBtnRefs.current[index] = el;
+                      }}
+                      onApply={() => {
+                        onClose();
+                        onApplySavedSearch(recipe);
+                      }}
+                      onRetry={() => void runner.runBatch([recipe])}
+                      onEdit={() => startEditing(recipe)}
+                      onDelete={() => handleDeleteClick(recipe.id, index)}
+                    />
                   );
                 })}
               </ul>

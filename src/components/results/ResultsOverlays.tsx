@@ -6,6 +6,7 @@ import type {
   DownloadSendOverride,
 } from "@/lib/downloadRouting";
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
+import type { QualityProfile } from "@/lib/qualityProfiles";
 import { getResultKey } from "@/lib/searchUtils";
 import type {
   JackettSearchResult,
@@ -61,6 +62,8 @@ interface ResultsOverlaysProps {
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
   onFilterReleaseGroup?: ((group: string) => void) | undefined;
+  activeQualityProfile?: QualityProfile | undefined;
+  onRemoveCompareItem?: ((key: string) => void) | undefined;
 }
 
 export function ResultsOverlays({
@@ -88,6 +91,8 @@ export function ResultsOverlays({
   liveBadgeByHash,
   onPivotMediaSearch,
   onFilterReleaseGroup,
+  activeQualityProfile,
+  onRemoveCompareItem,
 }: ResultsOverlaysProps) {
   return (
     <>
@@ -108,6 +113,7 @@ export function ResultsOverlays({
             liveBadgeByHash={liveBadgeByHash}
             onPivotMediaSearch={onPivotMediaSearch}
             onFilterReleaseGroup={onFilterReleaseGroup}
+            activeQualityProfile={activeQualityProfile}
             restoreFocusTo={drawerRestoreEl}
           />
         </Suspense>
@@ -126,6 +132,8 @@ export function ResultsOverlays({
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}
             liveBadgeByHash={liveBadgeByHash}
+            activeQualityProfile={activeQualityProfile}
+            onRemoveItem={onRemoveCompareItem}
             restoreFocusTo={compareRestoreEl}
           />
         </Suspense>
