@@ -15,8 +15,9 @@ import {
   MAX_CUSTOM_QUALITY_PROFILES,
   type QualityProfile,
   type QualityProfileWeights,
+  explainQualityProfileScore,
+  formatScoreDelta,
   prepareQualityProfileTerms,
-  scoreResultForQualityProfile,
 } from "@/lib/qualityProfiles";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
@@ -216,12 +217,21 @@ export function QualityProfilesTab({
     const preparedTerms = prepareQualityProfileTerms(displayedProfile);
     return results
       .slice(0, 60)
-      .map((item) => ({
-        title: item.Title,
-        score: Math.round(
-          scoreResultForQualityProfile(item, displayedProfile, preparedTerms)
-        ),
-      }))
+      .map((item) => {
+        const explanation = explainQualityProfileScore(
+          item,
+          displayedProfile,
+          preparedTerms
+        );
+        const topFactors = [...explanation.factors]
+          .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
+          .slice(0, 4);
+        return {
+          title: item.Title,
+          score: Math.round(explanation.total),
+          factors: topFactors,
+        };
+      })
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
   }, [results, displayedProfile]);
@@ -325,18 +335,39 @@ export function QualityProfilesTab({
               Run a search to preview live Best Match scores for this profile.
             </p>
           ) : (
-            <ul className="space-y-0.5">
+            <ul className="space-y-1.5">
               {topPreview.map((item, idx) => (
                 <li
                   key={`${item.title}-${idx}`}
-                  className="flex items-center justify-between gap-2 text-xs"
+                  className="space-y-0.5 text-xs"
                 >
-                  <span className="truncate text-foreground/90">
-                    {idx + 1}. {item.title}
-                  </span>
-                  <span className="font-mono tabular-nums text-[11px] font-bold text-primary shrink-0">
-                    {item.score} pts
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-foreground/90">
+                      {idx + 1}. {item.title}
+                    </span>
+                    <span className="font-mono tabular-nums text-[11px] font-bold text-primary shrink-0">
+                      {item.score} pts
+                    </span>
+                  </div>
+                  {item.factors.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pl-3">
+                      {item.factors.map((f) => (
+                        <span
+                          key={f.key}
+                          className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0 text-[10px] font-mono tabular-nums ${
+                            f.delta > 0
+                              ? "border-badge-success-soft-border bg-badge-success-soft text-badge-success-soft-foreground"
+                              : "border-destructive/30 bg-destructive/10 text-destructive"
+                          }`}
+                        >
+                          <span>{f.label}</span>
+                          <span className="font-bold">
+                            {formatScoreDelta(f.delta)}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

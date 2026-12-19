@@ -22,6 +22,7 @@ export interface DownloadSendOverride {
   tags?: string[] | undefined;
   paused?: boolean | null | undefined;
   savePath?: string | undefined;
+  unwantedFileIndices?: number[] | undefined;
 }
 
 export interface BatchSendOverride {
@@ -362,11 +363,20 @@ export function applyItemDestinationOverrides(params: {
     override,
   });
 
-  if (Object.keys(wire).length === 0) {
+  const unwanted =
+    override?.unwantedFileIndices && override.unwantedFileIndices.length > 0
+      ? override.unwantedFileIndices
+      : undefined;
+
+  if (Object.keys(wire).length === 0 && !unwanted) {
     return item;
   }
 
-  return { ...item, ...wire };
+  return {
+    ...item,
+    ...wire,
+    ...(unwanted ? { unwanted_file_indices: unwanted } : {}),
+  };
 }
 
 export function resolveBatchItemOverride(

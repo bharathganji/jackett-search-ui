@@ -4,6 +4,16 @@ export const InfoDisplay = lazy(() =>
   import("./InfoDisplay").then((m) => ({ default: m.InfoDisplay }))
 );
 
+const loadSkeletonLoader = () =>
+  import("./SkeletonLoader").then((m) => ({ default: m.SkeletonLoader }));
+export const SkeletonLoader = lazy(loadSkeletonLoader);
+
+const loadSearchStatusBar = () =>
+  import("./search/SearchStatusBar").then((m) => ({
+    default: m.SearchStatusBar,
+  }));
+export const SearchStatusBar = lazy(loadSearchStatusBar);
+
 export const SearchSuggestions = lazy(() =>
   import("./SearchSuggestions").then((m) => ({
     default: m.SearchSuggestions,

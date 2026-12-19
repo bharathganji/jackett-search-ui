@@ -4,7 +4,6 @@ import { Copy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RangeSlider } from "@/components/ui/range-slider";
 import { RemovableChipList } from "@/components/ui/removable-chip-list";
 import {
   type QualityProfile,
@@ -12,6 +11,9 @@ import {
   cloneQualityProfileWeights,
 } from "@/lib/qualityProfiles";
 import type { QualityPresetId } from "@/types/search";
+
+import { QualityProfileAdvancedWeights } from "./QualityProfileAdvancedWeights";
+import { QualityWeightSlider } from "./QualityWeightSlider";
 
 interface QualityProfileEditorProps {
   profile: QualityProfile;
@@ -32,49 +34,6 @@ interface QualityProfileEditorProps {
   onCommitText?: (() => void) | undefined;
   onImmediateWeightsChange?:
     ((weights: QualityProfileWeights) => void) | undefined;
-}
-
-function WeightSlider({
-  label,
-  value,
-  min = -60,
-  max = 80,
-  disabled,
-  onChange,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  min?: number;
-  max?: number;
-  disabled: boolean;
-  onChange: (next: number) => void;
-  onCommit?: (() => void) | undefined;
-}) {
-  return (
-    <label className="flex items-center justify-between gap-2 min-h-6 text-xs">
-      <span className="text-foreground/85 font-medium w-24 shrink-0 truncate">
-        {label}
-      </span>
-      <RangeSlider
-        min={min}
-        max={max}
-        step={2}
-        value={value}
-        disabled={disabled}
-        aria-label={`${label} weight`}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onPointerUp={onCommit}
-        onTouchEnd={onCommit}
-        onKeyUp={onCommit}
-        onBlur={onCommit}
-        className="flex-1"
-      />
-      <span className="w-10 text-right font-mono tabular-nums text-[11px] font-semibold text-muted-foreground">
-        {value > 0 ? `+${value}` : value}
-      </span>
-    </label>
-  );
 }
 
 export function QualityProfileEditor({
@@ -207,7 +166,7 @@ export function QualityProfileEditor({
             Resolution
           </h3>
           {(["2160p", "1080p", "720p", "480p"] as const).map((res) => (
-            <WeightSlider
+            <QualityWeightSlider
               key={res}
               label={res}
               value={profile.weights.resolution[res]}
@@ -227,7 +186,7 @@ export function QualityProfileEditor({
             Source &amp; Freeleech
           </h3>
           {(["REMUX", "BluRay", "WEB-DL", "WEBRip"] as const).map((src) => (
-            <WeightSlider
+            <QualityWeightSlider
               key={src}
               label={src}
               value={profile.weights.source[src]}
@@ -240,7 +199,7 @@ export function QualityProfileEditor({
               onCommit={onCommitWeights}
             />
           ))}
-          <WeightSlider
+          <QualityWeightSlider
             label="Freeleech"
             value={profile.weights.freeleech}
             min={0}
@@ -260,7 +219,7 @@ export function QualityProfileEditor({
             Codec &amp; HDR
           </h3>
           {(["HEVC", "AV1", "x264"] as const).map((codec) => (
-            <WeightSlider
+            <QualityWeightSlider
               key={codec}
               label={codec}
               value={profile.weights.videoCodec[codec]}
@@ -274,7 +233,7 @@ export function QualityProfileEditor({
             />
           ))}
           {(["DV", "HDR10+", "HDR"] as const).map((h) => (
-            <WeightSlider
+            <QualityWeightSlider
               key={h}
               label={h}
               value={profile.weights.hdr[h]}
@@ -293,6 +252,19 @@ export function QualityProfileEditor({
           <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
             Preferred Groups (+{profile.weights.preferredGroupBonus})
           </h3>
+          <QualityWeightSlider
+            label="Group bonus"
+            value={profile.weights.preferredGroupBonus}
+            min={0}
+            max={100}
+            disabled={isReadOnly}
+            onChange={(v) =>
+              updateSliderWeights((d) => {
+                d.preferredGroupBonus = v;
+              })
+            }
+            onCommit={onCommitWeights}
+          />
           {!isReadOnly && (
             <div className="flex gap-1.5">
               <Input
@@ -340,6 +312,19 @@ export function QualityProfileEditor({
           <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground pt-1">
             Penalized Keywords ({profile.weights.penalizedKeywordPenalty})
           </h3>
+          <QualityWeightSlider
+            label="Keyword penalty"
+            value={profile.weights.penalizedKeywordPenalty}
+            min={-100}
+            max={0}
+            disabled={isReadOnly}
+            onChange={(v) =>
+              updateSliderWeights((d) => {
+                d.penalizedKeywordPenalty = v;
+              })
+            }
+            onCommit={onCommitWeights}
+          />
           {!isReadOnly && (
             <div className="flex gap-1.5">
               <Input
@@ -387,6 +372,14 @@ export function QualityProfileEditor({
           />
         </div>
       </div>
+
+      <QualityProfileAdvancedWeights
+        weights={profile.weights}
+        isReadOnly={isReadOnly}
+        onUpdateSliderWeights={updateSliderWeights}
+        onUpdateDiscreteWeights={updateDiscreteWeights}
+        onCommitWeights={onCommitWeights}
+      />
     </div>
   );
 }

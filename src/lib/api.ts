@@ -136,12 +136,26 @@ export {
 
 export {
   buildFileTree,
+  collectDescendantFileIndices,
   inspectTorrent,
   type FileTreeNode,
   type TorrentInspectExtensionItem,
   type TorrentInspectFileItem,
   type TorrentInspectResponse,
 } from "./torrentInspectApi";
+
+export {
+  fetchDownloadTorrentFiles,
+  updateDownloadTorrentFilesPriority,
+  updateDownloadTorrentMetadata,
+  type DownloadTorrentFileItem,
+  type DownloadTorrentFilePriority,
+  type DownloadTorrentFilesResponse,
+  type DownloadTorrentFilesUpdateRequest,
+  type DownloadTorrentFilesUpdateResponse,
+  type DownloadTorrentMetadataRequest,
+  type DownloadTorrentMetadataResponse,
+} from "./downloadQueueApi";
 
 export {
   buildCategoryLabelMap,

@@ -189,7 +189,9 @@ export function normalizeImdbId(
   } else {
     const trimmed = raw.trim();
     if (!trimmed) return "";
-    const match = /^(?:tt)?(\d+)$/i.exec(trimmed);
+    const urlMatch = /imdb\.com\/title\/(tt\d{5,10})/i.exec(trimmed);
+    const candidate = urlMatch?.[1] ?? trimmed;
+    const match = /^(?:tt)?(\d+)$/i.exec(candidate);
     if (!match?.[1]) return "";
     rawDigits = match[1];
   }

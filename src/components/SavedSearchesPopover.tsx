@@ -8,6 +8,7 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
+import type { RecordSavedSearchCheckFn } from "@/hooks/useWatchlistBatchRunner";
 
 const loadSavedSearchesPopoverBody = () =>
   import("./SavedSearchesPopoverBody").then((m) => ({
@@ -22,6 +23,7 @@ interface SavedSearchesPopoverProps {
   onUpdateSavedSearch?:
     ((id: string, patch: UpdateSavedSearchPatch) => void) | undefined;
   onDeleteSavedSearch: (id: string) => void;
+  onRecordSavedSearchCheck?: RecordSavedSearchCheckFn | undefined;
   canUpdateCurrentFilters?: boolean | undefined;
   onGetCurrentSearchState?: (() => UrlSearchState) | undefined;
 }
@@ -31,12 +33,18 @@ export function SavedSearchesPopover({
   onApplySavedSearch,
   onUpdateSavedSearch,
   onDeleteSavedSearch,
+  onRecordSavedSearchCheck,
   canUpdateCurrentFilters,
   onGetCurrentSearchState,
 }: SavedSearchesPopoverProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
+
+  const totalUnseen = savedSearches.reduce(
+    (sum, r) => sum + (r.lastUnseenCount ?? 0),
+    0
+  );
 
   const handlePreload = () => {
     void loadSavedSearchesPopoverBody();
@@ -66,6 +74,15 @@ export function SavedSearchesPopover({
           {savedSearches.length}
         </span>
         <span className="sr-only"> saved</span>
+        {totalUnseen > 0 && (
+          <span
+            title={`${totalUnseen} new releases across saved searches`}
+            className="inline-flex items-center justify-center h-5 px-1.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-badge-success-soft text-badge-success-soft-foreground border border-badge-success-soft-border"
+          >
+            +{totalUnseen}
+            <span className="sr-only"> new</span>
+          </span>
+        )}
         <ChevronDown
           className={`h-3.5 w-3.5 text-muted-foreground transition-transform hidden sm:inline ${open ? "rotate-180" : ""}`}
           aria-hidden="true"
@@ -83,6 +100,7 @@ export function SavedSearchesPopover({
             onApplySavedSearch={onApplySavedSearch}
             onUpdateSavedSearch={onUpdateSavedSearch}
             onDeleteSavedSearch={onDeleteSavedSearch}
+            onRecordSavedSearchCheck={onRecordSavedSearchCheck}
             canUpdateCurrentFilters={canUpdateCurrentFilters}
             onGetCurrentSearchState={onGetCurrentSearchState}
           />
