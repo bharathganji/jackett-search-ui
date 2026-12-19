@@ -218,7 +218,10 @@ export function useSearchUrlSync({
       return;
     }
 
-    if (!indexersLoaded) return;
+    const needsIndexerValidation =
+      initialUrlState.indexers.length > 0 ||
+      persistedIndexerSelection.searchMode === "selected";
+    if (needsIndexerValidation && !indexersLoaded) return;
 
     initialMountRanRef.current = true;
 

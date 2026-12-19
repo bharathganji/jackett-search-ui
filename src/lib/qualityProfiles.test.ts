@@ -3,10 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { JackettSearchResult } from "@/types/search";
 
 import {
+  BUILT_IN_QUALITY_PROFILES,
   QUALITY_PRESETS,
+  cloneQualityProfileWeights,
   compareByQualityPreset,
   isValidQualityPreset,
+  prepareQualityProfileTerms,
   scoreResultForQualityPreset,
+  scoreResultForQualityProfile,
   sortByQualityPreset,
 } from "./qualityProfiles";
 
@@ -155,6 +159,31 @@ describe("qualityProfiles", () => {
         const actual = sortByQualityPreset(items, preset.id, direction);
         expect(actual).toEqual(expected);
       }
+    }
+  });
+
+  it("scoreResultForQualityProfile matches with and without prepared terms including empty keywords", () => {
+    const base = BUILT_IN_QUALITY_PROFILES[0]!;
+    const weights = cloneQualityProfileWeights(base.weights);
+    weights.preferredGroups = ["NTb", "Framestor"];
+    weights.preferredGroupBonus = 20;
+    weights.penalizedKeywords = ["", "CAM", "Dubbed"];
+    weights.penalizedKeywordPenalty = -30;
+    const customProfile = { ...base, id: "custom-1", builtIn: false, weights };
+    const prepared = prepareQualityProfileTerms(customProfile);
+
+    expect(prepared.penalizedKeywordsLower).toEqual(["cam", "dubbed"]);
+
+    const samples = [
+      makeResult({ Title: "Movie.2024.1080p.WEB-DL.H264-ntb" }),
+      makeResult({ Title: "Movie.2024.1080p.CAM.dubbed.x264-FRAMESTOR" }),
+      makeResult({ Title: "Movie.2024.2160p.BluRay.x265-OTHER" }),
+    ];
+
+    for (const sample of samples) {
+      expect(
+        scoreResultForQualityProfile(sample, customProfile, prepared)
+      ).toBe(scoreResultForQualityProfile(sample, customProfile));
     }
   });
 });

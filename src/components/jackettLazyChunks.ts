@@ -10,6 +10,29 @@ export const SearchSuggestions = lazy(() =>
   }))
 );
 
+export const JackettDrawers = lazy(() =>
+  import("./JackettDrawers").then((m) => ({
+    default: m.JackettDrawers,
+  }))
+);
+
+export const DownloadsSubsystemController = lazy(() =>
+  import("./lazy/DownloadsSubsystemController").then((m) => ({
+    default: m.DownloadsSubsystemController,
+  }))
+);
+
+export const StudioAndListsController = lazy(() =>
+  import("./lazy/StudioAndListsController").then((m) => ({
+    default: m.StudioAndListsController,
+  }))
+);
+
+const loadSearchPipelineController = () =>
+  import("./lazy/SearchPipelineController").then((m) => ({
+    default: m.SearchPipelineController,
+  }));
+
 const loadIndexerChips = () =>
   import("./IndexerChips").then((m) => ({ default: m.IndexerChips }));
 const loadResultsTable = () =>
@@ -19,11 +42,13 @@ const loadZeroResultsState = () =>
     default: m.ZeroResultsState,
   }));
 
+export const SearchPipelineController = lazy(loadSearchPipelineController);
 export const IndexerChips = lazy(loadIndexerChips);
 export const ResultsTable = lazy(loadResultsTable);
 export const ZeroResultsState = lazy(loadZeroResultsState);
 
 export function preloadResultsChunks() {
+  void loadSearchPipelineController();
   void loadIndexerChips();
   void loadResultsTable();
 }

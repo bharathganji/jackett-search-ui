@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import type { DownloadTorrentItem } from "@/lib/api";
 import { computeCompareWinners, formatSeedTimeShort } from "@/lib/compareUtils";
+import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import {
   convertSizeToGB,
   formatRelativeAge,
@@ -30,6 +31,7 @@ interface CompareTorrentsModalProps {
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   restoreFocusTo?: HTMLElement | null;
 }
 
@@ -64,6 +66,7 @@ export function CompareTorrentsModal({
   sendingKeys,
   sentKeys,
   liveStatusByHash,
+  liveBadgeByHash,
   restoreFocusTo,
 }: CompareTorrentsModalProps) {
   const titleId = useId();
@@ -409,6 +412,7 @@ export function CompareTorrentsModal({
               sendingKeys={sendingKeys}
               sentKeys={sentKeys}
               liveStatusByHash={liveStatusByHash}
+              liveBadgeByHash={liveBadgeByHash}
             />
           </tbody>
         </table>

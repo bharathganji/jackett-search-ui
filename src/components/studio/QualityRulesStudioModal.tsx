@@ -1,4 +1,11 @@
-import { type RefObject, useEffect, useId, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { EyeOff, ShieldAlert, SlidersHorizontal, X } from "lucide-react";
 
@@ -84,10 +91,18 @@ export function QualityRulesStudioModal({
 }: QualityRulesStudioModalProps) {
   const titleId = useId();
   const [activeTab, setActiveTab] = useState<StudioTab>(initialTab);
+  const profilesFlushRef = useRef<(() => void) | null>(null);
+
+  const handleClose = useCallback(() => {
+    profilesFlushRef.current?.();
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
+    } else {
+      profilesFlushRef.current?.();
     }
   }, [initialTab, open]);
 
@@ -96,7 +111,7 @@ export function QualityRulesStudioModal({
   return (
     <ModalDialog
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       labelledBy={titleId}
       restoreFocusTo={restoreFocusTo}
       panelClassName="max-w-3xl w-full rounded-2xl border border-border bg-background shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
@@ -116,7 +131,7 @@ export function QualityRulesStudioModal({
             type="button"
             variant="ghost"
             size="icon"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close quality and rules studio"
             className="h-8 w-8 rounded-full"
           >
@@ -194,6 +209,7 @@ export function QualityRulesStudioModal({
               onDuplicateProfile={onDuplicateProfile}
               onUpdateProfile={onUpdateProfile}
               onDeleteProfile={onDeleteProfile}
+              flushRef={profilesFlushRef}
             />
           )}
           {activeTab === "rules" && (

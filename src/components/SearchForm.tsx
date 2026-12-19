@@ -71,6 +71,7 @@ interface SearchFormProps {
   onDeleteSavedSearch?: ((id: string) => void) | undefined;
   onReplayRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
   onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
+  onInputFocus?: (() => void) | undefined;
 }
 
 export const SearchForm = memo(
@@ -92,6 +93,7 @@ export const SearchForm = memo(
         onDeleteSavedSearch,
         onReplayRecentSearch,
         onSaveRecentSearch,
+        onInputFocus,
       },
       ref
     ) => {
@@ -362,6 +364,7 @@ export const SearchForm = memo(
                   }}
                   onFocus={() => {
                     void loadSearchSuggestionsGrid();
+                    onInputFocus?.();
                     setDropdownOpen(true);
                   }}
                   onMouseEnter={() => void loadSearchSuggestionsGrid()}

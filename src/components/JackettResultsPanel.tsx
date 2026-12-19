@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, useCallback } from "react";
 
 import type { RecentSearchEntry } from "@/hooks/useRecentSearches";
 import type { ReleaseRules } from "@/hooks/useReleaseRules";
@@ -11,7 +11,6 @@ import type {
   SortField,
   UrlSearchState,
 } from "@/hooks/useUrlSearchState";
-import type { DownloadTorrentItem } from "@/lib/api";
 import type {
   DownloadRoutingContext,
   DownloadSendOverride,
@@ -92,7 +91,6 @@ export interface JackettResultsPanelProps {
   downloadRouting?: DownloadRoutingContext | undefined;
   sendingKeys: Set<string>;
   sentKeys: Set<string>;
-  liveStatusByHash: ReadonlyMap<string, DownloadTorrentItem>;
   liveBadgeByHash: ReadonlyMap<string, LiveStatusBadge>;
   batchSending: boolean;
   onPivotMediaSearch: (params: StructuredSearchParams) => void;
@@ -149,7 +147,13 @@ export function JackettResultsPanel(props: JackettResultsPanelProps) {
     savedSearches,
     onApplySavedSearch,
     onDeleteSavedSearch,
+    onOpenStudio,
   } = props;
+
+  const handleRestoreHidden = useCallback(
+    () => onOpenStudio("hidden"),
+    [onOpenStudio]
+  );
 
   return (
     <>
@@ -222,14 +226,13 @@ export function JackettResultsPanel(props: JackettResultsPanelProps) {
               downloadRouting={props.downloadRouting}
               sendingKeys={props.sendingKeys}
               sentKeys={props.sentKeys}
-              liveStatusByHash={props.liveStatusByHash}
               liveBadgeByHash={props.liveBadgeByHash}
               batchSending={props.batchSending}
               onPivotMediaSearch={props.onPivotMediaSearch}
               hiddenKeys={props.hiddenKeys}
               onHideResult={props.onHideResult}
               onHideMany={props.onHideMany}
-              onRestoreHidden={() => props.onOpenStudio("hidden")}
+              onRestoreHidden={handleRestoreHidden}
             />
           </div>
         </Suspense>

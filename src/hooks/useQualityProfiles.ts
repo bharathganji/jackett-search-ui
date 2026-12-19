@@ -39,15 +39,10 @@ function generateCustomProfileId(): string {
 }
 
 export function useQualityProfiles() {
-  const [rawCustom, setRawCustom] = useLocalStorage<QualityProfile[]>(
+  const [customProfiles, setRawCustom] = useLocalStorage<QualityProfile[]>(
     CUSTOM_QUALITY_PROFILES_STORAGE_KEY,
     [],
     { sanitize: sanitizeCustomProfiles }
-  );
-
-  const customProfiles = useMemo<QualityProfile[]>(
-    () => sanitizeCustomProfiles(rawCustom),
-    [rawCustom]
   );
 
   const allProfiles = useMemo<QualityProfile[]>(

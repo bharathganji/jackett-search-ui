@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { getParsedRelease } from "@/lib/releaseParser";
+import { getNormalizedFields } from "@/lib/searchScoring";
 import type { JackettSearchResult } from "@/types/search";
 
 import { useLocalStorage } from "./usePersistentState";
@@ -46,10 +47,57 @@ export function normalizeReleaseRules(raw: unknown): ReleaseRules {
   };
 }
 
+export interface PreparedReleaseRules {
+  blockedGroupsLower: ReadonlySet<string>;
+  blockedKeywordsLower: readonly string[];
+}
+
+export function prepareReleaseRules(rules: ReleaseRules): PreparedReleaseRules {
+  const blockedGroupsLower = new Set<string>();
+  for (const g of rules.blockedGroups) {
+    blockedGroupsLower.add(g.toLowerCase());
+  }
+  const blockedKeywordsLower = rules.blockedKeywords.map((kw) =>
+    kw.toLowerCase()
+  );
+  return { blockedGroupsLower, blockedKeywordsLower };
+}
+
 export function isResultBlockedByRules(
   result: JackettSearchResult,
-  rules: ReleaseRules
+  rules: ReleaseRules,
+  prepared?: PreparedReleaseRules
 ): boolean {
+  if (prepared) {
+    if (
+      prepared.blockedGroupsLower.size === 0 &&
+      prepared.blockedKeywordsLower.length === 0
+    ) {
+      return false;
+    }
+
+    if (prepared.blockedGroupsLower.size > 0) {
+      const parsed = getParsedRelease(result);
+      if (
+        parsed.releaseGroup &&
+        prepared.blockedGroupsLower.has(parsed.releaseGroup.toLowerCase())
+      ) {
+        return true;
+      }
+    }
+
+    if (prepared.blockedKeywordsLower.length > 0) {
+      const { titleLower } = getNormalizedFields(result);
+      for (const kwLower of prepared.blockedKeywordsLower) {
+        if (titleLower.includes(kwLower)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
   if (rules.blockedGroups.length === 0 && rules.blockedKeywords.length === 0) {
     return false;
   }
@@ -65,7 +113,7 @@ export function isResultBlockedByRules(
   }
 
   if (rules.blockedKeywords.length > 0) {
-    const titleLower = result.Title.toLowerCase();
+    const { titleLower } = getNormalizedFields(result);
     for (const kw of rules.blockedKeywords) {
       if (titleLower.includes(kw.toLowerCase())) {
         return true;

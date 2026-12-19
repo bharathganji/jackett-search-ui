@@ -17,6 +17,7 @@ import type {
   DownloadRoutingContext,
   DownloadSendOverride,
 } from "@/lib/downloadRouting";
+import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import type {
   QualityProfile,
   QualityProfileWeights,
@@ -81,6 +82,7 @@ interface JackettDrawersProps {
   sendingKeys?: Set<string> | undefined;
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   batchSending: boolean;
   savedRestoreEl: RefObject<HTMLElement | null> | HTMLElement | null;
   downloadsDrawerOpen: boolean;
@@ -167,6 +169,7 @@ export function JackettDrawers({
   sendingKeys,
   sentKeys,
   liveStatusByHash,
+  liveBadgeByHash,
   batchSending,
   savedRestoreEl,
   downloadsDrawerOpen,
@@ -231,6 +234,7 @@ export function JackettDrawers({
             sendingKeys={sendingKeys}
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}
+            liveBadgeByHash={liveBadgeByHash}
             batchSending={batchSending}
             restoreFocusTo={savedRestoreEl}
           />

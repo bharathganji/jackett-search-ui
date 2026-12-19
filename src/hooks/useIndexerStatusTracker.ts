@@ -44,6 +44,32 @@ export function useIndexerStatusTracker() {
     []
   );
 
+  const backfillPendingIndexers = useCallback((discoveredIds: string[]) => {
+    const missingIds: string[] = [];
+    for (const id of discoveredIds) {
+      if (!trackedIndexerIdsRef.current.has(id)) {
+        trackedIndexerIdsRef.current.add(id);
+        missingIds.push(id);
+      }
+    }
+    if (missingIds.length === 0) return;
+    setIndexerStatuses((prev) => {
+      let changed = false;
+      const next: Record<string, IndexerSearchStatus> = { ...prev };
+      for (const id of missingIds) {
+        if (!next[id]) {
+          changed = true;
+          next[id] = {
+            indexerId: id,
+            status: "pending",
+            resultCount: 0,
+          };
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
   const recordResultIndexer = useCallback((indexerId: string) => {
     const nextCount = (indexerResultCountsRef.current.get(indexerId) ?? 0) + 1;
     indexerResultCountsRef.current.set(indexerId, nextCount);
@@ -239,6 +265,7 @@ export function useIndexerStatusTracker() {
   return {
     indexerStatuses,
     initStreamStatuses,
+    backfillPendingIndexers,
     recordResultIndexer,
     markIndexerComplete,
     markIndexerFailed,
