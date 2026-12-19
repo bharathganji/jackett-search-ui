@@ -17,18 +17,18 @@ export function InfoDisplay({
   variant = "info",
 }: InfoDisplayProps) {
   const variantStyles = {
-    info: "border-blue-200 dark:border-blue-800",
-    warning: "border-yellow-200 dark:border-yellow-800",
+    info: "border-badge-info-border",
+    warning: "border-badge-warning-soft-border",
   };
 
   const iconStyles = {
-    info: "text-blue-600 dark:text-blue-400",
-    warning: "text-yellow-600 dark:text-yellow-400",
+    info: "text-badge-info-foreground",
+    warning: "text-badge-warning",
   };
 
   const textStyles = {
-    info: "text-blue-800 dark:text-blue-200",
-    warning: "text-yellow-800 dark:text-yellow-200",
+    info: "text-badge-info-foreground",
+    warning: "text-badge-warning-soft-foreground",
   };
 
   return (

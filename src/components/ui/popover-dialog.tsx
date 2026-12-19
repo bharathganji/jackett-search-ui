@@ -1,7 +1,22 @@
-import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { getFocusableElements } from "@/hooks/useFocusTrap";
 import { cn } from "@/lib/utils";
+
+export type PopoverPlacement = "top" | "bottom" | "auto";
+export type ResolvedPopoverSide = "top" | "bottom";
+export type ResolvedPopoverPlacement = ResolvedPopoverSide;
+
+const VIEWPORT_MARGIN_PX = 12;
+const POPOVER_GAP_PX = 8;
 
 export interface PopoverDialogProps {
   open: boolean;
@@ -12,6 +27,8 @@ export interface PopoverDialogProps {
   ariaLabel?: string | undefined;
   labelledBy?: string | undefined;
   className?: string | undefined;
+  placement?: PopoverPlacement | undefined;
+  onResolvedPlacementChange?: ((side: ResolvedPopoverSide) => void) | undefined;
   children: ReactNode;
 }
 
@@ -24,13 +41,106 @@ export function PopoverDialog({
   ariaLabel,
   labelledBy,
   className,
+  placement,
+  onResolvedPlacementChange,
   children,
 }: PopoverDialogProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onResolvedPlacementChangeRef = useRef(onResolvedPlacementChange);
+  onResolvedPlacementChangeRef.current = onResolvedPlacementChange;
   const wasOpenRef = useRef(false);
   const dismissedExternallyRef = useRef(false);
+
+  const defaultSide: ResolvedPopoverSide =
+    placement === "top" ? "top" : "bottom";
+  const [resolvedSide, setResolvedSide] =
+    useState<ResolvedPopoverSide>(defaultSide);
+  const [clampedMaxHeight, setClampedMaxHeight] = useState<number | undefined>(
+    undefined
+  );
+
+  const recomputePlacement = useCallback(() => {
+    if (!placement) return;
+    const trigger = triggerRef.current;
+    const panel = panelRef.current;
+    if (!trigger || !panel || typeof window === "undefined") return;
+
+    const triggerRect = trigger.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+
+    // Safe fallback for jsdom / SSR where layout rects are all zeros
+    const hasZeroTriggerRect =
+      triggerRect.top === 0 &&
+      triggerRect.bottom === 0 &&
+      triggerRect.width === 0 &&
+      triggerRect.height === 0;
+    if (hasZeroTriggerRect || viewportHeight <= 0) {
+      const fallback: ResolvedPopoverSide =
+        placement === "top" ? "top" : "bottom";
+      setResolvedSide(fallback);
+      setClampedMaxHeight(undefined);
+      onResolvedPlacementChangeRef.current?.(fallback);
+      return;
+    }
+
+    const spaceAbove = Math.max(
+      0,
+      triggerRect.top - VIEWPORT_MARGIN_PX - POPOVER_GAP_PX
+    );
+    const spaceBelow = Math.max(
+      0,
+      viewportHeight - triggerRect.bottom - VIEWPORT_MARGIN_PX - POPOVER_GAP_PX
+    );
+    const desiredHeight = Math.max(panel.scrollHeight, panelRect.height);
+
+    let nextSide: ResolvedPopoverSide;
+    if (placement === "auto") {
+      if (desiredHeight > 0 && spaceBelow >= desiredHeight) {
+        nextSide = "bottom";
+      } else if (desiredHeight > 0 && spaceAbove >= desiredHeight) {
+        nextSide = "top";
+      } else {
+        nextSide = spaceBelow >= spaceAbove ? "bottom" : "top";
+      }
+    } else if (placement === "top") {
+      nextSide =
+        desiredHeight > 0 &&
+        spaceAbove < desiredHeight &&
+        spaceBelow > spaceAbove
+          ? "bottom"
+          : "top";
+    } else {
+      nextSide =
+        desiredHeight > 0 &&
+        spaceBelow < desiredHeight &&
+        spaceAbove > spaceBelow
+          ? "top"
+          : "bottom";
+    }
+
+    const available = nextSide === "bottom" ? spaceBelow : spaceAbove;
+    const nextMaxHeight = available > 0 ? Math.floor(available) : undefined;
+
+    setResolvedSide(nextSide);
+    setClampedMaxHeight(nextMaxHeight);
+    onResolvedPlacementChangeRef.current?.(nextSide);
+  }, [placement, triggerRef]);
+
+  useLayoutEffect(() => {
+    if (!open || !placement) return;
+    recomputePlacement();
+
+    const handleReposition = () => recomputePlacement();
+    window.addEventListener("resize", handleReposition);
+    window.addEventListener("scroll", handleReposition, true);
+    return () => {
+      window.removeEventListener("resize", handleReposition);
+      window.removeEventListener("scroll", handleReposition, true);
+    };
+  }, [open, placement, recomputePlacement]);
 
   useEffect(() => {
     if (open) {
@@ -109,6 +219,12 @@ export function PopoverDialog({
 
   if (!open) return null;
 
+  const placementClassName = placement
+    ? resolvedSide === "top"
+      ? "bottom-full mb-2 overflow-y-auto"
+      : "top-full mt-2 overflow-y-auto"
+    : undefined;
+
   return (
     <div
       ref={panelRef}
@@ -116,8 +232,14 @@ export function PopoverDialog({
       role="dialog"
       aria-label={ariaLabel}
       aria-labelledby={labelledBy}
+      data-placement={placement ? resolvedSide : undefined}
       tabIndex={-1}
-      className={cn("ui-popover-dialog", className)}
+      style={
+        placement && clampedMaxHeight !== undefined
+          ? { maxHeight: `${clampedMaxHeight}px` }
+          : undefined
+      }
+      className={cn("ui-popover-dialog", placementClassName, className)}
     >
       {children}
     </div>

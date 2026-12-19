@@ -93,9 +93,6 @@ describe("SearchPipelineController", () => {
         deleteSavedSearch={vi.fn()}
         recordSavedSearchRun={vi.fn()}
         onSaveRecentSearch={vi.fn()}
-        onOpenStudioFallback={vi.fn()}
-        downloadsSnapshot={null}
-        studioSnapshot={null}
       />
     );
 

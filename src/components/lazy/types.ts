@@ -1,7 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
-import type { StudioTab } from "@/components/studio/QualityRulesStudioModal";
 import type { RecentSearchEntry } from "@/hooks/useRecentSearches";
 import type {
   SavedSearchMetaInput,
@@ -22,9 +21,6 @@ import type {
   StructuredFacetFilters,
   StructuredSearchParams,
 } from "@/types/search";
-
-import type { DownloadsSubsystemSnapshot } from "./DownloadsSubsystemController";
-import type { StudioAndListsSnapshot } from "./StudioAndListsController";
 
 export interface SearchPipelineHandle {
   submitQuery: (query?: string) => void;
@@ -108,7 +104,4 @@ export interface SearchPipelineControllerProps {
   deleteSavedSearch: (id: string) => void;
   recordSavedSearchRun: (id: string, keys: string[]) => void;
   onSaveRecentSearch: (entry: RecentSearchEntry) => void;
-  onOpenStudioFallback: (tab?: StudioTab) => void;
-  downloadsSnapshot: DownloadsSubsystemSnapshot | null;
-  studioSnapshot: StudioAndListsSnapshot | null;
 }

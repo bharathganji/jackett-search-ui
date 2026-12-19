@@ -196,7 +196,7 @@ export function KeyboardShortcutsModal({
         </Button>
       </div>
 
-      <div className="p-5 max-h-[70vh] overflow-y-auto">
+      <div className="flex-1 min-h-0 p-5 overflow-y-auto">
         <ul className="divide-y divide-border/40 text-sm">
           {SHORTCUT_ITEMS.map(({ keys, description, isSingleKey }) => {
             const isDimmed = Boolean(isSingleKey && !singleKeyShortcutsEnabled);

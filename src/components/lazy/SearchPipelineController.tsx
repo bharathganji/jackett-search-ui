@@ -2,6 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo } from "react";
 
 import { JackettResultsPanel } from "@/components/JackettResultsPanel";
 import { preloadResultsChunks } from "@/components/jackettLazyChunks";
+import {
+  useDownloadClientsState,
+  useDownloadQueueState,
+} from "@/contexts/DownloadsContext";
+import { useStudioActions, useStudioSnapshot } from "@/contexts/StudioContext";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import { useClipboardExportActions } from "@/hooks/useClipboardExportActions";
 import { useJackettSearchActions } from "@/hooks/useJackettSearchActions";
@@ -85,10 +90,12 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     deleteSavedSearch,
     recordSavedSearchRun,
     onSaveRecentSearch,
-    onOpenStudioFallback,
-    downloadsSnapshot,
-    studioSnapshot,
   } = props;
+
+  const clientsSlice = useDownloadClientsState();
+  const downloadQueueState = useDownloadQueueState();
+  const studioSnapshot = useStudioSnapshot();
+  const studioActions = useStudioActions();
 
   const { announcePolite } = useAnnouncer();
   const { getCachedResults, setCachedResults, clearCache } = useSearchCache();
@@ -331,8 +338,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
 
   const showZeroResults =
     hasSearched && !loading && !error && results.length === 0;
-  const downloadClientsState = downloadsSnapshot?.downloadClientsState;
-  const downloadQueueState = downloadsSnapshot?.downloadQueueState;
+  const downloadClientsState = clientsSlice?.downloadClientsState;
   const sendSingle = downloadClientsState?.hasRemoteClient
     ? downloadClientsState.sendSingle
     : undefined;
@@ -364,7 +370,11 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
       customQualityProfiles={
         studioSnapshot?.studio.qualityProfilesState.customProfiles ?? []
       }
-      onOpenStudio={studioSnapshot?.studio.openStudio ?? onOpenStudioFallback}
+      onOpenStudio={
+        studioSnapshot?.studio.openStudio ??
+        studioActions?.requestOpenStudio ??
+        NOOP
+      }
       releaseRules={
         studioSnapshot?.studio.releaseRulesState.rules ?? EMPTY_RELEASE_RULES
       }
@@ -394,7 +404,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
       onSendToClient={sendSingle}
       onBulkSendToClient={sendBatch}
       activeClientName={downloadClientsState?.activeClient?.name}
-      downloadRouting={downloadsSnapshot?.downloadRouting}
+      downloadRouting={clientsSlice?.downloadRouting}
       sendingKeys={downloadClientsState?.sendingKeys ?? EMPTY_SET}
       sentKeys={downloadClientsState?.sentKeys ?? EMPTY_SET}
       liveBadgeByHash={downloadQueueState?.liveBadgeByHash ?? EMPTY_BADGE_MAP}

@@ -9,7 +9,7 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 - **Responsive Design**: Mobile-first design that works on all devices
 - **Advanced Filtering**: Fuzzy title filtering, structured facets (hide dead, minimum seeders, custom size/year ranges, quality/codec chips, freeleech), custom quality profiles, release block rules, and per-indexer filtering
 - **Virtualized Results**: Efficient rendering of large result sets using react-virtuoso
-- **Download Clients & Routing**: Multi-client support (qBittorrent, Transmission, Deluge, rTorrent) with per-client Torznab category routing rules, inline send destination overrides, batch routing preview, and a live Downloads Queue drawer with telemetry, alt-speed toggle, and bulk actions
+- **Download Clients & Routing**: Multi-client support (qBittorrent and Transmission) with per-client Torznab category routing rules, inline send destination overrides, batch routing preview, and a live Downloads Queue drawer with telemetry, alt-speed toggle, and bulk actions
 - **Torrent Inspector & Bookmarks**: Inspect `.torrent` file trees with extension filtering and suspicious-file warnings, bookmark torrents locally, inspect metadata in a slide-over drawer, and export/import JSON backups (including routing preferences)
 - **Keyboard Shortcuts**: Navigate results, copy magnets, open details, and focus filters from the keyboard
 - **Dark/Light Theme**: Toggle between themes with next-themes
@@ -96,7 +96,7 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
 - `npm run test` - Run Vitest in watch mode
 - `npm run test:run` - Run Vitest unit tests once
 - `npm run test:coverage` - Run Vitest unit tests with v8 coverage report
-- `npm run check:test-ratio` - Enforce the 60% tested-module ratio floor (and `--diff-base <ref>` in CI to require sibling tests for new production modules)
+- `npm run check:test-ratio` - Enforce the 70% tested-module ratio floor across `src/` and `functions/` (and `--diff-base <ref>` in CI to require sibling tests for new production modules)
 
 ## 🛠️ Tech Stack
 

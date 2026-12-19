@@ -318,4 +318,59 @@ describe("QualityRulesStudioModal", () => {
       vi.useRealTimers();
     }
   });
+
+  it("supports APG roving tabindex, ArrowRight/ArrowLeft/Home/End keyboard navigation, and aria-controls/aria-labelledby wiring", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <QualityRulesStudioModal
+        open={true}
+        initialTab="profiles"
+        onClose={vi.fn()}
+        results={[]}
+        allProfiles={[...BUILT_IN_QUALITY_PROFILES]}
+        customProfileCount={0}
+        activeProfileId="balanced"
+        onSelectActiveProfile={vi.fn()}
+        onDuplicateProfile={vi.fn(() => null)}
+        onUpdateProfile={vi.fn()}
+        onDeleteProfile={vi.fn()}
+        blockedGroups={[]}
+        blockedKeywords={[]}
+        bypassRules={false}
+        onToggleBypassRules={vi.fn()}
+        onAddBlockedGroup={vi.fn(() => true)}
+        onRemoveBlockedGroup={vi.fn()}
+        onAddBlockedKeyword={vi.fn(() => true)}
+        onRemoveBlockedKeyword={vi.fn()}
+        hiddenReleases={[]}
+        onUnhideKeys={vi.fn()}
+        onClearAllHidden={vi.fn()}
+      />
+    );
+
+    const profilesTab = screen.getByRole("tab", { name: /quality profiles/i });
+    const rulesTab = screen.getByRole("tab", { name: /release rules/i });
+    const hiddenTab = screen.getByRole("tab", { name: /hidden releases/i });
+    const panel = screen.getByRole("tabpanel");
+
+    expect(profilesTab).toHaveAttribute("tabindex", "0");
+    expect(rulesTab).toHaveAttribute("tabindex", "-1");
+    expect(hiddenTab).toHaveAttribute("tabindex", "-1");
+    expect(profilesTab.getAttribute("aria-controls")).toBe(panel.id);
+    expect(panel.getAttribute("aria-labelledby")).toBe(profilesTab.id);
+
+    profilesTab.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(rulesTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(rulesTab);
+
+    await user.keyboard("{End}");
+    expect(hiddenTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(hiddenTab);
+
+    await user.keyboard("{Home}");
+    expect(profilesTab).toHaveAttribute("aria-selected", "true");
+    expect(document.activeElement).toBe(profilesTab);
+  });
 });

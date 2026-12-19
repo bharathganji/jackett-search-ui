@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = process.cwd();
-const SRC_DIR = path.join(ROOT, "src");
-const MIN_RATIO = 0.6;
+const SCAN_DIRS = [path.join(ROOT, "src"), path.join(ROOT, "functions")];
+const MIN_RATIO = 0.7;
 
 const EXCLUDED_FILES = new Set([
   "src/main.tsx",
@@ -14,6 +14,7 @@ const EXCLUDED_FILES = new Set([
 ]);
 
 function walk(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -26,7 +27,9 @@ function walk(dir, out = []) {
 }
 
 function isProductionModule(relPath) {
-  if (!relPath.startsWith("src/")) return false;
+  if (!relPath.startsWith("src/") && !relPath.startsWith("functions/")) {
+    return false;
+  }
   if (!/\.(ts|tsx)$/.test(relPath)) return false;
   if (/\.test\.(ts|tsx)$/.test(relPath)) return false;
   if (EXCLUDED_FILES.has(relPath)) return false;
@@ -79,11 +82,7 @@ function getAddedFilesSince(diffBase) {
   ])) {
     added.add(file);
   }
-  for (const file of runGit([
-    "ls-files",
-    "--others",
-    "--exclude-standard",
-  ])) {
+  for (const file of runGit(["ls-files", "--others", "--exclude-standard"])) {
     added.add(file);
   }
 
@@ -92,7 +91,7 @@ function getAddedFilesSince(diffBase) {
     .sort();
 }
 
-const allFiles = walk(SRC_DIR).map((abs) =>
+const allFiles = SCAN_DIRS.flatMap((dir) => walk(dir)).map((abs) =>
   path.relative(ROOT, abs).split(path.sep).join("/")
 );
 const prodModules = allFiles.filter(isProductionModule).sort();

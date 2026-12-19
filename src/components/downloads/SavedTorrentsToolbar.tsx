@@ -126,6 +126,7 @@ export function SavedTorrentsToolbar({
                 batchOverride={batchOverride}
                 onBatchOverrideChange={onBatchOverrideChange}
                 align="left"
+                placement="auto"
               />
             )}
           </>

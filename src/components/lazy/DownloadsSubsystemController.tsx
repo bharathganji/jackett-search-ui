@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 
+import { useDownloadsActions } from "@/contexts/DownloadsContext";
 import { useDownloadClients } from "@/hooks/useDownloadClients";
 import { useDownloadQueue } from "@/hooks/useDownloadQueue";
 import type { DownloadRoutingContext } from "@/lib/downloadRouting";
@@ -15,7 +16,7 @@ export interface DownloadsSubsystemSnapshot {
 
 interface DownloadsSubsystemControllerProps {
   isDownloadsDrawerOpen: boolean;
-  onSnapshot: (snapshot: DownloadsSubsystemSnapshot) => void;
+  onSnapshot?: (snapshot: DownloadsSubsystemSnapshot) => void;
 }
 
 export const DownloadsSubsystemController = memo(
@@ -23,6 +24,7 @@ export const DownloadsSubsystemController = memo(
     isDownloadsDrawerOpen,
     onSnapshot,
   }: DownloadsSubsystemControllerProps) {
+    const downloadsActions = useDownloadsActions();
     const queueRefreshRef = useRef<(() => void) | null>(null);
     const handleAfterSend = useCallback(() => {
       queueRefreshRef.current?.();
@@ -75,6 +77,22 @@ export const DownloadsSubsystemController = memo(
       ]
     );
 
+    const clientsSlice = useMemo(
+      () => ({
+        downloadClientsState,
+        downloadRouting,
+      }),
+      [downloadClientsState, downloadRouting]
+    );
+
+    useEffect(() => {
+      downloadsActions?.publishClientsSlice(clientsSlice);
+    }, [clientsSlice, downloadsActions]);
+
+    useEffect(() => {
+      downloadsActions?.publishQueueSlice(downloadQueueState);
+    }, [downloadQueueState, downloadsActions]);
+
     const snapshot = useMemo<DownloadsSubsystemSnapshot>(
       () => ({
         downloadClientsState,
@@ -85,7 +103,7 @@ export const DownloadsSubsystemController = memo(
     );
 
     useEffect(() => {
-      onSnapshot(snapshot);
+      onSnapshot?.(snapshot);
     }, [onSnapshot, snapshot]);
 
     return null;

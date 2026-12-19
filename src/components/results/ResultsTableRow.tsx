@@ -159,7 +159,7 @@ export const ResultsTableRow = memo(function ResultsTableRow({
             liveStatus) && (
             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               {isNew && (
-                <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                <span className="inline-flex items-center rounded-md border border-badge-success-soft-border bg-badge-success-soft px-1.5 py-0 text-[10px] font-bold uppercase tracking-wide text-badge-success-soft-foreground">
                   NEW
                 </span>
               )}

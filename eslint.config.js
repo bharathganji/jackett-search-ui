@@ -62,10 +62,21 @@ export default tseslint.config(
     },
   },
   {
+    files: ["scripts/**/*.mjs"],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "module",
+      globals: globals.node,
+    },
+  },
+  {
     files: [
       "src/components/**/*.{ts,tsx}",
+      "src/contexts/**/*.{ts,tsx}",
       "src/hooks/**/*.{ts,tsx}",
       "src/lib/**/*.{ts,tsx}",
+      "functions/**/*.ts",
     ],
     ignores: ["**/*.test.{ts,tsx}"],
     rules: {

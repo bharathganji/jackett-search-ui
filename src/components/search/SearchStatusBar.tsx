@@ -55,7 +55,7 @@ export function SearchStatusBar({
           ) : (
             <span className="inline-flex items-center gap-1.5 font-semibold text-foreground/90">
               <CheckCircle2
-                className="h-3.5 w-3.5 text-emerald-500"
+                className="h-3.5 w-3.5 text-badge-success"
                 aria-hidden="true"
               />
               {browseLabel ? browseLabel : "Search finished"}

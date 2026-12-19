@@ -1,7 +1,6 @@
-import { type KeyboardEvent, type MutableRefObject } from "react";
-
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { QueueFilterTab, QueueSortKey } from "@/lib/downloadQueueUtils";
 
 interface QueueTabItem {
@@ -13,13 +12,8 @@ interface QueueTabItem {
 interface DownloadQueueToolbarProps {
   tabs: QueueTabItem[];
   activeTab: QueueFilterTab;
-  tabsPrefix: string;
-  panelId: string;
-  tabRefs: MutableRefObject<Record<QueueFilterTab, HTMLButtonElement | null>>;
   queueSearch: string;
   sortKey: QueueSortKey;
-  onSelectTab: (tab: QueueFilterTab) => void;
-  onTabKeyDown: (e: KeyboardEvent<HTMLButtonElement>, index: number) => void;
   onQueueSearchChange: (value: string) => void;
   onSortKeyChange: (value: QueueSortKey) => void;
 }
@@ -27,39 +21,23 @@ interface DownloadQueueToolbarProps {
 export function DownloadQueueToolbar({
   tabs,
   activeTab,
-  tabsPrefix,
-  panelId,
-  tabRefs,
   queueSearch,
   sortKey,
-  onSelectTab,
-  onTabKeyDown,
   onQueueSearchChange,
   onSortKeyChange,
 }: DownloadQueueToolbarProps) {
   return (
     <>
-      <div
-        role="tablist"
+      <TabsList
         aria-label="Filter download queue"
         className="flex items-center gap-1.5 px-5 py-2.5 border-b border-border/50 bg-secondary/20 overflow-x-auto"
       >
-        {tabs.map((tab, index) => {
+        {tabs.map((tab) => {
           const selected = activeTab === tab.id;
           return (
-            <button
+            <TabsTrigger
               key={tab.id}
-              ref={(el) => {
-                tabRefs.current[tab.id] = el;
-              }}
-              id={`${tabsPrefix}-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              aria-controls={panelId}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => onSelectTab(tab.id)}
-              onKeyDown={(e) => onTabKeyDown(e, index)}
+              value={tab.id}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 selected
                   ? "bg-primary text-primary-foreground shadow-sm"
@@ -70,10 +48,10 @@ export function DownloadQueueToolbar({
               <span className="font-mono tabular-nums text-[10px] opacity-85">
                 {tab.count}
               </span>
-            </button>
+            </TabsTrigger>
           );
         })}
-      </div>
+      </TabsList>
 
       <div className="flex items-center gap-2 px-5 py-2 border-b border-border/50 bg-background">
         <Input

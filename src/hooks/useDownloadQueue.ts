@@ -143,6 +143,14 @@ export function useDownloadQueue({
         ? (options?.targetClientId ?? "")
         : clientId;
 
+      if (
+        !isOptimistic &&
+        effectiveClientId &&
+        effectiveClientId !== authoritativeClientIdRef.current
+      ) {
+        return;
+      }
+
       if (!isOptimistic && (!hasRemoteClient || !effectiveClientId)) {
         clearScheduledPoll();
         setTorrents((prev) => (prev.length === 0 ? prev : []));
@@ -185,6 +193,12 @@ export function useDownloadQueue({
           controller.signal
         );
         if (!mountedRef.current || controller.signal.aborted) return;
+        if (
+          !isOptimistic &&
+          effectiveClientId !== authoritativeClientIdRef.current
+        ) {
+          return;
+        }
 
         const resolvedClientId = response.client_id || effectiveClientId;
         if (
@@ -221,6 +235,12 @@ export function useDownloadQueue({
           return;
         }
         if (!mountedRef.current) return;
+        if (
+          !isOptimistic &&
+          effectiveClientId !== authoritativeClientIdRef.current
+        ) {
+          return;
+        }
 
         if (
           isOptimistic &&

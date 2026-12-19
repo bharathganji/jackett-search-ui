@@ -191,4 +191,81 @@ describe("useDownloadQueue", () => {
     rerender({ clientId: "trans", hasRemoteClient: true, isDrawerOpen: true });
     expect(result.current.actionPendingHashes.size).toBe(0);
   });
+
+  it("ignores stale non-optimistic refresh calls for a previous client without aborting the new client poll", async () => {
+    let resolveTrans: ((res: Response) => void) | null = null;
+    const signals: AbortSignal[] = [];
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        if (init?.signal) signals.push(init.signal);
+        if (url.includes("client_id=qbit")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ client_id: "qbit", torrents: [torrentA] }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        return new Promise<Response>((resolve) => {
+          resolveTrans = resolve;
+        });
+      });
+
+    const { result, rerender } = renderHook(
+      ({ clientId }: { clientId: string }) =>
+        useDownloadQueue({
+          clientId,
+          hasRemoteClient: true,
+          isDrawerOpen: true,
+        }),
+      { initialProps: { clientId: "qbit" } }
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.torrents).toHaveLength(1);
+
+    const staleRefresh = result.current.refresh;
+
+    // Switch to trans; a new poll starts and remains in flight
+    rerender({ clientId: "trans" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const transSignal = signals[signals.length - 1];
+    expect(transSignal?.aborted).toBe(false);
+
+    // Calling the stale qbit refresh must be a no-op and must not abort trans
+    await act(async () => {
+      await staleRefresh();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(transSignal?.aborted).toBe(false);
+
+    // Resolving trans populates the new client's queue
+    await act(async () => {
+      resolveTrans?.(
+        new Response(
+          JSON.stringify({
+            client_id: "trans",
+            torrents: [
+              { ...torrentA, info_hash: "bbb222", name: "Trans.Item" },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.torrents).toHaveLength(1);
+    expect(result.current.torrents[0]?.info_hash).toBe("bbb222");
+  });
 });

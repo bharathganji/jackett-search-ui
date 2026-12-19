@@ -210,7 +210,7 @@
 
   /* Modal & Popover primitives */
   .ui-modal-container {
-    @apply fixed inset-0 z-50 flex items-center justify-center p-4;
+    @apply fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4;
   }
 
   .ui-modal-backdrop {
@@ -218,11 +218,24 @@
   }
 
   .ui-modal-panel {
-    @apply relative z-10 focus:outline-none;
+    @apply relative z-10 flex flex-col max-h-[90vh] max-h-[90dvh] focus:outline-none;
   }
 
   .ui-popover-dialog {
     @apply focus:outline-none;
+  }
+
+  /* Split-pill & range primitives (WCAG 2.2 SC 2.5.8 24x24px minimum targets) */
+  .ui-split-pill {
+    @apply inline-flex items-center;
+  }
+
+  .ui-split-pill-action {
+    @apply inline-flex items-center justify-center min-h-6 min-w-6;
+  }
+
+  .ui-range {
+    @apply min-h-6 min-w-0 accent-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   /* SearchInput primitive */
