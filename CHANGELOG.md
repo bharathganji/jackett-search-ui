@@ -1,3 +1,9 @@
+## [1.21.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.21.1...v1.21.2) (2026-12-19)
+
+### Performance Improvements
+
+* frontend wave 17 performance optimizations (bundle splitting, rendering, virtualization, URL search startup) ([#70](https://github.com/bharathganji/jackett-search-ui/issues/70)) ([c0fe46e](https://github.com/bharathganji/jackett-search-ui/commit/c0fe46e09f3ce77519d8a97310b03e84c6050825))
+
 ## [1.21.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.21.0...v1.21.1) (2026-12-19)
 
 ### Bug Fixes
