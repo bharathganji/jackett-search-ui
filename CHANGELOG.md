@@ -1,3 +1,9 @@
+## [1.23.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.22.0...v1.23.0) (2026-12-19)
+
+### Features
+
+* implement Frontend Wave 19 UX features and proxy allowlist ([#72](https://github.com/bharathganji/jackett-search-ui/issues/72)) ([6a6885d](https://github.com/bharathganji/jackett-search-ui/commit/6a6885dc392aff0c2f704bbedadff1218d94708c))
+
 ## [1.22.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.21.2...v1.22.0) (2026-12-19)
 
 ### Features
