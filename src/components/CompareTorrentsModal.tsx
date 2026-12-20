@@ -4,6 +4,10 @@ import { Scale, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import {
+  type FocusTargetCandidate,
+  useFocusRestoration,
+} from "@/hooks/useFocusRestoration";
 import type { DownloadTorrentItem } from "@/lib/api";
 import { allValuesEqual, computeCompareWinners } from "@/lib/compareUtils";
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
@@ -33,7 +37,7 @@ interface CompareTorrentsModalProps {
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   activeQualityProfile?: QualityProfile | undefined;
   onRemoveItem?: ((key: string) => void) | undefined;
-  restoreFocusTo?: HTMLElement | null;
+  restoreFocusTo?: FocusTargetCandidate | FocusTargetCandidate[] | undefined;
 }
 
 function BestCue() {
@@ -61,6 +65,8 @@ export function CompareTorrentsModal({
 }: CompareTorrentsModalProps) {
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const removeBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const { scheduleListFocus } = useFocusRestoration();
   const [showDifferencesOnly, setShowDifferencesOnly] = useState(false);
   const [selectedMirrors, setSelectedMirrors] = useState<
     Record<string, number>
@@ -133,11 +139,12 @@ export function CompareTorrentsModal({
   );
 
   const isOpen = open && remainingItems.length >= 2;
+  removeBtnRefs.current.length = resolvedColumns.length;
   if (!isOpen) return null;
 
   const wasCapped = remainingItems.length > MAX_COMPARE_ITEMS;
 
-  const handleRemoveColumn = (key: string) => {
+  const handleRemoveColumn = (key: string, index: number) => {
     onRemoveItem?.(key);
     const nextDismissed = new Set(dismissedKeys);
     nextDismissed.add(key);
@@ -147,7 +154,13 @@ export function CompareTorrentsModal({
     );
     if (nextRemaining.length < 2) {
       onClose();
+      return;
     }
+    scheduleListFocus(
+      () => removeBtnRefs.current,
+      index,
+      () => closeBtnRef.current
+    );
   };
 
   const rows = buildCompareRows({
@@ -221,7 +234,12 @@ export function CompareTorrentsModal({
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto p-4 sm:p-5">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Torrent comparison table"
+        className="flex-1 overflow-auto p-4 sm:p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <table className="w-full min-w-[600px] border-collapse text-xs">
           <caption className="sr-only">
             Side-by-side comparison of {activeItems.length} selected torrents
@@ -248,12 +266,15 @@ export function CompareTorrentsModal({
                       {col.active.Title}
                     </p>
                     <Button
+                      ref={(el) => {
+                        removeBtnRefs.current[idx] = el;
+                      }}
                       type="button"
                       variant="ghost"
                       size="icon"
                       aria-label={`Remove ${col.active.Title} from comparison`}
                       title="Remove from comparison"
-                      onClick={() => handleRemoveColumn(col.key)}
+                      onClick={() => handleRemoveColumn(col.key, idx)}
                       className="h-6 w-6 rounded-full shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 -mr-1 -mt-0.5"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />

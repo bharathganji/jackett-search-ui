@@ -65,6 +65,7 @@ export function SelectionCheckbox({
         ref={setRefs}
         type="checkbox"
         checked={checked}
+        aria-checked={indeterminate ? "mixed" : checked}
         onChange={onChange}
         onClick={onClick}
         disabled={disabled}

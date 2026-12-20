@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ModalDialog } from "./modal-dialog";
 import {
   PopoverDialog,
   type PopoverPlacement,
@@ -179,5 +180,192 @@ describe("PopoverDialog", () => {
     expect(dialog).toHaveAttribute("data-placement", "top");
     expect(dialog).toHaveClass("bottom-full", "mb-2", "overflow-y-auto");
     expect(onResolved).toHaveBeenCalledWith("top");
+  });
+
+  it("clamps horizontal overflow inside a narrow 320px viewport on both left and right edges", () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      writable: true,
+      configurable: true,
+      value: 320,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      writable: true,
+      configurable: true,
+      value: 568,
+    });
+
+    // Case 1: panel overflows past left edge (-40px)
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.tagName === "BUTTON" && this.textContent === "Toggle") {
+          return {
+            top: 40,
+            bottom: 72,
+            left: 16,
+            right: 96,
+            width: 80,
+            height: 32,
+            x: 16,
+            y: 40,
+            toJSON: () => {},
+          } as DOMRect;
+        }
+        return {
+          top: 80,
+          bottom: 280,
+          left: -40,
+          right: 260,
+          width: 300,
+          height: 200,
+          x: -40,
+          y: 80,
+          toJSON: () => {},
+        } as DOMRect;
+      }
+    );
+
+    const { unmount } = render(<Harness initialOpen placement="bottom" />);
+    const dialog = screen.getByRole("dialog", { name: "Test popover" });
+    expect(dialog.style.maxWidth).toContain("100vw");
+    expect(dialog.style.transform).toBe("translateX(52px)");
+    unmount();
+
+    // Case 2: panel overflows past right edge (right = 360 > 308)
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.tagName === "BUTTON" && this.textContent === "Toggle") {
+          return {
+            top: 40,
+            bottom: 72,
+            left: 220,
+            right: 300,
+            width: 80,
+            height: 32,
+            x: 220,
+            y: 40,
+            toJSON: () => {},
+          } as DOMRect;
+        }
+        return {
+          top: 80,
+          bottom: 280,
+          left: 60,
+          right: 360,
+          width: 300,
+          height: 200,
+          x: 60,
+          y: 80,
+          toJSON: () => {},
+        } as DOMRect;
+      }
+    );
+
+    render(<Harness initialOpen placement="bottom" />);
+    const dialogRight = screen.getByRole("dialog", { name: "Test popover" });
+    expect(dialogRight.style.transform).toBe("translateX(-48px)");
+
+    Object.defineProperty(window, "innerWidth", {
+      writable: true,
+      configurable: true,
+      value: originalInnerWidth,
+    });
+  });
+
+  it("restores focus to trigger when conditionally unmounted on Escape", () => {
+    function ConditionalHarness() {
+      const [open, setOpen] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+      return (
+        <div>
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+          >
+            Toggle Conditional
+          </button>
+          {open && (
+            <PopoverDialog
+              open={open}
+              onClose={() => setOpen(false)}
+              triggerRef={triggerRef}
+              ariaLabel="Conditional popover"
+            >
+              <button type="button">Child Action</button>
+            </PopoverDialog>
+          )}
+        </div>
+      );
+    }
+
+    render(<ConditionalHarness />);
+    const toggle = screen.getByRole("button", { name: "Toggle Conditional" });
+    fireEvent.click(toggle);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Child Action" })
+    );
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("closes only the nested PopoverDialog on Escape while keeping parent ModalDialog open", () => {
+    function NestedModalPopover() {
+      const [modalOpen, setModalOpen] = useState(true);
+      const [popoverOpen, setPopoverOpen] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+
+      return (
+        <ModalDialog
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          labelledBy="parent-modal-title"
+        >
+          <div>
+            <h2 id="parent-modal-title">Parent modal</h2>
+            <button
+              ref={triggerRef}
+              type="button"
+              onClick={() => setPopoverOpen(true)}
+            >
+              Open nested popover
+            </button>
+            <PopoverDialog
+              open={popoverOpen}
+              onClose={() => setPopoverOpen(false)}
+              triggerRef={triggerRef}
+              ariaLabel="Nested popover"
+            >
+              <button type="button">Nested action</button>
+            </PopoverDialog>
+          </div>
+        </ModalDialog>
+      );
+    }
+
+    render(<NestedModalPopover />);
+    const openBtn = screen.getByRole("button", { name: "Open nested popover" });
+    fireEvent.click(openBtn);
+    expect(
+      screen.getByRole("dialog", { name: "Nested popover" })
+    ).toBeInTheDocument();
+
+    // First Escape closes only the nested popover
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Nested popover" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Parent modal" })
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(openBtn);
+
+    // Second Escape closes the parent modal
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Parent modal" })
+    ).not.toBeInTheDocument();
   });
 });

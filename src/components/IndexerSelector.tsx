@@ -34,7 +34,12 @@ import type {
 } from "../types/indexer";
 import { ErrorDisplay } from "./ErrorDisplay";
 import { LoadingState } from "./LoadingState";
-import { SavedProfilesBar } from "./indexers/SavedProfilesBar";
+
+const SavedProfilesBar = lazy(() =>
+  import("./indexers/SavedProfilesBar").then((m) => ({
+    default: m.SavedProfilesBar,
+  }))
+);
 
 const loadIndexerSelectorPanel = () =>
   import("./IndexerSelectorPanel").then((m) => ({
@@ -340,21 +345,29 @@ export const IndexerSelector = memo(function IndexerSelector({
               </Button>
             </div>
 
-            <SavedProfilesBar
-              profiles={profiles}
-              selectedIndexerCount={selectionState.selectedIndexers.length}
-              canCreateProfile={Boolean(onCreateProfile)}
-              savingProfile={savingProfile}
-              newProfileName={newProfileName}
-              profileNotice={profileNotice}
-              saveProfileBtnRef={saveProfileBtnRef}
-              isProfileActive={isProfileActive}
-              onApplyProfile={handleApplyProfile}
-              onStartSaveProfile={() => setSavingProfile(true)}
-              onNewProfileNameChange={setNewProfileName}
-              onSaveProfileSubmit={handleSaveProfileSubmit}
-              onCancelSaveProfile={handleCancelSaveProfile}
-            />
+            {(profiles.length > 0 ||
+              savingProfile ||
+              Boolean(profileNotice) ||
+              (Boolean(onCreateProfile) &&
+                selectionState.selectedIndexers.length > 0)) && (
+              <Suspense fallback={null}>
+                <SavedProfilesBar
+                  profiles={profiles}
+                  selectedIndexerCount={selectionState.selectedIndexers.length}
+                  canCreateProfile={Boolean(onCreateProfile)}
+                  savingProfile={savingProfile}
+                  newProfileName={newProfileName}
+                  profileNotice={profileNotice}
+                  saveProfileBtnRef={saveProfileBtnRef}
+                  isProfileActive={isProfileActive}
+                  onApplyProfile={handleApplyProfile}
+                  onStartSaveProfile={() => setSavingProfile(true)}
+                  onNewProfileNameChange={setNewProfileName}
+                  onSaveProfileSubmit={handleSaveProfileSubmit}
+                  onCancelSaveProfile={handleCancelSaveProfile}
+                />
+              </Suspense>
+            )}
           </div>
         </CardHeader>
 

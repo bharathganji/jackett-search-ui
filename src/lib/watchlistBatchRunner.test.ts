@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULT_FACET_FILTERS,
@@ -6,10 +6,18 @@ import {
 } from "@/types/search";
 
 import type { SavedSearchRecipe } from "./savedSearchNormalizer";
+import { streamSSE } from "./sseClient";
 import {
+  checkSingleSavedSearch,
   formatWatchlistAge,
   runWatchlistBatchCheck,
 } from "./watchlistBatchRunner";
+
+vi.mock("./sseClient", () => ({
+  streamSSE: vi.fn(),
+}));
+
+const mockedStreamSSE = vi.mocked(streamSSE);
 
 function makeRecipe(id: string): SavedSearchRecipe {
   return {
@@ -104,5 +112,113 @@ describe("watchlistBatchRunner", () => {
 
     expect(checkRecipe).toHaveBeenCalledTimes(1);
     expect(results).toHaveLength(0);
+  });
+
+  describe("checkSingleSavedSearch SSE stream validation", () => {
+    beforeEach(() => {
+      mockedStreamSSE.mockReset();
+    });
+
+    it("throws on SSE error frames", async () => {
+      mockedStreamSSE.mockImplementation(async (options) => {
+        options.onEvent({ event: "error", data: "Jackett API key invalid" });
+      });
+
+      await expect(
+        checkSingleSavedSearch(makeRecipe("1"), new AbortController().signal)
+      ).rejects.toThrow("Jackett API key invalid");
+    });
+
+    it("throws on indexer_error frames with structured details", async () => {
+      mockedStreamSSE.mockImplementation(async (options) => {
+        options.onEvent({
+          event: "indexer_error",
+          data: JSON.stringify({ indexer: "1337x", error: "Upstream 502" }),
+        });
+        options.onEvent({
+          event: "search_complete",
+          data: JSON.stringify({ status: "ok" }),
+        });
+      });
+
+      await expect(
+        checkSingleSavedSearch(makeRecipe("1"), new AbortController().signal)
+      ).rejects.toThrow("Check failed for 1 indexer: 1337x");
+    });
+
+    it("throws when search_complete reports failed indexers or failed status", async () => {
+      mockedStreamSSE.mockImplementation(async (options) => {
+        options.onEvent({
+          event: "search_complete",
+          data: JSON.stringify({
+            failed: [{ indexer: "RARBG", error: "Timed out" }],
+          }),
+        });
+      });
+
+      await expect(
+        checkSingleSavedSearch(makeRecipe("1"), new AbortController().signal)
+      ).rejects.toThrow("Check failed for 1 indexer: RARBG");
+
+      mockedStreamSSE.mockImplementation(async (options) => {
+        options.onEvent({
+          event: "search_complete",
+          data: JSON.stringify({ indexer: "YTS", status: "failed" }),
+        });
+      });
+
+      await expect(
+        checkSingleSavedSearch(makeRecipe("2"), new AbortController().signal)
+      ).rejects.toThrow("Check failed for 1 indexer: YTS");
+    });
+
+    it("throws on premature EOF when stream closes without search_complete or close", async () => {
+      mockedStreamSSE.mockImplementation(async () => {
+        // Stream ends without terminal completion event
+      });
+
+      await expect(
+        checkSingleSavedSearch(makeRecipe("1"), new AbortController().signal)
+      ).rejects.toThrow(/ended before completion/i);
+    });
+
+    it("succeeds with 0 results on clean search_complete or close frame", async () => {
+      mockedStreamSSE.mockImplementation(async (options) => {
+        options.onEvent({
+          event: "search_complete",
+          data: JSON.stringify({ status: "ok" }),
+        });
+      });
+
+      const res1 = await checkSingleSavedSearch(
+        makeRecipe("1"),
+        new AbortController().signal
+      );
+      expect(res1).toEqual({ unseenCount: 0, totalCount: 0 });
+
+      mockedStreamSSE.mockImplementation(async (options) => {
+        options.onEvent({ event: "close", data: "" });
+      });
+
+      const res2 = await checkSingleSavedSearch(
+        makeRecipe("2"),
+        new AbortController().signal
+      );
+      expect(res2).toEqual({ unseenCount: 0, totalCount: 0 });
+    });
+
+    it("rethrows AbortError when aborted externally", async () => {
+      const controller = new AbortController();
+      mockedStreamSSE.mockImplementation(async (options) => {
+        controller.abort();
+        if (options.signal?.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
+      });
+
+      await expect(
+        checkSingleSavedSearch(makeRecipe("1"), controller.signal)
+      ).rejects.toMatchObject({ name: "AbortError" });
+    });
   });
 });

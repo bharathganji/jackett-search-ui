@@ -34,6 +34,36 @@ export function focusNextOrFallback(
   return focusIfConnected(fallback);
 }
 
+export type FocusTargetCandidate =
+  RefObject<HTMLElement | null> | HTMLElement | null | undefined;
+
+export type FocusTargetInput =
+  | FocusTargetCandidate
+  | FocusTargetCandidate[]
+  | (() =>
+      HTMLElement | null | undefined | Array<HTMLElement | null | undefined>);
+
+function resolveFocusCandidate(
+  candidate: FocusTargetCandidate
+): HTMLElement | null | undefined {
+  if (!candidate) return null;
+  if ("current" in candidate) return candidate.current;
+  return candidate;
+}
+
+export function focusFirstConnected(target: FocusTargetInput): boolean {
+  const resolved = typeof target === "function" ? target() : target;
+  if (Array.isArray(resolved)) {
+    for (const candidate of resolved) {
+      if (focusIfConnected(resolveFocusCandidate(candidate))) {
+        return true;
+      }
+    }
+    return false;
+  }
+  return focusIfConnected(resolveFocusCandidate(resolved));
+}
+
 export function useFocusRestoration() {
   const rafRef = useRef<number | null>(null);
 
@@ -51,24 +81,11 @@ export function useFocusRestoration() {
   }, [cancelPendingFocus]);
 
   const scheduleFocus = useCallback(
-    (
-      target:
-        | RefObject<HTMLElement | null>
-        | (() => HTMLElement | null | undefined)
-        | HTMLElement
-        | null
-        | undefined
-    ) => {
+    (target: FocusTargetInput) => {
       cancelPendingFocus();
       rafRef.current = requestAnimationFrame(() => {
         rafRef.current = null;
-        const el =
-          typeof target === "function"
-            ? target()
-            : target && "current" in target
-              ? target.current
-              : target;
-        focusIfConnected(el);
+        focusFirstConnected(target);
       });
     },
     [cancelPendingFocus]
@@ -96,4 +113,33 @@ export function useFocusRestoration() {
     scheduleListFocus,
     cancelPendingFocus,
   };
+}
+
+export function useRestoreFocusOnClose(
+  open: boolean,
+  target: FocusTargetInput
+): void {
+  const wasOpenRef = useRef(false);
+  const targetRef = useRef(target);
+  targetRef.current = target;
+  const { scheduleFocus } = useFocusRestoration();
+
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+      return;
+    }
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      scheduleFocus(() => {
+        const currentTarget = targetRef.current;
+        const resolved =
+          typeof currentTarget === "function" ? currentTarget() : currentTarget;
+        if (Array.isArray(resolved)) {
+          return resolved.map((item) => resolveFocusCandidate(item));
+        }
+        return resolveFocusCandidate(resolved);
+      });
+    }
+  }, [open, scheduleFocus]);
 }

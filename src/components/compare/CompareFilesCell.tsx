@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FileSearch, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { LiveStatusRegion } from "@/components/ui/live-status-region";
 import { getPrimaryDownloadLink } from "@/lib/searchUtils";
 import {
   type TorrentInspectResponse,
@@ -75,8 +76,15 @@ export function CompareFilesCell({ item }: CompareFilesCellProps) {
       ? item.Files.toLocaleString()
       : "--";
 
+  const inspectionStatus = loading
+    ? `Inspecting torrent contents for ${item.Title}...`
+    : data
+      ? `Inspection complete for ${item.Title}: ${data.total_files.toLocaleString()} total entries.`
+      : "";
+
   return (
     <div className="space-y-1.5">
+      <LiveStatusRegion srOnly message={inspectionStatus} />
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono tabular-nums text-muted-foreground">
           {data
@@ -113,7 +121,10 @@ export function CompareFilesCell({ item }: CompareFilesCellProps) {
       {data && (
         <div className="rounded-lg border border-border/60 bg-secondary/20 p-2 space-y-1.5 text-[10px]">
           {data.suspicious_files.length > 0 && (
-            <div className="flex items-center gap-1 text-destructive font-semibold">
+            <div
+              role="alert"
+              className="flex items-center gap-1 text-destructive font-semibold"
+            >
               <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>
                 {data.suspicious_files.length} suspicious{" "}

@@ -4,6 +4,7 @@ import { ArrowUpToLine, ListOrdered, SlidersHorizontal, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useDismissibleLayer } from "@/hooks/useDismissibleLayer";
 import type {
   DownloadClientInfo,
   DownloadTorrentActionType,
@@ -62,6 +63,8 @@ export function QueueOrganizePopover({
   const [savePath, setSavePath] = useState(initialSavePath ?? "");
   const [savePathTouched, setSavePathTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useDismissibleLayer(true, onClose);
 
   const supportsCategories = client?.supports_categories ?? false;
   const supportsTags = client?.supports_tags ?? false;
@@ -224,7 +227,7 @@ export function QueueOrganizePopover({
                     onClick={() =>
                       appendTag(addTagsInput, setAddTagsInput, tag)
                     }
-                    className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                    className="inline-flex items-center justify-center min-h-6 min-w-6 rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
                   >
                     +{tag}
                   </button>
@@ -259,7 +262,7 @@ export function QueueOrganizePopover({
                     onClick={() =>
                       appendTag(removeTagsInput, setRemoveTagsInput, tag)
                     }
-                    className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] text-destructive hover:bg-destructive/20 transition-colors"
+                    className="inline-flex items-center justify-center min-h-6 min-w-6 rounded border border-badge-destructive-soft-border bg-badge-destructive-soft px-1.5 py-0.5 text-[10px] font-medium text-badge-destructive-soft-foreground hover:brightness-95 dark:hover:brightness-110 transition-colors"
                   >
                     -{tag}
                   </button>

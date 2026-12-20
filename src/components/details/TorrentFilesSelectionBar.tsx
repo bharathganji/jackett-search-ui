@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckSquare, Square } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { LiveStatusRegion } from "@/components/ui/live-status-region";
 import { formatBytesCompact } from "@/lib/torrentInspectApi";
 
 export interface TorrentFilesSelectionBarProps {
@@ -39,14 +40,20 @@ export function TorrentFilesSelectionBar({
       className="rounded-xl border border-border/60 bg-secondary/20 px-3 py-2 space-y-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-foreground tabular-nums">
+        <LiveStatusRegion
+          as="span"
+          className="font-medium text-foreground tabular-nums"
+        >
           {selectedCount} of {totalCount} files selected{" "}
           <span className="text-muted-foreground font-mono text-[11px]">
             ({formatBytesCompact(selectedBytes)})
           </span>
-        </span>
+        </LiveStatusRegion>
         {selectedCount === 0 && (
-          <span className="text-[11px] font-medium text-destructive">
+          <span
+            role="alert"
+            className="text-[11px] font-medium text-destructive"
+          >
             Select at least 1 file to send
           </span>
         )}

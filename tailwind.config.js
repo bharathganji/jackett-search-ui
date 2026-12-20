@@ -70,6 +70,15 @@ module.exports = {
             foreground: "hsl(var(--badge-warning-soft-foreground))",
             border: "hsl(var(--badge-warning-soft-border))",
           },
+          "destructive-soft": {
+            DEFAULT: "hsl(var(--badge-destructive-soft))",
+            foreground: "hsl(var(--badge-destructive-soft-foreground))",
+            border: "hsl(var(--badge-destructive-soft-border))",
+          },
+        },
+        progress: {
+          paused: "hsl(var(--progress-paused))",
+          proportion: "hsl(var(--progress-proportion))",
         },
         chart: {
           1: "hsl(var(--chart-1))",

@@ -2,13 +2,17 @@ import {
   type ReactNode,
   type RefObject,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
 } from "react";
 
 import { createPortal } from "react-dom";
 
+import { useDismissibleLayer } from "@/hooks/useDismissibleLayer";
+import {
+  type FocusTargetCandidate,
+  focusFirstConnected,
+} from "@/hooks/useFocusRestoration";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import {
   isTopmostModal,
@@ -23,8 +27,7 @@ export interface ModalDialogProps {
   labelledBy: string;
   describedBy?: string | undefined;
   initialFocusRef?: RefObject<HTMLElement | null> | undefined;
-  restoreFocusTo?:
-    RefObject<HTMLElement | null> | HTMLElement | null | undefined;
+  restoreFocusTo?: FocusTargetCandidate | FocusTargetCandidate[] | undefined;
   containerClassName?: string | undefined;
   backdropClassName?: string | undefined;
   panelClassName?: string | undefined;
@@ -73,16 +76,9 @@ export function ModalDialog({
       unregisterModal(id);
       modalIdRef.current = null;
 
-      const rawTarget = restoreFocusToRef.current;
-      const explicitTarget =
-        rawTarget && "current" in rawTarget ? rawTarget.current : rawTarget;
+      const restoredExplicit = focusFirstConnected(restoreFocusToRef.current);
       if (
-        explicitTarget &&
-        explicitTarget.isConnected &&
-        !explicitTarget.closest("[inert]")
-      ) {
-        explicitTarget.focus();
-      } else if (
+        !restoredExplicit &&
         previouslyFocused &&
         previouslyFocused.isConnected &&
         previouslyFocused !== document.body &&
@@ -100,22 +96,10 @@ export function ModalDialog({
     isTopmost,
   });
 
-  useEffect(() => {
-    if (!open) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (!isTopmost()) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onCloseRef.current();
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open, isTopmost]);
+  useDismissibleLayer(open, () => {
+    if (!isTopmost()) return;
+    onCloseRef.current();
+  });
 
   if (!open || typeof document === "undefined") {
     return null;

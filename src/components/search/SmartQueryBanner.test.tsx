@@ -32,8 +32,14 @@ describe("SmartQueryBanner", () => {
       />
     );
 
-    expect(screen.getByText(/Extracted IMDb tt0133093/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "TV" }));
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Extracted IMDb tt0133093");
+    expect(status.querySelectorAll("button")).toHaveLength(0);
+
+    const tvBtn = screen.getByRole("button", { name: "TV" });
+    expect(tvBtn.className).toContain("min-h-6");
+    expect(tvBtn.className).toContain("min-w-6");
+    fireEvent.click(tvBtn);
     expect(onChangeType).toHaveBeenCalledWith("tvsearch");
     fireEvent.click(screen.getByRole("button", { name: /Undo/i }));
     expect(onUndo).toHaveBeenCalledTimes(1);

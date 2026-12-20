@@ -39,6 +39,11 @@
     --badge-warning-soft: 48 96% 89%;
     --badge-warning-soft-foreground: 28 84% 26%;
     --badge-warning-soft-border: 43 96% 56%;
+    --badge-destructive-soft: 0 86% 95%;
+    --badge-destructive-soft-foreground: 0 74% 34%;
+    --badge-destructive-soft-border: 0 72% 68%;
+    --progress-paused: 220 18% 42%;
+    --progress-proportion: 250 65% 42%;
   }
 
   .dark {
@@ -74,6 +79,11 @@
     --badge-warning-soft: 34 55% 20%;
     --badge-warning-soft-foreground: 48 96% 85%;
     --badge-warning-soft-border: 38 70% 42%;
+    --badge-destructive-soft: 0 55% 20%;
+    --badge-destructive-soft-foreground: 0 92% 86%;
+    --badge-destructive-soft-border: 0 65% 42%;
+    --progress-paused: 217 18% 62%;
+    --progress-proportion: 250 85% 72%;
   }
 }
 

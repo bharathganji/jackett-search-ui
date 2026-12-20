@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { SavedSearchRecipe } from "@/lib/savedSearchNormalizer";
-import {
-  MAX_WATCHLIST_CONCURRENCY,
-  runWatchlistBatchCheck,
-} from "@/lib/watchlistBatchRunner";
 
 export type RecordSavedSearchCheckFn = (
   id: string,
@@ -52,6 +48,10 @@ export function useWatchlistBatchRunner(
       });
 
       try {
+        const { MAX_WATCHLIST_CONCURRENCY, runWatchlistBatchCheck } =
+          await import("@/lib/watchlistBatchRunner");
+        if (controller.signal.aborted) return;
+
         await runWatchlistBatchCheck(recipes, {
           concurrency: MAX_WATCHLIST_CONCURRENCY,
           signal: controller.signal,

@@ -41,4 +41,25 @@ describe("StructuredSearchControls", () => {
       expect(input.className).toContain("ui-input-size-sm");
     }
   });
+
+  it("links invalid structured input errors via aria-describedby and role=alert", async () => {
+    render(
+      <StructuredSearchControls
+        value={{
+          ...DEFAULT_STRUCTURED_SEARCH_PARAMS,
+          searchType: "movie",
+          imdbId: "invalid",
+        }}
+        onChange={vi.fn()}
+      />
+    );
+
+    const imdbInput = await screen.findByLabelText("IMDb ID");
+    expect(imdbInput).toHaveAttribute("aria-invalid", "true");
+    const describedById = imdbInput.getAttribute("aria-describedby");
+    expect(describedById).toBeTruthy();
+
+    const alert = screen.getByRole("alert");
+    expect(alert.id).toBe(describedById);
+  });
 });

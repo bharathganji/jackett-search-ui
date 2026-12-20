@@ -1,5 +1,6 @@
 import { Suspense, lazy } from "react";
 
+import type { FocusTargetCandidate } from "@/hooks/useFocusRestoration";
 import type { DownloadTorrentItem } from "@/lib/api";
 import type {
   DownloadRoutingContext,
@@ -38,7 +39,7 @@ interface ResultsOverlaysProps {
   showCompareModal: boolean;
   onCloseCompare: () => void;
   selectedVisibleResults: JackettSearchResult[];
-  compareRestoreEl: HTMLElement | null;
+  compareRestoreEl: FocusTargetCandidate | FocusTargetCandidate[] | undefined;
   showShortcutsModal: boolean;
   onCloseShortcuts: () => void;
   shortcutsRestoreEl: HTMLElement | null;

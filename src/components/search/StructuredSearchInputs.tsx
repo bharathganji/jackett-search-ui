@@ -17,9 +17,13 @@ export function StructuredSearchInputs({
   onChange,
 }: StructuredSearchInputsProps) {
   const imdbInputId = useId();
+  const imdbErrorId = useId();
   const tmdbInputId = useId();
+  const tmdbErrorId = useId();
   const tvdbInputId = useId();
+  const tvdbErrorId = useId();
   const yearInputId = useId();
+  const yearErrorId = useId();
   const seasonInputId = useId();
   const epInputId = useId();
 
@@ -68,6 +72,9 @@ export function StructuredSearchInputs({
           inputMode="text"
           placeholder="tt0133093"
           aria-invalid={!imdbCheck.valid}
+          aria-describedby={
+            !imdbCheck.valid && imdbCheck.hint ? imdbErrorId : undefined
+          }
           value={value.imdbId}
           onChange={(e) => onChange({ ...value, imdbId: e.target.value })}
           onBlur={(e) => normalizeField("imdb", e.target.value)}
@@ -81,7 +88,12 @@ export function StructuredSearchInputs({
           }}
         />
         {!imdbCheck.valid && imdbCheck.hint && (
-          <span className="text-[10px] text-destructive leading-tight">
+          <span
+            id={imdbErrorId}
+            role="alert"
+            aria-live="polite"
+            className="text-[10px] text-destructive leading-tight"
+          >
             {imdbCheck.hint}
           </span>
         )}
@@ -101,6 +113,9 @@ export function StructuredSearchInputs({
           inputMode="numeric"
           placeholder="603"
           aria-invalid={!tmdbCheck.valid}
+          aria-describedby={
+            !tmdbCheck.valid && tmdbCheck.hint ? tmdbErrorId : undefined
+          }
           value={value.tmdbId}
           onChange={(e) => onChange({ ...value, tmdbId: e.target.value })}
           onBlur={(e) => normalizeField("tmdb", e.target.value)}
@@ -114,7 +129,12 @@ export function StructuredSearchInputs({
           }}
         />
         {!tmdbCheck.valid && tmdbCheck.hint && (
-          <span className="text-[10px] text-destructive leading-tight">
+          <span
+            id={tmdbErrorId}
+            role="alert"
+            aria-live="polite"
+            className="text-[10px] text-destructive leading-tight"
+          >
             {tmdbCheck.hint}
           </span>
         )}
@@ -136,13 +156,19 @@ export function StructuredSearchInputs({
             max={2099}
             placeholder="1999"
             aria-invalid={!yearValid}
+            aria-describedby={!yearValid ? yearErrorId : undefined}
             value={value.year}
             onChange={(e) =>
               onChange({ ...value, year: e.target.value.trim() })
             }
           />
           {!yearValid && (
-            <span className="text-[10px] text-destructive leading-tight">
+            <span
+              id={yearErrorId}
+              role="alert"
+              aria-live="polite"
+              className="text-[10px] text-destructive leading-tight"
+            >
               1870–2100
             </span>
           )}
@@ -165,6 +191,9 @@ export function StructuredSearchInputs({
               inputMode="numeric"
               placeholder="81189"
               aria-invalid={!tvdbCheck.valid}
+              aria-describedby={
+                !tvdbCheck.valid && tvdbCheck.hint ? tvdbErrorId : undefined
+              }
               value={value.tvdbId}
               onChange={(e) => onChange({ ...value, tvdbId: e.target.value })}
               onBlur={(e) => normalizeField("tvdb", e.target.value)}
@@ -178,7 +207,12 @@ export function StructuredSearchInputs({
               }}
             />
             {!tvdbCheck.valid && tvdbCheck.hint && (
-              <span className="text-[10px] text-destructive leading-tight">
+              <span
+                id={tvdbErrorId}
+                role="alert"
+                aria-live="polite"
+                className="text-[10px] text-destructive leading-tight"
+              >
                 {tvdbCheck.hint}
               </span>
             )}
