@@ -11,6 +11,7 @@ import type {
   SortField,
   UrlSearchState,
 } from "@/hooks/useUrlSearchState";
+import type { DownloadTorrentItem } from "@/lib/api";
 import type {
   DownloadRoutingContext,
   DownloadSendOverride,
@@ -92,6 +93,7 @@ export interface JackettResultsPanelProps {
   sendingKeys: Set<string>;
   sentKeys: Set<string>;
   liveBadgeByHash: ReadonlyMap<string, LiveStatusBadge>;
+  liveQueueTorrents?: readonly DownloadTorrentItem[] | undefined;
   batchSending: boolean;
   onPivotMediaSearch: (params: StructuredSearchParams) => void;
   hiddenKeys: Set<string>;
@@ -229,6 +231,7 @@ export const JackettResultsPanel = memo(function JackettResultsPanel(
               sendingKeys={props.sendingKeys}
               sentKeys={props.sentKeys}
               liveBadgeByHash={props.liveBadgeByHash}
+              liveQueueTorrents={props.liveQueueTorrents}
               batchSending={props.batchSending}
               onPivotMediaSearch={props.onPivotMediaSearch}
               hiddenKeys={props.hiddenKeys}

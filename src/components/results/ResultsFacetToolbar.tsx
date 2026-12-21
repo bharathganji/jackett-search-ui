@@ -41,6 +41,9 @@ interface ResultsFacetToolbarProps {
   showTvFacets?: boolean | undefined;
   availableSeasons?: number[] | undefined;
   availableAudio?: string[] | undefined;
+  availableLanguages?: string[] | undefined;
+  availableAudioFlags?: string[] | undefined;
+  availableEditions?: string[] | undefined;
   availableReleaseGroups?: string[] | undefined;
   hasTrackerTypes?: boolean | undefined;
   hasFreeleech: boolean;
@@ -67,6 +70,9 @@ export function ResultsFacetToolbar({
   showTvFacets = false,
   availableSeasons = [],
   availableAudio = [],
+  availableLanguages = [],
+  availableAudioFlags = [],
+  availableEditions = [],
   availableReleaseGroups = [],
   hasTrackerTypes = false,
   hasFreeleech,
@@ -439,6 +445,9 @@ export function ResultsFacetToolbar({
         showTvFacets={showTvFacets}
         availableSeasons={availableSeasons}
         availableAudio={availableAudio}
+        availableLanguages={availableLanguages}
+        availableAudioFlags={availableAudioFlags}
+        availableEditions={availableEditions}
         availableReleaseGroups={availableReleaseGroups}
         hasTrackerTypes={hasTrackerTypes}
         onAltExclude={handleAltExclude}

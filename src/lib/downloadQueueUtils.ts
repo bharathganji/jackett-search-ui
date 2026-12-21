@@ -85,6 +85,12 @@ export function areTorrentItemsEqual(
     (a.num_leechs ?? null) === (b.num_leechs ?? null) &&
     (a.added_on ?? null) === (b.added_on ?? null) &&
     (a.error_message ?? null) === (b.error_message ?? null) &&
+    (a.sequential_download ?? null) === (b.sequential_download ?? null) &&
+    (a.first_last_piece_prio ?? null) === (b.first_last_piece_prio ?? null) &&
+    (a.ratio_limit ?? null) === (b.ratio_limit ?? null) &&
+    (a.seeding_time_limit ?? null) === (b.seeding_time_limit ?? null) &&
+    (a.download_limit ?? null) === (b.download_limit ?? null) &&
+    (a.upload_limit ?? null) === (b.upload_limit ?? null) &&
     areTagsEqual(a.tags, b.tags)
   );
 }

@@ -20,6 +20,7 @@ import {
   type GlobalDownloadDestinationPrefs,
   summarizeBatchRoutes,
 } from "@/lib/downloadRouting";
+import { convertSizeToGB } from "@/lib/searchUtils";
 import type { JackettSearchResult } from "@/types/search";
 
 function BatchCategoryInput(props: {
@@ -86,6 +87,9 @@ export function BatchRoutingPreviewControl({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
   const pauseAllId = useId();
+  const seqAllId = useId();
+  const firstLastAllId = useId();
+  const supportsPieceControls = activeClient.type !== "transmission";
 
   const summaries = useMemo(
     () =>
@@ -105,7 +109,10 @@ export function BatchRoutingPreviewControl({
     batchOverride &&
     (batchOverride.paused !== undefined && batchOverride.paused !== null
       ? true
-      : Object.keys(batchOverride.groupOverrides ?? {}).length > 0)
+      : batchOverride.sequentialDownload === true ||
+          batchOverride.firstLastPiecePrio === true
+        ? true
+        : Object.keys(batchOverride.groupOverrides ?? {}).length > 0)
   );
 
   const requestCount = Math.max(
@@ -220,7 +227,11 @@ export function BatchRoutingPreviewControl({
                   <span className="text-xs font-semibold text-foreground">
                     {group.label}{" "}
                     <span className="text-muted-foreground font-mono">
-                      ({group.count})
+                      ({group.count}
+                      {group.totalBytes > 0
+                        ? ` · ${convertSizeToGB(group.totalBytes)}`
+                        : ""}
+                      )
                     </span>
                   </span>
                   <Badge
@@ -273,42 +284,84 @@ export function BatchRoutingPreviewControl({
           })}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
-          {activeClient.supports_paused ? (
-            <label
-              htmlFor={pauseAllId}
-              className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer select-none"
-            >
-              <input
-                id={pauseAllId}
-                type="checkbox"
-                checked={batchOverride?.paused === true}
-                onChange={(e) =>
-                  onBatchOverrideChange({
-                    ...batchOverride,
-                    paused: e.target.checked ? true : null,
-                  })
-                }
-                className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
-              />
-              Start all paused for this send
-            </label>
-          ) : (
-            <span />
+        <div className="space-y-2 border-t border-border/60 pt-2.5">
+          {supportsPieceControls && (
+            <div className="flex flex-wrap items-center gap-3">
+              <label
+                htmlFor={seqAllId}
+                className="inline-flex items-center gap-1.5 text-xs text-foreground cursor-pointer select-none"
+              >
+                <input
+                  id={seqAllId}
+                  type="checkbox"
+                  checked={batchOverride?.sequentialDownload === true}
+                  onChange={(e) =>
+                    onBatchOverrideChange({
+                      ...batchOverride,
+                      sequentialDownload: e.target.checked ? true : null,
+                    })
+                  }
+                  className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                />
+                Sequential
+              </label>
+              <label
+                htmlFor={firstLastAllId}
+                className="inline-flex items-center gap-1.5 text-xs text-foreground cursor-pointer select-none"
+              >
+                <input
+                  id={firstLastAllId}
+                  type="checkbox"
+                  checked={batchOverride?.firstLastPiecePrio === true}
+                  onChange={(e) =>
+                    onBatchOverrideChange({
+                      ...batchOverride,
+                      firstLastPiecePrio: e.target.checked ? true : null,
+                    })
+                  }
+                  className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                />
+                First/Last pieces
+              </label>
+            </div>
           )}
+          <div className="flex items-center justify-between gap-2">
+            {activeClient.supports_paused ? (
+              <label
+                htmlFor={pauseAllId}
+                className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer select-none"
+              >
+                <input
+                  id={pauseAllId}
+                  type="checkbox"
+                  checked={batchOverride?.paused === true}
+                  onChange={(e) =>
+                    onBatchOverrideChange({
+                      ...batchOverride,
+                      paused: e.target.checked ? true : null,
+                    })
+                  }
+                  className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                />
+                Start all paused for this send
+              </label>
+            ) : (
+              <span />
+            )}
 
-          {hasAnyOverride && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onBatchOverrideChange(undefined)}
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-            >
-              <RotateCcw className="h-3 w-3 mr-1" aria-hidden="true" />
-              Reset to rules
-            </Button>
-          )}
+            {hasAnyOverride && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onBatchOverrideChange(undefined)}
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="h-3 w-3 mr-1" aria-hidden="true" />
+                Reset to rules
+              </Button>
+            )}
+          </div>
         </div>
       </PopoverDialog>
     </div>

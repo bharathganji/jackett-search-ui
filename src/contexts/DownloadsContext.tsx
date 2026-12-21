@@ -19,6 +19,7 @@ import type { DownloadRoutingContext } from "@/lib/downloadRouting";
 export interface DownloadClientsSlice {
   downloadClientsState: DownloadClientsSnapshot;
   downloadRouting: DownloadRoutingContext | undefined;
+  freeSpaceBytes?: number | null | undefined;
 }
 
 export interface DownloadBadgesSlice {
@@ -106,7 +107,8 @@ export function DownloadsProvider({
     setClientsSlice((prev) =>
       prev &&
       prev.downloadClientsState === slice.downloadClientsState &&
-      prev.downloadRouting === slice.downloadRouting
+      prev.downloadRouting === slice.downloadRouting &&
+      prev.freeSpaceBytes === slice.freeSpaceBytes
         ? prev
         : slice
     );

@@ -125,9 +125,11 @@ export function useDownloadQueueActions({
                     ? `Moved to top of queue${suffix}`
                     : action === "toggle_sequential"
                       ? `Toggled sequential download${suffix}`
-                      : deleteFiles
-                        ? `Removed torrent${cleaned.length > 1 ? "s" : ""} and data${suffix}`
-                        : `Removed torrent${cleaned.length > 1 ? "s" : ""}${suffix}`;
+                      : action === "toggle_first_last_prio"
+                        ? `Toggled first/last piece priority${suffix}`
+                        : deleteFiles
+                          ? `Removed torrent${cleaned.length > 1 ? "s" : ""} and data${suffix}`
+                          : `Removed torrent${cleaned.length > 1 ? "s" : ""}${suffix}`;
         toast.success(verb);
         consecutiveFailuresRef.current = 0;
         await fetchQueue({ force: true });

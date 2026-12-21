@@ -1,6 +1,12 @@
 import { useState } from "react";
 
-import { ArrowUpToLine, ListOrdered, SlidersHorizontal, X } from "lucide-react";
+import {
+  ArrowUpToLine,
+  ChevronsLeftRight,
+  ListOrdered,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +16,12 @@ import type {
   DownloadTorrentActionType,
   DownloadTorrentMetadataRequest,
 } from "@/lib/api";
+import {
+  buildTorrentLimitUpdates,
+  bytesPerSecToMbPerSecInput,
+} from "@/lib/torrentLimits";
+
+import { QueueOrganizeLimitsGrid } from "./QueueOrganizeLimitsGrid";
 
 export interface QueueOrganizePopoverProps {
   id: string;
@@ -18,6 +30,12 @@ export interface QueueOrganizePopoverProps {
   initialCategory?: string | null | undefined;
   initialTags?: string[] | undefined;
   initialSavePath?: string | null | undefined;
+  initialSequential?: boolean | null | undefined;
+  initialFirstLastPiecePrio?: boolean | null | undefined;
+  initialRatioLimit?: number | null | undefined;
+  initialSeedingTimeLimit?: number | null | undefined;
+  initialDownloadLimit?: number | null | undefined;
+  initialUploadLimit?: number | null | undefined;
   disabled?: boolean | undefined;
   onUpdateMetadata: (
     payload: Omit<DownloadTorrentMetadataRequest, "client_id">
@@ -26,7 +44,7 @@ export interface QueueOrganizePopoverProps {
     | ((
         action: Extract<
           DownloadTorrentActionType,
-          "top_prio" | "toggle_sequential"
+          "top_prio" | "toggle_sequential" | "toggle_first_last_prio"
         >
       ) => Promise<boolean> | void)
     | undefined;
@@ -51,6 +69,12 @@ export function QueueOrganizePopover({
   initialCategory = "",
   initialTags = [],
   initialSavePath = "",
+  initialSequential = null,
+  initialFirstLastPiecePrio = null,
+  initialRatioLimit = null,
+  initialSeedingTimeLimit = null,
+  initialDownloadLimit = null,
+  initialUploadLimit = null,
   disabled = false,
   onUpdateMetadata,
   onPriorityAction,
@@ -62,6 +86,23 @@ export function QueueOrganizePopover({
   const [removeTagsInput, setRemoveTagsInput] = useState("");
   const [savePath, setSavePath] = useState(initialSavePath ?? "");
   const [savePathTouched, setSavePathTouched] = useState(false);
+  const [limits, setLimits] = useState(() => ({
+    ratio:
+      initialRatioLimit !== null && initialRatioLimit > 0
+        ? String(initialRatioLimit)
+        : "",
+    ratioTouched: false,
+    seedTime:
+      initialSeedingTimeLimit !== null && initialSeedingTimeLimit > 0
+        ? String(initialSeedingTimeLimit)
+        : "",
+    seedTimeTouched: false,
+    dl: bytesPerSecToMbPerSecInput(initialDownloadLimit),
+    dlTouched: false,
+    ul: bytesPerSecToMbPerSecInput(initialUploadLimit),
+    ulTouched: false,
+  }));
+  const [limitsError, setLimitsError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useDismissibleLayer(true, onClose);
@@ -70,6 +111,7 @@ export function QueueOrganizePopover({
   const supportsTags = client?.supports_tags ?? false;
   const supportsSavePath = client?.supports_save_path ?? true;
   const supportsSequential = client?.type !== "transmission";
+  const isSingleTorrent = hashes.length === 1;
   const isBusy = disabled || submitting;
 
   const handleApply = async (e: React.FormEvent) => {
@@ -83,6 +125,7 @@ export function QueueOrganizePopover({
       hashes,
     };
     let hasChanges = false;
+    setLimitsError(null);
 
     if (supportsCategories && categoryTouched) {
       payload.category = category.trim();
@@ -98,6 +141,20 @@ export function QueueOrganizePopover({
     }
     if (supportsSavePath && savePathTouched && savePath.trim()) {
       payload.save_path = savePath.trim();
+      hasChanges = true;
+    }
+    const limitResult = buildTorrentLimitUpdates({
+      ratio: { touched: limits.ratioTouched, value: limits.ratio },
+      seedTime: { touched: limits.seedTimeTouched, value: limits.seedTime },
+      downloadLimit: { touched: limits.dlTouched, value: limits.dl },
+      uploadLimit: { touched: limits.ulTouched, value: limits.ul },
+    });
+    if (!limitResult.valid) {
+      setLimitsError(limitResult.error);
+      return;
+    }
+    if (limitResult.hasChanges) {
+      Object.assign(payload, limitResult.patch);
       hasChanges = true;
     }
 
@@ -296,6 +353,32 @@ export function QueueOrganizePopover({
         </div>
       )}
 
+      <QueueOrganizeLimitsGrid
+        id={id}
+        ratioLimit={limits.ratio}
+        seedTimeLimit={limits.seedTime}
+        downloadLimit={limits.dl}
+        uploadLimit={limits.ul}
+        disabled={isBusy}
+        error={limitsError}
+        onRatioChange={(v) => {
+          setLimits((p) => ({ ...p, ratio: v, ratioTouched: true }));
+          setLimitsError(null);
+        }}
+        onSeedTimeChange={(v) => {
+          setLimits((p) => ({ ...p, seedTime: v, seedTimeTouched: true }));
+          setLimitsError(null);
+        }}
+        onDownloadLimitChange={(v) => {
+          setLimits((p) => ({ ...p, dl: v, dlTouched: true }));
+          setLimitsError(null);
+        }}
+        onUploadLimitChange={(v) => {
+          setLimits((p) => ({ ...p, ul: v, ulTouched: true }));
+          setLimitsError(null);
+        }}
+      />
+
       {onPriorityAction && (
         <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/50">
           <Button
@@ -310,17 +393,57 @@ export function QueueOrganizePopover({
             Move to top
           </Button>
           {supportsSequential && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isBusy}
-              onClick={() => void onPriorityAction("toggle_sequential")}
-              className="h-7 px-2 text-[11px]"
-            >
-              <ListOrdered className="h-3 w-3 mr-1" aria-hidden="true" />
-              Toggle sequential
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant={
+                  isSingleTorrent && initialSequential === true
+                    ? "secondary"
+                    : "outline"
+                }
+                size="sm"
+                disabled={isBusy}
+                aria-pressed={
+                  isSingleTorrent && typeof initialSequential === "boolean"
+                    ? initialSequential
+                    : undefined
+                }
+                onClick={() => void onPriorityAction("toggle_sequential")}
+                className="h-7 px-2 text-[11px]"
+              >
+                <ListOrdered className="h-3 w-3 mr-1" aria-hidden="true" />
+                {isSingleTorrent && typeof initialSequential === "boolean"
+                  ? `Sequential: ${initialSequential ? "On" : "Off"}`
+                  : "Toggle sequential"}
+              </Button>
+              <Button
+                type="button"
+                variant={
+                  isSingleTorrent && initialFirstLastPiecePrio === true
+                    ? "secondary"
+                    : "outline"
+                }
+                size="sm"
+                disabled={isBusy}
+                aria-pressed={
+                  isSingleTorrent &&
+                  typeof initialFirstLastPiecePrio === "boolean"
+                    ? initialFirstLastPiecePrio
+                    : undefined
+                }
+                onClick={() => void onPriorityAction("toggle_first_last_prio")}
+                className="h-7 px-2 text-[11px]"
+              >
+                <ChevronsLeftRight
+                  className="h-3 w-3 mr-1"
+                  aria-hidden="true"
+                />
+                {isSingleTorrent &&
+                typeof initialFirstLastPiecePrio === "boolean"
+                  ? `First/Last pieces: ${initialFirstLastPiecePrio ? "On" : "Off"}`
+                  : "Toggle first/last pieces"}
+              </Button>
+            </>
           )}
         </div>
       )}

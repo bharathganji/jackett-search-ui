@@ -1,5 +1,11 @@
 import { getApiBaseUrl, getApiHeaders, parseApiError } from "./apiClient";
 import {
+  finiteOrNull,
+  isDownloadClientType,
+  normalizeDownloadClientInfo,
+  normalizeDownloadTorrentItem,
+} from "./downloadClientNormalizers";
+import {
   ApiHttpError,
   FetchTimeoutError,
   fetchWithTimeout,
@@ -22,6 +28,7 @@ export interface DownloadClientInfo {
   category_save_paths: Record<string, string>;
   available_tags: string[];
   default_save_path: string | null;
+  free_space_bytes?: number | null | undefined;
   default_category: string | null;
   default_tags: string[];
   default_paused: boolean;
@@ -66,6 +73,12 @@ export interface DownloadSendItem {
   paused?: boolean | null;
   save_path?: string | null;
   unwanted_file_indices?: number[] | null;
+  sequential_download?: boolean | null;
+  first_last_piece_prio?: boolean | null;
+  ratio_limit?: number | null;
+  seeding_time_limit?: number | null;
+  download_limit?: number | null;
+  upload_limit?: number | null;
 }
 
 export interface DownloadSendRequest {
@@ -74,6 +87,12 @@ export interface DownloadSendRequest {
   tags?: string[] | null;
   paused?: boolean | null;
   save_path?: string | null;
+  sequential_download?: boolean | null;
+  first_last_piece_prio?: boolean | null;
+  ratio_limit?: number | null;
+  seeding_time_limit?: number | null;
+  download_limit?: number | null;
+  upload_limit?: number | null;
   items: DownloadSendItem[];
 }
 
@@ -122,6 +141,12 @@ export interface DownloadTorrentItem {
   num_leechs?: number | null;
   added_on?: number | null;
   error_message?: string | null;
+  sequential_download?: boolean | null;
+  first_last_piece_prio?: boolean | null;
+  ratio_limit?: number | null;
+  seeding_time_limit?: number | null;
+  download_limit?: number | null;
+  upload_limit?: number | null;
 }
 
 export interface DownloadTorrentsResponse {
@@ -140,7 +165,8 @@ export type DownloadTorrentActionType =
   | "recheck"
   | "reannounce"
   | "top_prio"
-  | "toggle_sequential";
+  | "toggle_sequential"
+  | "toggle_first_last_prio";
 
 export interface DownloadTorrentActionRequest {
   client_id?: string | null;
@@ -154,50 +180,6 @@ export interface DownloadTorrentActionResponse {
   action: DownloadTorrentActionType;
   hashes: string[];
   success: boolean;
-}
-
-function isDownloadClientType(value: unknown): value is DownloadClientType {
-  return value === "qbittorrent" || value === "transmission";
-}
-
-function normalizeStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(
-    (entry): entry is string =>
-      typeof entry === "string" && entry.trim().length > 0
-  );
-}
-
-function normalizeStringMap(value: unknown): Record<string, string> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const result: Record<string, string> = {};
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof v === "string" && k.trim()) {
-      result[k] = v;
-    }
-  }
-  return result;
-}
-
-const VALID_TORRENT_STATES = new Set<DownloadTorrentState>([
-  "downloading",
-  "seeding",
-  "paused",
-  "checking",
-  "queued",
-  "stalled",
-  "error",
-  "unknown",
-]);
-
-function normalizeTorrentState(value: unknown): DownloadTorrentState {
-  if (
-    typeof value === "string" &&
-    VALID_TORRENT_STATES.has(value as DownloadTorrentState)
-  ) {
-    return value as DownloadTorrentState;
-  }
-  return "unknown";
 }
 
 export async function fetchDownloadClients(
@@ -260,40 +242,7 @@ export async function fetchDownloadClients(
           typeof (c as Record<string, unknown>).name === "string" &&
           isDownloadClientType((c as Record<string, unknown>).type)
       )
-      .map((c) => {
-        const categories = normalizeStringArray(c.categories);
-        const defaultCategory =
-          typeof c.default_category === "string" && c.default_category.trim()
-            ? c.default_category.trim()
-            : null;
-
-        const defaultSavePath =
-          typeof c.default_save_path === "string" && c.default_save_path.trim()
-            ? c.default_save_path.trim()
-            : null;
-
-        return {
-          id: String(c.id),
-          type: c.type as DownloadClientType,
-          name: String(c.name),
-          configured: c.configured !== false && c.enabled !== false,
-          reachable: c.reachable !== false,
-          categories,
-          category_save_paths: normalizeStringMap(c.category_save_paths),
-          available_tags: normalizeStringArray(c.available_tags),
-          default_save_path: defaultSavePath,
-          default_category: defaultCategory,
-          default_tags: normalizeStringArray(c.default_tags),
-          default_paused: c.default_paused === true,
-          supports_categories:
-            typeof c.supports_categories === "boolean"
-              ? c.supports_categories
-              : categories.length > 0,
-          supports_tags: c.supports_tags === true,
-          supports_paused: c.supports_paused === true,
-          supports_save_path: c.supports_save_path === true,
-        };
-      })
+      .map(normalizeDownloadClientInfo)
       .filter((c) => c.configured);
 
     const rawDefaultClientId =
@@ -325,14 +274,6 @@ export async function fetchDownloadClients(
       error: message,
     };
   }
-}
-
-function finiteOrNull(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function finiteOrZero(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
 export async function fetchDownloadTorrents(
@@ -373,35 +314,7 @@ export async function fetchDownloadTorrents(
         typeof (item as Record<string, unknown>).info_hash === "string" &&
         typeof (item as Record<string, unknown>).name === "string"
     )
-    .map((item) => ({
-      info_hash: String(item.info_hash).trim().toLowerCase(),
-      name: String(item.name),
-      state: normalizeTorrentState(item.state),
-      raw_state: typeof item.raw_state === "string" ? item.raw_state : null,
-      progress: Math.max(0, Math.min(1, finiteOrZero(item.progress))),
-      size: finiteOrZero(item.size),
-      download_speed: finiteOrZero(item.download_speed),
-      upload_speed: finiteOrZero(item.upload_speed),
-      eta: finiteOrNull(item.eta),
-      category:
-        typeof item.category === "string" && item.category.trim()
-          ? item.category.trim()
-          : null,
-      tags: normalizeStringArray(item.tags),
-      save_path:
-        typeof item.save_path === "string" && item.save_path.trim()
-          ? item.save_path.trim()
-          : null,
-      ratio: finiteOrNull(item.ratio),
-      seeding_time: finiteOrNull(item.seeding_time),
-      num_seeds: finiteOrNull(item.num_seeds),
-      num_leechs: finiteOrNull(item.num_leechs),
-      added_on: finiteOrNull(item.added_on),
-      error_message:
-        typeof item.error_message === "string" && item.error_message.trim()
-          ? item.error_message.trim()
-          : null,
-    }));
+    .map(normalizeDownloadTorrentItem);
 
   return {
     client_id:

@@ -53,6 +53,10 @@ export function cloneQualityProfileWeights(
     videoCodec: { ...weights.videoCodec },
     hdr: { ...weights.hdr },
     audio: { ...weights.audio },
+    editions: { ...weights.editions },
+    audioFlags: { ...weights.audioFlags },
+    preferredLanguages: [...weights.preferredLanguages],
+    preferredLanguageBonus: weights.preferredLanguageBonus,
     sizeBands: weights.sizeBands.map((b) => ({ ...b })),
     freeleech: weights.freeleech,
     halfLeech: weights.halfLeech,
@@ -169,6 +173,22 @@ export function scoreResultForQualityProfile(
     if (audioKey in w.audio) {
       score += w.audio[audioKey];
     }
+  }
+
+  for (const edition of parsed.editions) {
+    const edKey = edition as keyof QualityProfileWeights["editions"];
+    if (edKey in w.editions) score += w.editions[edKey];
+  }
+  for (const flag of parsed.audioFlags) {
+    const flagKey = flag as keyof QualityProfileWeights["audioFlags"];
+    if (flagKey in w.audioFlags) score += w.audioFlags[flagKey];
+  }
+  if (
+    w.preferredLanguages.length > 0 &&
+    w.preferredLanguageBonus !== 0 &&
+    parsed.languages.some((lang) => w.preferredLanguages.includes(lang))
+  ) {
+    score += w.preferredLanguageBonus;
   }
 
   for (const band of w.sizeBands) {
@@ -338,6 +358,14 @@ export function normalizeCustomQualityProfile(
     rw.audio && typeof rw.audio === "object"
       ? (rw.audio as Record<string, unknown>)
       : {};
+  const editions =
+    rw.editions && typeof rw.editions === "object"
+      ? (rw.editions as Record<string, unknown>)
+      : {};
+  const audioFlags =
+    rw.audioFlags && typeof rw.audioFlags === "object"
+      ? (rw.audioFlags as Record<string, unknown>)
+      : {};
 
   const sizeBands: QualitySizeBandRule[] = Array.isArray(rw.sizeBands)
     ? rw.sizeBands
@@ -408,6 +436,23 @@ export function normalizeCustomQualityProfile(
         "DTS-HD MA": clampWeight(audio["DTS-HD MA"], base.audio["DTS-HD MA"]),
         "DTS-HD": clampWeight(audio["DTS-HD"], base.audio["DTS-HD"]),
       },
+      editions: {
+        PROPER: clampWeight(editions.PROPER, base.editions.PROPER),
+        REPACK: clampWeight(editions.REPACK, base.editions.REPACK),
+        Extended: clampWeight(editions.Extended, base.editions.Extended),
+        Remastered: clampWeight(editions.Remastered, base.editions.Remastered),
+        IMAX: clampWeight(editions.IMAX, base.editions.IMAX),
+        Internal: clampWeight(editions.Internal, base.editions.Internal),
+      },
+      audioFlags: {
+        DUAL: clampWeight(audioFlags.DUAL, base.audioFlags.DUAL),
+        MULTI: clampWeight(audioFlags.MULTI, base.audioFlags.MULTI),
+      },
+      preferredLanguages: sanitizeTermList(rw.preferredLanguages, 10),
+      preferredLanguageBonus: clampWeight(
+        rw.preferredLanguageBonus,
+        base.preferredLanguageBonus
+      ),
       sizeBands,
       freeleech: clampWeight(rw.freeleech, base.freeleech),
       halfLeech: clampWeight(rw.halfLeech, base.halfLeech),

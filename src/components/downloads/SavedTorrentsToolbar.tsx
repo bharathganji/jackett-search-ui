@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { type RefObject, useEffect, useState } from "react";
 
 import {
   Copy,
@@ -9,12 +9,15 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { DiskCapacityBanner } from "@/components/downloads/DiskCapacityBanner";
 import { BatchRoutingPreviewControl } from "@/components/downloads/SendDestinationOverride";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { useDownloadClientsState } from "@/contexts/DownloadsContext";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import type { DownloadSendResponse } from "@/lib/api";
+import { assessDiskCapacity, sumResultBytes } from "@/lib/diskCapacity";
 import type {
   BatchSendOverride,
   DownloadRoutingContext,
@@ -44,6 +47,7 @@ interface SavedTorrentsToolbarProps {
     | undefined;
   activeClientName?: string | undefined;
   downloadRouting?: DownloadRoutingContext | undefined;
+  freeSpaceBytes?: number | null | undefined;
   sentKeys?: Set<string> | undefined;
   batchSending: boolean;
   compareBtnRef: RefObject<HTMLButtonElement | null>;
@@ -68,6 +72,7 @@ export function SavedTorrentsToolbar({
   onBulkSendToClient,
   activeClientName,
   downloadRouting,
+  freeSpaceBytes: freeSpaceBytesProp,
   sentKeys,
   batchSending,
   compareBtnRef,
@@ -76,6 +81,30 @@ export function SavedTorrentsToolbar({
   onExportTxt,
   onClearAll,
 }: SavedTorrentsToolbarProps) {
+  const [confirmingLowSpace, setConfirmingLowSpace] = useState(false);
+  const clientsSlice = useDownloadClientsState();
+  const activeClientId = downloadRouting?.activeClient.id;
+
+  const unsent = sentKeys
+    ? visibleTorrents.filter((item) => !sentKeys.has(getResultKey(item)))
+    : visibleTorrents;
+  const targets = unsent.length > 0 ? unsent : visibleTorrents;
+  const resolvedFreeSpace =
+    freeSpaceBytesProp !== undefined
+      ? freeSpaceBytesProp
+      : (clientsSlice?.freeSpaceBytes ??
+        downloadRouting?.activeClient.free_space_bytes ??
+        null);
+  const requiredBytes = sumResultBytes(targets);
+  const capacityAssessment = assessDiskCapacity(
+    requiredBytes,
+    resolvedFreeSpace
+  );
+
+  useEffect(() => {
+    setConfirmingLowSpace(false);
+  }, [activeClientId, targets.length, requiredBytes]);
+
   return (
     <div className="space-y-2.5 px-5 py-3 border-b border-border/40 bg-secondary/20">
       <div className="flex flex-wrap items-center gap-2">
@@ -83,22 +112,24 @@ export function SavedTorrentsToolbar({
           <>
             <Button
               type="button"
-              variant="default"
+              variant={confirmingLowSpace ? "destructive" : "default"}
               size="sm"
               disabled={batchSending || visibleTorrents.length === 0}
               aria-busy={batchSending || undefined}
               className="rounded-full h-8 px-3 text-xs font-semibold"
               onClick={() => {
-                const unsent = sentKeys
-                  ? visibleTorrents.filter(
-                      (item) => !sentKeys.has(getResultKey(item))
-                    )
-                  : visibleTorrents;
-                const targets = unsent.length > 0 ? unsent : visibleTorrents;
+                if (
+                  capacityAssessment.requiresConfirmation &&
+                  !confirmingLowSpace
+                ) {
+                  setConfirmingLowSpace(true);
+                  return;
+                }
+                setConfirmingLowSpace(false);
                 if (batchOverride) {
-                  onBulkSendToClient(targets, batchOverride);
+                  void onBulkSendToClient(targets, batchOverride);
                 } else {
-                  onBulkSendToClient(targets);
+                  void onBulkSendToClient(targets);
                 }
               }}
             >
@@ -115,8 +146,21 @@ export function SavedTorrentsToolbar({
               )}
               {batchSending
                 ? `Sending to ${activeClientName ?? "client"}...`
-                : `Send all to ${activeClientName ?? "client"}`}
+                : confirmingLowSpace
+                  ? "Confirm send anyway"
+                  : `Send all to ${activeClientName ?? "client"}`}
             </Button>
+            {confirmingLowSpace && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full h-8 px-3 text-xs font-semibold"
+                onClick={() => setConfirmingLowSpace(false)}
+              >
+                Cancel
+              </Button>
+            )}
             {downloadRouting && visibleTorrents.length > 0 && (
               <BatchRoutingPreviewControl
                 results={visibleTorrents}
@@ -128,6 +172,9 @@ export function SavedTorrentsToolbar({
                 align="left"
                 placement="auto"
               />
+            )}
+            {visibleTorrents.length > 0 && (
+              <DiskCapacityBanner assessment={capacityAssessment} compact />
             )}
           </>
         )}

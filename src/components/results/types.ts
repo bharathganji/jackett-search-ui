@@ -75,6 +75,7 @@ export interface ResultsTableProps {
   sentKeys?: Set<string> | undefined;
   liveStatusByHash?: ReadonlyMap<string, DownloadTorrentItem> | undefined;
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
+  liveQueueTorrents?: readonly DownloadTorrentItem[] | undefined;
   batchSending?: boolean | undefined;
   onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
   hiddenKeys?: ReadonlySet<string> | undefined;

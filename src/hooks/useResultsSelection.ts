@@ -147,6 +147,34 @@ export function useResultsSelection({
     [sortedResults, rowKeys]
   );
 
+  const selectResults = useCallback(
+    (itemsToSelect: readonly JackettSearchResult[]) => {
+      if (itemsToSelect.length === 0) return;
+      const targetKeys = new Set(
+        itemsToSelect.map((item) => getResultKey(item))
+      );
+      const matchedRowKeys = new Set<string>();
+      for (let i = 0; i < sortedResults.length; i++) {
+        const r = sortedResults[i];
+        const rk = rowKeys[i];
+        if (r && rk && targetKeys.has(getResultKey(r))) {
+          matchedRowKeys.add(rk);
+        }
+      }
+      if (matchedRowKeys.size < itemsToSelect.length) {
+        for (const item of itemsToSelect) {
+          matchedRowKeys.add(getRowId(item));
+        }
+      }
+      if (matchedRowKeys.size === 0) return;
+      setSelectedKeys(matchedRowKeys);
+      announcePolite(
+        `Staged ${matchedRowKeys.size} missing episode${matchedRowKeys.size === 1 ? "" : "s"} for batch actions`
+      );
+    },
+    [sortedResults, rowKeys, announcePolite]
+  );
+
   return {
     rowKeys,
     selectedKeys,
@@ -158,5 +186,6 @@ export function useResultsSelection({
     handleToggleRowSelect,
     handleClearSelection,
     deselectResults,
+    selectResults,
   };
 }

@@ -77,12 +77,18 @@ export const DownloadsSubsystemController = memo(
       ]
     );
 
+    const freeSpaceBytes =
+      downloadQueueState.telemetry.freeSpaceBytes ??
+      downloadClientsState.activeClient?.free_space_bytes ??
+      null;
+
     const clientsSlice = useMemo(
       () => ({
         downloadClientsState,
         downloadRouting,
+        freeSpaceBytes,
       }),
-      [downloadClientsState, downloadRouting]
+      [downloadClientsState, downloadRouting, freeSpaceBytes]
     );
 
     useEffect(() => {
