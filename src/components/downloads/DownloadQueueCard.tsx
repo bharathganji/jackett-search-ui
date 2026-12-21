@@ -1,6 +1,7 @@
 import { memo, useId, useRef, useState } from "react";
 
 import {
+  Activity,
   AlertTriangle,
   FileText,
   FolderOpen,
@@ -27,7 +28,9 @@ import { formatTransferSpeed } from "@/lib/downloadQueueUtils";
 import { convertSizeToGB } from "@/lib/searchUtils";
 
 import { InlineRemoveConfirm } from "./InlineRemoveConfirm";
+import { QueueCardBadges } from "./QueueCardBadges";
 import { QueueOrganizePopover } from "./QueueOrganizePopover";
+import { QueueTorrentDiagnosticsPanel } from "./QueueTorrentDiagnosticsPanel";
 import { QueueTorrentFilesPanel } from "./QueueTorrentFilesPanel";
 
 function formatEta(etaSeconds: number | null): string | null {
@@ -55,13 +58,13 @@ export interface DownloadQueueCardProps {
   onToggleSelect?: ((infoHash: string) => void) | undefined;
   onTogglePauseResume: (infoHash: string, isPaused: boolean) => void;
   onRecheck?: ((infoHash: string) => void) | undefined;
-  onReannounce?: ((infoHash: string) => void) | undefined;
+  onReannounce?: ((infoHash: string) => Promise<boolean> | void) | undefined;
   onPriorityAction?:
     | ((
         infoHash: string,
         action: Extract<
           DownloadTorrentActionType,
-          "top_prio" | "toggle_sequential"
+          "top_prio" | "toggle_sequential" | "toggle_first_last_prio"
         >
       ) => Promise<boolean> | void)
     | undefined;
@@ -107,8 +110,10 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
 }: DownloadQueueCardProps) {
   const confirmId = useId();
   const filesPanelId = useId();
+  const diagnosticsPanelId = useId();
   const organizePanelId = useId();
   const [showFiles, setShowFiles] = useState(false);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [showOrganize, setShowOrganize] = useState(false);
   const organizeBtnRef = useRef<HTMLButtonElement>(null);
   useRestoreFocusOnClose(showOrganize, organizeBtnRef);
@@ -192,6 +197,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
                     {item.category}
                   </span>
                 )}
+                <QueueCardBadges item={item} />
               </div>
               {item.save_path && (
                 <p
@@ -269,11 +275,29 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
               title="Files & priorities"
               onClick={() => {
                 setShowFiles((v) => !v);
+                setShowDiagnostics(false);
                 setShowOrganize(false);
               }}
               className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
             >
               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant={showDiagnostics ? "secondary" : "ghost"}
+              size="minIcon"
+              aria-label={`Trackers and swarm for ${item.name}`}
+              aria-expanded={showDiagnostics}
+              aria-controls={showDiagnostics ? diagnosticsPanelId : undefined}
+              title="Trackers & Swarm"
+              onClick={() => {
+                setShowDiagnostics((v) => !v);
+                setShowFiles(false);
+                setShowOrganize(false);
+              }}
+              className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
+            >
+              <Activity className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
             {onUpdateMetadata && (
               <Button
@@ -289,6 +313,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
                 onClick={() => {
                   setShowOrganize((v) => !v);
                   setShowFiles(false);
+                  setShowDiagnostics(false);
                 }}
                 className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
               >
@@ -366,6 +391,16 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
           />
         )}
 
+        {/* Per-torrent trackers & swarm diagnostics panel */}
+        {showDiagnostics && (
+          <QueueTorrentDiagnosticsPanel
+            id={diagnosticsPanelId}
+            infoHash={item.info_hash}
+            clientId={client?.id}
+            onReannounce={onReannounce}
+          />
+        )}
+
         {/* Inline organize & priority panel */}
         {showOrganize && onUpdateMetadata && (
           <QueueOrganizePopover
@@ -375,6 +410,12 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
             initialCategory={item.category}
             initialTags={item.tags}
             initialSavePath={item.save_path}
+            initialSequential={item.sequential_download}
+            initialFirstLastPiecePrio={item.first_last_piece_prio}
+            initialRatioLimit={item.ratio_limit}
+            initialSeedingTimeLimit={item.seeding_time_limit}
+            initialDownloadLimit={item.download_limit}
+            initialUploadLimit={item.upload_limit}
             disabled={isPending}
             onUpdateMetadata={onUpdateMetadata}
             onPriorityAction={

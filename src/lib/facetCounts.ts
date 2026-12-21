@@ -24,9 +24,12 @@ import {
   promoteMatchingMirror,
 } from "./mirrorGrouping";
 import {
+  RELEASE_AUDIO_FLAG_OPTIONS,
   RELEASE_AUDIO_OPTIONS,
   RELEASE_CODEC_OPTIONS,
+  RELEASE_EDITION_OPTIONS,
   RELEASE_HDR_OPTIONS,
+  RELEASE_LANGUAGE_OPTIONS,
   RELEASE_QUALITY_OPTIONS,
   RELEASE_SOURCE_OPTIONS,
 } from "./releaseParser";
@@ -36,6 +39,9 @@ export const CODEC_FACET_OPTIONS = RELEASE_CODEC_OPTIONS;
 export const SOURCE_FACET_OPTIONS = RELEASE_SOURCE_OPTIONS;
 export const HDR_FACET_OPTIONS = RELEASE_HDR_OPTIONS;
 export const AUDIO_FACET_OPTIONS = RELEASE_AUDIO_OPTIONS;
+export const LANGUAGE_FACET_OPTIONS = RELEASE_LANGUAGE_OPTIONS;
+export const AUDIO_FLAG_FACET_OPTIONS = RELEASE_AUDIO_FLAG_OPTIONS;
+export const EDITION_FACET_OPTIONS = RELEASE_EDITION_OPTIONS;
 export const MIN_SEEDER_FACET_OPTIONS = [5, 20, 50] as const;
 export const SIZE_FACET_OPTIONS: readonly SizePreset[] = [
   "lt2",
@@ -68,6 +74,9 @@ export interface FacetMatchCounts {
   seasons: Record<number, number>;
   tvMode: Record<TvPackMode, number>;
   audio: Record<string, number>;
+  languages: Record<string, number>;
+  audioFlags: Record<string, number>;
+  editions: Record<string, number>;
   releaseGroups: Record<string, number>;
   publishAge: Record<PublishAgePreset, number>;
   trackerType: Record<TrackerTypeFilter, number>;
@@ -110,6 +119,8 @@ function incrementReleaseDimension(
           (counts.seasons[meta.seasonNumber] ?? 0) + 1;
       }
       break;
+    case "episodes":
+      break;
     case "tvMode":
       if (meta.isSeasonPack) counts.tvMode.pack++;
       if (meta.isEpisode) counts.tvMode.episode++;
@@ -117,6 +128,21 @@ function incrementReleaseDimension(
     case "audio":
       if (meta.audio && counts.audio[meta.audio] !== undefined) {
         counts.audio[meta.audio]!++;
+      }
+      break;
+    case "languages":
+      for (const lang of LANGUAGE_FACET_OPTIONS) {
+        if (meta.languages.includes(lang)) counts.languages[lang]!++;
+      }
+      break;
+    case "audioFlags":
+      for (const flag of AUDIO_FLAG_FACET_OPTIONS) {
+        if (meta.audioFlags.includes(flag)) counts.audioFlags[flag]!++;
+      }
+      break;
+    case "editions":
+      for (const ed of EDITION_FACET_OPTIONS) {
+        if (meta.editions.includes(ed)) counts.editions[ed]!++;
       }
       break;
     case "releaseGroups":
@@ -163,6 +189,12 @@ export function computeFacetCounts(
   for (const h of HDR_FACET_OPTIONS) hdr[h] = 0;
   const audio: Record<string, number> = {};
   for (const a of AUDIO_FACET_OPTIONS) audio[a] = 0;
+  const languages: Record<string, number> = {};
+  for (const l of LANGUAGE_FACET_OPTIONS) languages[l] = 0;
+  const audioFlags: Record<string, number> = {};
+  for (const f of AUDIO_FLAG_FACET_OPTIONS) audioFlags[f] = 0;
+  const editions: Record<string, number> = {};
+  for (const e of EDITION_FACET_OPTIONS) editions[e] = 0;
 
   const counts: FacetMatchCounts = {
     hideDead: 0,
@@ -177,6 +209,9 @@ export function computeFacetCounts(
     seasons: {},
     tvMode: { pack: 0, episode: 0 },
     audio,
+    languages,
+    audioFlags,
+    editions,
     releaseGroups: {},
     publishAge: { "24h": 0, "7d": 0, "30d": 0, "1y": 0 },
     trackerType: { public: 0, private: 0 },

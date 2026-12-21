@@ -288,8 +288,12 @@ export interface StructuredFacetFilters {
   year: number | null;
   freeleechOnly: boolean;
   seasons: number[];
+  episodes?: number[] | undefined;
   tvMode: TvPackMode | null;
   audio: string[];
+  languages?: string[] | undefined;
+  audioFlags?: string[] | undefined;
+  editions?: string[] | undefined;
   releaseGroups: string[];
   publishAge: PublishAgePreset | null;
   trackerType: TrackerTypeFilter | null;
@@ -309,8 +313,12 @@ export const DEFAULT_FACET_FILTERS: StructuredFacetFilters = {
   year: null,
   freeleechOnly: false,
   seasons: [],
+  episodes: [],
   tvMode: null,
   audio: [],
+  languages: [],
+  audioFlags: [],
+  editions: [],
   releaseGroups: [],
   publishAge: null,
   trackerType: null,

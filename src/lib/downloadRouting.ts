@@ -23,6 +23,12 @@ export interface DownloadSendOverride {
   paused?: boolean | null | undefined;
   savePath?: string | undefined;
   unwantedFileIndices?: number[] | undefined;
+  sequentialDownload?: boolean | null | undefined;
+  firstLastPiecePrio?: boolean | null | undefined;
+  ratioLimit?: number | null | undefined;
+  seedingTimeLimit?: number | null | undefined;
+  downloadLimit?: number | null | undefined;
+  uploadLimit?: number | null | undefined;
 }
 
 export interface BatchSendOverride {
@@ -30,6 +36,10 @@ export interface BatchSendOverride {
   groupOverrides?: Record<string, DownloadSendOverride> | undefined;
   /** Optional batch-wide paused override (e.g. "Start all paused for this send"). */
   paused?: boolean | null | undefined;
+  /** Optional batch-wide sequential download override (non-Transmission clients). */
+  sequentialDownload?: boolean | null | undefined;
+  /** Optional batch-wide first/last piece priority override (non-Transmission clients). */
+  firstLastPiecePrio?: boolean | null | undefined;
 }
 
 export interface GlobalDownloadDestinationPrefs {
@@ -47,7 +57,16 @@ export interface DownloadRoutingContext {
 
 export type ResolvedWireDestination = Pick<
   DownloadSendItem,
-  "category" | "tags" | "paused" | "save_path"
+  | "category"
+  | "tags"
+  | "paused"
+  | "save_path"
+  | "sequential_download"
+  | "first_last_piece_prio"
+  | "ratio_limit"
+  | "seeding_time_limit"
+  | "download_limit"
+  | "upload_limit"
 >;
 
 export interface ResolvedItemDestination {
@@ -59,6 +78,12 @@ export interface ResolvedItemDestination {
   tags: string[];
   paused: boolean;
   savePath: string | null;
+  sequentialDownload: boolean;
+  firstLastPiecePrio: boolean;
+  ratioLimit: number | null;
+  seedingTimeLimit: number | null;
+  downloadLimit: number | null;
+  uploadLimit: number | null;
   wire: ResolvedWireDestination;
 }
 
@@ -74,6 +99,7 @@ export interface BatchRouteGroupSummary {
   parentGroupId: number | null;
   label: string;
   count: number;
+  totalBytes: number;
   destination: ResolvedItemDestination;
 }
 
@@ -87,9 +113,14 @@ const TORZNAB_PARENT_GROUP_LABELS = new Map<number, string>(
   TORZNAB_CATEGORY_GROUPS.map((group) => [group.id, group.label])
 );
 
-export const VALID_ROUTING_PARENT_KEYS = new Set<string>(
-  TORZNAB_CATEGORY_GROUPS.map((group) => String(group.id))
-);
+export {
+  countRoutingRules,
+  hasAnyRoutingRules,
+  sanitizeClientRoutingRules,
+  sanitizeRoutingRule,
+  sanitizeRoutingRulesByClient,
+  VALID_ROUTING_PARENT_KEYS,
+} from "./downloadRoutingSanitize";
 
 /**
  * Maps any Torznab category ID array (including child subcategories like 2045 Movies UHD
@@ -118,103 +149,23 @@ export function getTorznabParentGroupLabel(
   return TORZNAB_PARENT_GROUP_LABELS.get(parentGroupId) ?? "Default";
 }
 
-function normalizeTagList(raw: unknown): string[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  return Array.from(
-    new Set(
-      raw
-        .filter((item): item is string => typeof item === "string")
-        .map((item) => item.trim())
-        .filter(Boolean)
-    )
-  );
-}
-
-export function sanitizeRoutingRule(raw: unknown): DownloadRoutingRule | null {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return null;
-  }
-  const obj = raw as Record<string, unknown>;
-  const category =
-    typeof obj.category === "string" ? obj.category.trim() : undefined;
-  const savePath =
-    typeof obj.savePath === "string" ? obj.savePath.trim() : undefined;
-  const tags = normalizeTagList(obj.tags);
-  const paused = typeof obj.paused === "boolean" ? obj.paused : null;
-
-  const rule: DownloadRoutingRule = {};
-  if (category) rule.category = category;
-  if (tags !== undefined) rule.tags = tags;
-  if (paused !== null) rule.paused = paused;
-  if (savePath) rule.savePath = savePath;
-
-  if (
-    rule.category === undefined &&
-    rule.tags === undefined &&
-    rule.paused === undefined &&
-    rule.savePath === undefined
-  ) {
-    return null;
-  }
-  return rule;
-}
-
-export function sanitizeClientRoutingRules(raw: unknown): ClientRoutingRules {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return {};
-  }
-  const result: ClientRoutingRules = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!VALID_ROUTING_PARENT_KEYS.has(key)) continue;
-    const sanitized = sanitizeRoutingRule(value);
-    if (sanitized) {
-      result[key] = sanitized;
-    }
-  }
-  return result;
-}
-
-export function sanitizeRoutingRulesByClient(
-  raw: unknown
-): DownloadRoutingRulesByClient {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return {};
-  }
-  const result: DownloadRoutingRulesByClient = {};
-  for (const [clientId, value] of Object.entries(
-    raw as Record<string, unknown>
-  )) {
-    const cleanClientId = clientId.trim();
-    if (!cleanClientId) continue;
-    const rules = sanitizeClientRoutingRules(value);
-    if (Object.keys(rules).length > 0) {
-      result[cleanClientId] = rules;
-    }
-  }
-  return result;
-}
-
-export function countRoutingRules(rules?: ClientRoutingRules | null): number {
-  if (!rules) return 0;
-  return Object.keys(rules).length;
-}
-
-export function hasAnyRoutingRules(
-  rulesByClient?: DownloadRoutingRulesByClient | null
-): boolean {
-  if (!rulesByClient) return false;
-  return Object.values(rulesByClient).some(
-    (rules) => countRoutingRules(rules) > 0
-  );
-}
-
 function hasOverrideValue(override?: DownloadSendOverride): boolean {
   if (!override) return false;
   return (
     override.category !== undefined ||
     override.tags !== undefined ||
     (override.paused !== undefined && override.paused !== null) ||
-    override.savePath !== undefined
+    override.savePath !== undefined ||
+    override.sequentialDownload === true ||
+    override.firstLastPiecePrio === true ||
+    (typeof override.ratioLimit === "number" &&
+      Number.isFinite(override.ratioLimit)) ||
+    (typeof override.seedingTimeLimit === "number" &&
+      Number.isFinite(override.seedingTimeLimit)) ||
+    (typeof override.downloadLimit === "number" &&
+      Number.isFinite(override.downloadLimit)) ||
+    (typeof override.uploadLimit === "number" &&
+      Number.isFinite(override.uploadLimit))
   );
 }
 
@@ -329,6 +280,55 @@ export function resolveItemDestination(params: {
     }
   }
 
+  let sequentialDownload = false;
+  let firstLastPiecePrio = false;
+  if (client.type !== "transmission") {
+    if (override?.sequentialDownload === true) {
+      sequentialDownload = true;
+      wire.sequential_download = true;
+    }
+    if (override?.firstLastPiecePrio === true) {
+      firstLastPiecePrio = true;
+      wire.first_last_piece_prio = true;
+    }
+  }
+
+  let ratioLimit: number | null = null;
+  if (
+    typeof override?.ratioLimit === "number" &&
+    Number.isFinite(override.ratioLimit)
+  ) {
+    ratioLimit = override.ratioLimit;
+    wire.ratio_limit = override.ratioLimit;
+  }
+
+  let seedingTimeLimit: number | null = null;
+  if (
+    typeof override?.seedingTimeLimit === "number" &&
+    Number.isFinite(override.seedingTimeLimit)
+  ) {
+    seedingTimeLimit = Math.trunc(override.seedingTimeLimit);
+    wire.seeding_time_limit = seedingTimeLimit;
+  }
+
+  let downloadLimit: number | null = null;
+  if (
+    typeof override?.downloadLimit === "number" &&
+    Number.isFinite(override.downloadLimit)
+  ) {
+    downloadLimit = Math.trunc(override.downloadLimit);
+    wire.download_limit = downloadLimit;
+  }
+
+  let uploadLimit: number | null = null;
+  if (
+    typeof override?.uploadLimit === "number" &&
+    Number.isFinite(override.uploadLimit)
+  ) {
+    uploadLimit = Math.trunc(override.uploadLimit);
+    wire.upload_limit = uploadLimit;
+  }
+
   return {
     parentGroupId,
     groupKey,
@@ -338,6 +338,12 @@ export function resolveItemDestination(params: {
     tags,
     paused,
     savePath,
+    sequentialDownload,
+    firstLastPiecePrio,
+    ratioLimit,
+    seedingTimeLimit,
+    downloadLimit,
+    uploadLimit,
     wire,
   };
 }
@@ -390,16 +396,24 @@ export function resolveBatchItemOverride(
   const groupOverride = batchOverride.groupOverrides?.[groupKey];
   const hasBatchPaused =
     batchOverride.paused !== undefined && batchOverride.paused !== null;
+  const hasBatchSeq = batchOverride.sequentialDownload === true;
+  const hasBatchFirstLast = batchOverride.firstLastPiecePrio === true;
 
-  if (!groupOverride && !hasBatchPaused) return undefined;
+  if (!groupOverride && !hasBatchPaused && !hasBatchSeq && !hasBatchFirstLast) {
+    return undefined;
+  }
   return {
     ...groupOverride,
     ...(hasBatchPaused ? { paused: batchOverride.paused } : {}),
+    ...(hasBatchSeq ? { sequentialDownload: true } : {}),
+    ...(hasBatchFirstLast ? { firstLastPiecePrio: true } : {}),
   };
 }
 
 export function summarizeBatchRoutes(params: {
-  results: readonly Pick<JackettSearchResult, "Category">[];
+  results: readonly (Pick<JackettSearchResult, "Category"> & {
+    Size?: string | number | undefined;
+  })[];
   client: DownloadClientInfo;
   prefs: GlobalDownloadDestinationPrefs;
   routingRules?: ClientRoutingRules | undefined;
@@ -417,15 +431,24 @@ export function summarizeBatchRoutes(params: {
       routingRules,
       override: itemOverride,
     });
+    const rawSize =
+      typeof result.Size === "number"
+        ? result.Size
+        : typeof result.Size === "string"
+          ? Number(result.Size)
+          : NaN;
+    const itemBytes = Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 0;
     const existing = grouped.get(destination.groupKey);
     if (existing) {
       existing.count += 1;
+      existing.totalBytes += itemBytes;
     } else {
       grouped.set(destination.groupKey, {
         groupKey: destination.groupKey,
         parentGroupId: destination.parentGroupId,
         label: destination.parentGroupLabel,
         count: 1,
+        totalBytes: itemBytes,
         destination,
       });
     }

@@ -5,6 +5,9 @@ import type { LiveStatusBadge } from "@/lib/downloadStatus";
 
 interface ResultMetadataBadgesProps {
   badges: string[];
+  editions?: string[] | undefined;
+  audioFlags?: string[] | undefined;
+  languages?: string[] | undefined;
   releaseGroup: string | null;
   isFreeleech: boolean;
   liveStatus: LiveStatusBadge | null;
@@ -15,6 +18,9 @@ interface ResultMetadataBadgesProps {
 
 export function ResultMetadataBadges({
   badges,
+  editions,
+  audioFlags,
+  languages,
   releaseGroup,
   isFreeleech,
   liveStatus,
@@ -22,6 +28,11 @@ export function ResultMetadataBadges({
   onReleaseGroupClick,
   onBlockReleaseGroup,
 }: ResultMetadataBadgesProps) {
+  const extraBadges = [
+    ...(editions ?? []).slice(0, 2),
+    ...(audioFlags ?? []).slice(0, 2),
+    ...(languages ?? []).slice(0, 2),
+  ];
   return (
     <>
       {badges.map((badge) =>
@@ -43,6 +54,31 @@ export function ResultMetadataBadges({
             key={badge}
             as="span"
             variant="info"
+            className="px-1.5 py-0 font-mono text-[10px]"
+          >
+            {badge}
+          </Badge>
+        )
+      )}
+      {extraBadges.map((badge) =>
+        onBadgeClick ? (
+          <button
+            key={`meta-${badge}`}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onBadgeClick(badge, e.altKey);
+            }}
+            title={`Filter by ${badge} · Alt+click to exclude`}
+            className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-border/70 bg-secondary/70 px-1.5 py-0 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer"
+          >
+            {badge}
+          </button>
+        ) : (
+          <Badge
+            key={`meta-${badge}`}
+            as="span"
+            variant="secondary"
             className="px-1.5 py-0 font-mono text-[10px]"
           >
             {badge}

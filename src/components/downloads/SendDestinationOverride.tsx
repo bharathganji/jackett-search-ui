@@ -17,6 +17,7 @@ import {
 } from "@/lib/downloadRouting";
 import type { JackettSearchResult } from "@/types/search";
 
+import { SendLimitsFields } from "./SendLimitsFields";
 import { TagChipsInput } from "./TagChipsInput";
 
 export {
@@ -86,6 +87,8 @@ export function SingleSendDestinationControl({
   const categoryId = useId();
   const savePathId = useId();
   const pausedId = useId();
+  const sequentialId = useId();
+  const firstLastId = useId();
 
   const destination = useMemo(
     () =>
@@ -100,10 +103,17 @@ export function SingleSendDestinationControl({
   );
 
   const hasOverride = destination.source === "override";
+  const supportsPieceControls = activeClient.type !== "transmission";
+  const hasTrackerHr = Boolean(
+    (typeof result.MinimumRatio === "number" && result.MinimumRatio > 0) ||
+    (typeof result.MinimumSeedTime === "number" && result.MinimumSeedTime > 0)
+  );
   const summaryParts = [
     destination.category || "Default",
     destination.savePath,
     destination.paused ? "Paused" : null,
+    destination.sequentialDownload ? "Sequential" : null,
+    destination.firstLastPiecePrio ? "First/Last" : null,
   ].filter(Boolean);
 
   return (
@@ -235,6 +245,55 @@ export function SingleSendDestinationControl({
             />
           </label>
         )}
+
+        {supportsPieceControls && (
+          <div className="space-y-1.5 border-t border-border/60 pt-2">
+            <label
+              htmlFor={sequentialId}
+              className="flex items-center justify-between gap-2 text-xs text-foreground cursor-pointer select-none"
+            >
+              <span>Sequential download</span>
+              <input
+                id={sequentialId}
+                type="checkbox"
+                checked={destination.sequentialDownload}
+                onChange={(e) =>
+                  onOverrideChange({
+                    ...override,
+                    sequentialDownload: e.target.checked ? true : undefined,
+                  })
+                }
+                className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+              />
+            </label>
+            <label
+              htmlFor={firstLastId}
+              className="flex items-center justify-between gap-2 text-xs text-foreground cursor-pointer select-none"
+            >
+              <span>First &amp; last piece priority</span>
+              <input
+                id={firstLastId}
+                type="checkbox"
+                checked={destination.firstLastPiecePrio}
+                onChange={(e) =>
+                  onOverrideChange({
+                    ...override,
+                    firstLastPiecePrio: e.target.checked ? true : undefined,
+                  })
+                }
+                className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+              />
+            </label>
+          </div>
+        )}
+
+        <SendLimitsFields
+          override={override}
+          hasTrackerHr={hasTrackerHr}
+          onPatchOverride={(patch) =>
+            onOverrideChange({ ...override, ...patch })
+          }
+        />
       </PopoverDialog>
     </div>
   );

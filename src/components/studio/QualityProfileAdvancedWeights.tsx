@@ -7,6 +7,7 @@ import {
   type QualitySizeBandRule,
   formatSizeBandLabel,
 } from "@/lib/qualityProfiles";
+import { RELEASE_LANGUAGE_OPTIONS } from "@/lib/releaseParser";
 
 import { QualityWeightSlider } from "./QualityWeightSlider";
 
@@ -69,7 +70,8 @@ export function QualityProfileAdvancedWeights({
     <details className="group rounded-lg border border-border/70 bg-background/60">
       <summary className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground cursor-pointer select-none list-none hover:text-foreground">
         <span>
-          Advanced Weights (Audio, Lower Sources, Tracker, Size Bands)
+          Advanced Weights (Audio, Editions, Languages, Sources, Tracker, Size
+          Bands)
         </span>
         <ChevronDown
           className="h-3.5 w-3.5 transition-transform group-open:rotate-180 shrink-0"
@@ -119,6 +121,97 @@ export function QualityProfileAdvancedWeights({
                 onCommit={onCommitWeights}
               />
             ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <h4 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Editions
+            </h4>
+            {(
+              [
+                "PROPER",
+                "REPACK",
+                "Extended",
+                "Remastered",
+                "IMAX",
+                "Internal",
+              ] as const
+            ).map((ed) => (
+              <QualityWeightSlider
+                key={ed}
+                label={ed}
+                value={weights.editions[ed]}
+                disabled={isReadOnly}
+                onChange={(v) =>
+                  onUpdateSliderWeights((d) => {
+                    d.editions[ed] = v;
+                  })
+                }
+                onCommit={onCommitWeights}
+              />
+            ))}
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Audio Tracks &amp; Languages
+            </h4>
+            {(["DUAL", "MULTI"] as const).map((flag) => (
+              <QualityWeightSlider
+                key={flag}
+                label={flag}
+                value={weights.audioFlags[flag]}
+                disabled={isReadOnly}
+                onChange={(v) =>
+                  onUpdateSliderWeights((d) => {
+                    d.audioFlags[flag] = v;
+                  })
+                }
+                onCommit={onCommitWeights}
+              />
+            ))}
+            <QualityWeightSlider
+              label="Preferred language"
+              value={weights.preferredLanguageBonus}
+              min={-50}
+              max={50}
+              disabled={isReadOnly}
+              onChange={(v) =>
+                onUpdateSliderWeights((d) => {
+                  d.preferredLanguageBonus = v;
+                })
+              }
+              onCommit={onCommitWeights}
+            />
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {RELEASE_LANGUAGE_OPTIONS.map((lang) => {
+                const active = weights.preferredLanguages.includes(lang);
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    disabled={isReadOnly}
+                    aria-pressed={active}
+                    onClick={() =>
+                      onUpdateDiscreteWeights((d) => {
+                        d.preferredLanguages = active
+                          ? d.preferredLanguages.filter((l) => l !== lang)
+                          : [...d.preferredLanguages, lang];
+                      })
+                    }
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
+                      active
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
+                    }`}
+                  >
+                    {lang}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

@@ -41,6 +41,20 @@ export interface QualityProfileWeights {
     "DTS-HD MA": number;
     "DTS-HD": number;
   };
+  editions: {
+    PROPER: number;
+    REPACK: number;
+    Extended: number;
+    Remastered: number;
+    IMAX: number;
+    Internal: number;
+  };
+  audioFlags: {
+    DUAL: number;
+    MULTI: number;
+  };
+  preferredLanguages: string[];
+  preferredLanguageBonus: number;
   sizeBands: QualitySizeBandRule[];
   freeleech: number;
   halfLeech: number;
@@ -89,6 +103,17 @@ export const BUILT_IN_QUALITY_PROFILES: readonly QualityProfile[] = [
       videoCodec: { HEVC: 8, AV1: 0, x264: 8 },
       hdr: { DV: 0, "HDR10+": 0, HDR: 0 },
       audio: { Atmos: 0, TrueHD: 0, "DTS-HD MA": 0, "DTS-HD": 0 },
+      editions: {
+        PROPER: 4,
+        REPACK: 4,
+        Extended: 0,
+        Remastered: 0,
+        IMAX: 0,
+        Internal: 0,
+      },
+      audioFlags: { DUAL: 0, MULTI: 0 },
+      preferredLanguages: [],
+      preferredLanguageBonus: 12,
       sizeBands: [
         { minGb: 1.5, maxGb: 15, weight: 10 },
         { minGb: 35, minExclusive: true, weight: -12 },
@@ -123,6 +148,17 @@ export const BUILT_IN_QUALITY_PROFILES: readonly QualityProfile[] = [
       videoCodec: { HEVC: 8, AV1: 0, x264: 0 },
       hdr: { DV: 22, "HDR10+": 18, HDR: 14 },
       audio: { Atmos: 10, TrueHD: 10, "DTS-HD MA": 8, "DTS-HD": 8 },
+      editions: {
+        PROPER: 4,
+        REPACK: 4,
+        Extended: 0,
+        Remastered: 4,
+        IMAX: 4,
+        Internal: 0,
+      },
+      audioFlags: { DUAL: 0, MULTI: 0 },
+      preferredLanguages: [],
+      preferredLanguageBonus: 12,
       sizeBands: [],
       freeleech: 5,
       halfLeech: 0,
@@ -154,6 +190,17 @@ export const BUILT_IN_QUALITY_PROFILES: readonly QualityProfile[] = [
       videoCodec: { HEVC: 36, AV1: 36, x264: 6 },
       hdr: { DV: 0, "HDR10+": 0, HDR: 0 },
       audio: { Atmos: 0, TrueHD: 0, "DTS-HD MA": 0, "DTS-HD": 0 },
+      editions: {
+        PROPER: 4,
+        REPACK: 4,
+        Extended: 0,
+        Remastered: 0,
+        IMAX: 0,
+        Internal: 0,
+      },
+      audioFlags: { DUAL: 0, MULTI: 0 },
+      preferredLanguages: [],
+      preferredLanguageBonus: 12,
       sizeBands: [
         { minGb: 0, minExclusive: true, maxGb: 2.5, weight: 26 },
         { minGb: 2.5, minExclusive: true, maxGb: 5, weight: 16 },
@@ -190,6 +237,17 @@ export const BUILT_IN_QUALITY_PROFILES: readonly QualityProfile[] = [
       videoCodec: { HEVC: 0, AV1: 0, x264: 0 },
       hdr: { DV: 0, "HDR10+": 0, HDR: 0 },
       audio: { Atmos: 0, TrueHD: 0, "DTS-HD MA": 0, "DTS-HD": 0 },
+      editions: {
+        PROPER: 4,
+        REPACK: 4,
+        Extended: 0,
+        Remastered: 0,
+        IMAX: 0,
+        Internal: 0,
+      },
+      audioFlags: { DUAL: 0, MULTI: 0 },
+      preferredLanguages: [],
+      preferredLanguageBonus: 12,
       sizeBands: [],
       freeleech: 75,
       halfLeech: 35,

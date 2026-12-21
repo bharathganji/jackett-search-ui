@@ -5,6 +5,7 @@ import { preloadResultsChunks } from "@/components/jackettLazyChunks";
 import {
   useDownloadBadges,
   useDownloadClientsState,
+  useDownloadQueueState,
 } from "@/contexts/DownloadsContext";
 import { useStudioActions, useStudioSnapshot } from "@/contexts/StudioContext";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
@@ -96,6 +97,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
 
   const clientsSlice = useDownloadClientsState();
   const downloadBadges = useDownloadBadges();
+  const downloadQueue = useDownloadQueueState();
   const studioSnapshot = useStudioSnapshot();
   const studioActions = useStudioActions();
 
@@ -412,6 +414,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
       sendingKeys={downloadClientsState?.sendingKeys ?? EMPTY_SET}
       sentKeys={downloadClientsState?.sentKeys ?? EMPTY_SET}
       liveBadgeByHash={downloadBadges?.liveBadgeByHash ?? EMPTY_BADGE_MAP}
+      liveQueueTorrents={downloadQueue?.torrents}
       batchSending={downloadClientsState?.batchSending ?? false}
       onPivotMediaSearch={handlePivotMediaSearch}
       hiddenKeys={studioSnapshot?.hiddenReleasesState.hiddenKeys ?? EMPTY_SET}

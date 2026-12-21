@@ -10,9 +10,12 @@ import {
   Scale,
 } from "lucide-react";
 
+import { DiskCapacityBanner } from "@/components/downloads/DiskCapacityBanner";
 import { BatchRoutingPreviewControl } from "@/components/downloads/SendDestinationOverride";
 import { Button } from "@/components/ui/button";
+import { useDownloadClientsState } from "@/contexts/DownloadsContext";
 import type { DownloadSendResponse } from "@/lib/api";
+import { assessDiskCapacity, sumResultBytes } from "@/lib/diskCapacity";
 import type {
   BatchSendOverride,
   DownloadRoutingContext,
@@ -24,6 +27,7 @@ interface BulkActionBarProps {
   batchSending: boolean;
   activeClientName?: string | undefined;
   downloadRouting?: DownloadRoutingContext | undefined;
+  freeSpaceBytes?: number | null | undefined;
   compareBtnRef: RefObject<HTMLButtonElement | null>;
   onBulkSendToClient?:
     | ((
@@ -45,6 +49,7 @@ export function BulkActionBar({
   batchSending,
   activeClientName,
   downloadRouting,
+  freeSpaceBytes: freeSpaceBytesProp,
   compareBtnRef,
   onBulkSendToClient,
   onOpenCompare,
@@ -58,17 +63,32 @@ export function BulkActionBar({
   const [batchOverride, setBatchOverride] = useState<
     BatchSendOverride | undefined
   >(undefined);
+  const [confirmingLowSpace, setConfirmingLowSpace] = useState(false);
+  const clientsSlice = useDownloadClientsState();
   const selectedVisibleCount = selectedVisibleResults.length;
   const activeClientId = downloadRouting?.activeClient.id;
+  const resolvedFreeSpace =
+    freeSpaceBytesProp !== undefined
+      ? freeSpaceBytesProp
+      : (clientsSlice?.freeSpaceBytes ??
+        downloadRouting?.activeClient.free_space_bytes ??
+        null);
+  const totalRequiredBytes = sumResultBytes(selectedVisibleResults);
+  const capacityAssessment = assessDiskCapacity(
+    totalRequiredBytes,
+    resolvedFreeSpace
+  );
 
   useEffect(() => {
     if (selectedVisibleCount === 0) {
       setBatchOverride(undefined);
     }
-  }, [selectedVisibleCount]);
+    setConfirmingLowSpace(false);
+  }, [selectedVisibleCount, totalRequiredBytes]);
 
   useEffect(() => {
     setBatchOverride(undefined);
+    setConfirmingLowSpace(false);
   }, [activeClientId]);
 
   useEffect(() => {
@@ -110,37 +130,68 @@ export function BulkActionBar({
             align="left"
           />
         )}
+        {onBulkSendToClient && (
+          <DiskCapacityBanner assessment={capacityAssessment} compact />
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {onBulkSendToClient && (
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            disabled={batchSending}
-            aria-busy={batchSending || undefined}
-            className="rounded-full h-8 px-3.5 text-xs font-semibold"
-            onClick={() =>
-              batchOverride
-                ? onBulkSendToClient(selectedVisibleResults, batchOverride)
-                : onBulkSendToClient(selectedVisibleResults)
-            }
-          >
-            {batchSending ? (
-              <Loader2
-                className="h-3.5 w-3.5 mr-1.5 animate-spin"
-                aria-hidden="true"
-              />
-            ) : (
-              <HardDriveDownload
-                className="h-3.5 w-3.5 mr-1.5"
-                aria-hidden="true"
-              />
+          <>
+            <Button
+              type="button"
+              variant={confirmingLowSpace ? "destructive" : "default"}
+              size="sm"
+              disabled={batchSending}
+              aria-busy={batchSending || undefined}
+              className="rounded-full h-8 px-3.5 text-xs font-semibold"
+              onClick={() => {
+                if (
+                  capacityAssessment.requiresConfirmation &&
+                  !confirmingLowSpace
+                ) {
+                  setConfirmingLowSpace(true);
+                  return;
+                }
+                setConfirmingLowSpace(false);
+                if (batchOverride) {
+                  void onBulkSendToClient(
+                    selectedVisibleResults,
+                    batchOverride
+                  );
+                } else {
+                  void onBulkSendToClient(selectedVisibleResults);
+                }
+              }}
+            >
+              {batchSending ? (
+                <Loader2
+                  className="h-3.5 w-3.5 mr-1.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <HardDriveDownload
+                  className="h-3.5 w-3.5 mr-1.5"
+                  aria-hidden="true"
+                />
+              )}
+              {batchSending
+                ? `Sending ${selectedVisibleCount} to ${activeClientName ?? "client"}...`
+                : confirmingLowSpace
+                  ? `Confirm send anyway (${selectedVisibleCount})`
+                  : `Send ${selectedVisibleCount} to ${activeClientName ?? "client"}`}
+            </Button>
+            {confirmingLowSpace && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full h-8 px-3 text-xs font-semibold"
+                onClick={() => setConfirmingLowSpace(false)}
+              >
+                Cancel
+              </Button>
             )}
-            {batchSending
-              ? `Sending ${selectedVisibleCount} to ${activeClientName ?? "client"}...`
-              : `Send ${selectedVisibleCount} to ${activeClientName ?? "client"}`}
-          </Button>
+          </>
         )}
         {selectedVisibleCount >= 2 && (
           <Button

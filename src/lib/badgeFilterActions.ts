@@ -1,9 +1,12 @@
 import type { StructuredFacetFilters } from "@/types/search";
 
 import {
+  RELEASE_AUDIO_FLAG_OPTIONS,
   RELEASE_AUDIO_OPTIONS,
   RELEASE_CODEC_OPTIONS,
+  RELEASE_EDITION_OPTIONS,
   RELEASE_HDR_OPTIONS,
+  RELEASE_LANGUAGE_OPTIONS,
   RELEASE_QUALITY_OPTIONS,
   RELEASE_SOURCE_OPTIONS,
 } from "./releaseParser";
@@ -13,6 +16,9 @@ const CODEC_SET = new Set<string>(RELEASE_CODEC_OPTIONS);
 const SOURCE_SET = new Set<string>(RELEASE_SOURCE_OPTIONS);
 const HDR_SET = new Set<string>(RELEASE_HDR_OPTIONS);
 const AUDIO_SET = new Set<string>(RELEASE_AUDIO_OPTIONS);
+const LANGUAGE_SET = new Set<string>(RELEASE_LANGUAGE_OPTIONS);
+const AUDIO_FLAG_SET = new Set<string>(RELEASE_AUDIO_FLAG_OPTIONS);
+const EDITION_SET = new Set<string>(RELEASE_EDITION_OPTIONS);
 
 /**
  * Toggles a `-term` negative exclusion token inside a filter query string.
@@ -64,6 +70,15 @@ export function toggleBadgeInFacets(
   }
   if (AUDIO_SET.has(badge)) {
     return { ...prev, audio: toggleList(prev.audio, badge) };
+  }
+  if (LANGUAGE_SET.has(badge)) {
+    return { ...prev, languages: toggleList(prev.languages ?? [], badge) };
+  }
+  if (AUDIO_FLAG_SET.has(badge)) {
+    return { ...prev, audioFlags: toggleList(prev.audioFlags ?? [], badge) };
+  }
+  if (EDITION_SET.has(badge)) {
+    return { ...prev, editions: toggleList(prev.editions ?? [], badge) };
   }
 
   const seasonMatch = badge.match(/^S(\d{1,2})/i);

@@ -110,6 +110,10 @@ const STATIC_ALLOWLIST: Record<
     upstreamPath: "/downloads/torrents/files",
     methods: ["GET", "POST"],
   },
+  "downloads/torrents/diagnostics": {
+    upstreamPath: "/downloads/torrents/diagnostics",
+    methods: ["GET"],
+  },
   "downloads/torrents/metadata": {
     upstreamPath: "/downloads/torrents/metadata",
     methods: ["POST"],

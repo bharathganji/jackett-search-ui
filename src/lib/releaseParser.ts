@@ -1,6 +1,19 @@
 import type { JackettSearchResult } from "@/types/search";
 
+import {
+  RELEASE_AUDIO_FLAG_OPTIONS,
+  RELEASE_EDITION_OPTIONS,
+  RELEASE_LANGUAGE_OPTIONS,
+  extractEpisodeInfo,
+  extractLanguagesAndEditions,
+} from "./releaseMetadataParser";
 import { resolveCanonicalResult } from "./resultAliasRegistry";
+
+export {
+  RELEASE_AUDIO_FLAG_OPTIONS,
+  RELEASE_EDITION_OPTIONS,
+  RELEASE_LANGUAGE_OPTIONS,
+};
 
 export interface ParsedReleaseInfo {
   resolution: string | null;
@@ -10,9 +23,15 @@ export interface ParsedReleaseInfo {
   audio: string | null;
   seasonEpisode: string | null;
   seasonNumber: number | null;
+  episodeNumbers: number[];
+  episodeStart: number | null;
+  episodeEnd: number | null;
   isEpisode: boolean;
   isSeasonPack: boolean;
   releaseGroup: string | null;
+  languages: string[];
+  audioFlags: string[];
+  editions: string[];
   badges: string[];
 }
 
@@ -216,6 +235,12 @@ const NON_GROUP_SUFFIXES = new Set([
   "unrated",
   "multi",
   "dual",
+  "remastered",
+  "imax",
+  "sub",
+  "subbed",
+  "dub",
+  "dubbed",
 ]);
 
 function extractReleaseGroup(title: string): string | null {
@@ -248,9 +273,15 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
       audio: null,
       seasonEpisode: null,
       seasonNumber: null,
+      episodeNumbers: [],
+      episodeStart: null,
+      episodeEnd: null,
       isEpisode: false,
       isSeasonPack: false,
       releaseGroup: null,
+      languages: [],
+      audioFlags: [],
+      editions: [],
       badges: [],
     };
   }
@@ -316,12 +347,20 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
     }
   }
 
-  const isEpisode = EPISODE_TOKEN_REGEX.test(title);
+  const epInfo = extractEpisodeInfo(title);
+  if (seasonNumber === null && epInfo.seasonFromEpisode !== null) {
+    seasonNumber = epInfo.seasonFromEpisode;
+  }
+
+  const isEpisode =
+    EPISODE_TOKEN_REGEX.test(title) || epInfo.episodeNumbers.length > 0;
   const hasCompletePackToken = COMPLETE_PACK_REGEX.test(title);
   const isSeasonPack =
     !isEpisode && (hasCompletePackToken || seasonNumber !== null);
 
   const releaseGroup = extractReleaseGroup(title);
+  const { languages, audioFlags, editions } =
+    extractLanguagesAndEditions(title);
 
   // Build compact high-signal badges capped at 5 tokens
   const badges: string[] = [];
@@ -340,9 +379,15 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
     audio,
     seasonEpisode,
     seasonNumber,
+    episodeNumbers: epInfo.episodeNumbers,
+    episodeStart: epInfo.episodeStart,
+    episodeEnd: epInfo.episodeEnd,
     isEpisode,
     isSeasonPack,
     releaseGroup,
+    languages,
+    audioFlags,
+    editions,
     badges: badges.slice(0, 5),
   };
 }

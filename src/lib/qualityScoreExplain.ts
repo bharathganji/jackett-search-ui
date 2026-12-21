@@ -18,6 +18,8 @@ export type QualityScoreFactorCategory =
   | "codec"
   | "hdr"
   | "audio"
+  | "edition"
+  | "language"
   | "size"
   | "tracker"
   | "group"
@@ -149,6 +151,34 @@ export function explainQualityProfileScore(
     const audioKey = parsed.audio as keyof QualityProfileWeights["audio"];
     if (audioKey in w.audio) {
       push(`audio:${audioKey}`, audioKey, "audio", w.audio[audioKey]);
+    }
+  }
+
+  for (const edition of parsed.editions) {
+    const edKey = edition as keyof QualityProfileWeights["editions"];
+    if (edKey in w.editions) {
+      push(`edition:${edKey}`, edKey, "edition", w.editions[edKey]);
+    }
+  }
+
+  for (const flag of parsed.audioFlags) {
+    const flagKey = flag as keyof QualityProfileWeights["audioFlags"];
+    if (flagKey in w.audioFlags) {
+      push(`audioFlag:${flagKey}`, flagKey, "language", w.audioFlags[flagKey]);
+    }
+  }
+
+  if (w.preferredLanguages.length > 0 && w.preferredLanguageBonus !== 0) {
+    const matchedLang = parsed.languages.find((lang) =>
+      w.preferredLanguages.includes(lang)
+    );
+    if (matchedLang) {
+      push(
+        `language:${matchedLang}`,
+        `Language (${matchedLang})`,
+        "language",
+        w.preferredLanguageBonus
+      );
     }
   }
 

@@ -8,11 +8,15 @@ import {
   type StructuredFacetFilters,
 } from "@/types/search";
 
+import type { DownloadTorrentItem } from "../lib/api";
 import {
   AUDIO_FACET_OPTIONS,
+  AUDIO_FLAG_FACET_OPTIONS,
   CODEC_FACET_OPTIONS,
+  EDITION_FACET_OPTIONS,
   type FacetMatchCounts,
   HDR_FACET_OPTIONS,
+  LANGUAGE_FACET_OPTIONS,
   MIN_SEEDER_FACET_OPTIONS,
   PUBLISH_AGE_FACET_OPTIONS,
   QUALITY_FACET_OPTIONS,
@@ -43,6 +47,10 @@ import {
   promoteMatchingMirror,
   registerRelevanceClone,
 } from "../lib/searchUtils";
+import {
+  type TvCoverageMatrixData,
+  buildTvSeasonCoverage,
+} from "../lib/tvEpisodeCoverage";
 import {
   type ReleaseRules,
   isResultBlockedByRules,
@@ -75,6 +83,7 @@ interface UseFilteredResultsProps {
   qualityPreset?: QualityPresetId;
   customQualityProfiles?: readonly QualityProfile[] | undefined;
   liveInfoHashes?: ReadonlySet<string> | undefined;
+  liveQueueTorrents?: readonly DownloadTorrentItem[] | undefined;
   sentKeys?: ReadonlySet<string> | undefined;
   hiddenKeys?: ReadonlySet<string> | undefined;
   releaseRules?: ReleaseRules | undefined;
@@ -94,6 +103,7 @@ export function useFilteredResults({
   qualityPreset = DEFAULT_QUALITY_PRESET,
   customQualityProfiles,
   liveInfoHashes,
+  liveQueueTorrents,
   sentKeys,
   hiddenKeys,
   releaseRules,
@@ -151,12 +161,18 @@ export function useFilteredResults({
     hasTvResults,
     availableSeasons,
     availableAudio,
+    availableLanguages,
+    availableAudioFlags,
+    availableEditions,
     availableReleaseGroups,
     hasTrackerTypes,
   } = useMemo(() => {
     const years = new Set<number>();
     const seasons = new Set<number>();
     const audioSet = new Set<string>();
+    const languageSet = new Set<string>();
+    const audioFlagSet = new Set<string>();
+    const editionSet = new Set<string>();
     const groupCounts = new Map<string, { label: string; count: number }>();
     let freeleech = false;
     let videoLike = false;
@@ -189,6 +205,15 @@ export function useFilteredResults({
       if (meta.audio) {
         audioSet.add(meta.audio);
       }
+      for (const lang of meta.languages) {
+        languageSet.add(lang);
+      }
+      for (const flag of meta.audioFlags) {
+        audioFlagSet.add(flag);
+      }
+      for (const ed of meta.editions) {
+        editionSet.add(ed);
+      }
       if (meta.releaseGroup && meta.releaseGroupLower) {
         const existing = groupCounts.get(meta.releaseGroupLower);
         if (existing) {
@@ -214,6 +239,15 @@ export function useFilteredResults({
       hasTvResults: tvLike,
       availableSeasons: Array.from(seasons).sort((a, b) => a - b),
       availableAudio: AUDIO_FACET_OPTIONS.filter((opt) => audioSet.has(opt)),
+      availableLanguages: LANGUAGE_FACET_OPTIONS.filter((opt) =>
+        languageSet.has(opt)
+      ),
+      availableAudioFlags: AUDIO_FLAG_FACET_OPTIONS.filter((opt) =>
+        audioFlagSet.has(opt)
+      ),
+      availableEditions: EDITION_FACET_OPTIONS.filter((opt) =>
+        editionSet.has(opt)
+      ),
       availableReleaseGroups: sortedGroups,
       hasTrackerTypes: trackerTypes,
     };
@@ -373,6 +407,22 @@ export function useFilteredResults({
     sortDirection,
   ]);
 
+  const tvSeasonCoverage = useMemo<TvCoverageMatrixData | null>(() => {
+    if (!hasTvResults) return null;
+    return buildTvSeasonCoverage(
+      baseForFacets,
+      activeQualityProfile,
+      liveQueueTorrents,
+      liveInfoHashes
+    );
+  }, [
+    hasTvResults,
+    baseForFacets,
+    activeQualityProfile,
+    liveQueueTorrents,
+    liveInfoHashes,
+  ]);
+
   return {
     sortedResults,
     totalResults: sortedResults.length,
@@ -385,8 +435,12 @@ export function useFilteredResults({
     hasTvResults,
     availableSeasons,
     availableAudio,
+    availableLanguages,
+    availableAudioFlags,
+    availableEditions,
     availableReleaseGroups,
     hasTrackerTypes,
     facetCounts,
+    tvSeasonCoverage,
   };
 }

@@ -200,6 +200,9 @@ export const ResultsTableRow = memo(function ResultsTableRow({
               )}
               <ResultMetadataBadges
                 badges={parsed.badges}
+                editions={parsed.editions}
+                audioFlags={parsed.audioFlags}
+                languages={parsed.languages}
                 releaseGroup={parsed.releaseGroup}
                 isFreeleech={isFreeleech}
                 liveStatus={liveStatus}

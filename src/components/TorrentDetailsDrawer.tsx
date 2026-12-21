@@ -183,6 +183,18 @@ export function TorrentDetailsDrawer({
             0,
             inspectState.data.files.length - unwantedFileIndices.size
           ),
+          selectedBytes: inspectState.data.files.reduce(
+            (sum, file, idx) =>
+              unwantedFileIndices.has(file.index ?? idx)
+                ? sum
+                : sum +
+                  (typeof file.size === "number" &&
+                  Number.isFinite(file.size) &&
+                  file.size > 0
+                    ? file.size
+                    : 0),
+            0
+          ),
           unwantedIndices: Array.from(unwantedFileIndices).sort(
             (a, b) => a - b
           ),

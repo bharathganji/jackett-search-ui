@@ -160,9 +160,7 @@ export function DownloadsQueueDrawer({
   );
 
   const handleReannounce = useCallback(
-    (infoHash: string) => {
-      void onAction(infoHash, "reannounce");
-    },
+    (infoHash: string) => onAction(infoHash, "reannounce"),
     [onAction]
   );
 
@@ -171,7 +169,7 @@ export function DownloadsQueueDrawer({
       infoHash: string,
       action: Extract<
         DownloadTorrentActionType,
-        "top_prio" | "toggle_sequential"
+        "top_prio" | "toggle_sequential" | "toggle_first_last_prio"
       >
     ) => onAction(infoHash, action),
     [onAction]

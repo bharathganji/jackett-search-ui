@@ -23,9 +23,11 @@ export {
 } from "./torrentInspectApi";
 
 export {
+  fetchDownloadTorrentDiagnostics,
   fetchDownloadTorrentFiles,
   updateDownloadTorrentFilesPriority,
   updateDownloadTorrentMetadata,
+  type DownloadTorrentDiagnosticsResponse,
   type DownloadTorrentFileItem,
   type DownloadTorrentFilePriority,
   type DownloadTorrentFilesResponse,
@@ -33,6 +35,8 @@ export {
   type DownloadTorrentFilesUpdateResponse,
   type DownloadTorrentMetadataRequest,
   type DownloadTorrentMetadataResponse,
+  type DownloadTorrentTrackerItem,
+  type DownloadTorrentTrackerStatus,
 } from "./downloadQueueApi";
 
 export {

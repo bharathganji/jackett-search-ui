@@ -84,8 +84,12 @@ export interface CachedFacetMetadata {
   releaseGroup: string | null;
   releaseGroupLower: string | null;
   seasonNumber: number | null;
+  episodeNumbers: readonly number[];
   isSeasonPack: boolean;
   isEpisode: boolean;
+  languages: readonly string[];
+  audioFlags: readonly string[];
+  editions: readonly string[];
   publishTimestamp: number | null;
   trackerType: TrackerTypeFilter | null;
   hasFreeleech: boolean;
@@ -168,8 +172,12 @@ export function getResultFacetMetadata(
       ? parsed.releaseGroup.toLowerCase()
       : null,
     seasonNumber: parsed.seasonNumber,
+    episodeNumbers: parsed.episodeNumbers,
     isSeasonPack: parsed.isSeasonPack,
     isEpisode: parsed.isEpisode,
+    languages: parsed.languages,
+    audioFlags: parsed.audioFlags,
+    editions: parsed.editions,
     publishTimestamp,
     trackerType,
     hasFreeleech,
@@ -241,8 +249,12 @@ export type ReleaseFacetDimensionId =
   | "sources"
   | "hdr"
   | "seasons"
+  | "episodes"
   | "tvMode"
   | "audio"
+  | "languages"
+  | "audioFlags"
+  | "editions"
   | "releaseGroups"
   | "publishAge"
   | "hideInClient";
@@ -294,6 +306,15 @@ export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
       Boolean(p.facets.seasons?.includes(meta.seasonNumber)),
   },
   {
+    id: "episodes",
+    isActive: (p) => Boolean(p.facets.episodes && p.facets.episodes.length > 0),
+    matches: (meta, p) =>
+      meta.isSeasonPack ||
+      Boolean(
+        p.facets.episodes?.some((ep) => meta.episodeNumbers.includes(ep))
+      ),
+  },
+  {
     id: "tvMode",
     isActive: (p) => Boolean(p.facets.tvMode),
     matches: (meta, p) =>
@@ -304,6 +325,30 @@ export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
     isActive: (p) => Boolean(p.facets.audio && p.facets.audio.length > 0),
     matches: (meta, p) =>
       Boolean(meta.audio && p.facets.audio?.includes(meta.audio)),
+  },
+  {
+    id: "languages",
+    isActive: (p) =>
+      Boolean(p.facets.languages && p.facets.languages.length > 0),
+    matches: (meta, p) =>
+      Boolean(
+        p.facets.languages?.some((lang) => meta.languages.includes(lang))
+      ),
+  },
+  {
+    id: "audioFlags",
+    isActive: (p) =>
+      Boolean(p.facets.audioFlags && p.facets.audioFlags.length > 0),
+    matches: (meta, p) =>
+      Boolean(
+        p.facets.audioFlags?.some((flag) => meta.audioFlags.includes(flag))
+      ),
+  },
+  {
+    id: "editions",
+    isActive: (p) => Boolean(p.facets.editions && p.facets.editions.length > 0),
+    matches: (meta, p) =>
+      Boolean(p.facets.editions?.some((ed) => meta.editions.includes(ed))),
   },
   {
     id: "releaseGroups",
@@ -395,8 +440,12 @@ export function countActiveFacetFilters(
     (facets.year !== null ? 1 : 0) +
     (facets.freeleechOnly ? 1 : 0) +
     (facets.seasons?.length ?? 0) +
+    (facets.episodes?.length ?? 0) +
     (facets.tvMode ? 1 : 0) +
     (facets.audio?.length ?? 0) +
+    (facets.languages?.length ?? 0) +
+    (facets.audioFlags?.length ?? 0) +
+    (facets.editions?.length ?? 0) +
     (facets.releaseGroups?.length ?? 0) +
     (facets.publishAge ? 1 : 0) +
     (facets.trackerType ? 1 : 0) +
