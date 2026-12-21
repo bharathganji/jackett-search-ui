@@ -1,6 +1,5 @@
 import * as React from "react";
 
-import { Slot } from "@radix-ui/react-slot";
 import type { VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
@@ -15,14 +14,23 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button";
+  ({ className, variant, size, asChild = false, children, ...props }, ref) => {
+    const mergedClassName = cn(buttonVariants({ variant, size, className }));
+    if (asChild && React.isValidElement<Record<string, unknown>>(children)) {
+      const childClassName =
+        typeof children.props.className === "string"
+          ? children.props.className
+          : undefined;
+      return React.cloneElement(children, {
+        ...props,
+        ref,
+        className: cn(mergedClassName, childClassName),
+      });
+    }
     return (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      />
+      <button className={mergedClassName} ref={ref} {...props}>
+        {children}
+      </button>
     );
   }
 );

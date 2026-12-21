@@ -58,6 +58,9 @@ describe("JackettSearch integration", () => {
       import("./ResultsTable"),
       import("./SearchSuggestions"),
       import("./InfoDisplay"),
+      import("./search/SearchStatusBar"),
+      import("./SkeletonLoader"),
+      import("./ErrorDisplay"),
     ]);
   }, 15_000);
 
@@ -181,12 +184,12 @@ describe("JackettSearch integration", () => {
     );
 
     // Interactive Retry failed button must be outside the polite live status region
-    const retryFailedBtn = screen.getByRole("button", {
+    const retryFailedBtn = await screen.findByRole("button", {
       name: /retry failed/i,
     });
     expect(retryFailedBtn.closest('[role="status"]')).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: /^retry$/i }));
+    await user.click(await screen.findByRole("button", { name: /^retry$/i }));
 
     await waitFor(() => expect(searchAttempts).toBe(2));
     expect(

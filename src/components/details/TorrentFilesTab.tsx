@@ -3,6 +3,7 @@ import {
   useDeferredValue,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -23,6 +24,7 @@ import {
   type TorrentInspectResponse,
   buildFileTree,
   collectDescendantFileIndices,
+  computeUnwantedCountByFolderPath,
   flattenVisibleFileTree,
   getFileExtension,
   isSuspiciousFilePath,
@@ -50,6 +52,7 @@ interface TorrentFilesTabProps {
 }
 
 const EMPTY_SET: ReadonlySet<number> = new Set();
+const EMPTY_COUNT_MAP: ReadonlyMap<string, number> = new Map();
 
 export function TorrentFilesTab({
   loading,
@@ -79,11 +82,8 @@ export function TorrentFilesTab({
   const toggleFolder = useCallback((path: string) => {
     setCollapsedPaths((prev) => {
       const next = new Set(prev);
-      if (next.has(path)) {
-        next.delete(path);
-      } else {
-        next.add(path);
-      }
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
       return next;
     });
   }, []);
@@ -103,12 +103,11 @@ export function TorrentFilesTab({
 
   const filteredFiles = useMemo(() => {
     const needle = deferredFileFilter.trim().toLowerCase();
-    return indexedFiles.filter((file) => {
-      const matchesText = !needle || file.path.toLowerCase().includes(needle);
-      const matchesExt =
-        selectedExt === null || getFileExtension(file.path) === selectedExt;
-      return matchesText && matchesExt;
-    });
+    return indexedFiles.filter(
+      (file) =>
+        (!needle || file.path.toLowerCase().includes(needle)) &&
+        (selectedExt === null || getFileExtension(file.path) === selectedExt)
+    );
   }, [indexedFiles, deferredFileFilter, selectedExt]);
 
   const selectionEnabled = Boolean(
@@ -144,55 +143,52 @@ export function TorrentFilesTab({
     suspiciousIndices.length > 0 &&
     suspiciousIndices.every((idx) => unwantedFileIndices.has(idx));
 
+  const unwantedFileIndicesRef = useRef(unwantedFileIndices);
+  unwantedFileIndicesRef.current = unwantedFileIndices;
+
   const handleToggleSelection = useCallback(
     (node: FileTreeNode) => {
       if (!onChangeUnwantedFileIndices) return;
-      const indices = collectDescendantFileIndices(node);
+      const indices =
+        node.descendantFileIndices ?? collectDescendantFileIndices(node);
       if (indices.length === 0) return;
-      const allSelected = indices.every((idx) => !unwantedFileIndices.has(idx));
-      const next = new Set(unwantedFileIndices);
+      const current = unwantedFileIndicesRef.current;
+      const allSelected = indices.every((idx) => !current.has(idx));
+      const next = new Set(current);
       for (const idx of indices) {
-        if (allSelected) {
-          next.add(idx);
-        } else {
-          next.delete(idx);
-        }
+        if (allSelected) next.add(idx);
+        else next.delete(idx);
       }
       onChangeUnwantedFileIndices(next);
     },
-    [onChangeUnwantedFileIndices, unwantedFileIndices]
+    [onChangeUnwantedFileIndices]
   );
 
-  const handleSelectAll = useCallback(() => {
-    onChangeUnwantedFileIndices?.(new Set());
-  }, [onChangeUnwantedFileIndices]);
+  const handleSelectAll = useCallback(
+    () => onChangeUnwantedFileIndices?.(new Set()),
+    [onChangeUnwantedFileIndices]
+  );
 
   const handleSelectMatching = useCallback(() => {
     if (!onChangeUnwantedFileIndices) return;
-    const next = new Set(unwantedFileIndices);
-    for (const file of filteredFiles) {
-      next.delete(file.index);
-    }
+    const next = new Set(unwantedFileIndicesRef.current);
+    for (const file of filteredFiles) next.delete(file.index);
     onChangeUnwantedFileIndices(next);
-  }, [filteredFiles, onChangeUnwantedFileIndices, unwantedFileIndices]);
+  }, [filteredFiles, onChangeUnwantedFileIndices]);
 
   const handleDeselectMatching = useCallback(() => {
     if (!onChangeUnwantedFileIndices) return;
-    const next = new Set(unwantedFileIndices);
-    for (const file of filteredFiles) {
-      next.add(file.index);
-    }
+    const next = new Set(unwantedFileIndicesRef.current);
+    for (const file of filteredFiles) next.add(file.index);
     onChangeUnwantedFileIndices(next);
-  }, [filteredFiles, onChangeUnwantedFileIndices, unwantedFileIndices]);
+  }, [filteredFiles, onChangeUnwantedFileIndices]);
 
   const handleSkipSuspicious = useCallback(() => {
     if (!onChangeUnwantedFileIndices) return;
-    const next = new Set(unwantedFileIndices);
-    for (const idx of suspiciousIndices) {
-      next.add(idx);
-    }
+    const next = new Set(unwantedFileIndicesRef.current);
+    for (const idx of suspiciousIndices) next.add(idx);
     onChangeUnwantedFileIndices(next);
-  }, [onChangeUnwantedFileIndices, suspiciousIndices, unwantedFileIndices]);
+  }, [onChangeUnwantedFileIndices, suspiciousIndices]);
 
   const treeNodes = useMemo(
     () => buildFileTree(filteredFiles, data?.suspicious_files ?? []),
@@ -204,28 +200,38 @@ export function TorrentFilesTab({
     [treeNodes, collapsedPaths]
   );
 
-  const maxFileSize = useMemo(() => {
-    let max = 0;
-    for (const file of filteredFiles) {
-      if (file.size > max) max = file.size;
-    }
-    return max;
-  }, [filteredFiles]);
+  const maxFileSize = useMemo(
+    () => filteredFiles.reduce((max, f) => (f.size > max ? f.size : max), 0),
+    [filteredFiles]
+  );
+
+  const unwantedCountByPath = useMemo(
+    () =>
+      selectionEnabled && unwantedFileIndices.size > 0
+        ? computeUnwantedCountByFolderPath(treeNodes, unwantedFileIndices)
+        : EMPTY_COUNT_MAP,
+    [selectionEnabled, treeNodes, unwantedFileIndices]
+  );
 
   const renderRow = useCallback(
     (_index: number, row: FlatFileTreeRow) => {
       let checkedState: "checked" | "unchecked" | "indeterminate" = "checked";
       if (selectionEnabled) {
-        const indices = collectDescendantFileIndices(row.node);
-        const unwantedCount = indices.filter((idx) =>
-          unwantedFileIndices.has(idx)
-        ).length;
-        if (unwantedCount === 0) {
-          checkedState = "checked";
-        } else if (unwantedCount === indices.length) {
-          checkedState = "unchecked";
+        if (!row.node.isFolder) {
+          checkedState =
+            typeof row.node.fileIndex === "number" &&
+            unwantedFileIndices.has(row.node.fileIndex)
+              ? "unchecked"
+              : "checked";
         } else {
-          checkedState = "indeterminate";
+          const unwantedCount = unwantedCountByPath.get(row.node.path) ?? 0;
+          if (unwantedCount === 0) {
+            checkedState = "checked";
+          } else if (unwantedCount >= row.node.fileCount) {
+            checkedState = "unchecked";
+          } else {
+            checkedState = "indeterminate";
+          }
         }
       }
       return (
@@ -246,6 +252,7 @@ export function TorrentFilesTab({
       maxFileSize,
       selectionEnabled,
       toggleFolder,
+      unwantedCountByPath,
       unwantedFileIndices,
     ]
   );

@@ -1,3 +1,5 @@
+import { memo, useCallback } from "react";
+
 import {
   AlertTriangle,
   Folder,
@@ -9,25 +11,46 @@ import {
 
 import { Button } from "@/components/ui/button";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
-import { formatWatchlistAge } from "@/lib/watchlistBatchRunner";
+import { formatWatchlistAge } from "@/lib/formatWatchlistAge";
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function getSavedSearchSubtitle(recipe: SavedSearchRecipe): string {
+  return (
+    recipe.state.q ||
+    recipe.state.structured?.imdbId ||
+    (recipe.state.structured?.tmdbId
+      ? `TMDb #${recipe.state.structured.tmdbId}`
+      : recipe.state.structured?.tvdbId
+        ? `TVDB #${recipe.state.structured.tvdbId}`
+        : recipe.state.mode === "browse"
+          ? "Browse Latest"
+          : "Structured query")
+  );
+}
 
 interface SavedSearchRecipeRowProps {
   recipe: SavedSearchRecipe;
+  index?: number | undefined;
   subtitle: string;
   errorText?: string | undefined;
   canRetry: boolean;
   runnerRunning: boolean;
   canEdit: boolean;
-  editBtnRef: (el: HTMLButtonElement | null) => void;
-  deleteBtnRef: (el: HTMLButtonElement | null) => void;
-  onApply: () => void;
-  onRetry: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
+  editBtnRef?: ((el: HTMLButtonElement | null) => void) | undefined;
+  deleteBtnRef?: ((el: HTMLButtonElement | null) => void) | undefined;
+  onRegisterEditBtn?:
+    ((index: number, el: HTMLButtonElement | null) => void) | undefined;
+  onRegisterDeleteBtn?:
+    ((index: number, el: HTMLButtonElement | null) => void) | undefined;
+  onApply: (recipe: SavedSearchRecipe) => void;
+  onRetry: (recipe: SavedSearchRecipe) => void;
+  onEdit: (recipe: SavedSearchRecipe) => void;
+  onDelete: (id: string, index: number) => void;
 }
 
-export function SavedSearchRecipeRow({
+export const SavedSearchRecipeRow = memo(function SavedSearchRecipeRow({
   recipe,
+  index = 0,
   subtitle,
   errorText,
   canRetry,
@@ -35,6 +58,8 @@ export function SavedSearchRecipeRow({
   canEdit,
   editBtnRef,
   deleteBtnRef,
+  onRegisterEditBtn,
+  onRegisterDeleteBtn,
   onApply,
   onRetry,
   onEdit,
@@ -42,11 +67,27 @@ export function SavedSearchRecipeRow({
 }: SavedSearchRecipeRowProps) {
   const hasError = recipe.lastCheckStatus === "error" || Boolean(errorText);
 
+  const handleEditRef = useCallback(
+    (el: HTMLButtonElement | null) => {
+      editBtnRef?.(el);
+      onRegisterEditBtn?.(index, el);
+    },
+    [editBtnRef, index, onRegisterEditBtn]
+  );
+
+  const handleDeleteRef = useCallback(
+    (el: HTMLButtonElement | null) => {
+      deleteBtnRef?.(el);
+      onRegisterDeleteBtn?.(index, el);
+    },
+    [deleteBtnRef, index, onRegisterDeleteBtn]
+  );
+
   return (
     <li className="flex items-center justify-between gap-1.5 px-3 py-2 hover:bg-muted/50 transition-colors">
       <button
         type="button"
-        onClick={onApply}
+        onClick={() => onApply(recipe)}
         className="flex-1 min-w-0 text-left flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Play
@@ -107,7 +148,7 @@ export function SavedSearchRecipeRow({
             disabled={runnerRunning}
             aria-label={`Retry check for ${recipe.name}`}
             title="Retry watchlist check"
-            onClick={onRetry}
+            onClick={() => onRetry(recipe)}
             className="text-destructive hover:bg-destructive/10 shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -115,24 +156,24 @@ export function SavedSearchRecipeRow({
         )}
         {canEdit && (
           <Button
-            ref={editBtnRef}
+            ref={handleEditRef}
             type="button"
             variant="ghost"
             size="minIcon"
             aria-label={`Edit saved search ${recipe.name}`}
-            onClick={onEdit}
+            onClick={() => onEdit(recipe)}
             className="text-muted-foreground hover:text-primary hover:bg-primary/10 shrink-0"
           >
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
         )}
         <Button
-          ref={deleteBtnRef}
+          ref={handleDeleteRef}
           type="button"
           variant="ghost"
           size="minIcon"
           aria-label={`Delete saved search ${recipe.name}`}
-          onClick={onDelete}
+          onClick={() => onDelete(recipe.id, index)}
           className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
         >
           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -140,4 +181,4 @@ export function SavedSearchRecipeRow({
       </div>
     </li>
   );
-}
+});

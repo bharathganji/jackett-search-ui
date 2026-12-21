@@ -1,7 +1,8 @@
 import type { SavedSearchRecipe } from "@/lib/savedSearchNormalizer";
 import type { SearchCompleteSummary } from "@/types/search";
 
-import { getApiBaseUrl } from "./api";
+import { getApiBaseUrl } from "./apiClient";
+import { formatWatchlistAge } from "./formatWatchlistAge";
 import { normalizeSearchResult } from "./resultNormalizer";
 import { getResultKey } from "./searchUtils";
 import { streamSSE } from "./sseClient";
@@ -26,28 +27,7 @@ export interface WatchlistBatchProgress {
   total: number;
 }
 
-export function formatWatchlistAge(
-  lastRunAt?: number,
-  nowMs: number = Date.now()
-): string {
-  if (
-    typeof lastRunAt !== "number" ||
-    !Number.isFinite(lastRunAt) ||
-    lastRunAt <= 0
-  ) {
-    return "Never run";
-  }
-  const diffSec = Math.max(0, Math.floor((nowMs - lastRunAt) / 1000));
-  if (diffSec < 60) return "Just now";
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
+export { formatWatchlistAge };
 
 export async function checkSingleSavedSearch(
   recipe: SavedSearchRecipe,

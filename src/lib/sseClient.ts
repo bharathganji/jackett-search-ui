@@ -1,4 +1,4 @@
-import { getApiHeaders, parseApiError } from "./api";
+import { getApiHeaders, parseApiError } from "./apiClient";
 
 export interface SSEFrame {
   event: string;

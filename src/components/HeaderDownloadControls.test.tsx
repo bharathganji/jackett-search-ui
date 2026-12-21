@@ -33,7 +33,7 @@ const clientInfo: DownloadClientInfo = {
 };
 
 describe("HeaderDownloadControls", () => {
-  it("reads active client and queue counts from DownloadsContext", () => {
+  it("reads active client and queue counts from DownloadsContext", async () => {
     let actionsRef: ReturnType<typeof useDownloadsActions> = null;
     function Publisher() {
       actionsRef = useDownloadsActions();
@@ -79,7 +79,7 @@ describe("HeaderDownloadControls", () => {
     });
 
     expect(
-      screen.getByRole("button", { name: /queue.*1 active.*2 total/i })
+      await screen.findByRole("button", { name: /queue.*1 active.*2 total/i })
     ).toBeInTheDocument();
   });
 });

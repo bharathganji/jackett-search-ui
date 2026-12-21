@@ -1,4 +1,4 @@
-import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import { getApiBaseUrl, getApiHeaders, parseApiError } from "./apiClient";
 import { fetchWithTimeout } from "./fetchWithTimeout";
 
 export const DOWNLOAD_SPEED_LIMIT_TIMEOUT_MS = 15_000;

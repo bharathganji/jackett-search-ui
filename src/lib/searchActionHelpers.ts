@@ -1,7 +1,12 @@
 import type { MutableRefObject } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
-import type { RecentSearchMeta } from "@/hooks/useRecentSearches";
+import type { SearchPipelineHandle } from "@/components/lazy/SearchPipelineController";
+import type {
+  RecentSearchEntry,
+  RecentSearchMeta,
+} from "@/hooks/useRecentSearches";
+import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { SearchSyncStateSnapshot } from "@/hooks/useSearchUrlSync";
 import type {
   SortDirection,
@@ -214,4 +219,52 @@ export function toggleTorznabCategoryId(
     return [...selected, catId];
   }
   return null;
+}
+
+export type PendingSearchAction =
+  | { type: "submit"; query?: string | undefined }
+  | { type: "browse"; categoryId?: number | undefined }
+  | { type: "suggestion"; suggestion: string }
+  | {
+      type: "applySaved";
+      state: UrlSearchState;
+      recipe?: SavedSearchRecipe | undefined;
+    }
+  | { type: "replayRecent"; entry: RecentSearchEntry }
+  | { type: "clear" };
+
+export function dispatchPipelineAction(
+  handle: SearchPipelineHandle,
+  action: PendingSearchAction
+): void {
+  if (action.type === "submit") handle.submitQuery(action.query);
+  else if (action.type === "browse") handle.browseLatest(action.categoryId);
+  else if (action.type === "suggestion")
+    handle.suggestionClick(action.suggestion);
+  else if (action.type === "applySaved")
+    handle.applySavedSearch(action.state, action.recipe);
+  else if (action.type === "replayRecent")
+    handle.replayRecentSearch(action.entry);
+  else handle.clearAllSearch();
+}
+
+export function buildUrlStateFromSnapshot(
+  cur: SearchSyncStateSnapshot
+): UrlSearchState {
+  return {
+    q: cur.activeSearchQuery,
+    mode: cur.searchMode,
+    indexers:
+      cur.indexerSelection.searchMode === "selected"
+        ? cur.indexerSelection.selectedIndexers
+        : [],
+    categories: cur.selectedCategories,
+    fi: cur.selectedIndexerFilters,
+    f: cur.filterInput,
+    sort: cur.sortField,
+    dir: cur.sortDirection,
+    qualityPreset: cur.qualityPreset,
+    structured: cur.structuredParams,
+    facets: cur.facetFilters,
+  };
 }

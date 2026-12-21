@@ -1,4 +1,4 @@
-import { Suspense, useCallback } from "react";
+import { Suspense, memo, useCallback } from "react";
 
 import type { RecentSearchEntry } from "@/hooks/useRecentSearches";
 import type { ReleaseRules } from "@/hooks/useReleaseRules";
@@ -119,7 +119,9 @@ export interface JackettResultsPanelProps {
   onDeleteSavedSearch: (id: string) => void;
 }
 
-export function JackettResultsPanel(props: JackettResultsPanelProps) {
+export const JackettResultsPanel = memo(function JackettResultsPanel(
+  props: JackettResultsPanelProps
+) {
   const {
     loading,
     results,
@@ -275,4 +277,4 @@ export function JackettResultsPanel(props: JackettResultsPanelProps) {
       )}
     </>
   );
-}
+});

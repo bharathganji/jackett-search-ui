@@ -1,5 +1,7 @@
 import {
   type RefObject,
+  Suspense,
+  lazy,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -36,8 +38,16 @@ import { filterAndSortSavedTorrents } from "@/lib/searchActionHelpers";
 import { getResultKey, parseSizeBytes } from "@/lib/searchUtils";
 import type { JackettSearchResult } from "@/types/search";
 
-import { CompareTorrentsModal } from "./CompareTorrentsModal";
-import { TorrentDetailsDrawer } from "./TorrentDetailsDrawer";
+const CompareTorrentsModal = lazy(() =>
+  import("./CompareTorrentsModal").then((m) => ({
+    default: m.CompareTorrentsModal,
+  }))
+);
+const TorrentDetailsDrawer = lazy(() =>
+  import("./TorrentDetailsDrawer").then((m) => ({
+    default: m.TorrentDetailsDrawer,
+  }))
+);
 
 interface SavedTorrentsDrawerProps {
   open: boolean;
@@ -351,50 +361,54 @@ export function SavedTorrentsDrawer({
       </ModalDialog>
 
       {compareOpen && (
-        <CompareTorrentsModal
-          open={compareOpen}
-          onClose={() => setCompareOpen(false)}
-          items={visibleTorrents}
-          onCopy={(type, content) => {
-            if (type === "magnet" || type === "source") {
-              onCopySingle(type, content);
-            }
-          }}
-          onSendToClient={onSendToClient}
-          activeClientName={activeClientName}
-          sendingKeys={sendingKeys}
-          sentKeys={sentKeys}
-          liveStatusByHash={liveStatusByHash}
-          liveBadgeByHash={liveBadgeByHash}
-          activeQualityProfile={activeQualityProfile}
-          restoreFocusTo={[compareBtnRef, closeBtnRef]}
-        />
+        <Suspense fallback={null}>
+          <CompareTorrentsModal
+            open={compareOpen}
+            onClose={() => setCompareOpen(false)}
+            items={visibleTorrents}
+            onCopy={(type, content) => {
+              if (type === "magnet" || type === "source") {
+                onCopySingle(type, content);
+              }
+            }}
+            onSendToClient={onSendToClient}
+            activeClientName={activeClientName}
+            sendingKeys={sendingKeys}
+            sentKeys={sentKeys}
+            liveStatusByHash={liveStatusByHash}
+            liveBadgeByHash={liveBadgeByHash}
+            activeQualityProfile={activeQualityProfile}
+            restoreFocusTo={[compareBtnRef, closeBtnRef]}
+          />
+        </Suspense>
       )}
 
       {inspectedItem && (
-        <TorrentDetailsDrawer
-          result={inspectedItem}
-          onClose={() => setInspectedItem(null)}
-          onCopy={(type, content) => {
-            if (type === "magnet" || type === "source") {
-              onCopySingle(type, content);
-            }
-          }}
-          isSaved={true}
-          onToggleSave={() => {
-            onRemove(getResultKey(inspectedItem));
-            setInspectedItem(null);
-          }}
-          onSendToClient={onSendToClient}
-          activeClientName={activeClientName}
-          downloadRouting={downloadRouting}
-          sendingKeys={sendingKeys}
-          sentKeys={sentKeys}
-          liveStatusByHash={liveStatusByHash}
-          liveBadgeByHash={liveBadgeByHash}
-          activeQualityProfile={activeQualityProfile}
-          restoreFocusTo={inspectRestoreEl}
-        />
+        <Suspense fallback={null}>
+          <TorrentDetailsDrawer
+            result={inspectedItem}
+            onClose={() => setInspectedItem(null)}
+            onCopy={(type, content) => {
+              if (type === "magnet" || type === "source") {
+                onCopySingle(type, content);
+              }
+            }}
+            isSaved={true}
+            onToggleSave={() => {
+              onRemove(getResultKey(inspectedItem));
+              setInspectedItem(null);
+            }}
+            onSendToClient={onSendToClient}
+            activeClientName={activeClientName}
+            downloadRouting={downloadRouting}
+            sendingKeys={sendingKeys}
+            sentKeys={sentKeys}
+            liveStatusByHash={liveStatusByHash}
+            liveBadgeByHash={liveBadgeByHash}
+            activeQualityProfile={activeQualityProfile}
+            restoreFocusTo={inspectRestoreEl}
+          />
+        </Suspense>
       )}
     </>
   );

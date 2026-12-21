@@ -1,4 +1,4 @@
-import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import { getApiBaseUrl, getApiHeaders, parseApiError } from "./apiClient";
 import {
   DOWNLOAD_READ_TIMEOUT_MS,
   DOWNLOAD_WRITE_TIMEOUT_MS,

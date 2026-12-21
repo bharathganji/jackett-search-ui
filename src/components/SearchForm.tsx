@@ -58,7 +58,7 @@ const loadSearchSuggestionsGrid = () =>
 const SearchSuggestionsGrid = lazy(loadSearchSuggestionsGrid);
 
 export interface SearchFormHandle {
-  focus: () => void;
+  focus: (options?: { programmatic?: boolean }) => void;
   setQuery: (value: string) => void;
 }
 
@@ -110,14 +110,12 @@ export const SearchForm = memo(
       const [activeRow, setActiveRow] = useState(-1);
       const [activeCol, setActiveCol] = useState<0 | 1 | 2>(0);
       const [catPopoverOpen, setCatPopoverOpen] = useState(false);
-
       const inputRef = useRef<HTMLInputElement | null>(null);
       const comboboxWrapperRef = useRef<HTMLDivElement | null>(null);
       const catTriggerRef = useRef<HTMLButtonElement | null>(null);
-
+      const suppressNextFocusPreloadRef = useRef(false);
       const gridId = useId();
       const catPopoverId = useId();
-
       const { recentEntries, removeFromRecentSearches, clearRecentSearches } =
         useRecentSearches();
       const { restoreFocus } = useFocusRestoration();
@@ -129,7 +127,10 @@ export const SearchForm = memo(
       });
 
       useImperativeHandle(ref, () => ({
-        focus: () => inputRef.current?.focus(),
+        focus: (options?: { programmatic?: boolean }) => {
+          if (options?.programmatic) suppressNextFocusPreloadRef.current = true;
+          inputRef.current?.focus();
+        },
         setQuery: (value: string) => setQuery(value),
       }));
 
@@ -144,6 +145,10 @@ export const SearchForm = memo(
           ),
         [onApplySavedSearch, query, recentEntries, savedSearches]
       );
+
+      const preloadSuggestionsGrid = () => {
+        if (suggestions.length > 0) void loadSearchSuggestionsGrid();
+      };
 
       const rowHasSaveAction = useCallback(
         (item: SuggestionItem | undefined) =>
@@ -173,7 +178,6 @@ export const SearchForm = memo(
         setActiveCol(0);
       }, []);
 
-      // Close autocomplete dropdown on outside click
       useEffect(() => {
         if (!dropdownOpen) return;
         const handleMouseDown = (e: MouseEvent) => {
@@ -208,54 +212,25 @@ export const SearchForm = memo(
         [canSubmitStructured, closeDropdown, onBrowseLatest, onSubmit]
       );
 
-      const handleSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        submitQuery(query);
+      const handleSelectSuggestion = (item: SuggestionItem) => {
+        closeDropdown();
+        if (item.kind === "saved" && item.recipe && onApplySavedSearch)
+          return onApplySavedSearch(item.recipe);
+        if (item.kind === "recent" && item.recentEntry) {
+          if (onReplayRecentSearch)
+            return onReplayRecentSearch(item.recentEntry);
+          if (!item.recentEntry.structured)
+            onStructuredParamsChange?.(DEFAULT_STRUCTURED_SEARCH_PARAMS);
+        }
+        const nextQuery = item.recentEntry?.query ?? item.text;
+        setQuery(nextQuery);
+        submitQuery(nextQuery);
       };
 
-      const handleSelectSuggestion = useCallback(
-        (item: SuggestionItem) => {
-          closeDropdown();
-          if (item.kind === "saved" && item.recipe && onApplySavedSearch) {
-            onApplySavedSearch(item.recipe);
-            return;
-          }
-          if (item.kind === "recent" && item.recentEntry) {
-            if (onReplayRecentSearch) {
-              onReplayRecentSearch(item.recentEntry);
-              return;
-            }
-            if (!item.recentEntry.structured)
-              onStructuredParamsChange?.(DEFAULT_STRUCTURED_SEARCH_PARAMS);
-          }
-          const nextQuery = item.recentEntry?.query ?? item.text;
-          setQuery(nextQuery);
-          submitQuery(nextQuery);
-        },
-        [
-          closeDropdown,
-          onApplySavedSearch,
-          onReplayRecentSearch,
-          onStructuredParamsChange,
-          submitQuery,
-        ]
-      );
-
-      const handleRemoveSuggestion = useCallback(
-        (item: SuggestionItem) => {
-          if (item.kind === "saved" && item.recipe && onDeleteSavedSearch) {
-            onDeleteSavedSearch(item.recipe.id);
-          } else {
-            removeFromRecentSearches(item.recentEntry ?? item.text);
-          }
-          restoreFocus(() => inputRef.current);
-        },
-        [onDeleteSavedSearch, removeFromRecentSearches, restoreFocus]
-      );
-
-      const handleClearHistory = () => {
-        clearRecentSearches();
-        closeDropdown();
+      const handleRemoveSuggestion = (item: SuggestionItem) => {
+        if (item.kind === "saved" && item.recipe && onDeleteSavedSearch)
+          onDeleteSavedSearch(item.recipe.id);
+        else removeFromRecentSearches(item.recentEntry ?? item.text);
         restoreFocus(() => inputRef.current);
       };
 
@@ -273,13 +248,10 @@ export const SearchForm = memo(
         });
         if (!outcome) return;
         e.preventDefault();
-        if (outcome.type === "open") {
-          setDropdownOpen(true);
+        if (outcome.type === "open" || outcome.type === "move") {
+          if (outcome.type === "open") setDropdownOpen(true);
           setActiveRow(outcome.row);
-          setActiveCol(0);
-        } else if (outcome.type === "move") {
-          setActiveRow(outcome.row);
-          setActiveCol(outcome.col);
+          setActiveCol(outcome.type === "open" ? 0 : outcome.col);
         } else if (outcome.type === "close") {
           e.stopPropagation();
           closeDropdown();
@@ -298,46 +270,49 @@ export const SearchForm = memo(
         }
       };
 
-      const toggleCategory = useCallback(
-        (catId: number) => {
-          if (!onCategoriesChange) return;
-          const next = toggleTorznabCategoryId(
-            selectedCategories,
-            catId,
-            MAX_TORZNAB_CATEGORIES
+      const toggleCategory = (catId: number) => {
+        if (!onCategoriesChange) return;
+        const next = toggleTorznabCategoryId(
+          selectedCategories,
+          catId,
+          MAX_TORZNAB_CATEGORIES
+        );
+        if (next) onCategoriesChange(next);
+      };
+
+      const handleRemoveCategoryChip = (
+        catId: number,
+        index: number,
+        chipRefs: Array<HTMLButtonElement | null>
+      ) => {
+        toggleCategory(catId);
+        restoreFocus(() => {
+          const live = chipRefs.filter((el): el is HTMLButtonElement =>
+            Boolean(el?.isConnected)
           );
-          if (next) onCategoriesChange(next);
-        },
-        [onCategoriesChange, selectedCategories]
-      );
+          return (
+            live[Math.min(index, live.length - 1)] ?? catTriggerRef.current
+          );
+        });
+      };
 
-      const handleRemoveCategoryChip = useCallback(
-        (
-          catId: number,
-          index: number,
-          chipRefs: Array<HTMLButtonElement | null>
-        ) => {
-          toggleCategory(catId);
-          restoreFocus(() => {
-            const live = chipRefs.filter((el): el is HTMLButtonElement =>
-              Boolean(el?.isConnected)
-            );
-            return (
-              live[Math.min(index, live.length - 1)] ?? catTriggerRef.current
-            );
-          });
-        },
-        [restoreFocus, toggleCategory]
-      );
+      const handleClearCategories = (target?: HTMLElement | null) => {
+        if (!onCategoriesChange) return;
+        onCategoriesChange([]);
+        restoreFocus(() => target ?? catTriggerRef.current);
+      };
 
-      const handleClearCategories = useCallback(
-        (target?: HTMLElement | null) => {
-          if (!onCategoriesChange) return;
-          onCategoriesChange([]);
-          restoreFocus(() => target ?? catTriggerRef.current);
-        },
-        [onCategoriesChange, restoreFocus]
-      );
+      const activateInput = () => {
+        preloadSuggestionsGrid();
+        onInputFocus?.();
+        setDropdownOpen(true);
+      };
+
+      const handleInputFocus = () => {
+        if (suppressNextFocusPreloadRef.current)
+          suppressNextFocusPreloadRef.current = false;
+        else activateInput();
+      };
 
       return (
         <div
@@ -345,7 +320,13 @@ export const SearchForm = memo(
           aria-label="Torrent search"
           className="w-full space-y-2.5"
         >
-          <form onSubmit={handleSubmit} className="w-full">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitQuery(query);
+            }}
+            className="w-full"
+          >
             <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
               {/* Combobox Search Input */}
               <div ref={comboboxWrapperRef} className="relative flex-1">
@@ -370,17 +351,17 @@ export const SearchForm = memo(
                   placeholder="Search for movies, TV shows, or anything..."
                   value={query}
                   onChange={(e) => {
-                    setQuery(e.target.value);
+                    const nextValue = e.target.value;
+                    setQuery(nextValue);
                     setDropdownOpen(true);
                     setActiveRow(-1);
                     setActiveCol(0);
+                    if (nextValue.trim().length > 0) onInputFocus?.();
+                    preloadSuggestionsGrid();
                   }}
-                  onFocus={() => {
-                    void loadSearchSuggestionsGrid();
-                    onInputFocus?.();
-                    setDropdownOpen(true);
-                  }}
-                  onMouseEnter={() => void loadSearchSuggestionsGrid()}
+                  onMouseDown={activateInput}
+                  onFocus={handleInputFocus}
+                  onMouseEnter={preloadSuggestionsGrid}
                   onKeyDown={handleInputKeyDown}
                   onPaste={smartQuery.handlePaste}
                   onClear={handleClear}
@@ -418,7 +399,11 @@ export const SearchForm = memo(
                       onSelectSuggestion={handleSelectSuggestion}
                       onRemoveSuggestion={handleRemoveSuggestion}
                       onSaveRecentSearch={onSaveRecentSearch}
-                      onClearHistory={handleClearHistory}
+                      onClearHistory={() => {
+                        clearRecentSearches();
+                        closeDropdown();
+                        restoreFocus(() => inputRef.current);
+                      }}
                     />
                   </Suspense>
                 )}

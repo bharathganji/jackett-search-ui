@@ -9,7 +9,10 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
-import type { RecordSavedSearchCheckFn } from "@/hooks/useWatchlistBatchRunner";
+import type {
+  RecordSavedSearchCheckFn,
+  RecordSavedSearchChecksBatchFn,
+} from "@/hooks/useWatchlistBatchRunner";
 
 import jackettLogo from "../assets/jackett-icon.png";
 import {
@@ -74,6 +77,7 @@ interface HeaderProps extends HeaderDownloadControlsProps {
   onUpdateSavedSearch?: (id: string, patch: UpdateSavedSearchPatch) => void;
   onDeleteSavedSearch?: (id: string) => void;
   onRecordSavedSearchCheck?: RecordSavedSearchCheckFn;
+  onRecordSavedSearchChecksBatch?: RecordSavedSearchChecksBatchFn;
   canUpdateCurrentFilters?: boolean;
   onGetCurrentSearchState?: () => UrlSearchState;
   onOpenBackup?: () => void;
@@ -92,6 +96,7 @@ export const Header = memo(function Header({
   onUpdateSavedSearch,
   onDeleteSavedSearch,
   onRecordSavedSearchCheck,
+  onRecordSavedSearchChecksBatch,
   canUpdateCurrentFilters,
   onGetCurrentSearchState,
   onOpenBackup,
@@ -220,6 +225,7 @@ export const Header = memo(function Header({
               onUpdateSavedSearch={onUpdateSavedSearch}
               onDeleteSavedSearch={onDeleteSavedSearch}
               onRecordSavedSearchCheck={onRecordSavedSearchCheck}
+              onRecordSavedSearchChecksBatch={onRecordSavedSearchChecksBatch}
               canUpdateCurrentFilters={canUpdateCurrentFilters}
               onGetCurrentSearchState={onGetCurrentSearchState}
             />

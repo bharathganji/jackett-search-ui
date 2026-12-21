@@ -1,4 +1,12 @@
-import { type RefObject, useId, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { Check, X } from "lucide-react";
 
@@ -11,8 +19,16 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
+import {
+  type RecordSavedSearchCheckFn,
+  type RecordSavedSearchChecksBatchFn,
+  useWatchlistBatchRunner,
+} from "@/hooks/useWatchlistBatchRunner";
 
-import { SavedSearchRecipeRow } from "./SavedSearchRecipeRow";
+import {
+  SavedSearchRecipeRow,
+  getSavedSearchSubtitle,
+} from "./SavedSearchRecipeRow";
 import { SavedSearchRunnerBar } from "./SavedSearchRunnerBar";
 
 export interface SavedSearchesPopoverBodyProps {
@@ -25,24 +41,24 @@ export interface SavedSearchesPopoverBodyProps {
   onUpdateSavedSearch?:
     ((id: string, patch: UpdateSavedSearchPatch) => void) | undefined;
   onDeleteSavedSearch: (id: string) => void;
-  canCheckWatchlist?: boolean | undefined;
-  runnerRunning?: boolean | undefined;
-  runnerCompleted?: number | undefined;
-  runnerTotal?: number | undefined;
-  runnerErrorsById?: Record<string, string> | undefined;
-  onRunWatchlistBatch?:
-    ((recipes: readonly SavedSearchRecipe[]) => Promise<void>) | undefined;
-  onCancelWatchlistBatch?: (() => void) | undefined;
+  onRecordSavedSearchCheck?: RecordSavedSearchCheckFn | undefined;
+  onRecordSavedSearchChecksBatch?: RecordSavedSearchChecksBatchFn | undefined;
+  onBatchProgressChange?:
+    | ((progress: {
+        running: boolean;
+        completed: number;
+        total: number;
+      }) => void)
+    | undefined;
   canUpdateCurrentFilters?: boolean | undefined;
   onGetCurrentSearchState?: (() => UrlSearchState) | undefined;
 }
 
-function parseCommaTags(raw: string): string[] {
-  return raw
+const parseCommaTags = (raw: string): string[] =>
+  raw
     .split(",")
     .map((t) => t.trim())
     .filter(Boolean);
-}
 
 export function SavedSearchesPopoverBody({
   open,
@@ -53,16 +69,26 @@ export function SavedSearchesPopoverBody({
   onApplySavedSearch,
   onUpdateSavedSearch,
   onDeleteSavedSearch,
-  canCheckWatchlist = false,
-  runnerRunning = false,
-  runnerCompleted = 0,
-  runnerTotal = 0,
-  runnerErrorsById = {},
-  onRunWatchlistBatch,
-  onCancelWatchlistBatch,
+  onRecordSavedSearchCheck,
+  onRecordSavedSearchChecksBatch,
+  onBatchProgressChange,
   canUpdateCurrentFilters = false,
   onGetCurrentSearchState,
 }: SavedSearchesPopoverBodyProps) {
+  const runner = useWatchlistBatchRunner(
+    onRecordSavedSearchCheck,
+    onRecordSavedSearchChecksBatch
+  );
+  const canCheckWatchlist = Boolean(
+    onRecordSavedSearchCheck || onRecordSavedSearchChecksBatch
+  );
+  useEffect(() => {
+    onBatchProgressChange?.({
+      running: runner.running,
+      completed: runner.completed,
+      total: runner.total,
+    });
+  }, [onBatchProgressChange, runner.completed, runner.running, runner.total]);
   const [searchText, setSearchText] = useState("");
   const [selectedCollection, setSelectedCollection] = useState<string | null>(
     null
@@ -81,33 +107,28 @@ export function SavedSearchesPopoverBody({
   const editCollectionListId = useId();
   const { scheduleListFocus, restoreFocus } = useFocusRestoration();
 
-  const collections = useMemo(() => {
+  const { collections, allTags } = useMemo(() => {
     const names = new Set<string>();
-    for (const recipe of savedSearches) {
-      if (recipe.collection) names.add(recipe.collection);
-    }
-    return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [savedSearches]);
-
-  const allTags = useMemo(() => {
     const tagSet = new Set<string>();
     for (const recipe of savedSearches) {
+      if (recipe.collection) names.add(recipe.collection);
       for (const tag of recipe.tags ?? []) tagSet.add(tag);
     }
-    return Array.from(tagSet).sort((a, b) => a.localeCompare(b));
+    return {
+      collections: Array.from(names).sort((a, b) => a.localeCompare(b)),
+      allTags: Array.from(tagSet).sort((a, b) => a.localeCompare(b)),
+    };
   }, [savedSearches]);
 
   const visibleSearches = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return savedSearches.filter((recipe) => {
-      if (selectedCollection && recipe.collection !== selectedCollection) {
+      if (selectedCollection && recipe.collection !== selectedCollection)
         return false;
-      }
-      if (selectedTag && !(recipe.tags ?? []).includes(selectedTag)) {
+      if (selectedTag && !(recipe.tags ?? []).includes(selectedTag))
         return false;
-      }
       if (!q) return true;
-      const haystack = [
+      return [
         recipe.name,
         recipe.state.q,
         recipe.collection ?? "",
@@ -115,21 +136,21 @@ export function SavedSearchesPopoverBody({
         recipe.state.structured?.imdbId ?? "",
       ]
         .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
+        .toLowerCase()
+        .includes(q);
     });
   }, [savedSearches, searchText, selectedCollection, selectedTag]);
 
   deleteBtnRefs.current.length = visibleSearches.length;
   editBtnRefs.current.length = visibleSearches.length;
 
-  const startEditing = (recipe: SavedSearchRecipe) => {
+  const startEditing = useCallback((recipe: SavedSearchRecipe) => {
     setEditingId(recipe.id);
     setEditName(recipe.name);
     setEditCollection(recipe.collection ?? "");
     setEditTags((recipe.tags ?? []).join(", "));
     setUpdateWithCurrentFilters(false);
-  };
+  }, []);
 
   const cancelEditing = (index: number) => {
     setEditingId(null);
@@ -144,31 +165,56 @@ export function SavedSearchesPopoverBody({
       name: trimmedName,
       collection: editCollection.trim(),
       tags: parseCommaTags(editTags),
-    };
-    if (
-      updateWithCurrentFilters &&
+      ...(updateWithCurrentFilters &&
       canUpdateCurrentFilters &&
       onGetCurrentSearchState
-    ) {
-      patch.state = onGetCurrentSearchState();
-    }
+        ? { state: onGetCurrentSearchState() }
+        : {}),
+    };
     onUpdateSavedSearch(recipe.id, patch);
     setEditingId(null);
     setUpdateWithCurrentFilters(false);
     restoreFocus(() => editBtnRefs.current[index] ?? panelContentRef.current);
   };
 
-  const handleDeleteClick = (id: string, index: number) => {
-    if (editingId === id) {
-      setEditingId(null);
-    }
-    onDeleteSavedSearch(id);
-    scheduleListFocus(
-      () => deleteBtnRefs.current,
-      index,
-      () => [panelContentRef.current, triggerRef.current]
-    );
-  };
+  const handleDeleteClick = useCallback(
+    (id: string, index: number) => {
+      setEditingId((prev) => (prev === id ? null : prev));
+      onDeleteSavedSearch(id);
+      scheduleListFocus(
+        () => deleteBtnRefs.current,
+        index,
+        () => [panelContentRef.current, triggerRef.current]
+      );
+    },
+    [onDeleteSavedSearch, scheduleListFocus, triggerRef]
+  );
+
+  const handleRegisterEditBtn = useCallback(
+    (i: number, el: HTMLButtonElement | null) => {
+      editBtnRefs.current[i] = el;
+    },
+    []
+  );
+  const handleRegisterDeleteBtn = useCallback(
+    (i: number, el: HTMLButtonElement | null) => {
+      deleteBtnRefs.current[i] = el;
+    },
+    []
+  );
+  const handleApplyRow = useCallback(
+    (recipe: SavedSearchRecipe) => {
+      onClose();
+      onApplySavedSearch(recipe);
+    },
+    [onApplySavedSearch, onClose]
+  );
+  const handleRetryRow = useCallback(
+    (recipe: SavedSearchRecipe) => {
+      void runner.runBatch([recipe]);
+    },
+    [runner]
+  );
 
   return (
     <PopoverDialog
@@ -273,17 +319,17 @@ export function SavedSearchesPopoverBody({
                   ))}
                 </div>
               )}
-              {canCheckWatchlist && onRunWatchlistBatch && (
+              {canCheckWatchlist && (
                 <SavedSearchRunnerBar
                   visibleCount={visibleSearches.length}
                   selectedCollection={selectedCollection}
                   selectedTag={selectedTag}
                   hasSearchText={searchText.trim().length > 0}
-                  running={runnerRunning}
-                  completed={runnerCompleted}
-                  total={runnerTotal}
-                  onRunBatch={() => void onRunWatchlistBatch(visibleSearches)}
-                  onCancel={() => onCancelWatchlistBatch?.()}
+                  running={runner.running}
+                  completed={runner.completed}
+                  total={runner.total}
+                  onRunBatch={() => void runner.runBatch(visibleSearches)}
+                  onCancel={runner.cancel}
                 />
               )}
             </div>
@@ -303,19 +349,9 @@ export function SavedSearchesPopoverBody({
             ) : (
               <ul className="max-h-80 overflow-y-auto divide-y divide-border/40 py-1">
                 {visibleSearches.map((recipe, index) => {
-                  const isEditing = editingId === recipe.id;
-                  const subtitle =
-                    recipe.state.q ||
-                    recipe.state.structured?.imdbId ||
-                    (recipe.state.structured?.tmdbId
-                      ? `TMDb #${recipe.state.structured.tmdbId}`
-                      : recipe.state.structured?.tvdbId
-                        ? `TVDB #${recipe.state.structured.tvdbId}`
-                        : recipe.state.mode === "browse"
-                          ? "Browse Latest"
-                          : "Structured query");
+                  const subtitle = getSavedSearchSubtitle(recipe);
 
-                  if (isEditing) {
+                  if (editingId === recipe.id) {
                     return (
                       <li
                         key={recipe.id}
@@ -408,26 +444,18 @@ export function SavedSearchesPopoverBody({
                     <SavedSearchRecipeRow
                       key={recipe.id}
                       recipe={recipe}
+                      index={index}
                       subtitle={subtitle}
-                      errorText={runnerErrorsById[recipe.id]}
-                      canRetry={Boolean(
-                        canCheckWatchlist && onRunWatchlistBatch
-                      )}
-                      runnerRunning={runnerRunning}
+                      errorText={runner.errorsById[recipe.id]}
+                      canRetry={canCheckWatchlist}
+                      runnerRunning={runner.running}
                       canEdit={Boolean(onUpdateSavedSearch)}
-                      editBtnRef={(el) => {
-                        editBtnRefs.current[index] = el;
-                      }}
-                      deleteBtnRef={(el) => {
-                        deleteBtnRefs.current[index] = el;
-                      }}
-                      onApply={() => {
-                        onClose();
-                        onApplySavedSearch(recipe);
-                      }}
-                      onRetry={() => void onRunWatchlistBatch?.([recipe])}
-                      onEdit={() => startEditing(recipe)}
-                      onDelete={() => handleDeleteClick(recipe.id, index)}
+                      onRegisterEditBtn={handleRegisterEditBtn}
+                      onRegisterDeleteBtn={handleRegisterDeleteBtn}
+                      onApply={handleApplyRow}
+                      onRetry={handleRetryRow}
+                      onEdit={startEditing}
+                      onDelete={handleDeleteClick}
                     />
                   );
                 })}

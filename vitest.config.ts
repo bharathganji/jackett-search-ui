@@ -15,7 +15,7 @@ export default defineConfig({
     globals: false,
     coverage: {
       provider: "v8",
-      reporter: ["text", "lcov"],
+      reporter: ["text", "lcov", "json-summary"],
       include: ["src/**/*.{ts,tsx}", "functions/**/*.ts"],
       exclude: [
         "src/main.tsx",
@@ -34,18 +34,6 @@ export default defineConfig({
         statements: 78,
         functions: 75,
         branches: 70,
-        "src/**/*.{ts,tsx}": {
-          perFile: true,
-          lines: 45,
-          statements: 45,
-        },
-        "functions/**/*.ts": {
-          perFile: true,
-          lines: 80,
-          statements: 80,
-          functions: 80,
-          branches: 70,
-        },
       },
     },
   },

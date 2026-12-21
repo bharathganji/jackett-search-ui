@@ -391,9 +391,7 @@ export function useDownloadQueue({
   const liveStatusByHash = useMemo(() => {
     const map = new Map<string, DownloadTorrentItem>();
     for (const item of torrents) {
-      if (item.info_hash) {
-        map.set(item.info_hash.toLowerCase(), item);
-      }
+      if (item.info_hash) map.set(item.info_hash.toLowerCase(), item);
     }
     return map;
   }, [torrents]);
@@ -428,17 +426,11 @@ export function useDownloadQueue({
 
   const liveInfoHashes = useMemo(() => {
     const prev = prevLiveInfoHashesRef.current;
-    if (prev.size === liveStatusByHash.size) {
-      let unchanged = true;
-      for (const hash of liveStatusByHash.keys()) {
-        if (!prev.has(hash)) {
-          unchanged = false;
-          break;
-        }
-      }
-      if (unchanged) {
-        return prev;
-      }
+    if (
+      prev.size === liveStatusByHash.size &&
+      Array.from(liveStatusByHash.keys()).every((hash) => prev.has(hash))
+    ) {
+      return prev;
     }
     const next = new Set(liveStatusByHash.keys());
     prevLiveInfoHashesRef.current = next;
@@ -450,14 +442,7 @@ export function useDownloadQueue({
     [torrents]
   );
 
-  const {
-    altSpeedPending,
-    actionPendingHashes,
-    performAction,
-    performBulkAction,
-    updateMetadata,
-    toggleAltSpeed,
-  } = useDownloadQueueActions({
+  const queueActions = useDownloadQueueActions({
     clientId,
     telemetry,
     setTelemetry,
@@ -472,23 +457,43 @@ export function useDownloadQueue({
     return fetchQueue({ manual: true, force: true });
   }, [fetchQueue, updateUnreachable]);
 
-  return {
-    torrents,
-    telemetry,
-    altSpeedPending,
-    loading,
-    error,
-    unreachable,
-    liveStatusByHash,
-    liveBadgeByHash,
-    liveInfoHashes,
-    downloadingCount,
-    totalCount: torrents.length,
-    actionPendingHashes,
-    refresh,
-    performAction,
-    performBulkAction,
-    updateMetadata,
-    toggleAltSpeed,
-  };
+  return useMemo(
+    () => ({
+      torrents,
+      telemetry,
+      altSpeedPending: queueActions.altSpeedPending,
+      loading,
+      error,
+      unreachable,
+      liveStatusByHash,
+      liveBadgeByHash,
+      liveInfoHashes,
+      downloadingCount,
+      totalCount: torrents.length,
+      actionPendingHashes: queueActions.actionPendingHashes,
+      refresh,
+      performAction: queueActions.performAction,
+      performBulkAction: queueActions.performBulkAction,
+      updateMetadata: queueActions.updateMetadata,
+      toggleAltSpeed: queueActions.toggleAltSpeed,
+    }),
+    [
+      downloadingCount,
+      error,
+      liveBadgeByHash,
+      liveInfoHashes,
+      liveStatusByHash,
+      loading,
+      queueActions.actionPendingHashes,
+      queueActions.altSpeedPending,
+      queueActions.performAction,
+      queueActions.performBulkAction,
+      queueActions.toggleAltSpeed,
+      queueActions.updateMetadata,
+      refresh,
+      telemetry,
+      torrents,
+      unreachable,
+    ]
+  );
 }

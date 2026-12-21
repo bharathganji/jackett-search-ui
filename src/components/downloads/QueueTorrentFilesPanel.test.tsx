@@ -85,4 +85,25 @@ describe("QueueTorrentFilesPanel", () => {
     ).toBeInTheDocument();
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
+
+  it("renders virtualized list container when file count exceeds 30", async () => {
+    const manyFiles = Array.from({ length: 45 }, (_, idx) => ({
+      index: idx,
+      path: `Season1/Episode.${String(idx + 1).padStart(2, "0")}.mkv`,
+      size: 1024 * (idx + 1),
+      progress: 0.25,
+      priority: 1 as const,
+    }));
+    vi.spyOn(api, "fetchDownloadTorrentFiles").mockResolvedValueOnce({
+      client_id: "qbit",
+      info_hash: "big123",
+      files: manyFiles,
+    });
+
+    render(<QueueTorrentFilesPanel id="files-panel" infoHash="big123" />);
+
+    expect(await screen.findByText("Files (45)")).toBeInTheDocument();
+    expect(screen.getByTestId("virtuoso-scroller")).toBeInTheDocument();
+    expect(screen.getByRole("list")).toBeInTheDocument();
+  });
 });

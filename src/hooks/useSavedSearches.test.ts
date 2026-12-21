@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_FACET_FILTERS } from "@/types/search";
 
@@ -169,5 +169,53 @@ describe("useSavedSearches", () => {
 
     expect(result.current.savedSearches[0]?.lastRunAt).toBeGreaterThan(0);
     expect(result.current.savedSearches[0]?.lastSeenKeys).toHaveLength(200);
+  });
+
+  it("batches multiple watchlist check outcomes into a single localStorage write", () => {
+    const { result } = renderHook(() => useSavedSearches());
+    let id1 = "";
+    let id2 = "";
+    act(() => {
+      id1 = result.current.saveSearch("Recipe A", makeState({ q: "dune" }))!.id;
+      id2 = result.current.saveSearch(
+        "Recipe B",
+        makeState({ q: "blade runner" })
+      )!.id;
+    });
+
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+    setItemSpy.mockClear();
+
+    act(() => {
+      result.current.recordSavedSearchChecksBatch([
+        {
+          id: id1,
+          outcome: {
+            status: "ok",
+            unseenCount: 2,
+            checkedAt: 1700000100000,
+          },
+        },
+        {
+          id: id2,
+          outcome: {
+            status: "ok",
+            unseenCount: 1,
+            checkedAt: 1700000200000,
+          },
+        },
+      ]);
+    });
+
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    const updated1 = result.current.savedSearches.find((r) => r.id === id1);
+    const updated2 = result.current.savedSearches.find((r) => r.id === id2);
+    expect(updated1?.lastUnseenCount).toBe(2);
+    expect(updated1?.lastRunAt).toBe(1700000100000);
+    expect(updated1?.lastCheckStatus).toBe("ok");
+    expect(updated2?.lastUnseenCount).toBe(1);
+    expect(updated2?.lastRunAt).toBe(1700000200000);
+    expect(updated2?.lastCheckStatus).toBe("ok");
+    setItemSpy.mockRestore();
   });
 });
