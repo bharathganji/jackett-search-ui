@@ -1,10 +1,15 @@
 import type { SavedSearchRecipe } from "@/lib/savedSearchNormalizer";
+import type { SearchCompleteSummary } from "@/types/search";
 
 import { getApiBaseUrl } from "./api";
 import { normalizeSearchResult } from "./resultNormalizer";
 import { getResultKey } from "./searchUtils";
 import { streamSSE } from "./sseClient";
-import { buildSearchStreamRequest } from "./sseSearchHelpers";
+import {
+  buildSearchStreamRequest,
+  extractFailedEntries,
+  parseIndexerErrorPayload,
+} from "./sseSearchHelpers";
 
 export const MAX_WATCHLIST_CONCURRENCY = 2;
 
@@ -48,6 +53,10 @@ export async function checkSingleSavedSearch(
   recipe: SavedSearchRecipe,
   signal: AbortSignal
 ): Promise<{ unseenCount: number; totalCount: number }> {
+  if (signal.aborted) {
+    throw new DOMException("The operation was aborted.", "AbortError");
+  }
+
   const targetIndexers = recipe.state.indexers;
   const req = buildSearchStreamRequest({
     baseUrl: getApiBaseUrl(),
@@ -60,30 +69,113 @@ export async function checkSingleSavedSearch(
   });
 
   const fetchedKeys = new Set<string>();
+  const streamController = new AbortController();
+  const onExternalAbort = () => streamController.abort();
+  signal.addEventListener("abort", onExternalAbort, { once: true });
 
-  await streamSSE({
-    url: req.url,
-    method: req.method,
-    body: req.body,
-    signal,
-    inactivityTimeoutMs: 45_000,
-    onEvent: (frame) => {
-      if (frame.event === "result" || frame.event === "message") {
-        try {
-          const parsed: unknown = JSON.parse(frame.data);
-          const items = Array.isArray(parsed) ? parsed : [parsed];
-          for (const raw of items) {
-            const normalized = normalizeSearchResult(raw);
-            if (normalized) {
-              fetchedKeys.add(getResultKey(normalized));
+  let completedCleanly = false;
+  let streamError: string | null = null;
+  const failedIndexers = new Map<string, string>();
+
+  try {
+    await streamSSE({
+      url: req.url,
+      method: req.method,
+      body: req.body,
+      signal: streamController.signal,
+      inactivityTimeoutMs: 45_000,
+      onEvent: (frame) => {
+        if (frame.event === "result" || frame.event === "message") {
+          try {
+            const parsed: unknown = JSON.parse(frame.data);
+            const items = Array.isArray(parsed) ? parsed : [parsed];
+            for (const raw of items) {
+              const normalized = normalizeSearchResult(raw);
+              if (normalized) {
+                fetchedKeys.add(getResultKey(normalized));
+              }
+            }
+          } catch {
+            // Ignore malformed frames
+          }
+          return;
+        }
+
+        if (frame.event === "indexer_error") {
+          const { indexerId, errorMessage } = parseIndexerErrorPayload(
+            frame.data
+          );
+          failedIndexers.set(indexerId ?? "indexer", errorMessage);
+          return;
+        }
+
+        if (frame.event === "error") {
+          streamError =
+            frame.data.trim() ||
+            "An error occurred while checking saved search";
+          streamController.abort();
+          return;
+        }
+
+        if (frame.event === "search_complete" || frame.event === "close") {
+          completedCleanly = true;
+          const trimmed = frame.data.trim();
+          if (trimmed.startsWith("{")) {
+            try {
+              const summary = JSON.parse(trimmed) as SearchCompleteSummary;
+              for (const entry of extractFailedEntries(summary)) {
+                failedIndexers.set(
+                  entry.indexerId,
+                  entry.error ?? "Indexer search failed"
+                );
+              }
+              if (
+                summary.indexer &&
+                (summary.status === "failed" || summary.status === "error")
+              ) {
+                failedIndexers.set(summary.indexer, "Indexer search failed");
+              }
+            } catch {
+              // Ignore non-JSON summary payloads (e.g. legacy close)
             }
           }
-        } catch {
-          // Ignore malformed frames
+          streamController.abort();
         }
-      }
-    },
-  });
+      },
+    });
+  } catch (err) {
+    if (signal.aborted) {
+      throw err;
+    }
+    const isInternalAbort =
+      streamController.signal.aborted &&
+      err instanceof Error &&
+      err.name === "AbortError";
+    if (!isInternalAbort) {
+      throw err;
+    }
+  } finally {
+    signal.removeEventListener("abort", onExternalAbort);
+  }
+
+  if (signal.aborted) {
+    throw new DOMException("The operation was aborted.", "AbortError");
+  }
+
+  if (streamError) {
+    throw new Error(streamError);
+  }
+
+  if (!completedCleanly) {
+    throw new Error("Search stream ended before completion");
+  }
+
+  if (failedIndexers.size > 0) {
+    const failedIds = Array.from(failedIndexers.keys()).join(", ");
+    throw new Error(
+      `Check failed for ${failedIndexers.size} indexer${failedIndexers.size === 1 ? "" : "s"}: ${failedIds}`
+    );
+  }
 
   const seenSet = new Set(recipe.lastSeenKeys ?? []);
   let unseenCount = 0;

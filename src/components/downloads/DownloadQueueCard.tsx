@@ -1,4 +1,4 @@
-import { memo, useId, useState } from "react";
+import { memo, useId, useRef, useState } from "react";
 
 import {
   AlertTriangle,
@@ -15,6 +15,8 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
+import { useRestoreFocusOnClose } from "@/hooks/useFocusRestoration";
 import type {
   DownloadClientInfo,
   DownloadTorrentActionType,
@@ -108,6 +110,8 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
   const organizePanelId = useId();
   const [showFiles, setShowFiles] = useState(false);
   const [showOrganize, setShowOrganize] = useState(false);
+  const organizeBtnRef = useRef<HTMLButtonElement>(null);
+  useRestoreFocusOnClose(showOrganize, organizeBtnRef);
   const hashKey = item.info_hash.toLowerCase();
   const pct = Math.min(100, Math.max(0, Math.round(item.progress * 100)));
   const eta = formatEta(item.eta);
@@ -125,12 +129,11 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2 min-w-0 flex-1">
             {onToggleSelect && (
-              <input
-                type="checkbox"
+              <SelectionCheckbox
                 checked={isSelected}
                 onChange={() => onToggleSelect(item.info_hash)}
-                aria-label={`Select ${item.name}`}
-                className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer shrink-0"
+                ariaLabel={`Select ${item.name}`}
+                className="-ml-1 -mt-0.5 shrink-0"
               />
             )}
             <div className="min-w-0 flex-1">
@@ -274,6 +277,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
             </Button>
             {onUpdateMetadata && (
               <Button
+                ref={organizeBtnRef}
                 type="button"
                 variant={showOrganize ? "secondary" : "ghost"}
                 size="minIcon"
@@ -336,7 +340,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
                 item.state === "seeding"
                   ? "bg-badge-success"
                   : item.state === "paused"
-                    ? "bg-muted-foreground/60"
+                    ? "bg-progress-paused"
                     : "bg-primary"
               }`}
               style={{ width: `${pct}%` }}

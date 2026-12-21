@@ -270,10 +270,18 @@ export function useJackettSearchShell() {
     (entry: RecentSearchEntry) => enqueueOrRun({ type: "replayRecent", entry }),
     [enqueueOrRun]
   );
-  const handleCancelSearch = useCallback(
-    () => pipelineActionsRef.current?.cancelSearch(),
-    []
-  );
+  const handleCancelSearch = useCallback(() => {
+    if (pipelineActionsRef.current) {
+      pipelineActionsRef.current.cancelSearch();
+      return;
+    }
+    const hadPending = pendingActionsRef.current.length > 0;
+    pendingActionsRef.current = [];
+    setLoading(false);
+    if (hadPending) {
+      notifyInfo("Search cancelled by user");
+    }
+  }, [notifyInfo]);
   const handleCategoriesChange = useCallback((categories: number[]) => {
     if (pipelineActionsRef.current)
       pipelineActionsRef.current.handleCategoriesChange(categories);

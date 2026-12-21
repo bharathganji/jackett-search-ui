@@ -28,6 +28,9 @@ describe("RemovableChipList", () => {
     render(<Harness initial={["NTb", "FLUX"]} />);
 
     const firstBtn = screen.getByRole("button", { name: "Remove NTb" });
+    expect(firstBtn.className).toContain("target-min-hit");
+    expect(firstBtn.className).toContain("min-h-6");
+    expect(firstBtn.className).toContain("min-w-6");
     firstBtn.focus();
     fireEvent.click(firstBtn);
 

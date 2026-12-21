@@ -44,6 +44,11 @@ describe("CompareTorrentsModal", () => {
     expect(screen.getByText("Compare Torrents (2)")).toBeInTheDocument();
     expect(screen.getByText("Freeleech")).toBeInTheDocument();
 
+    const scrollRegion = screen.getByRole("region", {
+      name: "Torrent comparison table",
+    });
+    expect(scrollRegion).toHaveAttribute("tabindex", "0");
+
     const table = screen.getByRole("table", {
       name: /comparison of 2 selected torrents/i,
     });

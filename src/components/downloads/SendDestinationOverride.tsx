@@ -139,8 +139,9 @@ export function SingleSendDestinationControl({
         onClose={() => setOpen(false)}
         triggerRef={triggerRef}
         id={popoverId}
+        placement="top"
         ariaLabel="One-time send destination override"
-        className="absolute left-0 right-0 bottom-full mb-2 rounded-xl border border-border bg-background shadow-xl z-50 p-3.5 space-y-3"
+        className="absolute left-0 right-0 rounded-xl border border-border bg-background shadow-xl z-50 p-3.5 space-y-3"
       >
         <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
           <div>

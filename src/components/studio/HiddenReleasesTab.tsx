@@ -13,6 +13,7 @@ import { Virtuoso } from "react-virtuoso";
 import { Button } from "@/components/ui/button";
 import { InlineConfirmAction } from "@/components/ui/inline-confirm-action";
 import { Input } from "@/components/ui/input";
+import { LiveStatusRegion } from "@/components/ui/live-status-region";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { HiddenReleaseEntry } from "@/hooks/useHiddenReleases";
 import { getResultKey } from "@/lib/resultNormalizer";
@@ -207,10 +208,14 @@ export function HiddenReleasesTab({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <LiveStatusRegion
+          srOnly
+          message={`Showing ${visibleHidden.length} of ${hiddenReleases.length} hidden releases`}
+        />
         <span className="text-muted-foreground font-mono tabular-nums">
           Showing {visibleHidden.length} of {hiddenReleases.length} hidden
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {currentSearchHiddenKeys.length > 0 && (
             <Button
               type="button"

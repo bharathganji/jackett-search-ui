@@ -240,14 +240,14 @@ export function QueueTorrentFilesPanel({
             return (
               <li
                 key={file.index}
-                className={`py-1.5 flex items-center justify-between gap-2 text-[11px] ${
-                  file.priority === 0 ? "opacity-60" : ""
-                }`}
+                className="py-1.5 flex items-center justify-between gap-2 text-[11px]"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <p
-                    className={`truncate font-mono text-[11px] text-foreground ${
-                      file.priority === 0 ? "line-through" : ""
+                    className={`truncate font-mono text-[11px] ${
+                      file.priority === 0
+                        ? "line-through text-muted-foreground"
+                        : "text-foreground"
                     }`}
                     title={file.path}
                   >

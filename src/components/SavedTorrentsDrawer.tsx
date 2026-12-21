@@ -367,7 +367,7 @@ export function SavedTorrentsDrawer({
           liveStatusByHash={liveStatusByHash}
           liveBadgeByHash={liveBadgeByHash}
           activeQualityProfile={activeQualityProfile}
-          restoreFocusTo={compareBtnRef.current}
+          restoreFocusTo={[compareBtnRef, closeBtnRef]}
         />
       )}
 

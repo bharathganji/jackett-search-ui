@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { LiveStatusRegion } from "@/components/ui/live-status-region";
+import { useRestoreFocusOnClose } from "@/hooks/useFocusRestoration";
 import type {
   DownloadClientInfo,
   DownloadTorrentActionType,
@@ -57,7 +59,10 @@ export function DownloadQueueBulkBar({
   const confirmId = useId();
   const organizeId = useId();
   const removeBtnRef = useRef<HTMLButtonElement>(null);
+  const organizeBtnRef = useRef<HTMLButtonElement>(null);
   const [showOrganize, setShowOrganize] = useState(false);
+
+  useRestoreFocusOnClose(showOrganize, organizeBtnRef);
 
   if (selectedCount === 0) return null;
 
@@ -71,6 +76,10 @@ export function DownloadQueueBulkBar({
       aria-label="Bulk torrent actions"
       className="shrink-0 border-t border-border/70 bg-background/95 backdrop-blur px-4 py-3 space-y-2.5 shadow-lg"
     >
+      <LiveStatusRegion
+        srOnly
+        message={`${selectedCount} ${selectedCount === 1 ? "torrent" : "torrents"} selected`}
+      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-foreground">
           {selectedCount} selected
@@ -123,6 +132,7 @@ export function DownloadQueueBulkBar({
           </Button>
           {onUpdateMetadata && selectedHashes.length > 0 && (
             <Button
+              ref={organizeBtnRef}
               type="button"
               variant={showOrganize ? "secondary" : "outline"}
               size="sm"

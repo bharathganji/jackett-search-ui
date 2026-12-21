@@ -446,7 +446,7 @@ export const ResultsTable = memo(function ResultsTable(
         showCompareModal={showCompareModal}
         onCloseCompare={() => setShowCompareModal(false)}
         selectedVisibleResults={selectedVisibleResults}
-        compareRestoreEl={compareBtnRef.current}
+        compareRestoreEl={[compareBtnRef, filterInputRef, shortcutsBtnRef]}
         showShortcutsModal={showShortcutsModal}
         onCloseShortcuts={() => setShowShortcutsModal(false)}
         shortcutsRestoreEl={shortcutsRestoreEl}

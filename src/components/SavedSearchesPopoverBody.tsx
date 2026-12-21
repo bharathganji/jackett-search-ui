@@ -11,10 +11,6 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
-import {
-  type RecordSavedSearchCheckFn,
-  useWatchlistBatchRunner,
-} from "@/hooks/useWatchlistBatchRunner";
 
 import { SavedSearchRecipeRow } from "./SavedSearchRecipeRow";
 import { SavedSearchRunnerBar } from "./SavedSearchRunnerBar";
@@ -29,7 +25,14 @@ export interface SavedSearchesPopoverBodyProps {
   onUpdateSavedSearch?:
     ((id: string, patch: UpdateSavedSearchPatch) => void) | undefined;
   onDeleteSavedSearch: (id: string) => void;
-  onRecordSavedSearchCheck?: RecordSavedSearchCheckFn | undefined;
+  canCheckWatchlist?: boolean | undefined;
+  runnerRunning?: boolean | undefined;
+  runnerCompleted?: number | undefined;
+  runnerTotal?: number | undefined;
+  runnerErrorsById?: Record<string, string> | undefined;
+  onRunWatchlistBatch?:
+    ((recipes: readonly SavedSearchRecipe[]) => Promise<void>) | undefined;
+  onCancelWatchlistBatch?: (() => void) | undefined;
   canUpdateCurrentFilters?: boolean | undefined;
   onGetCurrentSearchState?: (() => UrlSearchState) | undefined;
 }
@@ -50,7 +53,13 @@ export function SavedSearchesPopoverBody({
   onApplySavedSearch,
   onUpdateSavedSearch,
   onDeleteSavedSearch,
-  onRecordSavedSearchCheck,
+  canCheckWatchlist = false,
+  runnerRunning = false,
+  runnerCompleted = 0,
+  runnerTotal = 0,
+  runnerErrorsById = {},
+  onRunWatchlistBatch,
+  onCancelWatchlistBatch,
   canUpdateCurrentFilters = false,
   onGetCurrentSearchState,
 }: SavedSearchesPopoverBodyProps) {
@@ -65,8 +74,6 @@ export function SavedSearchesPopoverBody({
   const [editTags, setEditTags] = useState("");
   const [updateWithCurrentFilters, setUpdateWithCurrentFilters] =
     useState(false);
-
-  const runner = useWatchlistBatchRunner(onRecordSavedSearchCheck);
 
   const panelContentRef = useRef<HTMLDivElement>(null);
   const deleteBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -172,8 +179,9 @@ export function SavedSearchesPopoverBody({
       }}
       triggerRef={triggerRef}
       id={popoverId}
+      placement="bottom"
       ariaLabel="Saved searches"
-      className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl z-40 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+      className="absolute right-0 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl z-40 overflow-x-hidden animate-in fade-in duration-150"
     >
       <div ref={panelContentRef} tabIndex={-1} className="focus:outline-none">
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/50 bg-secondary/20">
@@ -211,7 +219,7 @@ export function SavedSearchesPopoverBody({
                     type="button"
                     aria-pressed={selectedCollection === null}
                     onClick={() => setSelectedCollection(null)}
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
+                    className={`inline-flex items-center justify-center min-h-6 min-w-6 rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
                       selectedCollection === null
                         ? "bg-primary text-primary-foreground border-primary"
                         : "bg-background text-muted-foreground border-border/70"
@@ -229,7 +237,7 @@ export function SavedSearchesPopoverBody({
                           prev === col ? null : col
                         )
                       }
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
+                      className={`inline-flex items-center justify-center min-h-6 min-w-6 rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
                         selectedCollection === col
                           ? "bg-primary text-primary-foreground border-primary"
                           : "bg-background text-muted-foreground border-border/70"
@@ -254,7 +262,7 @@ export function SavedSearchesPopoverBody({
                       onClick={() =>
                         setSelectedTag((prev) => (prev === tag ? null : tag))
                       }
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors ${
+                      className={`inline-flex items-center justify-center min-h-6 min-w-6 rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors ${
                         selectedTag === tag
                           ? "bg-primary text-primary-foreground border-primary"
                           : "bg-secondary/60 text-muted-foreground border-border/60 hover:text-foreground"
@@ -265,17 +273,17 @@ export function SavedSearchesPopoverBody({
                   ))}
                 </div>
               )}
-              {onRecordSavedSearchCheck && (
+              {canCheckWatchlist && onRunWatchlistBatch && (
                 <SavedSearchRunnerBar
                   visibleCount={visibleSearches.length}
                   selectedCollection={selectedCollection}
                   selectedTag={selectedTag}
                   hasSearchText={searchText.trim().length > 0}
-                  running={runner.running}
-                  completed={runner.completed}
-                  total={runner.total}
-                  onRunBatch={() => void runner.runBatch(visibleSearches)}
-                  onCancel={runner.cancel}
+                  running={runnerRunning}
+                  completed={runnerCompleted}
+                  total={runnerTotal}
+                  onRunBatch={() => void onRunWatchlistBatch(visibleSearches)}
+                  onCancel={() => onCancelWatchlistBatch?.()}
                 />
               )}
             </div>
@@ -401,9 +409,11 @@ export function SavedSearchesPopoverBody({
                       key={recipe.id}
                       recipe={recipe}
                       subtitle={subtitle}
-                      errorText={runner.errorsById[recipe.id]}
-                      canRetry={Boolean(onRecordSavedSearchCheck)}
-                      runnerRunning={runner.running}
+                      errorText={runnerErrorsById[recipe.id]}
+                      canRetry={Boolean(
+                        canCheckWatchlist && onRunWatchlistBatch
+                      )}
+                      runnerRunning={runnerRunning}
                       canEdit={Boolean(onUpdateSavedSearch)}
                       editBtnRef={(el) => {
                         editBtnRefs.current[index] = el;
@@ -415,7 +425,7 @@ export function SavedSearchesPopoverBody({
                         onClose();
                         onApplySavedSearch(recipe);
                       }}
-                      onRetry={() => void runner.runBatch([recipe])}
+                      onRetry={() => void onRunWatchlistBatch?.([recipe])}
                       onEdit={() => startEditing(recipe)}
                       onDelete={() => handleDeleteClick(recipe.id, index)}
                     />

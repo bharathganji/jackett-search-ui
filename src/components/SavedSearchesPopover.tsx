@@ -1,6 +1,6 @@
 import { Suspense, lazy, useId, useRef, useState } from "react";
 
-import { BookmarkCheck, ChevronDown } from "lucide-react";
+import { BookmarkCheck, ChevronDown, Loader2 } from "lucide-react";
 
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
 import type {
@@ -8,7 +8,10 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
-import type { RecordSavedSearchCheckFn } from "@/hooks/useWatchlistBatchRunner";
+import {
+  type RecordSavedSearchCheckFn,
+  useWatchlistBatchRunner,
+} from "@/hooks/useWatchlistBatchRunner";
 
 const loadSavedSearchesPopoverBody = () =>
   import("./SavedSearchesPopoverBody").then((m) => ({
@@ -40,6 +43,7 @@ export function SavedSearchesPopover({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
+  const runner = useWatchlistBatchRunner(onRecordSavedSearchCheck);
 
   const totalUnseen = savedSearches.reduce(
     (sum, r) => sum + (r.lastUnseenCount ?? 0),
@@ -74,6 +78,19 @@ export function SavedSearchesPopover({
           {savedSearches.length}
         </span>
         <span className="sr-only"> saved</span>
+        {runner.running && (
+          <span
+            title={`Checking saved searches (${runner.completed} of ${runner.total})`}
+            className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-primary/10 text-primary"
+          >
+            <Loader2
+              className="h-3 w-3 animate-spin shrink-0"
+              aria-hidden="true"
+            />
+            {runner.completed}/{runner.total}
+            <span className="sr-only"> checking</span>
+          </span>
+        )}
         {totalUnseen > 0 && (
           <span
             title={`${totalUnseen} new releases across saved searches`}
@@ -100,7 +117,13 @@ export function SavedSearchesPopover({
             onApplySavedSearch={onApplySavedSearch}
             onUpdateSavedSearch={onUpdateSavedSearch}
             onDeleteSavedSearch={onDeleteSavedSearch}
-            onRecordSavedSearchCheck={onRecordSavedSearchCheck}
+            canCheckWatchlist={Boolean(onRecordSavedSearchCheck)}
+            runnerRunning={runner.running}
+            runnerCompleted={runner.completed}
+            runnerTotal={runner.total}
+            runnerErrorsById={runner.errorsById}
+            onRunWatchlistBatch={runner.runBatch}
+            onCancelWatchlistBatch={runner.cancel}
             canUpdateCurrentFilters={canUpdateCurrentFilters}
             onGetCurrentSearchState={onGetCurrentSearchState}
           />

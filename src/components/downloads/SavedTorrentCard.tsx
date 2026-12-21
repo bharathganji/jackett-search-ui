@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useMemo, useState } from "react";
+import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 
 import {
   Check,
@@ -17,6 +17,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRestoreFocusOnClose } from "@/hooks/useFocusRestoration";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
 import {
@@ -82,8 +83,11 @@ export const SavedTorrentCard = memo(function SavedTorrentCard({
   const [editingMeta, setEditingMeta] = useState(false);
   const [collectionDraft, setCollectionDraft] = useState(item.collection ?? "");
   const [tagsDraft, setTagsDraft] = useState((item.tags ?? []).join(", "));
+  const editMetaBtnRef = useRef<HTMLButtonElement>(null);
   const collectionId = useId();
   const tagsId = useId();
+
+  useRestoreFocusOnClose(editingMeta, editMetaBtnRef);
 
   const { magnet, downloadUrl, proxiedDownloadUrl, detailsUrl, resultKey } =
     useMemo(() => {
@@ -352,6 +356,7 @@ export const SavedTorrentCard = memo(function SavedTorrentCard({
 
         {onUpdateMeta && (
           <Button
+            ref={editMetaBtnRef}
             type="button"
             variant="outline"
             size="icon"

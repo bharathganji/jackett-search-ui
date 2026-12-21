@@ -1,9 +1,12 @@
+import { useRef } from "react";
+
 import { RotateCcw, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { DownloadClientInfo } from "@/lib/api";
 import {
   type ClientRoutingRules,
@@ -30,6 +33,18 @@ export function DownloadRoutingRulesEditor({
 }: DownloadRoutingRulesEditorProps) {
   const configuredCount = countRoutingRules(routingRules);
   const categories = activeClient.categories ?? [];
+  const categoryControlRefs = useRef<Record<number, HTMLElement | null>>({});
+  const savePathControlRefs = useRef<Record<number, HTMLElement | null>>({});
+  const pausedControlRefs = useRef<Record<number, HTMLElement | null>>({});
+  const { restoreFocus } = useFocusRestoration();
+
+  const focusGroupControl = (groupId: number) => {
+    restoreFocus(() => [
+      categoryControlRefs.current[groupId],
+      savePathControlRefs.current[groupId],
+      pausedControlRefs.current[groupId],
+    ]);
+  };
 
   const updateGroupField = (
     groupId: number,
@@ -51,7 +66,13 @@ export function DownloadRoutingRulesEditor({
             type="button"
             variant="ghost"
             size="sm"
-            onClick={onClearAllRoutingRules}
+            onClick={() => {
+              onClearAllRoutingRules();
+              const firstGroup = TORZNAB_CATEGORY_GROUPS[0];
+              if (firstGroup) {
+                focusGroupControl(firstGroup.id);
+              }
+            }}
             className="h-6 px-2 text-[11px] text-muted-foreground hover:text-destructive shrink-0"
           >
             <RotateCcw className="h-3 w-3 mr-1" aria-hidden="true" />
@@ -111,7 +132,10 @@ export function DownloadRoutingRulesEditor({
                     variant="ghost"
                     size="minIcon"
                     aria-label={`Clear ${group.label} routing rule`}
-                    onClick={() => onSetRoutingRule(group.id, null)}
+                    onClick={() => {
+                      onSetRoutingRule(group.id, null);
+                      focusGroupControl(group.id);
+                    }}
                     className="h-6 w-6 rounded-full text-muted-foreground hover:text-destructive"
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
@@ -123,6 +147,9 @@ export function DownloadRoutingRulesEditor({
                 {activeClient.supports_categories &&
                   (categories.length > 0 ? (
                     <Select
+                      ref={(el) => {
+                        categoryControlRefs.current[group.id] = el;
+                      }}
                       size="sm"
                       aria-label={`${group.label} category`}
                       value={categoryValue}
@@ -140,6 +167,9 @@ export function DownloadRoutingRulesEditor({
                     </Select>
                   ) : (
                     <Input
+                      ref={(el) => {
+                        categoryControlRefs.current[group.id] = el;
+                      }}
                       size="sm"
                       type="text"
                       aria-label={`${group.label} category`}
@@ -153,6 +183,9 @@ export function DownloadRoutingRulesEditor({
 
                 {activeClient.supports_save_path && (
                   <Input
+                    ref={(el) => {
+                      savePathControlRefs.current[group.id] = el;
+                    }}
                     size="sm"
                     type="text"
                     aria-label={`${group.label} save path`}
@@ -167,6 +200,9 @@ export function DownloadRoutingRulesEditor({
 
                 {activeClient.supports_paused && (
                   <Select
+                    ref={(el) => {
+                      pausedControlRefs.current[group.id] = el;
+                    }}
                     size="sm"
                     aria-label={`${group.label} start state`}
                     value={pausedValue}

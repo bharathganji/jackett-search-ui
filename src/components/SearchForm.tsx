@@ -45,11 +45,11 @@ import { SearchSubmitButton } from "./search/SearchSubmitButton";
 import type { SuggestionItem } from "./search/SearchSuggestionsGrid";
 import { StructuredSearchControls } from "./search/StructuredSearchControls";
 
-const loadSmartQueryBanner = () =>
+const SmartQueryBanner = lazy(() =>
   import("./search/SmartQueryBanner").then((m) => ({
     default: m.SmartQueryBanner,
-  }));
-const SmartQueryBanner = lazy(loadSmartQueryBanner);
+  }))
+);
 
 const loadSearchSuggestionsGrid = () =>
   import("./search/SearchSuggestionsGrid").then((m) => ({
@@ -177,9 +177,8 @@ export const SearchForm = memo(
       useEffect(() => {
         if (!dropdownOpen) return;
         const handleMouseDown = (e: MouseEvent) => {
-          if (!comboboxWrapperRef.current?.contains(e.target as Node)) {
+          if (!comboboxWrapperRef.current?.contains(e.target as Node))
             closeDropdown();
-          }
         };
         document.addEventListener("mousedown", handleMouseDown);
         return () => document.removeEventListener("mousedown", handleMouseDown);
@@ -461,6 +460,7 @@ export const SearchForm = memo(
                   suggestion={smartQuery.suggestion}
                   onAcceptSuggestion={smartQuery.handleAcceptSuggestion}
                   onDismissSuggestion={smartQuery.handleDismissSuggestion}
+                  onRestoreFocus={() => restoreFocus(inputRef)}
                 />
               </Suspense>
             )}

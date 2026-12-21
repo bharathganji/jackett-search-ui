@@ -69,7 +69,10 @@ export function RemovableChipList({
               type="button"
               aria-label={getRemoveAriaLabel(item)}
               onClick={() => handleRemove(item, index)}
-              className={removeButtonClassName}
+              className={cn(
+                "target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-full",
+                removeButtonClassName
+              )}
             >
               <X className="h-3 w-3" aria-hidden="true" />
             </button>
