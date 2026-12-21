@@ -42,7 +42,7 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage && node scripts/check-perfile-coverage.mjs",
     "check:bundle-budget": "node scripts/check-bundle-budget.mjs",
     "check:test-ratio": "node scripts/check-tested-module-ratio.mjs",
     "test:ui": "vitest --ui",

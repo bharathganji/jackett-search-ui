@@ -1,4 +1,4 @@
-import { Suspense, lazy, useId, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useId, useRef, useState } from "react";
 
 import { BookmarkCheck, ChevronDown, Loader2 } from "lucide-react";
 
@@ -8,9 +8,9 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
-import {
-  type RecordSavedSearchCheckFn,
-  useWatchlistBatchRunner,
+import type {
+  RecordSavedSearchCheckFn,
+  RecordSavedSearchChecksBatchFn,
 } from "@/hooks/useWatchlistBatchRunner";
 
 const loadSavedSearchesPopoverBody = () =>
@@ -27,6 +27,7 @@ interface SavedSearchesPopoverProps {
     ((id: string, patch: UpdateSavedSearchPatch) => void) | undefined;
   onDeleteSavedSearch: (id: string) => void;
   onRecordSavedSearchCheck?: RecordSavedSearchCheckFn | undefined;
+  onRecordSavedSearchChecksBatch?: RecordSavedSearchChecksBatchFn | undefined;
   canUpdateCurrentFilters?: boolean | undefined;
   onGetCurrentSearchState?: (() => UrlSearchState) | undefined;
 }
@@ -37,13 +38,18 @@ export function SavedSearchesPopover({
   onUpdateSavedSearch,
   onDeleteSavedSearch,
   onRecordSavedSearchCheck,
+  onRecordSavedSearchChecksBatch,
   canUpdateCurrentFilters,
   onGetCurrentSearchState,
 }: SavedSearchesPopoverProps) {
   const [open, setOpen] = useState(false);
+  const [batchProgress, setBatchProgress] = useState({
+    running: false,
+    completed: 0,
+    total: 0,
+  });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
-  const runner = useWatchlistBatchRunner(onRecordSavedSearchCheck);
 
   const totalUnseen = savedSearches.reduce(
     (sum, r) => sum + (r.lastUnseenCount ?? 0),
@@ -53,6 +59,19 @@ export function SavedSearchesPopover({
   const handlePreload = () => {
     void loadSavedSearchesPopoverBody();
   };
+
+  const handleBatchProgressChange = useCallback(
+    (next: { running: boolean; completed: number; total: number }) => {
+      setBatchProgress((prev) =>
+        prev.running === next.running &&
+        prev.completed === next.completed &&
+        prev.total === next.total
+          ? prev
+          : next
+      );
+    },
+    []
+  );
 
   return (
     <div className="relative">
@@ -78,16 +97,16 @@ export function SavedSearchesPopover({
           {savedSearches.length}
         </span>
         <span className="sr-only"> saved</span>
-        {runner.running && (
+        {batchProgress.running && (
           <span
-            title={`Checking saved searches (${runner.completed} of ${runner.total})`}
+            title={`Checking saved searches (${batchProgress.completed} of ${batchProgress.total})`}
             className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-primary/10 text-primary"
           >
             <Loader2
               className="h-3 w-3 animate-spin shrink-0"
               aria-hidden="true"
             />
-            {runner.completed}/{runner.total}
+            {batchProgress.completed}/{batchProgress.total}
             <span className="sr-only"> checking</span>
           </span>
         )}
@@ -106,7 +125,7 @@ export function SavedSearchesPopover({
         />
       </PopoverTriggerButton>
 
-      {open && (
+      {(open || batchProgress.running) && (
         <Suspense fallback={null}>
           <SavedSearchesPopoverBody
             open={open}
@@ -117,13 +136,9 @@ export function SavedSearchesPopover({
             onApplySavedSearch={onApplySavedSearch}
             onUpdateSavedSearch={onUpdateSavedSearch}
             onDeleteSavedSearch={onDeleteSavedSearch}
-            canCheckWatchlist={Boolean(onRecordSavedSearchCheck)}
-            runnerRunning={runner.running}
-            runnerCompleted={runner.completed}
-            runnerTotal={runner.total}
-            runnerErrorsById={runner.errorsById}
-            onRunWatchlistBatch={runner.runBatch}
-            onCancelWatchlistBatch={runner.cancel}
+            onRecordSavedSearchCheck={onRecordSavedSearchCheck}
+            onRecordSavedSearchChecksBatch={onRecordSavedSearchChecksBatch}
+            onBatchProgressChange={handleBatchProgressChange}
             canUpdateCurrentFilters={canUpdateCurrentFilters}
             onGetCurrentSearchState={onGetCurrentSearchState}
           />

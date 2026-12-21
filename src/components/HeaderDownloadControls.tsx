@@ -1,14 +1,9 @@
 import { type RefObject, Suspense, lazy, memo, useEffect, useRef } from "react";
 
-import { Activity, AlertCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  useDownloadClientsState,
-  useDownloadQueueState,
-  useDownloadsActions,
-  useDownloadsUi,
-} from "@/contexts/DownloadsContext";
+import { useDownloadClientsState } from "@/contexts/DownloadsContext";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import type { DownloadClientInfo } from "@/lib/api";
 import type {
@@ -16,65 +11,11 @@ import type {
   DownloadRoutingRule,
 } from "@/lib/downloadRouting";
 
-const DownloadClientPopover = lazy(() =>
-  import("./DownloadClientPopover").then((m) => ({
-    default: m.DownloadClientPopover,
+const HeaderActiveDownloadControls = lazy(() =>
+  import("./HeaderActiveDownloadControls").then((m) => ({
+    default: m.HeaderActiveDownloadControls,
   }))
 );
-
-interface HeaderQueueButtonProps {
-  onOpenDownloadsQueue?: (() => void) | undefined;
-  downloadsButtonRef?: RefObject<HTMLButtonElement | null> | undefined;
-  downloadsActiveCount?: number | undefined;
-  downloadsTotalCount?: number | undefined;
-}
-
-const HeaderQueueButton = memo(function HeaderQueueButton({
-  onOpenDownloadsQueue,
-  downloadsButtonRef,
-  downloadsActiveCount,
-  downloadsTotalCount,
-}: HeaderQueueButtonProps) {
-  const queueState = useDownloadQueueState();
-  const downloadsUi = useDownloadsUi();
-  const downloadsActions = useDownloadsActions();
-
-  const onOpen = onOpenDownloadsQueue ?? downloadsActions?.openDownloadsDrawer;
-  if (!onOpen) return null;
-
-  const activeCount = downloadsActiveCount ?? queueState?.downloadingCount ?? 0;
-  const totalCount = downloadsTotalCount ?? queueState?.torrents.length ?? 0;
-  const buttonRef = downloadsButtonRef ?? downloadsUi?.downloadsButtonRef;
-
-  return (
-    <Button
-      ref={buttonRef}
-      type="button"
-      variant="outline"
-      size="sm"
-      onClick={onOpen}
-      className="relative h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
-    >
-      <Activity
-        className={`h-4 w-4 ${activeCount > 0 ? "text-primary" : "text-muted-foreground"}`}
-        aria-hidden="true"
-      />
-      <span className="sr-only lg:not-sr-only lg:inline text-xs font-semibold">
-        Queue
-      </span>
-      {totalCount > 0 && (
-        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
-          {activeCount > 0 ? activeCount : totalCount}
-        </span>
-      )}
-      <span className="sr-only">
-        {totalCount > 0
-          ? ` downloads, ${activeCount} active, ${totalCount} total`
-          : " downloads"}
-      </span>
-    </Button>
-  );
-});
 
 export interface HeaderDownloadControlsProps {
   downloadsButtonRef?: RefObject<HTMLButtonElement | null> | undefined;
@@ -197,38 +138,33 @@ export const HeaderDownloadControls = memo(function HeaderDownloadControls(
         onSelectDownloadClient &&
         onDownloadCategoryChange &&
         onDownloadPausedChange && (
-          <>
-            <Suspense fallback={null}>
-              <DownloadClientPopover
-                clients={downloadClients}
-                activeClient={activeDownloadClient}
-                selectedClientId={selectedDownloadClientId}
-                onSelectClient={onSelectDownloadClient}
-                category={downloadCategory}
-                onCategoryChange={onDownloadCategoryChange}
-                paused={downloadPaused}
-                onPausedChange={onDownloadPausedChange}
-                tags={downloadTags}
-                onTagsChange={onDownloadTagsChange}
-                savePath={downloadSavePath}
-                onSavePathChange={onDownloadSavePathChange}
-                routingRules={downloadRoutingRules}
-                onSetRoutingRule={onSetDownloadRoutingRule}
-                onClearAllRoutingRules={onClearAllDownloadRoutingRules}
-                refreshing={downloadClientsRefreshing}
-                error={downloadClientsError}
-                onRefresh={onRefreshDownloadClients}
-              />
-            </Suspense>
-            {hasRemoteClient && (
-              <HeaderQueueButton
-                onOpenDownloadsQueue={props.onOpenDownloadsQueue}
-                downloadsButtonRef={props.downloadsButtonRef}
-                downloadsActiveCount={props.downloadsActiveCount}
-                downloadsTotalCount={props.downloadsTotalCount}
-              />
-            )}
-          </>
+          <Suspense fallback={null}>
+            <HeaderActiveDownloadControls
+              clients={downloadClients}
+              activeClient={activeDownloadClient}
+              selectedClientId={selectedDownloadClientId}
+              onSelectClient={onSelectDownloadClient}
+              category={downloadCategory}
+              onCategoryChange={onDownloadCategoryChange}
+              paused={downloadPaused}
+              onPausedChange={onDownloadPausedChange}
+              tags={downloadTags}
+              onTagsChange={onDownloadTagsChange}
+              savePath={downloadSavePath}
+              onSavePathChange={onDownloadSavePathChange}
+              routingRules={downloadRoutingRules}
+              onSetRoutingRule={onSetDownloadRoutingRule}
+              onClearAllRoutingRules={onClearAllDownloadRoutingRules}
+              refreshing={downloadClientsRefreshing}
+              error={downloadClientsError}
+              onRefresh={onRefreshDownloadClients}
+              hasRemoteClient={hasRemoteClient}
+              onOpenDownloadsQueue={props.onOpenDownloadsQueue}
+              downloadsButtonRef={props.downloadsButtonRef}
+              downloadsActiveCount={props.downloadsActiveCount}
+              downloadsTotalCount={props.downloadsTotalCount}
+            />
+          </Suspense>
         )}
     </>
   );

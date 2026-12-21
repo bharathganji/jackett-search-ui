@@ -127,7 +127,7 @@ describe("SavedTorrentsDrawer", () => {
     // Open nested Compare modal
     await user.click(screen.getByRole("button", { name: /^compare/i }));
     expect(
-      screen.getByRole("dialog", { name: /compare torrents/i })
+      await screen.findByRole("dialog", { name: /compare torrents/i })
     ).toBeInTheDocument();
 
     // Escape closes nested Compare modal first, leaving SavedTorrentsDrawer open

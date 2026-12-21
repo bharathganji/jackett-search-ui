@@ -7,8 +7,10 @@ import type { DownloadQueueSnapshot } from "@/components/lazy/DownloadsSubsystem
 
 import {
   DownloadsProvider,
+  useDownloadBadges,
   useDownloadClientsState,
   useDownloadQueueState,
+  useDownloadQueueSummary,
   useDownloadsActions,
   useDownloadsUi,
 } from "./DownloadsContext";
@@ -112,5 +114,79 @@ describe("DownloadsContext", () => {
       actionsRef?.closeDownloadsDrawer();
     });
     expect(screen.getByTestId("open")).toHaveTextContent("false");
+  });
+
+  it("does not re-render badge or summary consumers on speed-only poll ticks while full queue consumers update", () => {
+    const badgeRenderSpy = vi.fn();
+    const summaryRenderSpy = vi.fn();
+    const queueRenderSpy = vi.fn();
+    let publishQueue: ((q: DownloadQueueSnapshot) => void) | null = null;
+
+    const BadgeConsumer = memo(function BadgeConsumer() {
+      badgeRenderSpy();
+      const badges = useDownloadBadges();
+      const actions = useDownloadsActions();
+      publishQueue = actions?.publishQueueSlice ?? null;
+      return <div data-testid="badges">{badges?.liveInfoHashes.size ?? 0}</div>;
+    });
+
+    const SummaryConsumer = memo(function SummaryConsumer() {
+      summaryRenderSpy();
+      const summary = useDownloadQueueSummary();
+      return (
+        <div data-testid="summary">
+          {summary?.downloadingCount ?? 0}/{summary?.totalCount ?? 0}
+        </div>
+      );
+    });
+
+    const QueueConsumer = memo(function QueueConsumer() {
+      queueRenderSpy();
+      const queue = useDownloadQueueState();
+      return (
+        <div data-testid="speed">{queue?.telemetry.downloadSpeed ?? 0}</div>
+      );
+    });
+
+    render(
+      <DownloadsProvider initialMounted={true}>
+        <BadgeConsumer />
+        <SummaryConsumer />
+        <QueueConsumer />
+      </DownloadsProvider>
+    );
+
+    const sharedHashes = new Set(["abc"]);
+    const sharedBadges = new Map();
+    const baseSnapshot: DownloadQueueSnapshot = {
+      ...makeQueueSnapshot(1),
+      torrents: [{ info_hash: "abc" } as DownloadQueueSnapshot["torrents"][0]],
+      liveInfoHashes: sharedHashes,
+      liveBadgeByHash: sharedBadges,
+    };
+
+    act(() => {
+      publishQueue?.({
+        ...baseSnapshot,
+        telemetry: { ...baseSnapshot.telemetry, downloadSpeed: 1000 },
+      });
+    });
+
+    expect(badgeRenderSpy).toHaveBeenCalledTimes(2);
+    expect(summaryRenderSpy).toHaveBeenCalledTimes(2);
+    expect(queueRenderSpy).toHaveBeenCalledTimes(2);
+
+    // Speed-only poll tick with identical badge maps and counts
+    act(() => {
+      publishQueue?.({
+        ...baseSnapshot,
+        telemetry: { ...baseSnapshot.telemetry, downloadSpeed: 2500 },
+      });
+    });
+
+    expect(screen.getByTestId("speed")).toHaveTextContent("2500");
+    expect(queueRenderSpy).toHaveBeenCalledTimes(3);
+    expect(badgeRenderSpy).toHaveBeenCalledTimes(2);
+    expect(summaryRenderSpy).toHaveBeenCalledTimes(2);
   });
 });

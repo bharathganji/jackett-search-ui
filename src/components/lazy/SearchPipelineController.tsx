@@ -3,8 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo } from "react";
 import { JackettResultsPanel } from "@/components/JackettResultsPanel";
 import { preloadResultsChunks } from "@/components/jackettLazyChunks";
 import {
+  useDownloadBadges,
   useDownloadClientsState,
-  useDownloadQueueState,
 } from "@/contexts/DownloadsContext";
 import { useStudioActions, useStudioSnapshot } from "@/contexts/StudioContext";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
@@ -24,6 +24,7 @@ import type { UrlSearchState } from "@/hooks/useUrlSearchState";
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import { buildCategoryLabelMap } from "@/lib/indexerApi";
 import { summarizeIndexerStatuses } from "@/lib/indexerStatusSummary";
+import type { QualityProfile } from "@/lib/qualityProfiles";
 import { formatBrowseLabel } from "@/types/search";
 
 import type {
@@ -35,6 +36,7 @@ export type { SearchPipelineControllerProps, SearchPipelineHandle };
 
 const EMPTY_SET = new Set<string>();
 const EMPTY_BADGE_MAP: ReadonlyMap<string, LiveStatusBadge> = new Map();
+const EMPTY_QUALITY_PROFILES: QualityProfile[] = [];
 const EMPTY_RELEASE_RULES = { blockedGroups: [], blockedKeywords: [] };
 const NOOP = () => {};
 const NOOP_ZERO = () => 0;
@@ -93,7 +95,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
   } = props;
 
   const clientsSlice = useDownloadClientsState();
-  const downloadQueueState = useDownloadQueueState();
+  const downloadBadges = useDownloadBadges();
   const studioSnapshot = useStudioSnapshot();
   const studioActions = useStudioActions();
 
@@ -365,10 +367,12 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
       qualityPreset={qualityPreset}
       onQualityPresetChange={handleQualityPresetChange}
       qualityProfiles={
-        studioSnapshot?.studio.qualityProfilesState.allProfiles ?? []
+        studioSnapshot?.studio.qualityProfilesState.allProfiles ??
+        EMPTY_QUALITY_PROFILES
       }
       customQualityProfiles={
-        studioSnapshot?.studio.qualityProfilesState.customProfiles ?? []
+        studioSnapshot?.studio.qualityProfilesState.customProfiles ??
+        EMPTY_QUALITY_PROFILES
       }
       onOpenStudio={
         studioSnapshot?.studio.openStudio ??
@@ -407,7 +411,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
       downloadRouting={clientsSlice?.downloadRouting}
       sendingKeys={downloadClientsState?.sendingKeys ?? EMPTY_SET}
       sentKeys={downloadClientsState?.sentKeys ?? EMPTY_SET}
-      liveBadgeByHash={downloadQueueState?.liveBadgeByHash ?? EMPTY_BADGE_MAP}
+      liveBadgeByHash={downloadBadges?.liveBadgeByHash ?? EMPTY_BADGE_MAP}
       batchSending={downloadClientsState?.batchSending ?? false}
       onPivotMediaSearch={handlePivotMediaSearch}
       hiddenKeys={studioSnapshot?.hiddenReleasesState.hiddenKeys ?? EMPTY_SET}

@@ -110,10 +110,19 @@ export default defineConfig(({ mode }) => {
       // Enable CSS code splitting
       cssCodeSplit: true,
 
-      // Function-form manualChunks isolating React runtime and post-search libraries
+      // Function-form manualChunks isolating React runtime, icons, and post-search libraries
       rollupOptions: {
+        onwarn(warning, defaultHandler) {
+          if (warning.code === "CIRCULAR_DEPENDENCY") {
+            throw new Error(
+              `Circular dependency detected during build: ${warning.message}`
+            );
+          }
+          defaultHandler(warning);
+        },
         output: {
           manualChunks: getManualChunk,
+          experimentalMinChunkSize: 2048,
         },
       },
 

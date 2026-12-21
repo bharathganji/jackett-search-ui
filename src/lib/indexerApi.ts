@@ -4,7 +4,7 @@ import {
   TORZNAB_CATEGORY_GROUPS,
 } from "@/types/search";
 
-import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import { getApiBaseUrl, getApiHeaders, parseApiError } from "./apiClient";
 import { fetchWithTimeout } from "./fetchWithTimeout";
 
 export const INDEXER_TEST_TIMEOUT_MS = 25_000;

@@ -267,4 +267,27 @@ describe("SearchForm", () => {
     await user.keyboard("{ArrowRight}{ArrowUp}");
     expect(input.getAttribute("aria-activedescendant")).toMatch(/-cell-0-1$/);
   });
+
+  it("gates onInputFocus preload on user intent rather than programmatic mount autofocus", async () => {
+    const user = userEvent.setup();
+    const onInputFocus = vi.fn();
+    const formRef = { current: null as SearchFormHandle | null };
+
+    render(
+      <SearchForm
+        ref={formRef}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        loading={false}
+        onInputFocus={onInputFocus}
+      />
+    );
+
+    formRef.current?.focus({ programmatic: true });
+    expect(onInputFocus).not.toHaveBeenCalled();
+
+    const input = screen.getByRole("combobox");
+    await user.type(input, "d");
+    expect(onInputFocus).toHaveBeenCalled();
+  });
 });

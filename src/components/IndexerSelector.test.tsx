@@ -127,7 +127,9 @@ describe("IndexerSelector", () => {
     );
 
     // Filter input has an associated label
-    expect(screen.getByLabelText(/filter indexers/i)).toBeInTheDocument();
+    expect(
+      await screen.findByLabelText(/filter indexers/i)
+    ).toBeInTheDocument();
 
     // Native checkbox and sibling external link
     const checkbox = screen.getByRole("checkbox", { name: "1337x" });
@@ -177,7 +179,9 @@ describe("IndexerSelector", () => {
     );
 
     expect(
-      screen.getByRole("group", { name: /filter websites by category:/i })
+      await screen.findByRole("group", {
+        name: /filter websites by category:/i,
+      })
     ).toBeInTheDocument();
 
     const filterInput = screen.getByLabelText(/filter indexers/i);
@@ -234,7 +238,7 @@ describe("IndexerSelector", () => {
       screen.getByRole("button", { name: /expand indexer selection/i })
     );
 
-    expect(screen.getByText("1337x Torrents")).toBeInTheDocument();
+    expect(await screen.findByText("1337x Torrents")).toBeInTheDocument();
     expect(screen.getByText("Private HD")).toBeInTheDocument();
     expect(screen.getByText("private")).toBeInTheDocument();
     expect(screen.getByText("Healthy")).toBeInTheDocument();
@@ -270,7 +274,7 @@ describe("IndexerSelector", () => {
     const panel = document.getElementById(panelId!);
     expect(panel).toHaveClass("relative", "overflow-hidden");
 
-    const checkboxes = screen.getAllByRole("checkbox");
+    const checkboxes = await screen.findAllByRole("checkbox");
     expect(checkboxes).toHaveLength(sampleIndexers.length);
 
     for (const checkbox of checkboxes) {
@@ -347,7 +351,7 @@ describe("IndexerSelector", () => {
       screen.getByRole("button", { name: /expand indexer selection/i })
     );
 
-    expect(screen.getByText("ja-JP")).toBeInTheDocument();
+    expect(await screen.findByText("ja-JP")).toBeInTheDocument();
     expect(screen.getByText("Nyaa.si")).toHaveAttribute(
       "title",
       "Nyaa.si — Anime torrent community"

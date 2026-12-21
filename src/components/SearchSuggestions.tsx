@@ -15,6 +15,7 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
+import { formatWatchlistAge } from "@/lib/formatWatchlistAge";
 import {
   buildRecentEntryKey,
   formatRecentEntryLabel,
@@ -22,7 +23,6 @@ import {
   getRecentEntryScopeBadges,
   getStructuredParamChips,
 } from "@/lib/structuredSearchDisplay";
-import { formatWatchlistAge } from "@/lib/watchlistBatchRunner";
 import {
   BROWSE_CATEGORY_SHELF,
   formatBrowseLabel,

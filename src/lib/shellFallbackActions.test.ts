@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { JackettSearchResult } from "@/types/search";
+
 import {
+  applyShellBackupImport,
   bulkCopyMagnetsFallback,
   copySingleFallback,
   exportMagnetsTxtFallback,
@@ -32,6 +35,64 @@ describe("shellFallbackActions", () => {
     const { toast } = await import("@/lib/toast");
     await vi.waitFor(() => {
       expect(toast.error).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("bulk copies and exports magnets when items contain magnet URIs", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const createObjectURL = vi.fn().mockReturnValue("blob:mock-url");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL,
+      revokeObjectURL,
+    });
+
+    const item = {
+      Title: "Dune.2021.1080p",
+      MagnetUri: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+      Tracker: "Demo",
+    } as unknown as JackettSearchResult;
+
+    bulkCopyMagnetsFallback([item]);
+    exportMagnetsTxtFallback([item], "demo.txt");
+
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+      );
+      expect(createObjectURL).toHaveBeenCalled();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it("imports backup payload and notifies info", async () => {
+    const notifyInfo = vi.fn();
+    applyShellBackupImport(
+      {
+        version: 1,
+        exportedAt: "2026-01-01T00:00:00Z",
+        indexerProfiles: [],
+        savedSearches: [],
+        savedTorrents: [],
+        qualityPreset: "balanced",
+      },
+      "merge",
+      {
+        importProfiles: vi.fn().mockReturnValue(0),
+        importSavedSearches: vi.fn().mockReturnValue(0),
+        setQualityPreset: vi.fn(),
+        notifyInfo,
+      }
+    );
+
+    await vi.waitFor(() => {
+      expect(notifyInfo).toHaveBeenCalled();
     });
   });
 });

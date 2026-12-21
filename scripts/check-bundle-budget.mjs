@@ -16,6 +16,69 @@ const DIST_DIR = path.resolve("dist");
 const INDEX_HTML = path.join(DIST_DIR, "index.html");
 const MAX_TOTAL_PRELOADED_GZIP_KIB = 102;
 const MAX_ENTRY_GZIP_KIB = 38;
+const LOW_HEADROOM_WARN_KIB = 2;
+const ASSETS_DIR = path.join(DIST_DIR, "assets");
+
+const SEARCH_SUGGESTIONS_FORBIDDEN_CHUNKS = [
+  "watchlistBatchRunner",
+  "sseSearchHelpers",
+  "resultNormalizer",
+  "mirrorGrouping",
+  "releaseParser",
+  "ResultsTable",
+  "virtuoso-vendor",
+  "search-vendor",
+];
+
+const SEARCH_SUGGESTIONS_FORBIDDEN_MARKERS = [
+  "runWatchlistBatch",
+  "/search/stream",
+  "summarizeIndexerStatuses",
+];
+
+const KEYBOARD_SHORTCUTS_FORBIDDEN_CHUNKS = [
+  "ResultsTable",
+  "virtuoso-vendor",
+  "search-vendor",
+];
+
+const SAVED_TORRENTS_DRAWER_FORBIDDEN_CHUNKS = [
+  "CompareTorrentsModal",
+  "TorrentDetailsDrawer",
+];
+
+const STATIC_IMPORT_RE =
+  /(?:import\s+(?:[^"'()]*?\s+from\s+)?|export\s+[^"'()]*?\s+from\s+)["'](\.[^"']+\.js)["']/g;
+
+function collectStaticImportClosure(startFile) {
+  const visited = new Set();
+  const queue = [startFile];
+  while (queue.length > 0) {
+    const file = queue.shift();
+    if (!file || visited.has(file)) continue;
+    const fullPath = path.join(ASSETS_DIR, file);
+    if (!fs.existsSync(fullPath)) continue;
+    visited.add(file);
+    const code = fs.readFileSync(fullPath, "utf8");
+    for (const match of code.matchAll(STATIC_IMPORT_RE)) {
+      const target = path.basename(match[1]);
+      if (!visited.has(target)) {
+        queue.push(target);
+      }
+    }
+  }
+  return Array.from(visited);
+}
+
+function findChunkByPrefix(prefix) {
+  if (!fs.existsSync(ASSETS_DIR)) return null;
+  const files = fs.readdirSync(ASSETS_DIR);
+  return (
+    files.find(
+      (file) => file.startsWith(`${prefix}-`) && file.endsWith(".js")
+    ) ?? null
+  );
+}
 
 const FORBIDDEN_ENTRY_MARKERS = [
   // Download client & queue subsystem
@@ -86,9 +149,14 @@ console.log(
 
 const errors = [];
 
+const headroomKiB = MAX_TOTAL_PRELOADED_GZIP_KIB - totalGzipKiB;
 if (totalGzipKiB > MAX_TOTAL_PRELOADED_GZIP_KIB) {
   errors.push(
     `Total preloaded JS (${totalGzipKiB.toFixed(2)} KiB gzip) exceeds budget of ${MAX_TOTAL_PRELOADED_GZIP_KIB} KiB.`
+  );
+} else if (headroomKiB < LOW_HEADROOM_WARN_KIB) {
+  console.warn(
+    `WARNING: Landing bundle headroom is low (${headroomKiB.toFixed(2)} KiB remaining out of ${MAX_TOTAL_PRELOADED_GZIP_KIB} KiB budget).`
   );
 }
 
@@ -108,6 +176,45 @@ if (leakedMarkers.length > 0) {
     `Secondary subsystem markers leaked into ${entryAsset}: ${leakedMarkers.join(", ")}`
   );
 }
+
+const checkLazyClosure = (
+  chunkPrefix,
+  forbiddenChunks,
+  forbiddenMarkers = []
+) => {
+  const chunkFile = findChunkByPrefix(chunkPrefix);
+  if (!chunkFile) return;
+  const closure = collectStaticImportClosure(chunkFile);
+  const badChunks = closure.filter((file) =>
+    forbiddenChunks.some((prefix) => file.startsWith(`${prefix}-`))
+  );
+  if (badChunks.length > 0) {
+    errors.push(
+      `${chunkFile} static import closure unexpectedly includes: ${badChunks.join(", ")}`
+    );
+  }
+  if (forbiddenMarkers.length > 0) {
+    const closureContents = closure
+      .map((file) => fs.readFileSync(path.join(ASSETS_DIR, file), "utf8"))
+      .join("\n");
+    const badMarkers = forbiddenMarkers.filter((marker) =>
+      closureContents.includes(marker)
+    );
+    if (badMarkers.length > 0) {
+      errors.push(
+        `${chunkFile} static import closure leaked markers: ${badMarkers.join(", ")}`
+      );
+    }
+  }
+};
+
+checkLazyClosure(
+  "SearchSuggestions",
+  SEARCH_SUGGESTIONS_FORBIDDEN_CHUNKS,
+  SEARCH_SUGGESTIONS_FORBIDDEN_MARKERS
+);
+checkLazyClosure("KeyboardShortcutsModal", KEYBOARD_SHORTCUTS_FORBIDDEN_CHUNKS);
+checkLazyClosure("SavedTorrentsDrawer", SAVED_TORRENTS_DRAWER_FORBIDDEN_CHUNKS);
 
 if (errors.length > 0) {
   console.error("\nBundle budget check FAILED:");

@@ -1,4 +1,4 @@
-import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import { getApiBaseUrl, getApiHeaders, parseApiError } from "./apiClient";
 import {
   ApiHttpError,
   FetchTimeoutError,

@@ -1,4 +1,4 @@
-import { getApiBaseUrl, getApiHeaders, parseApiError } from "./api";
+import { getApiBaseUrl, getApiHeaders, parseApiError } from "./apiClient";
 import { fetchWithTimeout } from "./fetchWithTimeout";
 import { convertSizeToGB } from "./searchUtils";
 
@@ -50,10 +50,14 @@ export interface FileTreeNode {
   fileCount: number;
   isSuspicious: boolean;
   fileIndex?: number;
+  descendantFileIndices?: readonly number[];
   children: FileTreeNode[];
 }
 
 export function collectDescendantFileIndices(node: FileTreeNode): number[] {
+  if (node.descendantFileIndices) {
+    return [...node.descendantFileIndices];
+  }
   if (!node.isFolder) {
     return typeof node.fileIndex === "number" ? [node.fileIndex] : [];
   }
@@ -69,6 +73,40 @@ export function collectDescendantFileIndices(node: FileTreeNode): number[] {
   };
   visit(node.children);
   return indices;
+}
+
+/**
+ * Single-pass bottom-up computation mapping each folder path with at least one
+ * unwanted descendant file to its unwanted descendant count.
+ */
+export function computeUnwantedCountByFolderPath(
+  nodes: readonly FileTreeNode[],
+  unwantedFileIndices: ReadonlySet<number>
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  if (unwantedFileIndices.size === 0) return counts;
+
+  const visit = (node: FileTreeNode): number => {
+    if (!node.isFolder) {
+      return typeof node.fileIndex === "number" &&
+        unwantedFileIndices.has(node.fileIndex)
+        ? 1
+        : 0;
+    }
+    let total = 0;
+    for (let i = 0; i < node.children.length; i++) {
+      total += visit(node.children[i]!);
+    }
+    if (total > 0) {
+      counts.set(node.path, total);
+    }
+    return total;
+  };
+
+  for (let i = 0; i < nodes.length; i++) {
+    visit(nodes[i]!);
+  }
+  return counts;
 }
 
 export const SUSPICIOUS_EXTENSIONS = new Set([
@@ -128,10 +166,18 @@ function finalizeFolder(folder: MutableFolder): FileTreeNode {
   let size = 0;
   let fileCount = 0;
   let isSuspicious = false;
+  const descendantFileIndices: number[] = [];
   for (const child of children) {
     size += child.size;
     fileCount += child.fileCount;
     if (child.isSuspicious) isSuspicious = true;
+    if (child.descendantFileIndices) {
+      for (let i = 0; i < child.descendantFileIndices.length; i++) {
+        descendantFileIndices.push(child.descendantFileIndices[i]!);
+      }
+    } else if (!child.isFolder && typeof child.fileIndex === "number") {
+      descendantFileIndices.push(child.fileIndex);
+    }
   }
   return {
     name: folder.name,
@@ -140,6 +186,7 @@ function finalizeFolder(folder: MutableFolder): FileTreeNode {
     size,
     fileCount,
     isSuspicious,
+    descendantFileIndices,
     children,
   };
 }
@@ -197,6 +244,7 @@ export function buildFileTree(
       fileCount: 1,
       isSuspicious: isSuspiciousFilePath(file.path, suspiciousSet),
       fileIndex,
+      descendantFileIndices: [fileIndex],
       children: [],
     });
   }

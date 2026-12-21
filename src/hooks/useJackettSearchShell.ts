@@ -28,15 +28,12 @@ import {
   sanitizeIndexerSelection,
 } from "@/lib/indexerSelectionSanitizer";
 import type { IndexerStatusSummary } from "@/lib/indexerStatusSummary";
-import { shouldFocusSearchOnKeyDown } from "@/lib/searchActionHelpers";
 import {
   type PendingSearchAction,
   buildUrlStateFromSnapshot,
-  bulkCopyMagnetsFallback,
-  copySingleFallback,
   dispatchPipelineAction,
-  exportMagnetsTxtFallback,
-} from "@/lib/shellFallbackActions";
+  shouldFocusSearchOnKeyDown,
+} from "@/lib/searchActionHelpers";
 import {
   formatRecentEntryLabel,
   recentEntryToUrlSearchState,
@@ -189,7 +186,7 @@ export function useJackettSearchShell() {
 
   useEffect(() => {
     if (!initialUrlState.q.trim() && initialUrlState.mode !== "browse") {
-      searchFormRef.current?.focus();
+      searchFormRef.current?.focus({ programmatic: true });
     }
   }, [initialUrlState.mode, initialUrlState.q]);
 
@@ -323,7 +320,10 @@ export function useJackettSearchShell() {
     (type: "magnet" | "source" | "infohash", content: string) => {
       if (pipelineActionsRef.current)
         pipelineActionsRef.current.handleCopy(type, content);
-      else copySingleFallback(type, content);
+      else
+        void import("@/lib/shellFallbackActions").then((m) =>
+          m.copySingleFallback(type, content)
+        );
     },
     []
   );
@@ -331,14 +331,20 @@ export function useJackettSearchShell() {
   const handleBulkCopyFallback = useCallback((items: JackettSearchResult[]) => {
     if (pipelineActionsRef.current)
       pipelineActionsRef.current.handleBulkCopyMagnets(items);
-    else bulkCopyMagnetsFallback(items);
+    else
+      void import("@/lib/shellFallbackActions").then((m) =>
+        m.bulkCopyMagnetsFallback(items)
+      );
   }, []);
 
   const handleExportTxtFallback = useCallback(
     (items: JackettSearchResult[], filename = "jackett-magnets.txt") => {
       if (pipelineActionsRef.current)
         pipelineActionsRef.current.handleExportMagnetsTxt(items, filename);
-      else exportMagnetsTxtFallback(items, filename);
+      else
+        void import("@/lib/shellFallbackActions").then((m) =>
+          m.exportMagnetsTxtFallback(items, filename)
+        );
     },
     []
   );

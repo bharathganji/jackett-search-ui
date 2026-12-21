@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type HTMLAttributes,
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { AlertTriangle, FileText, Loader2, RefreshCw } from "lucide-react";
+import { Virtuoso } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +33,77 @@ const PRIORITY_OPTIONS: Array<{
   { value: 7, label: "Max" },
 ];
 
+const VIRTUALIZATION_THRESHOLD = 30;
+const VIRTUALIZED_LIST_HEIGHT_PX = 224;
+
+interface QueueTorrentFileRowProps {
+  file: DownloadTorrentFileItem;
+  isBusy: boolean;
+  onPriorityChange: (
+    fileIndex: number,
+    priority: DownloadTorrentFilePriority
+  ) => void;
+}
+
+const QueueTorrentFileRow = memo(function QueueTorrentFileRow({
+  file,
+  isBusy,
+  onPriorityChange,
+}: QueueTorrentFileRowProps) {
+  const pct = Math.round(file.progress * 100);
+  const fileName = file.path.split("/").pop() ?? file.path;
+
+  return (
+    <li className="py-1.5 flex items-center justify-between gap-2 text-[11px]">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p
+          className={`truncate font-mono text-[11px] ${
+            file.priority === 0
+              ? "line-through text-muted-foreground"
+              : "text-foreground"
+          }`}
+          title={file.path}
+        >
+          {fileName}
+        </p>
+        <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono tabular-nums">
+          <span>{formatBytesCompact(file.size)}</span>
+          <span>{pct}%</span>
+        </div>
+      </div>
+      <select
+        aria-label={`Priority for ${fileName}`}
+        disabled={isBusy}
+        value={file.priority}
+        onChange={(e) => {
+          const nextVal = Number(e.target.value) as DownloadTorrentFilePriority;
+          onPriorityChange(file.index, nextVal);
+        }}
+        className="h-7 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring shrink-0"
+      >
+        {PRIORITY_OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    </li>
+  );
+});
+
+const VirtualizedFileList = forwardRef<
+  HTMLUListElement,
+  HTMLAttributes<HTMLUListElement>
+>(function VirtualizedFileList({ className = "", ...props }, ref) {
+  return (
+    <ul
+      ref={ref}
+      {...props}
+      className={`divide-y divide-border/40 pr-0.5 ${className}`.trim()}
+    />
+  );
+});
+
 export interface QueueTorrentFilesPanelProps {
   id: string;
   infoHash: string;
@@ -31,7 +111,7 @@ export interface QueueTorrentFilesPanelProps {
   onAfterUpdate?: (() => void) | undefined;
 }
 
-export function QueueTorrentFilesPanel({
+export const QueueTorrentFilesPanel = memo(function QueueTorrentFilesPanel({
   id,
   infoHash,
   clientId,
@@ -129,6 +209,24 @@ export function QueueTorrentFilesPanel({
       }
     },
     [clientId, infoHash, onAfterUpdate]
+  );
+
+  const handleSinglePriorityChange = useCallback(
+    (fileIndex: number, priority: DownloadTorrentFilePriority) => {
+      void applyPriority([fileIndex], priority);
+    },
+    [applyPriority]
+  );
+
+  const renderVirtualizedRow = useCallback(
+    (_index: number, file: DownloadTorrentFileItem) => (
+      <QueueTorrentFileRow
+        file={file}
+        isBusy={updatingIndices.has(file.index)}
+        onPriorityChange={handleSinglePriorityChange}
+      />
+    ),
+    [handleSinglePriorityChange, updatingIndices]
   );
 
   const isBusy = updatingIndices.size > 0;
@@ -231,56 +329,28 @@ export function QueueTorrentFilesPanel({
         <p className="text-[11px] text-muted-foreground text-center py-3">
           No files reported yet (magnet metadata may still be fetching).
         </p>
+      ) : files.length > VIRTUALIZATION_THRESHOLD ? (
+        <Virtuoso
+          data={files}
+          computeItemKey={(_index, file) => file.index}
+          initialItemCount={Math.min(files.length, 10)}
+          overscan={200}
+          components={{ List: VirtualizedFileList }}
+          itemContent={renderVirtualizedRow}
+          style={{ height: `${VIRTUALIZED_LIST_HEIGHT_PX}px` }}
+        />
       ) : (
         <ul className="max-h-56 overflow-y-auto divide-y divide-border/40 pr-0.5">
-          {files.map((file) => {
-            const pct = Math.round(file.progress * 100);
-            const fileName = file.path.split("/").pop() ?? file.path;
-            const rowBusy = updatingIndices.has(file.index);
-            return (
-              <li
-                key={file.index}
-                className="py-1.5 flex items-center justify-between gap-2 text-[11px]"
-              >
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <p
-                    className={`truncate font-mono text-[11px] ${
-                      file.priority === 0
-                        ? "line-through text-muted-foreground"
-                        : "text-foreground"
-                    }`}
-                    title={file.path}
-                  >
-                    {fileName}
-                  </p>
-                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono tabular-nums">
-                    <span>{formatBytesCompact(file.size)}</span>
-                    <span>{pct}%</span>
-                  </div>
-                </div>
-                <select
-                  aria-label={`Priority for ${fileName}`}
-                  disabled={rowBusy}
-                  value={file.priority}
-                  onChange={(e) => {
-                    const nextVal = Number(
-                      e.target.value
-                    ) as DownloadTorrentFilePriority;
-                    void applyPriority([file.index], nextVal);
-                  }}
-                  className="h-7 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring shrink-0"
-                >
-                  {PRIORITY_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </li>
-            );
-          })}
+          {files.map((file) => (
+            <QueueTorrentFileRow
+              key={file.index}
+              file={file}
+              isBusy={updatingIndices.has(file.index)}
+              onPriorityChange={handleSinglePriorityChange}
+            />
+          ))}
         </ul>
       )}
     </div>
   );
-}
+});

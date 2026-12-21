@@ -1,5 +1,9 @@
 import { lazy } from "react";
 
+export const ErrorDisplay = lazy(() =>
+  import("./ErrorDisplay").then((m) => ({ default: m.ErrorDisplay }))
+);
+
 export const InfoDisplay = lazy(() =>
   import("./InfoDisplay").then((m) => ({ default: m.InfoDisplay }))
 );

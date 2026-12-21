@@ -32,8 +32,13 @@ import type {
   IndexerSelectionState,
   IndexerTestResponse,
 } from "../types/indexer";
-import { ErrorDisplay } from "./ErrorDisplay";
 import { LoadingState } from "./LoadingState";
+
+const ErrorDisplay = lazy(() =>
+  import("./ErrorDisplay").then((m) => ({
+    default: m.ErrorDisplay,
+  }))
+);
 
 const SavedProfilesBar = lazy(() =>
   import("./indexers/SavedProfilesBar").then((m) => ({
@@ -218,7 +223,11 @@ export const IndexerSelector = memo(function IndexerSelector({
   }
 
   if (error && indexers.length === 0) {
-    return <ErrorDisplay error={error} onRetry={() => onRefetch(true)} />;
+    return (
+      <Suspense fallback={null}>
+        <ErrorDisplay error={error} onRetry={() => onRefetch(true)} />
+      </Suspense>
+    );
   }
 
   return (

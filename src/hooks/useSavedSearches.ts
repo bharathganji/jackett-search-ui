@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
 import {
   MAX_LAST_SEEN_KEYS,
@@ -62,16 +62,51 @@ function generateId(): string {
   return `search-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+export type SavedSearchCheckOutcome =
+  | { status: "ok"; unseenCount: number; checkedAt?: number | undefined }
+  | { status: "error"; checkedAt?: number | undefined };
+
+export interface SavedSearchCheckBatchEntry {
+  id: string;
+  outcome: SavedSearchCheckOutcome;
+}
+
+function resolveCheckTimestamp(checkedAt?: number): number {
+  return typeof checkedAt === "number" &&
+    Number.isFinite(checkedAt) &&
+    checkedAt > 0
+    ? Math.floor(checkedAt)
+    : Date.now();
+}
+
+function applyCheckOutcomeToRecipe(
+  recipe: SavedSearchRecipe,
+  outcome: SavedSearchCheckOutcome,
+  fallbackNow: number
+): SavedSearchRecipe {
+  if (outcome.status === "error") {
+    return {
+      ...recipe,
+      lastCheckStatus: "error",
+    };
+  }
+  const timestamp =
+    outcome.checkedAt !== undefined
+      ? resolveCheckTimestamp(outcome.checkedAt)
+      : fallbackNow;
+  return {
+    ...recipe,
+    lastRunAt: timestamp,
+    lastUnseenCount: Math.max(0, Math.floor(outcome.unseenCount)),
+    lastCheckStatus: "ok",
+  };
+}
+
 export function useSavedSearches() {
-  const [rawSaved, setRawSaved] = useLocalStorage<SavedSearchRecipe[]>(
+  const [savedSearches, setRawSaved] = useLocalStorage<SavedSearchRecipe[]>(
     SAVED_SEARCHES_STORAGE_KEY,
     [],
     { sanitize: sanitizeSavedSearchesList }
-  );
-
-  const savedSearches = useMemo<SavedSearchRecipe[]>(
-    () => sanitizeSavedSearchesList(rawSaved),
-    [rawSaved]
   );
 
   const saveSearch = useCallback(
@@ -191,35 +226,40 @@ export function useSavedSearches() {
   );
 
   const recordSavedSearchCheck = useCallback(
-    (
-      id: string,
-      outcome:
-        | { status: "ok"; unseenCount: number; checkedAt?: number }
-        | { status: "error"; checkedAt?: number }
-    ) => {
-      const timestamp =
-        typeof outcome.checkedAt === "number" &&
-        Number.isFinite(outcome.checkedAt) &&
-        outcome.checkedAt > 0
-          ? Math.floor(outcome.checkedAt)
-          : Date.now();
+    (id: string, outcome: SavedSearchCheckOutcome) => {
+      const fallbackNow = resolveCheckTimestamp(outcome.checkedAt);
       setRawSaved((prev) => {
-        const current = sanitizeSavedSearchesList(prev);
-        return current.map((recipe) => {
+        if (!Array.isArray(prev) || prev.length === 0) return prev;
+        let changed = false;
+        const next = prev.map((recipe) => {
           if (recipe.id !== id) return recipe;
-          if (outcome.status === "error") {
-            return {
-              ...recipe,
-              lastCheckStatus: "error",
-            };
-          }
-          return {
-            ...recipe,
-            lastRunAt: timestamp,
-            lastUnseenCount: Math.max(0, Math.floor(outcome.unseenCount)),
-            lastCheckStatus: "ok",
-          };
+          changed = true;
+          return applyCheckOutcomeToRecipe(recipe, outcome, fallbackNow);
         });
+        return changed ? next : prev;
+      });
+    },
+    [setRawSaved]
+  );
+
+  const recordSavedSearchChecksBatch = useCallback(
+    (entries: readonly SavedSearchCheckBatchEntry[]) => {
+      if (entries.length === 0) return;
+      const outcomesById = new Map<string, SavedSearchCheckOutcome>();
+      for (const entry of entries) {
+        outcomesById.set(entry.id, entry.outcome);
+      }
+      const fallbackNow = Date.now();
+      setRawSaved((prev) => {
+        if (!Array.isArray(prev) || prev.length === 0) return prev;
+        let changed = false;
+        const next = prev.map((recipe) => {
+          const outcome = outcomesById.get(recipe.id);
+          if (!outcome) return recipe;
+          changed = true;
+          return applyCheckOutcomeToRecipe(recipe, outcome, fallbackNow);
+        });
+        return changed ? next : prev;
       });
     },
     [setRawSaved]
@@ -268,6 +308,7 @@ export function useSavedSearches() {
     updateSavedSearch,
     recordSavedSearchRun,
     recordSavedSearchCheck,
+    recordSavedSearchChecksBatch,
     deleteSavedSearch,
     importSavedSearches,
   };

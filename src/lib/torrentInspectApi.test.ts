@@ -5,6 +5,8 @@ import {
   EXTENSIONLESS_SENTINEL,
   TORRENT_INSPECT_TIMEOUT_MS,
   buildFileTree,
+  collectDescendantFileIndices,
+  computeUnwantedCountByFolderPath,
   flattenVisibleFileTree,
   getFileExtension,
   inspectTorrent,
@@ -179,5 +181,26 @@ describe("torrentInspectApi", () => {
       "1:Subs",
       "1:movie.mkv",
     ]);
+  });
+
+  it("precomputes descendantFileIndices and computes unwanted counts per folder in a single pass", () => {
+    const tree = buildFileTree([
+      { path: "Root/Subs/en.srt", size: 500 },
+      { path: "Root/Subs/fr.srt", size: 700 },
+      { path: "Root/movie.mkv", size: 5000 },
+    ]);
+
+    const root = tree[0]!;
+    const subs = root.children[0]!;
+    expect(root.descendantFileIndices).toEqual([0, 1, 2]);
+    expect(subs.descendantFileIndices).toEqual([0, 1]);
+    expect(collectDescendantFileIndices(root)).toEqual([0, 1, 2]);
+
+    const counts = computeUnwantedCountByFolderPath(tree, new Set([0, 2]));
+    expect(counts.get("Root/Subs")).toBe(1);
+    expect(counts.get("Root")).toBe(2);
+
+    const emptyCounts = computeUnwantedCountByFolderPath(tree, new Set());
+    expect(emptyCounts.size).toBe(0);
   });
 });

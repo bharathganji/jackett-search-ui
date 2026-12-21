@@ -310,7 +310,7 @@ describe("TorrentDetailsDrawer", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("shows magnet-only explanatory state when no .torrent Link exists", () => {
+  it("shows magnet-only explanatory state when no .torrent Link exists", async () => {
     const { mirrors: _mirrors, ...magnetOnlyBase } = sampleResult;
     render(
       <TorrentDetailsDrawer
@@ -326,6 +326,6 @@ describe("TorrentDetailsDrawer", () => {
     );
 
     fireEvent.click(screen.getByRole("tab", { name: /Files/i }));
-    expect(screen.getByText(/Magnet-only release/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Magnet-only release/i)).toBeInTheDocument();
   });
 });

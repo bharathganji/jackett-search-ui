@@ -14,14 +14,13 @@ import {
 } from "@/contexts/StudioContext";
 import { useJackettSearchShell } from "@/hooks/useJackettSearchShell";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
-import { applyShellBackupImport } from "@/lib/shellFallbackActions";
 
-import { ErrorDisplay } from "./ErrorDisplay";
 import { Header } from "./Header";
 import { IndexerSelector } from "./IndexerSelector";
 import { SearchForm } from "./SearchForm";
 import {
   DownloadsSubsystemController,
+  ErrorDisplay,
   InfoDisplay,
   JackettDrawers,
   SearchPipelineController,
@@ -65,22 +64,24 @@ const JackettSubsystemsAndDrawers = memo(function JackettSubsystemsAndDrawers({
 
   const handleImportBackup = useCallback(
     (payload: JackettBackupPayload, mode: "merge" | "replace") => {
-      applyShellBackupImport(payload, mode, {
-        importProfiles: s.indexerProfilesState.importProfiles,
-        importSavedSearches: s.savedSearchesState.importSavedSearches,
-        importSavedTorrents:
-          studioSnapshot?.savedTorrentsState.importSavedTorrents,
-        importHiddenReleases:
-          studioSnapshot?.hiddenReleasesState.importHiddenReleases,
-        importCustomProfiles:
-          studioSnapshot?.studio.qualityProfilesState.importCustomProfiles,
-        importReleaseRules:
-          studioSnapshot?.studio.releaseRulesState.importReleaseRules,
-        importDownloadClientPrefs:
-          clientsSlice?.downloadClientsState.importDownloadClientPrefs,
-        setQualityPreset: s.handleSelectQualityPreset,
-        notifyInfo: s.notifyInfo,
-      });
+      void import("@/lib/shellFallbackActions").then((m) =>
+        m.applyShellBackupImport(payload, mode, {
+          importProfiles: s.indexerProfilesState.importProfiles,
+          importSavedSearches: s.savedSearchesState.importSavedSearches,
+          importSavedTorrents:
+            studioSnapshot?.savedTorrentsState.importSavedTorrents,
+          importHiddenReleases:
+            studioSnapshot?.hiddenReleasesState.importHiddenReleases,
+          importCustomProfiles:
+            studioSnapshot?.studio.qualityProfilesState.importCustomProfiles,
+          importReleaseRules:
+            studioSnapshot?.studio.releaseRulesState.importReleaseRules,
+          importDownloadClientPrefs:
+            clientsSlice?.downloadClientsState.importDownloadClientPrefs,
+          setQualityPreset: s.handleSelectQualityPreset,
+          notifyInfo: s.notifyInfo,
+        })
+      );
     },
     [
       clientsSlice?.downloadClientsState.importDownloadClientPrefs,
@@ -167,6 +168,9 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
             onRecordSavedSearchCheck={
               s.savedSearchesState.recordSavedSearchCheck
             }
+            onRecordSavedSearchChecksBatch={
+              s.savedSearchesState.recordSavedSearchChecksBatch
+            }
             canUpdateCurrentFilters={isSearchActive}
             onGetCurrentSearchState={s.buildCurrentUrlState}
             onOpenBackup={handleOpenBackup}
@@ -200,9 +204,11 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
             />
 
             {s.error && (
-              <div className="w-full">
-                <ErrorDisplay error={s.error} onRetry={s.handleSubmitQuery} />
-              </div>
+              <Suspense fallback={null}>
+                <div className="w-full">
+                  <ErrorDisplay error={s.error} onRetry={s.handleSubmitQuery} />
+                </div>
+              </Suspense>
             )}
             {s.info && (
               <Suspense fallback={null}>
