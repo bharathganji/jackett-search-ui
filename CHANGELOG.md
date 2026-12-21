@@ -1,3 +1,9 @@
+## [1.24.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.23.0...v1.24.0) (2026-12-21)
+
+### Features
+
+* **a11y:** complete wave 20 accessibility and reliability fixes ([#73](https://github.com/bharathganji/jackett-search-ui/issues/73)) ([2940fa4](https://github.com/bharathganji/jackett-search-ui/commit/2940fa468fcdec6b1fa0680db269606d4d574396))
+
 ## [1.23.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.22.0...v1.23.0) (2026-12-19)
 
 ### Features
