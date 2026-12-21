@@ -143,6 +143,20 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
   const isSearchActive =
     s.hasSearched || s.loading || s.results.length > 0 || Boolean(s.error);
 
+  const showStatusBar = Boolean(
+    s.statusBarState.summary && (s.loading || s.hasSearched)
+  );
+  const isStatusBarShowingCancelled = Boolean(
+    showStatusBar &&
+    !s.loading &&
+    s.statusBarState.summary &&
+    s.statusBarState.summary.cancelled > 0
+  );
+  const showInfoBanner = Boolean(
+    s.info &&
+    !(isStatusBarShowingCancelled && s.info === "Search cancelled by user")
+  );
+
   const handleOpenBackup = useCallback(() => {
     downloadsActions?.mountDownloads();
     studioActions?.openBackupModal();
@@ -210,7 +224,7 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
                 </div>
               </Suspense>
             )}
-            {s.info && (
+            {showInfoBanner && s.info && (
               <Suspense fallback={null}>
                 <div className="w-full">
                   <InfoDisplay message={s.info} variant="info" />
@@ -218,7 +232,7 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
               </Suspense>
             )}
 
-            {s.statusBarState.summary && (s.loading || s.hasSearched) && (
+            {showStatusBar && s.statusBarState.summary && (
               <Suspense fallback={null}>
                 <SearchStatusBar
                   statusSummary={s.statusBarState.summary}

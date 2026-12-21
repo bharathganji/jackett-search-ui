@@ -123,7 +123,17 @@ describe("IndexerChips", () => {
       screen.queryByRole("button", { name: /retry failed/i })
     ).not.toBeInTheDocument();
 
-    // Cancelled chip has no ERR badge and neutral tooltip
+    // Cancelled chip with 0 results is hidden by default behind the 0-results toggle
+    expect(screen.queryByTitle("nyaa: cancelled")).not.toBeInTheDocument();
+    const toggleZeroBtn = screen.getByRole("button", {
+      name: /show 1 with 0 results/i,
+    });
+    expect(toggleZeroBtn).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggleZeroBtn);
+    expect(toggleZeroBtn).toHaveAttribute("aria-expanded", "true");
+    expect(toggleZeroBtn).toHaveTextContent(/hide 0 results/i);
+
+    // Cancelled chip has no ERR badge and neutral tooltip when expanded
     expect(screen.getByTitle("nyaa: cancelled")).toBeInTheDocument();
 
     // Visible once stream stops
@@ -147,5 +157,124 @@ describe("IndexerChips", () => {
     await user.click(retryBtn);
     // Cancelled indexer must NOT be included in Retry failed
     expect(onRetryFailed).toHaveBeenCalledWith(["yts"]);
+  });
+
+  it("sorts matching indexers by result count descending with alphabetical tie-breaker and deduplicates same-indexer mirrors", () => {
+    const multiResults: JackettSearchResult[] = [
+      {
+        ...sampleResults[0]!,
+        InfoHash: "a",
+        IndexerId: "yts",
+        mirrors: [
+          { ...sampleResults[0]!, InfoHash: "a", IndexerId: "yts" },
+          { ...sampleResults[0]!, InfoHash: "a", IndexerId: "yts" },
+          { ...sampleResults[0]!, InfoHash: "a", IndexerId: "torrentgalaxy" },
+        ],
+      },
+      { ...sampleResults[0]!, InfoHash: "b", IndexerId: "1337x" },
+      { ...sampleResults[0]!, InfoHash: "c", IndexerId: "1337x" },
+      { ...sampleResults[0]!, InfoHash: "d", IndexerId: "1337x" },
+      { ...sampleResults[0]!, InfoHash: "e", IndexerId: "nyaa" },
+      { ...sampleResults[0]!, InfoHash: "f", IndexerId: "nyaa" },
+      { ...sampleResults[0]!, InfoHash: "g", IndexerId: "alpha" },
+      { ...sampleResults[0]!, InfoHash: "h", IndexerId: "alpha" },
+    ];
+
+    render(
+      <IndexerChips
+        results={multiResults}
+        indexers={sampleIndexers}
+        selectedIndexerFilters={[]}
+        onToggleFilter={vi.fn()}
+        onClearFilters={vi.fn()}
+      />
+    );
+
+    const group = screen.getByRole("group", { name: /filter by:/i });
+    const chipLabels = Array.from(group.querySelectorAll("button")).map((btn) =>
+      btn.textContent?.trim()
+    );
+
+    // 1337x (3), alpha (2), nyaa (2), torrentgalaxy (1), yts (1 - deduplicated)
+    expect(chipLabels).toEqual([
+      "1337x3",
+      "alpha2",
+      "nyaa2",
+      "torrentgalaxy1",
+      "yts1",
+    ]);
+  });
+
+  it("hides 0-match indexers by default, keeps selected 0-match indexer visible, toggles cleanly, and uses mobile horizontal scroll with desktop wrap", async () => {
+    const user = userEvent.setup();
+    const onToggleFilter = vi.fn();
+    const statuses: Record<string, IndexerSearchStatus> = {
+      "1337x": { indexerId: "1337x", status: "complete", resultCount: 1 },
+      emptyA: { indexerId: "emptyA", status: "empty", resultCount: 0 },
+      emptyB: { indexerId: "emptyB", status: "empty", resultCount: 0 },
+      selectedZero: {
+        indexerId: "selectedZero",
+        status: "empty",
+        resultCount: 0,
+      },
+    };
+
+    render(
+      <IndexerChips
+        results={sampleResults}
+        indexers={sampleIndexers}
+        selectedIndexerFilters={["selectedZero"]}
+        onToggleFilter={onToggleFilter}
+        onClearFilters={vi.fn()}
+        indexerStatuses={statuses}
+      />
+    );
+
+    const group = screen.getByRole("group", { name: /filter by:/i });
+    // Mobile horizontal scroll + fade mask, desktop wrap
+    expect(group).toHaveClass(
+      "flex-nowrap",
+      "overflow-x-auto",
+      "scroll-fade-r-mobile",
+      "sm:flex-wrap"
+    );
+
+    const activeChipBtn = screen.getByRole("button", { name: /^1337x/i });
+    expect(activeChipBtn.parentElement).toHaveClass("shrink-0");
+
+    // Selected 0-match indexer stays visible and can be toggled off
+    const selectedZeroBtn = screen.getByRole("button", {
+      name: /^selectedZero/i,
+    });
+    expect(selectedZeroBtn).toHaveAttribute("aria-pressed", "true");
+    await user.click(selectedZeroBtn);
+    expect(onToggleFilter).toHaveBeenCalledWith("selectedZero");
+
+    // Unselected 0-match indexers are hidden by default
+    expect(
+      screen.queryByRole("button", { name: /^emptyA/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^emptyB/i })
+    ).not.toBeInTheDocument();
+
+    // Expand 0-match indexers via toggle while preserving existing chip DOM node identity (stable key={indexerId})
+    const toggleBtn = screen.getByRole("button", {
+      name: /show 2 with 0 results/i,
+    });
+    await user.click(toggleBtn);
+    expect(
+      screen.getByRole("button", { name: /^emptyA/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^emptyB/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^1337x/i })).toBe(activeChipBtn);
+
+    // Collapse back
+    await user.click(screen.getByRole("button", { name: /hide 0 results/i }));
+    expect(
+      screen.queryByRole("button", { name: /^emptyA/i })
+    ).not.toBeInTheDocument();
   });
 });
