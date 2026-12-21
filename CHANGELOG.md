@@ -1,3 +1,9 @@
+## [1.25.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.24.1...v1.25.0) (2026-12-21)
+
+### Features
+
+* implement Frontend Wave 22 UX solutions ([#75](https://github.com/bharathganji/jackett-search-ui/issues/75)) ([9a11016](https://github.com/bharathganji/jackett-search-ui/commit/9a110166e87c121b80c16b3a3ca6845203fcb6ce))
+
 ## [1.24.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.24.0...v1.24.1) (2026-12-21)
 
 ### Performance Improvements
