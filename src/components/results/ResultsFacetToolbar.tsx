@@ -261,7 +261,7 @@ export function ResultsFacetToolbar({
         <div
           role="group"
           aria-label="Structured torrent filters"
-          className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 sm:flex-wrap sm:overflow-visible flex-1 min-w-0"
+          className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide scroll-fade-r-mobile pb-0.5 pr-6 sm:flex-wrap sm:overflow-visible sm:pr-0 flex-1 min-w-0"
         >
           {/* Health / Seeders */}
           <button

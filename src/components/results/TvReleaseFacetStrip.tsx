@@ -159,7 +159,7 @@ export function TvReleaseFacetStrip({
         <div
           role="group"
           aria-label="TV and release metadata filters"
-          className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 sm:flex-wrap sm:overflow-visible"
+          className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide scroll-fade-r-mobile pb-0.5 pr-6 sm:flex-wrap sm:overflow-visible sm:pr-0"
         >
           {showTvFacets && (
             <>

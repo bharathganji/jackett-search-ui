@@ -427,4 +427,70 @@ describe("JackettSearch integration", () => {
     expect(input).toHaveValue("");
     expect(document.activeElement).toBe(input);
   });
+
+  it("shows only SearchStatusBar cancellation state without duplicate Information banner when user cancels an active search", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    window.history.replaceState({}, "", "/");
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/downloads/clients")) {
+        return new Response(JSON.stringify({ clients: [] }), { status: 200 });
+      }
+      if (url.includes("/downloads/torrents")) {
+        return new Response(JSON.stringify({ items: [] }), { status: 503 });
+      }
+      if (url.includes("/indexers")) {
+        return new Response(
+          JSON.stringify({
+            indexers: [
+              { id: "1337x", site_link: "https://1337x.to" },
+              { id: "yts", site_link: "https://yts.mx" },
+            ],
+            total: 2,
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'data: {"Title":"Ubuntu 24.04 LTS","Link":"magnet:?xt=urn:btih:abc","InfoHash":"abc","Seeders":42,"Leechers":3,"Size":2147483648,"IndexerId":"1337x","Year":2024,"Details":"https://1337x.to/torrent/1"}\n\n'
+              )
+            );
+            // Keep stream open until user cancels
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } }
+      );
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    render(<JackettSearch />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Indexers \(2\)/i)).toBeInTheDocument()
+    );
+
+    const input = screen.getByPlaceholderText(/search for movies/i);
+    await user.type(input, "ubuntu{Enter}");
+
+    const cancelBtn = await screen.findByRole("button", { name: /cancel/i });
+    await user.click(cancelBtn);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Search cancelled/i)).toBeInTheDocument()
+    );
+    expect(
+      screen.getByRole("button", { name: /new search/i })
+    ).toBeInTheDocument();
+    // Duplicate InfoDisplay banner must be suppressed when SearchStatusBar displays cancellation
+    expect(
+      screen.queryByText("Search cancelled by user")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Information")).not.toBeInTheDocument();
+  });
 });
