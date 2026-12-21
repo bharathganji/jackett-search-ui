@@ -1,3 +1,9 @@
+## [1.24.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.24.0...v1.24.1) (2026-12-21)
+
+### Performance Improvements
+
+* implement wave 21 frontend performance and code health improvements ([#74](https://github.com/bharathganji/jackett-search-ui/issues/74)) ([3ed996d](https://github.com/bharathganji/jackett-search-ui/commit/3ed996dc90a6b70781f971da18165e4b8fc31b51))
+
 ## [1.24.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.23.0...v1.24.0) (2026-12-21)
 
 ### Features
