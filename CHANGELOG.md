@@ -1,3 +1,9 @@
+## [1.25.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.25.0...v1.25.1) (2026-12-21)
+
+### Bug Fixes
+
+* **ui:** compact mobile indexer chips and deduplicate cancel banner ([#76](https://github.com/bharathganji/jackett-search-ui/issues/76)) ([b472876](https://github.com/bharathganji/jackett-search-ui/commit/b47287627f0de3987ad6721c6489a075156718fa))
+
 ## [1.25.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.24.1...v1.25.0) (2026-12-21)
 
 ### Features
