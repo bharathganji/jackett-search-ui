@@ -1,3 +1,9 @@
+## [1.26.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.26.1...v1.26.2) (2026-12-22)
+
+### Performance Improvements
+
+* optimize search dispatch, results rendering, and lazy chunks (wave 3a) ([#80](https://github.com/bharathganji/jackett-search-ui/issues/80)) ([d7a3277](https://github.com/bharathganji/jackett-search-ui/commit/d7a3277ca0d21e6d60e6041ab5e9bc23fd908c45))
+
 ## [1.26.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.26.0...v1.26.1) (2026-12-22)
 
 ### Bug Fixes
