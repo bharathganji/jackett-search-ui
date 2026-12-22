@@ -72,7 +72,7 @@ export function CategoryFilterPopoverBody({
       placement="auto"
       align="right"
       ariaLabel="Select Torznab categories"
-      className="w-80 rounded-2xl border border-border bg-background shadow-2xl z-40 p-3 space-y-2.5 animate-in fade-in zoom-in-95 duration-150"
+      className="flex flex-col overflow-hidden w-80 rounded-2xl border border-border bg-background shadow-2xl z-40 p-3 space-y-2.5 animate-in fade-in zoom-in-95 duration-150"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -100,7 +100,7 @@ export function CategoryFilterPopoverBody({
         className="h-8 text-xs rounded-lg"
       />
 
-      <div className="max-h-64 overflow-y-auto pr-1 space-y-2.5">
+      <div className="flex-1 min-h-0 max-h-64 overflow-y-auto overscroll-contain pr-1 space-y-2.5">
         {filteredCategoryGroups.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-4">
             No matching categories
