@@ -224,11 +224,14 @@ export interface TabsPanelProps {
    * Required when using per-tab panels. Omit when <Tabs sharedPanel> is true.
    */
   value?: string | undefined;
+  tabIndex?: number | undefined;
   className?: string | undefined;
   children: ReactNode;
 }
 
-export function TabsPanel({ value, className, children }: TabsPanelProps) {
+export function TabsPanel(props: TabsPanelProps) {
+  const { value, className, children } = props;
+  const resolvedTabIndex = "tabIndex" in props ? props.tabIndex : 0;
   const ctx = useTabsContext("TabsPanel");
   const isShared = Boolean(ctx.sharedPanelId);
 
@@ -244,8 +247,12 @@ export function TabsPanel({ value, className, children }: TabsPanelProps) {
     <div
       id={panelId}
       role="tabpanel"
+      tabIndex={resolvedTabIndex}
       aria-labelledby={labelledBy}
-      className={className}
+      className={cn(
+        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring",
+        className
+      )}
     >
       {children}
     </div>

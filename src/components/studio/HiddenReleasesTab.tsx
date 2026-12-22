@@ -199,7 +199,7 @@ export function HiddenReleasesTab({
             className={`h-8 rounded-full px-3 text-xs font-semibold border transition-colors ${
               thisSearchOnly
                 ? "bg-primary text-primary-foreground border-primary"
-                : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
+                : "bg-background text-muted-foreground border-control-border hover:text-foreground"
             }`}
           >
             This search only ({currentSearchHiddenKeys.length})

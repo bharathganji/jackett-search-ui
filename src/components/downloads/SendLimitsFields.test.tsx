@@ -42,9 +42,10 @@ describe("SendLimitsFields", () => {
     expect(ratioInput).not.toHaveAttribute("aria-invalid");
     const seedErrId = seedInput.getAttribute("aria-describedby");
     expect(seedErrId).toBeTruthy();
-    const seedAlert = document.getElementById(seedErrId!);
-    expect(seedAlert).toHaveAttribute("role", "alert");
-    expect(seedAlert).toHaveTextContent("Must be a whole number >= 0");
+    const seedStatus = document.getElementById(seedErrId!);
+    expect(seedStatus).toHaveAttribute("role", "status");
+    expect(seedStatus).toHaveAttribute("aria-live", "polite");
+    expect(seedStatus).toHaveTextContent("Must be a whole number >= 0");
 
     fireEvent.change(ratioInput, {
       target: { value: "-1" },

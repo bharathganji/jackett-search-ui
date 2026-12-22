@@ -1,4 +1,11 @@
-import { type RefObject, memo } from "react";
+import {
+  type RefObject,
+  memo,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import {
   AlignJustify,
@@ -19,6 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Select } from "@/components/ui/select";
+import { StatusDisclosurePopover } from "@/components/ui/status-disclosure-popover";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import { QUALITY_PRESETS, type QualityProfile } from "@/lib/qualityProfiles";
 import type { QualityPresetId } from "@/types/search";
@@ -61,6 +69,9 @@ interface ResultsToolbarHeaderProps {
   onSort: (field: SortField) => void;
 }
 
+const MARK_SEEN_BLOCKED_REASON =
+  "All indexers must finish cleanly before updating the baseline";
+
 export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
   headingId,
   isAnyFilterActive,
@@ -98,6 +109,16 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
   onOpenShortcuts,
   onSort,
 }: ResultsToolbarHeaderProps) {
+  const [markSeenStatusOpen, setMarkSeenStatusOpen] = useState(false);
+  const markSeenBtnRef = useRef<HTMLButtonElement>(null);
+  const markSeenPopoverId = useId();
+
+  useEffect(() => {
+    if (canMarkSavedSearchSeen) {
+      setMarkSeenStatusOpen(false);
+    }
+  }, [canMarkSavedSearchSeen]);
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2.5 flex-wrap">
@@ -132,7 +153,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                 sortField === "BestMatch"
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-border/70 hover:text-foreground hover:border-primary/40"
+                  : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-primary/40"
               }`}
             >
               <Trophy className="h-3 w-3" aria-hidden="true" />
@@ -165,7 +186,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
                     type="button"
                     onClick={() => onOpenStudio("profiles")}
                     title="Customize quality profiles and release rules"
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold border border-border/70 bg-background text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold border border-control-border bg-background text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
                   >
                     <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
                     <span>Customize</span>
@@ -180,7 +201,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                 sortField === "Relevance"
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-border/70 hover:text-foreground hover:border-primary/40"
+                  : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-primary/40"
               }`}
             >
               <Sparkles className="h-3 w-3" aria-hidden="true" />
@@ -199,7 +220,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                   sortField === "PublishDate"
                     ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background text-muted-foreground border-border/70 hover:text-foreground hover:border-primary/40"
+                    : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-primary/40"
                 }`}
               >
                 Age
@@ -228,7 +249,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
             className={`relative hidden sm:inline-flex h-7 px-2 text-[11px] font-semibold rounded-full border gap-1 ${
               rowDensity === "compact"
                 ? "border-primary/50 bg-primary/10 text-primary"
-                : "border-border/60 text-muted-foreground hover:text-foreground"
+                : "border-control-border text-muted-foreground hover:text-foreground"
             }`}
           >
             {rowDensity === "compact" ? (
@@ -257,27 +278,52 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
               <span className="font-mono tabular-nums">({unseenCount})</span>
             </button>
             {unseenCount > 0 && onMarkSavedSearchSeen && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!canMarkSavedSearchSeen}
-                title={
-                  canMarkSavedSearchSeen
-                    ? "Mark current results as seen"
-                    : "All indexers must finish cleanly before updating the baseline"
-                }
-                aria-label={
-                  canMarkSavedSearchSeen
-                    ? "Mark seen"
-                    : "Mark seen — all indexers must finish cleanly before updating the baseline"
-                }
-                onClick={onMarkSavedSearchSeen}
-                className="h-7 px-2 text-[11px] font-semibold rounded-full gap-1 border-border/70"
-              >
-                <CheckCheck className="h-3 w-3" aria-hidden="true" />
-                <span>Mark seen</span>
-              </Button>
+              <>
+                <Button
+                  ref={markSeenBtnRef}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  ariaDisabled={!canMarkSavedSearchSeen}
+                  description={
+                    canMarkSavedSearchSeen
+                      ? undefined
+                      : MARK_SEEN_BLOCKED_REASON
+                  }
+                  aria-expanded={
+                    canMarkSavedSearchSeen ? undefined : markSeenStatusOpen
+                  }
+                  aria-controls={
+                    !canMarkSavedSearchSeen && markSeenStatusOpen
+                      ? markSeenPopoverId
+                      : undefined
+                  }
+                  title={
+                    canMarkSavedSearchSeen
+                      ? "Mark current results as seen"
+                      : MARK_SEEN_BLOCKED_REASON
+                  }
+                  onClick={() => {
+                    if (canMarkSavedSearchSeen) {
+                      onMarkSavedSearchSeen();
+                    }
+                  }}
+                  onDisabledClick={() => setMarkSeenStatusOpen((prev) => !prev)}
+                  className="h-7 px-2 text-[11px] font-semibold rounded-full gap-1 border-control-border"
+                >
+                  <CheckCheck className="h-3 w-3" aria-hidden="true" />
+                  <span>Mark seen</span>
+                </Button>
+                <StatusDisclosurePopover
+                  open={!canMarkSavedSearchSeen && markSeenStatusOpen}
+                  onClose={() => setMarkSeenStatusOpen(false)}
+                  triggerRef={markSeenBtnRef}
+                  id={markSeenPopoverId}
+                  title="Mark seen unavailable"
+                  description={MARK_SEEN_BLOCKED_REASON}
+                  align="right"
+                />
+              </>
             )}
           </div>
         )}
@@ -295,7 +341,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
               bypassReleaseRules
                 ? "border-badge-warning-soft-border bg-badge-warning-soft text-badge-warning-soft-foreground"
-                : "border-border/70 bg-secondary/40 text-muted-foreground hover:text-foreground"
+                : "border-control-border bg-secondary/40 text-muted-foreground hover:text-foreground"
             }`}
           >
             {bypassReleaseRules ? (
@@ -327,7 +373,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
             variant="outline"
             size="sm"
             onClick={onToggleSaveSearchForm}
-            className="h-7 px-2.5 text-[11px] font-semibold rounded-full gap-1.5 border-border/70"
+            className="h-7 px-2.5 text-[11px] font-semibold rounded-full gap-1.5 border-control-border"
           >
             {searchSaved ? (
               <>
@@ -353,7 +399,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
             variant="outline"
             size="sm"
             onClick={onCopySearchLink}
-            className="h-7 px-2.5 text-[11px] font-semibold rounded-full gap-1.5 border-border/70"
+            className="h-7 px-2.5 text-[11px] font-semibold rounded-full gap-1.5 border-control-border"
           >
             {linkCopied ? (
               <>
@@ -381,7 +427,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
           aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts (?)"
           onClick={onOpenShortcuts}
-          className="hidden sm:inline-flex h-7 px-2 text-xs font-mono font-bold rounded-full border border-border/60 text-muted-foreground hover:text-foreground"
+          className="hidden sm:inline-flex h-7 px-2 text-xs font-mono font-bold rounded-full border border-control-border text-muted-foreground hover:text-foreground"
         >
           <Keyboard className="h-3.5 w-3.5 mr-1" aria-hidden="true" />?
         </Button>

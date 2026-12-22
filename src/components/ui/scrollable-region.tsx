@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-type ScrollableRegionElement = "div" | "ul" | "ol";
+type ScrollableRegionElement = "div" | "ul" | "ol" | "pre";
 
 type AccessibleNameProps =
   | {
@@ -23,18 +23,23 @@ export type ScrollableRegionProps = AccessibleNameProps & {
   role?: string | undefined;
 };
 
-export function ScrollableRegion({
-  as = "div",
-  children,
-  className,
-  id,
-  tabIndex = 0,
-  role,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
-}: ScrollableRegionProps) {
+export function ScrollableRegion(props: ScrollableRegionProps) {
+  const {
+    as = "div",
+    children,
+    className,
+    id,
+    tabIndex = 0,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+  } = props;
   const Tag = as;
-  const resolvedRole = as === "div" ? (role ?? "region") : role;
+  const resolvedRole =
+    "role" in props
+      ? props.role
+      : as === "div" || as === "pre"
+        ? "region"
+        : undefined;
 
   return (
     <Tag

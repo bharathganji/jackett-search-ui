@@ -286,29 +286,127 @@ export function PopoverDialog({
       }
     }
 
+    let pointerDownInside = false;
+    let focusOutFrame: number | null = null;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (!activeEl || !panel.contains(activeEl)) return;
+
+      const focusables = getFocusableElements(panel);
+      const isEmpty = focusables.length === 0;
+      const isFirst = isEmpty
+        ? activeEl === panel
+        : activeEl === focusables[0] || activeEl === panel;
+      const isLast = isEmpty
+        ? activeEl === panel
+        : activeEl === focusables[focusables.length - 1];
+
+      if (event.shiftKey && isFirst) {
+        event.preventDefault();
+        event.stopPropagation();
+        dismissedExternallyRef.current = false;
+        const trigger = triggerRef.current;
+        if (trigger && trigger.isConnected && !trigger.closest("[inert]")) {
+          trigger.focus();
+        }
+        onCloseRef.current();
+        return;
+      }
+
+      if (!event.shiftKey && isLast) {
+        const trigger = triggerRef.current;
+        const modalScope =
+          trigger?.closest<HTMLElement>("[data-modal-portal]") ?? null;
+        const scope = modalScope ?? document.body;
+        const scopeFocusables = getFocusableElements(scope).filter(
+          (el) => !panel.contains(el)
+        );
+        const triggerIndex = trigger ? scopeFocusables.indexOf(trigger) : -1;
+
+        let nextEl: HTMLElement | null = null;
+        if (triggerIndex !== -1 && triggerIndex + 1 < scopeFocusables.length) {
+          nextEl = scopeFocusables[triggerIndex + 1] ?? null;
+        } else if (modalScope && scopeFocusables.length > 0) {
+          nextEl = scopeFocusables[0] ?? null;
+        }
+
+        if (nextEl) {
+          event.preventDefault();
+          event.stopPropagation();
+          dismissedExternallyRef.current = true;
+          nextEl.focus();
+          onCloseRef.current();
+        } else {
+          dismissedExternallyRef.current = true;
+          onCloseRef.current();
+        }
+      }
+    };
+
     const handleMouseDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
       if (!target) return;
-      if (panel.contains(target)) return;
+      if (panel.contains(target)) {
+        pointerDownInside = true;
+        return;
+      }
+      pointerDownInside = false;
       if (triggerRef.current && triggerRef.current.contains(target)) return;
       dismissedExternallyRef.current = true;
       onCloseRef.current();
     };
 
+    const handleMouseUp = () => {
+      pointerDownInside = false;
+    };
+
     const handleFocusOut = (event: FocusEvent) => {
       const nextTarget = event.relatedTarget as Node | null;
-      if (!nextTarget) return;
-      if (panel.contains(nextTarget)) return;
-      if (triggerRef.current && triggerRef.current.contains(nextTarget)) return;
-      dismissedExternallyRef.current = true;
-      onCloseRef.current();
+      if (nextTarget) {
+        if (panel.contains(nextTarget)) return;
+        if (triggerRef.current && triggerRef.current.contains(nextTarget)) {
+          return;
+        }
+        dismissedExternallyRef.current = true;
+        onCloseRef.current();
+        return;
+      }
+      if (pointerDownInside) return;
+      if (focusOutFrame !== null) {
+        cancelAnimationFrame(focusOutFrame);
+      }
+      focusOutFrame = requestAnimationFrame(() => {
+        focusOutFrame = null;
+        if (!panel.isConnected) return;
+        const activeEl = document.activeElement;
+        if (activeEl && panel.contains(activeEl)) return;
+        if (
+          activeEl &&
+          triggerRef.current &&
+          triggerRef.current.contains(activeEl)
+        ) {
+          return;
+        }
+        dismissedExternallyRef.current = true;
+        onCloseRef.current();
+      });
     };
 
     document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("mouseup", handleMouseUp);
+    panel.addEventListener("keydown", handleKeyDown);
     panel.addEventListener("focusout", handleFocusOut);
 
     return () => {
+      if (focusOutFrame !== null) {
+        cancelAnimationFrame(focusOutFrame);
+      }
       document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("mouseup", handleMouseUp);
+      panel.removeEventListener("keydown", handleKeyDown);
       panel.removeEventListener("focusout", handleFocusOut);
     };
   }, [open, initialFocusRef, triggerRef]);

@@ -42,7 +42,7 @@ describe("StructuredSearchControls", () => {
     }
   });
 
-  it("links invalid structured input errors via aria-describedby and role=alert", async () => {
+  it("links invalid structured input errors via aria-describedby and polite status live region", async () => {
     render(
       <StructuredSearchControls
         value={{
@@ -59,7 +59,47 @@ describe("StructuredSearchControls", () => {
     const describedById = imdbInput.getAttribute("aria-describedby");
     expect(describedById).toBeTruthy();
 
-    const alert = screen.getByRole("alert");
-    expect(alert.id).toBe(describedById);
+    const status = screen.getByRole("status");
+    expect(status.id).toBe(describedById);
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveAttribute("aria-atomic", "true");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("aligns Movie Year HTML min/max and validation with SEARCH_YEAR_MIN..SEARCH_YEAR_MAX (1870-2100)", async () => {
+    const { rerender } = render(
+      <StructuredSearchControls
+        value={{
+          ...DEFAULT_STRUCTURED_SEARCH_PARAMS,
+          searchType: "movie",
+          year: "1880",
+        }}
+        onChange={vi.fn()}
+      />
+    );
+
+    const yearInput = (await screen.findByLabelText(
+      "Year"
+    )) as HTMLInputElement;
+    expect(yearInput).toHaveAttribute("min", "1870");
+    expect(yearInput).toHaveAttribute("max", "2100");
+    expect(yearInput.checkValidity()).toBe(true);
+    expect(yearInput).toHaveAttribute("aria-invalid", "false");
+
+    rerender(
+      <StructuredSearchControls
+        value={{
+          ...DEFAULT_STRUCTURED_SEARCH_PARAMS,
+          searchType: "movie",
+          year: "1860",
+        }}
+        onChange={vi.fn()}
+      />
+    );
+
+    expect(yearInput).toHaveAttribute("aria-invalid", "true");
+    const errId = yearInput.getAttribute("aria-describedby");
+    expect(errId).toBeTruthy();
+    expect(document.getElementById(errId!)).toHaveTextContent("1870–2100");
   });
 });

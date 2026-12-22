@@ -11,26 +11,84 @@ export interface ButtonProps
     React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  ariaDisabled?: boolean | undefined;
+  description?: string | undefined;
+  onDisabledClick?: React.MouseEventHandler<HTMLButtonElement> | undefined;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, children, ...props }, ref) => {
+  (
+    {
+      className,
+      variant,
+      size,
+      asChild = false,
+      ariaDisabled = false,
+      description,
+      onDisabledClick,
+      onClick,
+      "aria-disabled": ariaDisabledProp,
+      "aria-describedby": ariaDescribedByProp,
+      children,
+      ...props
+    },
+    ref
+  ) => {
+    const descriptionId = React.useId();
+    const isAriaDisabled =
+      ariaDisabled || ariaDisabledProp === true || ariaDisabledProp === "true";
     const mergedClassName = cn(buttonVariants({ variant, size, className }));
-    if (asChild && React.isValidElement<Record<string, unknown>>(children)) {
-      const childClassName =
-        typeof children.props.className === "string"
-          ? children.props.className
-          : undefined;
-      return React.cloneElement(children, {
-        ...props,
-        ref,
-        className: cn(mergedClassName, childClassName),
-      });
-    }
-    return (
-      <button className={mergedClassName} ref={ref} {...props}>
-        {children}
-      </button>
+    const describedBy = description
+      ? ariaDescribedByProp
+        ? `${ariaDescribedByProp} ${descriptionId}`
+        : descriptionId
+      : ariaDescribedByProp;
+
+    const handleClick: React.MouseEventHandler<HTMLButtonElement> | undefined =
+      isAriaDisabled
+        ? (event) => {
+            if (onDisabledClick) {
+              onDisabledClick(event);
+            } else {
+              event.preventDefault();
+            }
+          }
+        : onClick;
+
+    const sharedProps = {
+      ...props,
+      ref,
+      "aria-disabled": isAriaDisabled ? true : ariaDisabledProp,
+      "aria-describedby": describedBy,
+      onClick: handleClick,
+    };
+
+    const element =
+      asChild && React.isValidElement<Record<string, unknown>>(children) ? (
+        React.cloneElement(children, {
+          ...sharedProps,
+          className: cn(
+            mergedClassName,
+            typeof children.props.className === "string"
+              ? children.props.className
+              : undefined
+          ),
+        })
+      ) : (
+        <button {...sharedProps} className={mergedClassName}>
+          {children}
+        </button>
+      );
+
+    return description ? (
+      <>
+        {element}
+        <span id={descriptionId} className="sr-only">
+          {description}
+        </span>
+      </>
+    ) : (
+      element
     );
   }
 );

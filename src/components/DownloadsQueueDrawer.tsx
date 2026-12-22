@@ -1,7 +1,8 @@
-import { type RefObject, useCallback, useId, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useId, useRef } from "react";
 
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { Tabs, TabsPanel } from "@/components/ui/tabs";
+import { useAnnouncer } from "@/hooks/useAnnouncer";
 import { useDownloadQueueSelection } from "@/hooks/useDownloadQueueSelection";
 import {
   type DownloadClientInfo,
@@ -140,8 +141,47 @@ export function DownloadsQueueDrawer({
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const visibleTorrentsRef = useRef<DownloadTorrentItem[]>([]);
+  const announcedTorrentErrorsRef = useRef<Map<string, string>>(new Map());
+  const { announceAssertive } = useAnnouncer();
 
   visibleTorrentsRef.current = visibleTorrents;
+
+  useEffect(() => {
+    if (!open) {
+      announcedTorrentErrorsRef.current.clear();
+      return;
+    }
+
+    const activeErrorHashes = new Set<string>();
+    const newAnnouncements: string[] = [];
+
+    for (const item of torrents) {
+      const hashKey = item.info_hash.toLowerCase();
+      const errorMessage = item.error_message?.trim();
+      if (!errorMessage) {
+        announcedTorrentErrorsRef.current.delete(hashKey);
+        continue;
+      }
+
+      activeErrorHashes.add(hashKey);
+      if (announcedTorrentErrorsRef.current.get(hashKey) !== errorMessage) {
+        announcedTorrentErrorsRef.current.set(hashKey, errorMessage);
+        newAnnouncements.push(
+          `Torrent error for ${item.name}: ${errorMessage}`
+        );
+      }
+    }
+
+    for (const hashKey of announcedTorrentErrorsRef.current.keys()) {
+      if (!activeErrorHashes.has(hashKey)) {
+        announcedTorrentErrorsRef.current.delete(hashKey);
+      }
+    }
+
+    if (newAnnouncements.length > 0) {
+      announceAssertive(newAnnouncements.join(". "));
+    }
+  }, [announceAssertive, open, torrents]);
 
   const allVisibleSelected =
     visibleTorrents.length > 0 &&

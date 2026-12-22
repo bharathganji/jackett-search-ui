@@ -126,7 +126,7 @@ export function CustomRangePopover({
         className={`h-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
           hasCustomSize
             ? "bg-primary text-primary-foreground border-primary shadow-xs"
-            : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+            : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
         }`}
       >
         <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />

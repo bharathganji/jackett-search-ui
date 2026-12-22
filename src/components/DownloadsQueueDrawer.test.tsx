@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { LiveAnnouncerProvider } from "@/components/LiveAnnouncer";
 import type { DownloadClientInfo, DownloadTorrentItem } from "@/lib/api";
 
 import { DownloadsQueueDrawer } from "./DownloadsQueueDrawer";
@@ -515,5 +516,85 @@ describe("DownloadsQueueDrawer", () => {
     expect(
       screen.getByText(/qBittorrent Solo · 3 torrents/i)
     ).toBeInTheDocument();
+  });
+
+  it("announces new virtualized torrent errors assertively once per info_hash without inline card alert roles", async () => {
+    const erroredTorrent: DownloadTorrentItem = {
+      ...sampleTorrents[0]!,
+      state: "error",
+      error_message: "Disk full on /downloads",
+    };
+
+    const { rerender } = render(
+      <LiveAnnouncerProvider>
+        <DownloadsQueueDrawer
+          open={true}
+          onClose={vi.fn()}
+          clientName="qBittorrent"
+          torrents={[erroredTorrent]}
+          loading={false}
+          error={null}
+          actionPendingHashes={new Set()}
+          onRefresh={vi.fn()}
+          onAction={vi.fn().mockResolvedValue(true)}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    // Visual error banner is shown inside the card without inline role="alert"
+    expect(screen.getByText("Disk full on /downloads")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    const assertiveRegion = document.querySelector(
+      '[data-live-announcer] [role="alert"]'
+    );
+    expect(assertiveRegion).not.toBeNull();
+    await waitFor(() => {
+      expect(assertiveRegion).toHaveTextContent(
+        `${erroredTorrent.name}: Disk full on /downloads`
+      );
+    });
+
+    // Re-rendering with the same error_message does not add inline alerts
+    rerender(
+      <LiveAnnouncerProvider>
+        <DownloadsQueueDrawer
+          open={true}
+          onClose={vi.fn()}
+          clientName="qBittorrent"
+          torrents={[{ ...erroredTorrent }]}
+          loading={false}
+          error={null}
+          actionPendingHashes={new Set()}
+          onRefresh={vi.fn()}
+          onAction={vi.fn().mockResolvedValue(true)}
+        />
+      </LiveAnnouncerProvider>
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Updating to a new error_message announces the updated failure
+    rerender(
+      <LiveAnnouncerProvider>
+        <DownloadsQueueDrawer
+          open={true}
+          onClose={vi.fn()}
+          clientName="qBittorrent"
+          torrents={[
+            { ...erroredTorrent, error_message: "Tracker unreachable" },
+          ]}
+          loading={false}
+          error={null}
+          actionPendingHashes={new Set()}
+          onRefresh={vi.fn()}
+          onAction={vi.fn().mockResolvedValue(true)}
+        />
+      </LiveAnnouncerProvider>
+    );
+    await waitFor(() => {
+      expect(assertiveRegion).toHaveTextContent(
+        `${erroredTorrent.name}: Tracker unreachable`
+      );
+    });
   });
 });

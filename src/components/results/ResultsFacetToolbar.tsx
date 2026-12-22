@@ -204,7 +204,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-10 px-4 text-xs font-bold uppercase tracking-wider text-destructive bg-destructive/5 hover:bg-destructive/15 rounded-full whitespace-nowrap transition-all border border-destructive/20 w-full sm:w-auto"
+            className="h-10 px-4 text-xs font-bold uppercase tracking-wider text-destructive bg-destructive/5 hover:bg-destructive/15 rounded-full whitespace-nowrap transition-all border border-control-border-destructive w-full sm:w-auto"
             onClick={onClearAllFilters}
           >
             Clear all filters
@@ -277,8 +277,8 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
               facets.hideDead
                 ? "bg-primary text-primary-foreground border-primary shadow-xs"
                 : facetCounts.hideDead === 0
-                  ? "bg-background text-muted-foreground border-border/50 hover:bg-secondary/60"
-                  : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                  ? "bg-background text-muted-foreground border-control-border hover:bg-secondary/60"
+                  : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
             }`}
           >
             Hide dead ({facetCounts.hideDead})
@@ -291,7 +291,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
             className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
               facets.minSeeders !== null
                 ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
             }`}
           >
             {facets.minSeeders !== null
@@ -312,7 +312,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
               className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                 facets.hideInClient
                   ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                  : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                  : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
               }`}
             >
               Hide in client ({facetCounts.hideInClient})
@@ -345,7 +345,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                   active
                     ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                    : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
                 }`}
               >
                 {label} ({count})
@@ -428,7 +428,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
               <button
                 type="button"
                 onClick={onRestoreHidden}
-                className="shrink-0 inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-secondary/80 transition-colors"
+                className="shrink-0 inline-flex items-center gap-1 rounded-full border border-control-border bg-secondary/40 px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-secondary/80 transition-colors"
               >
                 <EyeOff className="h-3 w-3" aria-hidden="true" />
                 <span>{hiddenInResultsCount} hidden · Restore</span>

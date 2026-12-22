@@ -1,8 +1,13 @@
 import { useId } from "react";
 
+import { InlineFieldError } from "@/components/ui/inline-field-error";
 import { Input } from "@/components/ui/input";
 import { extractMediaIdFromField, parseMediaUrl } from "@/lib/smartQueryParser";
-import { normalizePositiveIntString } from "@/lib/structuredSearch";
+import {
+  SEARCH_YEAR_MAX,
+  SEARCH_YEAR_MIN,
+  normalizePositiveIntString,
+} from "@/lib/structuredSearch";
 import type { StructuredSearchParams } from "@/types/search";
 
 export interface StructuredSearchInputsProps {
@@ -33,7 +38,9 @@ export function StructuredSearchInputs({
   const tvdbCheck = extractMediaIdFromField("tvdb", value.tvdbId);
   const yearValid =
     !value.year.trim() ||
-    Boolean(normalizePositiveIntString(value.year, 1870, 2100));
+    Boolean(
+      normalizePositiveIntString(value.year, SEARCH_YEAR_MIN, SEARCH_YEAR_MAX)
+    );
 
   const normalizeField = (field: "imdb" | "tmdb" | "tvdb", raw: string) => {
     const parsedUrl = parseMediaUrl(raw);
@@ -86,14 +93,12 @@ export function StructuredSearchInputs({
           }}
         />
         {!imdbCheck.valid && imdbCheck.hint && (
-          <span
+          <InlineFieldError
+            as="span"
             id={imdbErrorId}
-            role="alert"
-            aria-live="polite"
-            className="text-[10px] text-destructive leading-tight"
-          >
-            {imdbCheck.hint}
-          </span>
+            message={imdbCheck.hint}
+            className="text-[10px]"
+          />
         )}
       </div>
 
@@ -127,14 +132,12 @@ export function StructuredSearchInputs({
           }}
         />
         {!tmdbCheck.valid && tmdbCheck.hint && (
-          <span
+          <InlineFieldError
+            as="span"
             id={tmdbErrorId}
-            role="alert"
-            aria-live="polite"
-            className="text-[10px] text-destructive leading-tight"
-          >
-            {tmdbCheck.hint}
-          </span>
+            message={tmdbCheck.hint}
+            className="text-[10px]"
+          />
         )}
       </div>
 
@@ -150,8 +153,8 @@ export function StructuredSearchInputs({
             id={yearInputId}
             size="sm"
             type="number"
-            min={1900}
-            max={2099}
+            min={SEARCH_YEAR_MIN}
+            max={SEARCH_YEAR_MAX}
             placeholder="1999"
             aria-invalid={!yearValid}
             aria-describedby={!yearValid ? yearErrorId : undefined}
@@ -161,14 +164,12 @@ export function StructuredSearchInputs({
             }
           />
           {!yearValid && (
-            <span
+            <InlineFieldError
+              as="span"
               id={yearErrorId}
-              role="alert"
-              aria-live="polite"
-              className="text-[10px] text-destructive leading-tight"
-            >
-              1870–2100
-            </span>
+              message={`${SEARCH_YEAR_MIN}–${SEARCH_YEAR_MAX}`}
+              className="text-[10px]"
+            />
           )}
         </div>
       )}
@@ -205,14 +206,12 @@ export function StructuredSearchInputs({
               }}
             />
             {!tvdbCheck.valid && tvdbCheck.hint && (
-              <span
+              <InlineFieldError
+                as="span"
                 id={tvdbErrorId}
-                role="alert"
-                aria-live="polite"
-                className="text-[10px] text-destructive leading-tight"
-              >
-                {tvdbCheck.hint}
-              </span>
+                message={tvdbCheck.hint}
+                className="text-[10px]"
+              />
             )}
           </div>
 

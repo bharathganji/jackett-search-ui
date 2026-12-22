@@ -19,11 +19,15 @@ export interface ChipProps extends VariantProps<typeof chipContainerVariants> {
   children: React.ReactNode;
   onClick?: () => void;
   buttonRef?: React.Ref<HTMLButtonElement> | undefined;
-  pressed?: boolean;
+  pressed?: boolean | undefined;
   disabled?: boolean;
   ariaDisabled?: boolean;
-  title?: string;
-  ariaLabel?: string;
+  title?: string | undefined;
+  ariaLabel?: string | undefined;
+  description?: string | undefined;
+  ariaDescribedBy?: string | undefined;
+  ariaExpanded?: boolean | undefined;
+  ariaControls?: string | undefined;
   className?: string;
   buttonClassName?: string;
   trailingAction?: ChipTrailingAction | undefined;
@@ -39,11 +43,20 @@ export function Chip({
   ariaDisabled = false,
   title,
   ariaLabel,
+  description,
+  ariaDescribedBy,
+  ariaExpanded,
+  ariaControls,
   className,
   buttonClassName,
   trailingAction,
 }: ChipProps) {
+  const descriptionId = React.useId();
   const trailingBaseClasses = "ui-chip-trailing min-h-6 min-w-6";
+  const describedBy =
+    [ariaDescribedBy, description ? descriptionId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
 
   return (
     <div
@@ -58,6 +71,9 @@ export function Chip({
         aria-disabled={ariaDisabled || undefined}
         aria-pressed={pressed}
         aria-label={ariaLabel}
+        aria-describedby={describedBy}
+        aria-expanded={ariaExpanded}
+        aria-controls={ariaControls}
         className={cn(
           "ui-chip-btn",
           trailingAction ? "ui-chip-btn-with-trailing" : "ui-chip-btn-plain",
@@ -67,6 +83,11 @@ export function Chip({
       >
         {children}
       </button>
+      {description && (
+        <span id={descriptionId} className="sr-only">
+          {description}
+        </span>
+      )}
       {trailingAction &&
         (trailingAction.href ? (
           <a

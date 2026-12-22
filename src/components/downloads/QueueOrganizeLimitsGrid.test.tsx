@@ -43,6 +43,10 @@ describe("QueueOrganizeLimitsGrid", () => {
     expect(onSeed).toHaveBeenCalledWith("720");
     expect(onDl).toHaveBeenCalledWith("5");
     expect(onUl).toHaveBeenCalledWith("1");
-    expect(screen.getByRole("alert")).toHaveTextContent("Invalid value");
+    const status = screen.getByRole("status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveAttribute("aria-atomic", "true");
+    expect(status).toHaveTextContent("Invalid value");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

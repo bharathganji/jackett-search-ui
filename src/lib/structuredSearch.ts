@@ -1,5 +1,8 @@
 import type { SearchType, StructuredSearchParams } from "@/types/search";
 
+export const SEARCH_YEAR_MIN = 1870;
+export const SEARCH_YEAR_MAX = 2100;
+
 const DEFAULT_STRUCTURED_SEARCH: StructuredSearchParams = {
   searchType: "search",
   imdbId: "",
@@ -74,7 +77,11 @@ export function normalizeStructuredSearchParams(
   const tvdbId = normalizePositiveIntString(params.tvdbId ?? "", 1, 999999999);
   const season = normalizePositiveIntString(params.season ?? "", 0, 9999);
   const ep = normalizePositiveIntString(params.ep ?? "", 0, 99999);
-  const year = normalizePositiveIntString(params.year ?? "", 1870, 2100);
+  const year = normalizePositiveIntString(
+    params.year ?? "",
+    SEARCH_YEAR_MIN,
+    SEARCH_YEAR_MAX
+  );
   return { searchType, imdbId, tmdbId, tvdbId, season, ep, year };
 }
 

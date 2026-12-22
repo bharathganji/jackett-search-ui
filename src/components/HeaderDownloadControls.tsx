@@ -118,7 +118,7 @@ export const HeaderDownloadControls = memo(function HeaderDownloadControls(
             disabled={downloadClientsRefreshing}
             onClick={() => void onRefreshDownloadClients()}
             title={downloadClientsError}
-            className="relative h-9 px-3 rounded-full border-destructive/50 bg-destructive/5 text-destructive hover:bg-destructive/10 gap-1.5 shadow-sm"
+            className="relative h-9 px-3 rounded-full border-control-border-destructive bg-destructive/5 text-destructive hover:bg-destructive/10 gap-1.5 shadow-sm"
           >
             {downloadClientsRefreshing ? (
               <RefreshCw
