@@ -1,3 +1,9 @@
+## [1.27.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.26.3...v1.27.0) (2026-12-22)
+
+### Features
+
+* add indexer metadata filters, batch testing, and queue drawer filters ([#83](https://github.com/bharathganji/jackett-search-ui/issues/83)) ([150eab1](https://github.com/bharathganji/jackett-search-ui/commit/150eab1c75bc90f2632a3d12571bcda650a126e8))
+
 ## [1.26.3](https://github.com/bharathganji/jackett-search-ui/compare/v1.26.2...v1.26.3) (2026-12-22)
 
 ### Performance Improvements
