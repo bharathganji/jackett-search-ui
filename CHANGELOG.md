@@ -1,3 +1,9 @@
+## [1.26.3](https://github.com/bharathganji/jackett-search-ui/compare/v1.26.2...v1.26.3) (2026-12-22)
+
+### Performance Improvements
+
+* add ETag 304 polling and isolate download context (wave 3b) ([#82](https://github.com/bharathganji/jackett-search-ui/issues/82)) ([283fec4](https://github.com/bharathganji/jackett-search-ui/commit/283fec449a6dfd90e903230e6cd3cafbaac6470f))
+
 ## [1.26.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.26.1...v1.26.2) (2026-12-22)
 
 ### Performance Improvements
