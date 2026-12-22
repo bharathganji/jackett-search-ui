@@ -1,3 +1,9 @@
+## [1.26.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.26.0...v1.26.1) (2026-12-22)
+
+### Bug Fixes
+
+* **ui:** fix category dropdown scrolling and prevent internal scroll thrashing ([#81](https://github.com/bharathganji/jackett-search-ui/issues/81)) ([e1b7bf1](https://github.com/bharathganji/jackett-search-ui/commit/e1b7bf1ae51c66a8626b38ef273bd9f10c9f25a0))
+
 ## [1.26.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.25.3...v1.26.0) (2026-12-22)
 
 ### Features
