@@ -170,8 +170,8 @@ describe("ResultsVirtuosoView & ResultsTable liveBadgeByHash stability", () => {
       />
     );
 
-    expect(capturedDesktopItemContents).toHaveLength(2);
-    expect(capturedDesktopItemContents[1]).toBe(capturedDesktopItemContents[0]);
+    // MemoizedVirtuosoList bails out completely when liveBadgeByHash is unchanged
+    expect(capturedDesktopItemContents).toHaveLength(1);
 
     // Now badge actually changes -> itemContent updates and renders new badge
     const badgeMap2 = new Map<string, LiveStatusBadge>([
@@ -210,12 +210,13 @@ describe("ResultsVirtuosoView & ResultsTable liveBadgeByHash stability", () => {
       />
     );
 
-    expect(capturedDesktopItemContents[2]).not.toBe(
-      capturedDesktopItemContents[1]
+    expect(capturedDesktopItemContents).toHaveLength(2);
+    expect(capturedDesktopItemContents[1]).not.toBe(
+      capturedDesktopItemContents[0]
     );
     expect(screen.getByText("Seeding")).toBeInTheDocument();
 
-    // Mobile path: same stability guarantee
+    // Mobile path: same bailout guarantee
     rerender(
       <ResultsVirtuosoView
         isMobile={true}
@@ -266,8 +267,7 @@ describe("ResultsVirtuosoView & ResultsTable liveBadgeByHash stability", () => {
         tableVirtuosoRef={tableVirtuosoRef}
       />
     );
-    expect(capturedMobileItemContents).toHaveLength(2);
-    expect(capturedMobileItemContents[1]).toBe(capturedMobileItemContents[0]);
+    expect(capturedMobileItemContents).toHaveLength(1);
   });
 
   it("skips ResultsTable re-renders on speed/ETA-only poll ticks when liveBadgeByHash is unchanged", () => {

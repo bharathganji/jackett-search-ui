@@ -37,24 +37,39 @@ export function useResultsSelection({
   // Occurrence-indexed per-row keys (namespaced by IndexerId so cross-indexer
   // duplicates have distinct keys, and same-indexer duplicates get deterministic
   // occurrence suffixes without depending on virtualized list index).
-  const rowKeys = useMemo(() => {
+  const { rowKeys, rowKeyToIndex } = useMemo(() => {
     const counts = new Map<string, number>();
-    return sortedResults.map((r) => {
+    const indexByKey = new Map<string, number>();
+    const keys = sortedResults.map((r, index) => {
       const base = getRowId(r);
       const count = counts.get(base) ?? 0;
       counts.set(base, count + 1);
-      return count === 0 ? base : `${base}#${count}`;
+      const key = count === 0 ? base : `${base}#${count}`;
+      indexByKey.set(key, index);
+      return key;
     });
+    return { rowKeys: keys, rowKeyToIndex: indexByKey };
   }, [sortedResults]);
 
-  const selectedVisibleResults = useMemo(
-    () =>
-      sortedResults.filter((_, index) => {
-        const key = rowKeys[index];
-        return key !== undefined && selectedKeys.has(key);
-      }),
-    [sortedResults, rowKeys, selectedKeys]
-  );
+  const selectedVisibleResults = useMemo(() => {
+    if (selectedKeys.size === 0 || sortedResults.length === 0) return [];
+    if (selectedKeys.size < sortedResults.length) {
+      const matchedIndices: number[] = [];
+      for (const key of selectedKeys) {
+        const index = rowKeyToIndex.get(key);
+        if (index !== undefined) {
+          matchedIndices.push(index);
+        }
+      }
+      if (matchedIndices.length === 0) return [];
+      matchedIndices.sort((a, b) => a - b);
+      return matchedIndices.map((index) => sortedResults[index]!);
+    }
+    return sortedResults.filter((_, index) => {
+      const key = rowKeys[index];
+      return key !== undefined && selectedKeys.has(key);
+    });
+  }, [sortedResults, rowKeys, rowKeyToIndex, selectedKeys]);
 
   const selectedVisibleCount = selectedVisibleResults.length;
   const allVisibleSelected =

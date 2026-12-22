@@ -25,6 +25,9 @@ interface UseResultsBadgeActionsOptions {
   onCopySearchLink?: (() => Promise<boolean>) | undefined;
   onSaveSearch?:
     ((name: string, meta?: SavedSearchMetaInput) => void) | undefined;
+  searchQuery?: string;
+  canMarkSavedSearchSeen?: boolean | undefined;
+  onMarkSavedSearchSeen?: (() => void) | undefined;
   filterInputRef: RefObject<HTMLInputElement | null>;
   saveSearchBtnRef: RefObject<HTMLButtonElement | null>;
   restoreFocus: (getEl: () => HTMLElement | null) => void;
@@ -38,6 +41,9 @@ export function useResultsBadgeActions({
   onClearIndexerFilters,
   onCopySearchLink,
   onSaveSearch,
+  searchQuery = "",
+  canMarkSavedSearchSeen,
+  onMarkSavedSearchSeen,
   filterInputRef,
   saveSearchBtnRef,
   restoreFocus,
@@ -56,6 +62,7 @@ export function useResultsBadgeActions({
   const [saveSearchCollection, setSaveSearchCollection] = useState("");
   const [saveSearchTags, setSaveSearchTags] = useState("");
   const [searchSaved, setSearchSaved] = useState(false);
+  const [newOnly, setNewOnly] = useState(false);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 640);
@@ -108,6 +115,7 @@ export function useResultsBadgeActions({
   );
 
   const handleClearAllFilters = useCallback(() => {
+    setNewOnly(false);
     setFilterInput("");
     setFacets(DEFAULT_FACET_FILTERS);
     onClearIndexerFilters();
@@ -119,6 +127,45 @@ export function useResultsBadgeActions({
     setFacets,
     setFilterInput,
   ]);
+
+  const handleToggleSaveSearchForm = useCallback(() => {
+    setSaveSearchName(searchQuery.trim() || "Saved search");
+    setSavingSearch((prev) => !prev);
+  }, [searchQuery]);
+
+  const handleToggleNewOnly = useCallback(() => {
+    setNewOnly((prev) => !prev);
+  }, []);
+
+  const handleMarkSavedSearchSeenCallback = useCallback(() => {
+    if (canMarkSavedSearchSeen === false) return;
+    setNewOnly(false);
+    onMarkSavedSearchSeen?.();
+  }, [canMarkSavedSearchSeen, onMarkSavedSearchSeen]);
+
+  const handleMarkSavedSearchSeen = onMarkSavedSearchSeen
+    ? handleMarkSavedSearchSeenCallback
+    : undefined;
+
+  const handleClearTextFilter = useCallback(() => {
+    setFilterInput("");
+    restoreFocus(() => filterInputRef.current);
+  }, [filterInputRef, restoreFocus, setFilterInput]);
+
+  const handleClearFacetFilters = useCallback(() => {
+    setFacets(DEFAULT_FACET_FILTERS);
+    restoreFocus(() => filterInputRef.current);
+  }, [filterInputRef, restoreFocus, setFacets]);
+
+  const handleClearIndexerFilters = useCallback(() => {
+    onClearIndexerFilters();
+    restoreFocus(() => filterInputRef.current);
+  }, [filterInputRef, onClearIndexerFilters, restoreFocus]);
+
+  const handleCancelSaveSearch = useCallback(() => {
+    setSavingSearch(false);
+    restoreFocus(() => saveSearchBtnRef.current);
+  }, [restoreFocus, saveSearchBtnRef]);
 
   const handleCopyLinkClick = useCallback(async () => {
     if (!onCopySearchLink) return;
@@ -179,11 +226,19 @@ export function useResultsBadgeActions({
     saveSearchTags,
     setSaveSearchTags,
     searchSaved,
+    newOnly,
+    handleToggleSaveSearchForm,
+    handleToggleNewOnly,
+    handleMarkSavedSearchSeen,
     handleBadgeClick,
     handleReleaseGroupClick,
     handleFilterReleaseGroup,
     handleIndexerClick,
     handleClearAllFilters,
+    handleClearTextFilter,
+    handleClearFacetFilters,
+    handleClearIndexerFilters,
+    handleCancelSaveSearch,
     handleCopyLinkClick,
     handleSaveSearchSubmit,
   };

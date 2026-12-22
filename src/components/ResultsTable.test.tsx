@@ -460,7 +460,7 @@ describe("ResultsTable", () => {
     });
     await user.click(selectAll);
 
-    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    expect(await screen.findByText("2 selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /copy magnets/i }));
     expect(onBulkCopyMagnets).toHaveBeenCalledWith(
       expect.arrayContaining([
@@ -485,6 +485,52 @@ describe("ResultsTable", () => {
     expect(onToggleSaved).toHaveBeenCalledWith(
       expect.objectContaining({ InfoHash: "111" })
     );
+  });
+
+  it("lazily mounts TvEpisodeCoverageSection only for TV results and omits BulkActionBar when no rows are selected", async () => {
+    const tvResults: JackettSearchResult[] = [
+      {
+        Title: "Severance.S01E01.1080p.WEB-DL.H264-NTb",
+        IndexerId: "tracker-tv",
+        Size: 1_500_000_000,
+        Seeders: 40,
+        Leechers: 2,
+        Year: 2022,
+        CategoryDesc: "TV",
+        InfoHash: "tv-1",
+        Link: "https://example.com/tv-1.torrent",
+        MagnetUri: "magnet:?xt=urn:btih:tv-1",
+        Details: "https://example.com/tv-1",
+      },
+      {
+        Title: "Severance.S01E02.1080p.WEB-DL.H264-NTb",
+        IndexerId: "tracker-tv",
+        Size: 1_600_000_000,
+        Seeders: 35,
+        Leechers: 1,
+        Year: 2022,
+        CategoryDesc: "TV",
+        InfoHash: "tv-2",
+        Link: "https://example.com/tv-2.torrent",
+        MagnetUri: "magnet:?xt=urn:btih:tv-2",
+        Details: "https://example.com/tv-2",
+      },
+    ];
+
+    render(
+      <ResultsTable
+        results={tvResults}
+        onCopy={vi.fn()}
+        selectedIndexerFilters={[]}
+        searchQuery="severance"
+        onClearIndexerFilters={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText("Season Coverage")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: /bulk selection actions/i })
+    ).not.toBeInTheDocument();
   });
 
   it("supports keyboard navigation, details drawer, shortcuts modal, and Copy search link", async () => {

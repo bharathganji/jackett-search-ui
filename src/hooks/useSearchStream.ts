@@ -388,9 +388,12 @@ export function useSearchStream({
     ]
   );
 
+  const getSearchGeneration = useCallback(() => searchIdRef.current, []);
+
   return {
     abortActiveStream,
     invalidateStream,
     executeStream,
+    getSearchGeneration,
   };
 }

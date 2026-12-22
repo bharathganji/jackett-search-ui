@@ -1,4 +1,12 @@
-import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  memo,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+} from "react";
 
 import type { TableVirtuosoHandle } from "react-virtuoso";
 
@@ -16,22 +24,29 @@ import type { BatchSendOverride } from "@/lib/downloadRouting";
 import { extractSucceededResultKeys } from "@/lib/downloadStatus";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityProfiles";
 import { countActiveFacetFilters, parseFilterQuery } from "@/lib/searchUtils";
-import {
-  DEFAULT_FACET_FILTERS,
-  type JackettSearchResult,
-} from "@/types/search";
+import type { JackettSearchResult } from "@/types/search";
 
 import { useFilteredResults } from "../hooks/useFilteredResults";
 import { EmptyFilterState } from "./EmptyFilterState";
-import { BulkActionBar } from "./results/BulkActionBar";
 import { MobileSortBar } from "./results/MobileSortBar";
 import { ResultsFacetToolbar } from "./results/ResultsFacetToolbar";
 import { ResultsOverlays } from "./results/ResultsOverlays";
 import { ResultsToolbarHeader } from "./results/ResultsToolbarHeader";
 import { ResultsVirtuosoView } from "./results/ResultsVirtuosoView";
 import { SaveSearchForm } from "./results/SaveSearchForm";
-import { TvEpisodeCoverageMatrix } from "./results/TvEpisodeCoverageMatrix";
 import type { ResultsTableProps } from "./results/types";
+
+const BulkActionBar = lazy(() =>
+  import("./results/BulkActionBar").then((m) => ({
+    default: m.BulkActionBar,
+  }))
+);
+
+const TvEpisodeCoverageSection = lazy(() =>
+  import("./results/TvEpisodeCoverageSection").then((m) => ({
+    default: m.TvEpisodeCoverageSection,
+  }))
+);
 
 export const ResultsTable = memo(function ResultsTable(
   props: ResultsTableProps
@@ -66,13 +81,28 @@ export const ResultsTable = memo(function ResultsTable(
     setFacets,
   } = filters;
 
-  const [newOnly, setNewOnly] = useState(false);
-
   const tableVirtuosoRef = useRef<TableVirtuosoHandle>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const shortcutsBtnRef = useRef<HTMLButtonElement>(null);
   const compareBtnRef = useRef<HTMLButtonElement>(null);
   const saveSearchBtnRef = useRef<HTMLButtonElement>(null);
+
+  const badgeActions = useResultsBadgeActions({
+    setFilterInput,
+    setFacets,
+    onToggleIndexerFilter,
+    onClearIndexerFilters,
+    onCopySearchLink: props.onCopySearchLink,
+    onSaveSearch: props.onSaveSearch,
+    searchQuery,
+    canMarkSavedSearchSeen: props.canMarkSavedSearchSeen,
+    onMarkSavedSearchSeen: props.onMarkSavedSearchSeen,
+    filterInputRef,
+    saveSearchBtnRef,
+    restoreFocus,
+    schedule,
+  });
+  const { isMobile, rowDensity, toggleRowDensity } = badgeActions;
 
   const liveInfoHashes = useMemo(
     () =>
@@ -81,7 +111,8 @@ export const ResultsTable = memo(function ResultsTable(
         : undefined,
     [props.liveBadgeByHash]
   );
-  const activeNewOnly = newOnly && Boolean(props.hasSavedSearchBaseline);
+  const activeNewOnly =
+    badgeActions.newOnly && Boolean(props.hasSavedSearchBaseline);
   const filtered = useFilteredResults({
     results,
     filter: deferredFilter,
@@ -93,7 +124,6 @@ export const ResultsTable = memo(function ResultsTable(
     customQualityProfiles: props.customQualityProfiles,
     facets,
     liveInfoHashes,
-    liveQueueTorrents: props.liveQueueTorrents,
     sentKeys: props.sentKeys,
     hiddenKeys: props.hiddenKeys,
     releaseRules,
@@ -102,20 +132,10 @@ export const ResultsTable = memo(function ResultsTable(
     unseenKeys: props.unseenKeys,
   });
   const { sortedResults, totalResults } = filtered;
-
-  const badgeActions = useResultsBadgeActions({
-    setFilterInput,
-    setFacets,
-    onToggleIndexerFilter,
-    onClearIndexerFilters,
-    onCopySearchLink: props.onCopySearchLink,
-    onSaveSearch: props.onSaveSearch,
-    filterInputRef,
-    saveSearchBtnRef,
-    restoreFocus,
-    schedule,
-  });
-  const { isMobile, rowDensity, toggleRowDensity } = badgeActions;
+  const { handleOpenShortcuts: openShortcutsOverlay } = overlays;
+  const handleOpenShortcuts = useCallback(() => {
+    openShortcutsOverlay(shortcutsBtnRef.current);
+  }, [openShortcutsOverlay]);
 
   const hasPublishDates = useMemo(
     () => results.some((r) => Boolean(r.PublishDate)),
@@ -236,19 +256,12 @@ export const ResultsTable = memo(function ResultsTable(
               hasSaveSearch={Boolean(props.onSaveSearch)}
               searchSaved={badgeActions.searchSaved}
               saveSearchBtnRef={saveSearchBtnRef}
-              onToggleSaveSearchForm={() => {
-                badgeActions.setSaveSearchName(
-                  searchQuery.trim() || "Saved search"
-                );
-                badgeActions.setSavingSearch((prev) => !prev);
-              }}
+              onToggleSaveSearchForm={badgeActions.handleToggleSaveSearchForm}
               hasCopySearchLink={Boolean(props.onCopySearchLink)}
               linkCopied={badgeActions.linkCopied}
               onCopySearchLink={badgeActions.handleCopyLinkClick}
               shortcutsBtnRef={shortcutsBtnRef}
-              onOpenShortcuts={() =>
-                overlays.handleOpenShortcuts(shortcutsBtnRef.current)
-              }
+              onOpenShortcuts={handleOpenShortcuts}
               onSort={filters.handleSort}
               qualityPreset={qualityPreset}
               onQualityPresetChange={props.onQualityPresetChange}
@@ -262,16 +275,8 @@ export const ResultsTable = memo(function ResultsTable(
               canMarkSavedSearchSeen={props.canMarkSavedSearchSeen}
               unseenCount={props.unseenKeys?.size ?? 0}
               newOnly={activeNewOnly}
-              onToggleNewOnly={() => setNewOnly((prev) => !prev)}
-              onMarkSavedSearchSeen={
-                props.onMarkSavedSearchSeen
-                  ? () => {
-                      if (props.canMarkSavedSearchSeen === false) return;
-                      setNewOnly(false);
-                      props.onMarkSavedSearchSeen?.();
-                    }
-                  : undefined
-              }
+              onToggleNewOnly={badgeActions.handleToggleNewOnly}
+              onMarkSavedSearchSeen={badgeActions.handleMarkSavedSearchSeen}
               rowDensity={rowDensity}
               onToggleRowDensity={toggleRowDensity}
             />
@@ -286,10 +291,7 @@ export const ResultsTable = memo(function ResultsTable(
                 onChangeTags={badgeActions.setSaveSearchTags}
                 existingCollections={props.existingSavedCollections}
                 onSubmit={badgeActions.handleSaveSearchSubmit}
-                onCancel={() => {
-                  badgeActions.setSavingSearch(false);
-                  restoreFocus(() => saveSearchBtnRef.current);
-                }}
+                onCancel={badgeActions.handleCancelSaveSearch}
               />
             )}
 
@@ -299,10 +301,7 @@ export const ResultsTable = memo(function ResultsTable(
               filterInputRef={filterInputRef}
               isFiltering={filters.isFiltering}
               isAnyFilterActive={isAnyFilterActive}
-              onClearAllFilters={() => {
-                setNewOnly(false);
-                badgeActions.handleClearAllFilters();
-              }}
+              onClearAllFilters={badgeActions.handleClearAllFilters}
               exclusions={parsedFilter.exclusions}
               facets={facets}
               onFacetsChange={setFacets}
@@ -328,13 +327,18 @@ export const ResultsTable = memo(function ResultsTable(
               onBlockReleaseGroup={props.onBlockReleaseGroup}
             />
 
-            {filtered.tvSeasonCoverage && (
-              <TvEpisodeCoverageMatrix
-                coverage={filtered.tvSeasonCoverage}
-                facets={facets}
-                onFacetsChange={setFacets}
-                onStageMissingEpisodes={handleStageMissingEpisodes}
-              />
+            {filtered.hasTvResults && (
+              <Suspense fallback={null}>
+                <TvEpisodeCoverageSection
+                  results={filtered.baseForFacets}
+                  activeQualityProfile={filtered.activeQualityProfile}
+                  liveQueueTorrents={props.liveQueueTorrents}
+                  liveInfoHashes={liveInfoHashes}
+                  facets={facets}
+                  onFacetsChange={setFacets}
+                  onStageMissingEpisodes={handleStageMissingEpisodes}
+                />
+              </Suspense>
             )}
           </div>
         </CardHeader>
@@ -361,18 +365,9 @@ export const ResultsTable = memo(function ResultsTable(
               filterText={filterInput}
               selectedIndexerCount={selectedIndexerFilters.length}
               hasFacetFilters={activeFacetCount > 0}
-              onClearTextFilter={() => {
-                setFilterInput("");
-                restoreFocus(() => filterInputRef.current);
-              }}
-              onClearFacetFilters={() => {
-                setFacets(DEFAULT_FACET_FILTERS);
-                restoreFocus(() => filterInputRef.current);
-              }}
-              onClearIndexerFilters={() => {
-                onClearIndexerFilters();
-                restoreFocus(() => filterInputRef.current);
-              }}
+              onClearTextFilter={badgeActions.handleClearTextFilter}
+              onClearFacetFilters={badgeActions.handleClearFacetFilters}
+              onClearIndexerFilters={badgeActions.handleClearIndexerFilters}
               onClearAllFilters={badgeActions.handleClearAllFilters}
             />
           ) : (
@@ -415,36 +410,40 @@ export const ResultsTable = memo(function ResultsTable(
             />
           )}
 
-          <BulkActionBar
-            selectedVisibleResults={selectedVisibleResults}
-            batchSending={props.batchSending ?? false}
-            activeClientName={props.activeClientName}
-            downloadRouting={props.downloadRouting}
-            compareBtnRef={compareBtnRef}
-            onBulkSendToClient={
-              onBulkSendToClient ? handleBulkSendToClient : undefined
-            }
-            onOpenCompare={() => overlays.setShowCompareModal(true)}
-            onBulkCopyMagnets={props.onBulkCopyMagnets}
-            onExportMagnetsTxt={props.onExportMagnetsTxt}
-            onSaveMany={props.onSaveMany}
-            onHideMany={props.onHideMany}
-            onClearSelection={selection.handleClearSelection}
-            announcePolite={announcePolite}
-          />
+          {selectedVisibleResults.length > 0 && (
+            <Suspense fallback={null}>
+              <BulkActionBar
+                selectedVisibleResults={selectedVisibleResults}
+                batchSending={props.batchSending ?? false}
+                activeClientName={props.activeClientName}
+                downloadRouting={props.downloadRouting}
+                compareBtnRef={compareBtnRef}
+                onBulkSendToClient={
+                  onBulkSendToClient ? handleBulkSendToClient : undefined
+                }
+                onOpenCompare={overlays.handleOpenCompare}
+                onBulkCopyMagnets={props.onBulkCopyMagnets}
+                onExportMagnetsTxt={props.onExportMagnetsTxt}
+                onSaveMany={props.onSaveMany}
+                onHideMany={props.onHideMany}
+                onClearSelection={selection.handleClearSelection}
+                announcePolite={announcePolite}
+              />
+            </Suspense>
+          )}
         </CardContent>
       </Card>
 
       <ResultsOverlays
         inspectedResult={overlays.inspectedResult}
-        onCloseDetails={() => overlays.setInspectedResult(null)}
+        onCloseDetails={overlays.handleCloseDetails}
         drawerRestoreEl={overlays.drawerRestoreEl}
         showCompareModal={overlays.showCompareModal}
-        onCloseCompare={() => overlays.setShowCompareModal(false)}
+        onCloseCompare={overlays.handleCloseCompare}
         selectedVisibleResults={selectedVisibleResults}
         compareRestoreEl={[compareBtnRef, filterInputRef, shortcutsBtnRef]}
         showShortcutsModal={overlays.showShortcutsModal}
-        onCloseShortcuts={() => overlays.setShowShortcutsModal(false)}
+        onCloseShortcuts={overlays.handleCloseShortcuts}
         shortcutsRestoreEl={overlays.shortcutsRestoreEl}
         singleKeyShortcutsEnabled={overlays.singleKeyShortcutsEnabled}
         onToggleSingleKeyShortcuts={() =>

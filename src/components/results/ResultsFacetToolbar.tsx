@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useRef } from "react";
+import { type RefObject, memo, useCallback, useRef } from "react";
 
 import { EyeOff, Loader2, Search, X } from "lucide-react";
 
@@ -54,7 +54,7 @@ interface ResultsFacetToolbarProps {
   onBlockReleaseGroup?: ((group: string) => void) | undefined;
 }
 
-export function ResultsFacetToolbar({
+export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
   filterInput,
   onFilterInputChange,
   filterInputRef,
@@ -455,4 +455,4 @@ export function ResultsFacetToolbar({
       />
     </>
   );
-}
+});

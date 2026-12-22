@@ -10,8 +10,8 @@ import {
   Scale,
 } from "lucide-react";
 
+import { BatchRoutingPreviewControl } from "@/components/downloads/BatchRoutingPreviewControl";
 import { DiskCapacityBanner } from "@/components/downloads/DiskCapacityBanner";
-import { BatchRoutingPreviewControl } from "@/components/downloads/SendDestinationOverride";
 import { Button } from "@/components/ui/button";
 import { useDownloadClientsState } from "@/contexts/DownloadsContext";
 import type { DownloadSendResponse } from "@/lib/api";

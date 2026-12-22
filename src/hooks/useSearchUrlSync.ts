@@ -1,4 +1,4 @@
-import { type MutableRefObject, useCallback, useEffect } from "react";
+import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
 import { hasActiveStructuredParams } from "@/lib/structuredSearchDisplay";
@@ -54,6 +54,7 @@ interface UseSearchUrlSyncProps {
       mode?: SearchMode | undefined;
     }
   ) => void;
+  getSearchGeneration?: (() => number) | undefined;
   resetSearch: () => void;
   setActiveSearchQuery: (q: string) => void;
   setSearchMode: (mode: SearchMode) => void;
@@ -83,6 +84,7 @@ export function useSearchUrlSync({
   persistedIndexerSelection,
   addToRecentSearches,
   fetchDataJackett,
+  getSearchGeneration,
   resetSearch,
   setActiveSearchQuery,
   setSearchMode,
@@ -101,6 +103,16 @@ export function useSearchUrlSync({
   setInfo,
   suppressUrlWrites = false,
 }: UseSearchUrlSyncProps) {
+  const pendingOptimisticDispatchRef = useRef<{
+    requestedIds: string[];
+    query: string;
+    categories: number[];
+    structured: StructuredSearchParams;
+    mode: SearchMode;
+    shouldRecordRecent: boolean;
+    generation: number | undefined;
+  } | null>(null);
+
   const buildUrlState = useCallback(
     (overrides?: Partial<UrlSearchState>): UrlSearchState => {
       const s = stateRef.current;
@@ -133,6 +145,7 @@ export function useSearchUrlSync({
   const handlePopState = useCallback(
     (restored: UrlSearchState) => {
       initialMountRanRef.current = true;
+      pendingOptimisticDispatchRef.current = null;
       resetSearch();
       const restoredStructured = normalizeStructuredSearchParams(
         restored.structured
@@ -208,7 +221,8 @@ export function useSearchUrlSync({
     suppressWrites: suppressUrlWrites,
   });
 
-  // Trigger initial search on mount when URL has a non-empty `q` or structured media ID
+  // Trigger initial search on mount when URL has a non-empty `q`, structured media ID, or browse mode.
+  // Dispatches optimistically in parallel with GET /api/indexers and reconciles after load.
   useEffect(() => {
     if (initialMountRanRef.current) return;
     const initialStructured = normalizeStructuredSearchParams(
@@ -226,15 +240,12 @@ export function useSearchUrlSync({
       return;
     }
 
-    const needsIndexerValidation =
-      initialUrlState.indexers.length > 0 ||
-      persistedIndexerSelection.searchMode === "selected";
-    if (needsIndexerValidation && !indexersLoaded) return;
-
     initialMountRanRef.current = true;
 
     const liveIds =
-      indexers.length > 0 ? new Set(indexers.map((idx) => idx.id)) : null;
+      indexersLoaded && indexers.length > 0
+        ? new Set(indexers.map((idx) => idx.id))
+        : null;
 
     let effectiveSelection: IndexerSelectionState;
     if (initialUrlState.indexers.length > 0) {
@@ -245,7 +256,10 @@ export function useSearchUrlSync({
         validUrlIds.length > 0
           ? { selectedIndexers: validUrlIds, searchMode: "selected" }
           : { selectedIndexers: [], searchMode: "all" };
-    } else if (persistedIndexerSelection.searchMode === "selected") {
+    } else if (
+      persistedIndexerSelection.searchMode === "selected" &&
+      persistedIndexerSelection.selectedIndexers.length > 0
+    ) {
       const validPersistedIds = liveIds
         ? persistedIndexerSelection.selectedIndexers.filter((id) =>
             liveIds.has(id)
@@ -256,15 +270,25 @@ export function useSearchUrlSync({
           ? { selectedIndexers: validPersistedIds, searchMode: "selected" }
           : { selectedIndexers: [], searchMode: "all" };
     } else {
-      effectiveSelection = persistedIndexerSelection;
+      effectiveSelection = { selectedIndexers: [], searchMode: "all" };
     }
 
-    const targetIndexers =
-      effectiveSelection.searchMode === "selected"
-        ? effectiveSelection.selectedIndexers
-        : [];
-    if (initialUrlState.q.trim() || hasStructuredMediaId(initialStructured)) {
-      addToRecentSearches(initialUrlState.q.trim(), {
+    const trimmedQuery = initialUrlState.q.trim();
+    const initialMode: SearchMode = isInitialBrowse ? "browse" : "search";
+    const shouldRecordRecent = Boolean(
+      trimmedQuery || hasStructuredMediaId(initialStructured)
+    );
+    const isOptimisticSelected =
+      !indexersLoaded &&
+      effectiveSelection.searchMode === "selected" &&
+      effectiveSelection.selectedIndexers.length > 0;
+
+    if (!isOptimisticSelected && shouldRecordRecent) {
+      const targetIndexers =
+        effectiveSelection.searchMode === "selected"
+          ? effectiveSelection.selectedIndexers
+          : [];
+      addToRecentSearches(trimmedQuery, {
         ...(initialUrlState.categories.length > 0
           ? { categories: initialUrlState.categories }
           : {}),
@@ -274,20 +298,106 @@ export function useSearchUrlSync({
           : {}),
       });
     }
-    fetchDataJackett(initialUrlState.q.trim(), {
+
+    fetchDataJackett(trimmedQuery, {
       categories: initialUrlState.categories,
       structured: initialStructured,
-      mode: isInitialBrowse ? "browse" : "search",
+      mode: initialMode,
       indexerSelectionOverride: effectiveSelection,
     });
+
+    if (isOptimisticSelected) {
+      pendingOptimisticDispatchRef.current = {
+        requestedIds: [...effectiveSelection.selectedIndexers],
+        query: trimmedQuery,
+        categories: initialUrlState.categories,
+        structured: initialStructured,
+        mode: initialMode,
+        shouldRecordRecent,
+        generation: getSearchGeneration?.(),
+      };
+    }
   }, [
     addToRecentSearches,
     fetchDataJackett,
+    getSearchGeneration,
     indexers,
     indexersLoaded,
     initialMountRanRef,
     initialUrlState,
     persistedIndexerSelection,
+  ]);
+
+  // Post-load reconciliation for optimistic selected-indexer dispatches
+  useEffect(() => {
+    if (!indexersLoaded) return;
+    const pending = pendingOptimisticDispatchRef.current;
+    if (!pending) return;
+    pendingOptimisticDispatchRef.current = null;
+
+    if (
+      getSearchGeneration &&
+      pending.generation !== undefined &&
+      getSearchGeneration() !== pending.generation
+    ) {
+      return;
+    }
+
+    if (
+      stateRef.current.activeSearchQuery.trim() !== pending.query ||
+      stateRef.current.searchMode !== pending.mode
+    ) {
+      return;
+    }
+
+    const recordRecent = (targetIndexers: string[]) => {
+      if (!pending.shouldRecordRecent) return;
+      addToRecentSearches(pending.query, {
+        ...(pending.categories.length > 0
+          ? { categories: pending.categories }
+          : {}),
+        ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
+        ...(hasActiveStructuredParams(pending.structured)
+          ? { structured: pending.structured }
+          : {}),
+      });
+    };
+
+    if (indexers.length === 0) {
+      recordRecent(pending.requestedIds);
+      return;
+    }
+
+    const liveIds = new Set(indexers.map((idx) => idx.id));
+    const validIds = pending.requestedIds.filter((id) => liveIds.has(id));
+    if (validIds.length > 0) {
+      recordRecent(validIds);
+      return;
+    }
+
+    resetSearch();
+    setError(null);
+    setInfo(null);
+    recordRecent([]);
+    fetchDataJackett(pending.query, {
+      categories: pending.categories,
+      structured: pending.structured,
+      mode: pending.mode,
+      indexerSelectionOverride: {
+        selectedIndexers: [],
+        searchMode: "all",
+      },
+    });
+  }, [
+    addToRecentSearches,
+    fetchDataJackett,
+    getSearchGeneration,
+    indexers,
+    indexersLoaded,
+    resetSearch,
+    setError,
+    setInfo,
+    stateRef,
   ]);
 
   const handleIndexerFilterToggle = useCallback(

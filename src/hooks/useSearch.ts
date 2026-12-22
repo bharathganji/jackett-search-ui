@@ -62,29 +62,33 @@ export function useSearch({
     resetStatuses,
   } = useIndexerStatusTracker();
 
-  const { abortActiveStream, invalidateStream, executeStream } =
-    useSearchStream({
-      indexers,
-      setResults,
-      setLoading,
-      setError,
-      setInfo,
-      setCachedResults,
-      processBatch,
-      addResultToBatch,
-      cleanupBatches,
-      getGroupedResults,
-      inactivityTimeoutMs,
-      announcePolite,
-      announceAssertive,
-      initStreamStatuses,
-      backfillPendingIndexers,
-      recordResultIndexer,
-      markIndexerComplete,
-      markIndexerFailed,
-      reconcilePendingStatuses,
-      applySearchCompleteSummary,
-    });
+  const {
+    abortActiveStream,
+    invalidateStream,
+    executeStream,
+    getSearchGeneration,
+  } = useSearchStream({
+    indexers,
+    setResults,
+    setLoading,
+    setError,
+    setInfo,
+    setCachedResults,
+    processBatch,
+    addResultToBatch,
+    cleanupBatches,
+    getGroupedResults,
+    inactivityTimeoutMs,
+    announcePolite,
+    announceAssertive,
+    initStreamStatuses,
+    backfillPendingIndexers,
+    recordResultIndexer,
+    markIndexerComplete,
+    markIndexerFailed,
+    reconcilePendingStatuses,
+    applySearchCompleteSummary,
+  });
 
   // Function to fetch data from Jackett
   const fetchDataJackett = useCallback(
@@ -303,5 +307,6 @@ export function useSearch({
     resetSearch,
     cleanupSearch,
     indexerStatuses,
+    getSearchGeneration,
   };
 }

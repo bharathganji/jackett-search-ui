@@ -123,6 +123,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     resetSearch,
     cleanupSearch,
     indexerStatuses,
+    getSearchGeneration,
   } = useSearch({
     indexerSelection,
     indexers,
@@ -159,6 +160,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     persistedIndexerSelection,
     addToRecentSearches,
     fetchDataJackett,
+    getSearchGeneration,
     resetSearch,
     setActiveSearchQuery,
     setSearchMode,

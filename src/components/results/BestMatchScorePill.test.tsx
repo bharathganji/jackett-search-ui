@@ -1,7 +1,10 @@
+import { useState } from "react";
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import axe from "axe-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import * as qualityProfilesModule from "@/lib/qualityProfiles";
 import { BUILT_IN_QUALITY_PROFILES } from "@/lib/qualityProfiles";
 import type { JackettSearchResult } from "@/types/search";
 
@@ -55,5 +58,82 @@ describe("BestMatchScorePill", () => {
     expect(
       screen.queryByRole("dialog", { name: /Best Match score breakdown/i })
     ).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("defers explainQualityProfileScore until opened and skips recomputing on unrelated parent re-renders", () => {
+    const profile = BUILT_IN_QUALITY_PROFILES[0]!;
+    const scoreSpy = vi.spyOn(
+      qualityProfilesModule,
+      "scoreResultForQualityProfile"
+    );
+    const explainSpy = vi.spyOn(
+      qualityProfilesModule,
+      "explainQualityProfileScore"
+    );
+
+    function Wrapper() {
+      const [tick, setTick] = useState(0);
+      return (
+        <div>
+          <button type="button" onClick={() => setTick((t) => t + 1)}>
+            Rerender parent ({tick})
+          </button>
+          <BestMatchScorePill result={sampleResult} profile={profile} />
+        </div>
+      );
+    }
+
+    render(<Wrapper />);
+
+    expect(scoreSpy).toHaveBeenCalledTimes(1);
+    expect(explainSpy).toHaveBeenCalledTimes(0);
+
+    // Unrelated parent re-render should bail out via React.memo
+    fireEvent.click(screen.getByRole("button", { name: /Rerender parent/i }));
+    expect(scoreSpy).toHaveBeenCalledTimes(1);
+    expect(explainSpy).toHaveBeenCalledTimes(0);
+
+    // Opening the popover computes the breakdown once
+    const trigger = screen.getByRole("button", { name: /Best Match score/i });
+    fireEvent.click(trigger);
+    expect(explainSpy).toHaveBeenCalledTimes(1);
+
+    // Escape closes the popover and restores focus to trigger
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: /Best Match score breakdown/i })
+    ).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    scoreSpy.mockRestore();
+    explainSpy.mockRestore();
+  });
+
+  it("does not steal focus back to trigger on outside click dismissal", () => {
+    const profile = BUILT_IN_QUALITY_PROFILES[0]!;
+    render(
+      <div>
+        <button type="button">Outside target</button>
+        <BestMatchScorePill result={sampleResult} profile={profile} />
+      </div>
+    );
+
+    const trigger = screen.getByRole("button", { name: /Best Match score/i });
+    const outsideButton = screen.getByRole("button", {
+      name: "Outside target",
+    });
+
+    fireEvent.click(trigger);
+    expect(
+      screen.getByRole("dialog", { name: /Best Match score breakdown/i })
+    ).toBeInTheDocument();
+
+    outsideButton.focus();
+    fireEvent.mouseDown(outsideButton);
+    expect(
+      screen.queryByRole("dialog", { name: /Best Match score breakdown/i })
+    ).not.toBeInTheDocument();
+    expect(trigger).not.toHaveFocus();
   });
 });
