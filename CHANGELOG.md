@@ -1,3 +1,9 @@
+## [1.26.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.25.3...v1.26.0) (2026-12-22)
+
+### Features
+
+* add frontend-only Incognito mode ([#79](https://github.com/bharathganji/jackett-search-ui/issues/79)) ([45d5f89](https://github.com/bharathganji/jackett-search-ui/commit/45d5f8927ee28880623908b60ddff313bcdc8b0a))
+
 ## [1.25.3](https://github.com/bharathganji/jackett-search-ui/compare/v1.25.2...v1.25.3) (2026-12-22)
 
 ### Bug Fixes
