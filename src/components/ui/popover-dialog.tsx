@@ -9,16 +9,27 @@ import {
   useState,
 } from "react";
 
+import { createPortal } from "react-dom";
+
 import { useDismissibleLayer } from "@/hooks/useDismissibleLayer";
 import { getFocusableElements } from "@/hooks/useFocusTrap";
 import { cn } from "@/lib/utils";
 
 export type PopoverPlacement = "top" | "bottom" | "auto";
+export type PopoverAlign = "left" | "right" | "stretch";
 export type ResolvedPopoverSide = "top" | "bottom";
 export type ResolvedPopoverPlacement = ResolvedPopoverSide;
 
 const VIEWPORT_MARGIN_PX = 12;
 const POPOVER_GAP_PX = 8;
+
+interface FixedCoordinates {
+  side: ResolvedPopoverSide;
+  left: number;
+  top?: number | undefined;
+  bottom?: number | undefined;
+  width?: number | undefined;
+}
 
 export interface PopoverDialogProps {
   open: boolean;
@@ -30,6 +41,7 @@ export interface PopoverDialogProps {
   labelledBy?: string | undefined;
   className?: string | undefined;
   placement?: PopoverPlacement | undefined;
+  align?: PopoverAlign | undefined;
   onResolvedPlacementChange?: ((side: ResolvedPopoverSide) => void) | undefined;
   children: ReactNode;
 }
@@ -43,7 +55,8 @@ export function PopoverDialog({
   ariaLabel,
   labelledBy,
   className,
-  placement,
+  placement = "auto",
+  align = "left",
   onResolvedPlacementChange,
   children,
 }: PopoverDialogProps) {
@@ -61,10 +74,9 @@ export function PopoverDialog({
   const [clampedMaxHeight, setClampedMaxHeight] = useState<number | undefined>(
     undefined
   );
-  const [horizontalOffset, setHorizontalOffset] = useState(0);
+  const [fixedCoords, setFixedCoords] = useState<FixedCoordinates | null>(null);
 
   const recomputePlacement = useCallback(() => {
-    if (!placement) return;
     const trigger = triggerRef.current;
     const panel = panelRef.current;
     if (!trigger || !panel || typeof window === "undefined") return;
@@ -90,7 +102,7 @@ export function PopoverDialog({
     if (hasZeroTriggerRect || viewportHeight <= 0) {
       const fallback: ResolvedPopoverSide =
         placement === "top" ? "top" : "bottom";
-      setHorizontalOffset(0);
+      setFixedCoords(null);
       setResolvedSide(fallback);
       setClampedMaxHeight(undefined);
       onResolvedPlacementChangeRef.current?.(fallback);
@@ -135,31 +147,58 @@ export function PopoverDialog({
     const available = nextSide === "bottom" ? spaceBelow : spaceAbove;
     const nextMaxHeight = available > 0 ? Math.floor(available) : undefined;
 
-    const hasMeasuredPanel =
-      panelRect.width > 0 || panelRect.left !== 0 || panelRect.right !== 0;
-    let nextOffsetX = 0;
-    if (viewportWidth > 0 && hasMeasuredPanel) {
-      const naturalLeft = panelRect.left;
-      const naturalRight = panelRect.right;
-      if (naturalRight > viewportWidth - VIEWPORT_MARGIN_PX) {
-        nextOffsetX = viewportWidth - VIEWPORT_MARGIN_PX - naturalRight;
+    const maxAllowedWidth = Math.max(0, viewportWidth - VIEWPORT_MARGIN_PX * 2);
+    const stretchedWidth =
+      align === "stretch" && triggerRect.width > 0
+        ? Math.min(Math.round(triggerRect.width), maxAllowedWidth)
+        : undefined;
+    const effectiveWidth =
+      stretchedWidth ??
+      (panelRect.width > 0 ? Math.min(panelRect.width, maxAllowedWidth) : 0);
+
+    let desiredLeft =
+      align === "right" && effectiveWidth > 0
+        ? triggerRect.right - effectiveWidth
+        : triggerRect.left;
+
+    if (viewportWidth > 0) {
+      if (effectiveWidth > 0) {
+        desiredLeft = Math.min(
+          desiredLeft,
+          viewportWidth - VIEWPORT_MARGIN_PX - effectiveWidth
+        );
       }
-      if (naturalLeft + nextOffsetX < VIEWPORT_MARGIN_PX) {
-        nextOffsetX = VIEWPORT_MARGIN_PX - naturalLeft;
-      }
-      const rounded = Math.round(nextOffsetX);
-      nextOffsetX = rounded === 0 ? 0 : rounded;
+      desiredLeft = Math.max(VIEWPORT_MARGIN_PX, desiredLeft);
     }
 
-    setHorizontalOffset(nextOffsetX);
+    const nextCoords: FixedCoordinates = {
+      side: nextSide,
+      left: Math.round(desiredLeft),
+      ...(nextSide === "top"
+        ? {
+            bottom: Math.max(
+              VIEWPORT_MARGIN_PX,
+              Math.round(viewportHeight - triggerRect.top + POPOVER_GAP_PX)
+            ),
+          }
+        : {
+            top: Math.max(
+              VIEWPORT_MARGIN_PX,
+              Math.round(triggerRect.bottom + POPOVER_GAP_PX)
+            ),
+          }),
+      ...(stretchedWidth !== undefined ? { width: stretchedWidth } : {}),
+    };
+
+    setFixedCoords(nextCoords);
     setResolvedSide(nextSide);
     setClampedMaxHeight(nextMaxHeight);
     onResolvedPlacementChangeRef.current?.(nextSide);
-  }, [placement, triggerRef]);
+  }, [align, placement, triggerRef]);
 
   useLayoutEffect(() => {
-    if (!open || !placement) {
-      setHorizontalOffset(0);
+    if (!open) {
+      setFixedCoords(null);
       return;
     }
     recomputePlacement();
@@ -180,7 +219,7 @@ export function PopoverDialog({
       window.removeEventListener("scroll", handleReposition, true);
       observer?.disconnect();
     };
-  }, [open, placement, recomputePlacement]);
+  }, [open, recomputePlacement]);
 
   useEffect(() => {
     if (!open) return;
@@ -248,39 +287,53 @@ export function PopoverDialog({
     };
   }, [open, initialFocusRef, triggerRef]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  const placementClassName = placement
-    ? resolvedSide === "top"
-      ? "bottom-full mb-2 overflow-y-auto"
-      : "top-full mt-2 overflow-y-auto"
-    : undefined;
+  const portalTarget =
+    triggerRef.current?.closest<HTMLElement>("[data-modal-portal]") ??
+    document.body;
 
-  const panelStyle: CSSProperties | undefined = placement
-    ? {
-        maxWidth: `calc(100vw - ${VIEWPORT_MARGIN_PX * 2}px)`,
-        ...(clampedMaxHeight !== undefined
-          ? { maxHeight: `${clampedMaxHeight}px` }
-          : {}),
-        ...(horizontalOffset !== 0
-          ? { transform: `translateX(${horizontalOffset}px)` }
-          : {}),
-      }
-    : undefined;
+  const panelStyle: CSSProperties = {
+    position: "fixed",
+    right: "auto",
+    maxWidth: `calc(100vw - ${VIEWPORT_MARGIN_PX * 2}px)`,
+    ...(fixedCoords
+      ? {
+          left: `${fixedCoords.left}px`,
+          top: fixedCoords.top !== undefined ? `${fixedCoords.top}px` : "auto",
+          bottom:
+            fixedCoords.bottom !== undefined
+              ? `${fixedCoords.bottom}px`
+              : "auto",
+          ...(fixedCoords.width !== undefined
+            ? { width: `${fixedCoords.width}px` }
+            : {}),
+        }
+      : {
+          left: `${VIEWPORT_MARGIN_PX}px`,
+          top: `${VIEWPORT_MARGIN_PX}px`,
+          bottom: "auto",
+        }),
+    ...(clampedMaxHeight !== undefined
+      ? { maxHeight: `${clampedMaxHeight}px` }
+      : {}),
+  };
 
-  return (
+  return createPortal(
     <div
       ref={panelRef}
       id={id}
       role="dialog"
+      data-popover-dialog=""
       aria-label={ariaLabel}
       aria-labelledby={labelledBy}
-      data-placement={placement ? resolvedSide : undefined}
+      data-placement={resolvedSide}
       tabIndex={-1}
       style={panelStyle}
-      className={cn("ui-popover-dialog", placementClassName, className)}
+      className={cn("ui-popover-dialog overflow-y-auto", className)}
     >
       {children}
-    </div>
+    </div>,
+    portalTarget
   );
 }

@@ -1,16 +1,19 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ShieldAlert } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import type { DownloadSendOverride } from "@/lib/downloadRouting";
 import {
+  type TorrentLimitFieldErrors,
+  type TorrentLimitFieldKey,
   bytesPerSecToMbPerSecInput,
   mbPerSecToBytesPerSec,
   parseNonNegativeFloatInput,
   parseNonNegativeIntInput,
 } from "@/lib/torrentLimits";
+
+import { TorrentLimitFieldGroup } from "./TorrentLimitFieldGroup";
 
 export interface SendLimitsFieldsProps {
   override: DownloadSendOverride | undefined;
@@ -23,11 +26,6 @@ export function SendLimitsFields({
   hasTrackerHr = false,
   onPatchOverride,
 }: SendLimitsFieldsProps) {
-  const ratioId = useId();
-  const seedTimeId = useId();
-  const dlLimitId = useId();
-  const ulLimitId = useId();
-
   const [ratioText, setRatioText] = useState(
     override?.ratioLimit !== undefined && override.ratioLimit !== null
       ? String(override.ratioLimit)
@@ -45,7 +43,7 @@ export function SendLimitsFields({
   const [ulText, setUlText] = useState(
     bytesPerSecToMbPerSecInput(override?.uploadLimit)
   );
-  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<TorrentLimitFieldErrors>({});
 
   useEffect(() => {
     setRatioText(
@@ -61,7 +59,7 @@ export function SendLimitsFields({
     );
     setDlText(bytesPerSecToMbPerSecInput(override?.downloadLimit));
     setUlText(bytesPerSecToMbPerSecInput(override?.uploadLimit));
-    setError(null);
+    setFieldErrors({});
   }, [
     override?.downloadLimit,
     override?.ratioLimit,
@@ -69,14 +67,29 @@ export function SendLimitsFields({
     override?.uploadLimit,
   ]);
 
+  const setFieldError = (
+    key: TorrentLimitFieldKey,
+    message: string | undefined
+  ) => {
+    setFieldErrors((prev) => {
+      if (message === undefined) {
+        if (!(key in prev)) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
+      return { ...prev, [key]: message };
+    });
+  };
+
   const handleRatioChange = (raw: string) => {
     setRatioText(raw);
     const parsed = parseNonNegativeFloatInput(raw);
     if (!parsed.valid) {
-      setError(`Ratio limit: ${parsed.error}`);
+      setFieldError("ratio", parsed.error);
       return;
     }
-    setError(null);
+    setFieldError("ratio", undefined);
     onPatchOverride({ ratioLimit: parsed.value ?? undefined });
   };
 
@@ -84,10 +97,10 @@ export function SendLimitsFields({
     setSeedTimeText(raw);
     const parsed = parseNonNegativeIntInput(raw);
     if (!parsed.valid) {
-      setError(`Seed time: ${parsed.error}`);
+      setFieldError("seedTime", parsed.error);
       return;
     }
-    setError(null);
+    setFieldError("seedTime", undefined);
     onPatchOverride({ seedingTimeLimit: parsed.value ?? undefined });
   };
 
@@ -95,10 +108,10 @@ export function SendLimitsFields({
     setDlText(raw);
     const parsed = parseNonNegativeFloatInput(raw);
     if (!parsed.valid) {
-      setError(`Download limit: ${parsed.error}`);
+      setFieldError("downloadLimit", parsed.error);
       return;
     }
-    setError(null);
+    setFieldError("downloadLimit", undefined);
     onPatchOverride({
       downloadLimit:
         parsed.value !== null ? mbPerSecToBytesPerSec(parsed.value) : undefined,
@@ -109,10 +122,10 @@ export function SendLimitsFields({
     setUlText(raw);
     const parsed = parseNonNegativeFloatInput(raw);
     if (!parsed.valid) {
-      setError(`Upload limit: ${parsed.error}`);
+      setFieldError("uploadLimit", parsed.error);
       return;
     }
-    setError(null);
+    setFieldError("uploadLimit", undefined);
     onPatchOverride({
       uploadLimit:
         parsed.value !== null ? mbPerSecToBytesPerSec(parsed.value) : undefined,
@@ -136,89 +149,19 @@ export function SendLimitsFields({
           </Badge>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1">
-          <label
-            htmlFor={ratioId}
-            className="block text-[10px] font-medium text-muted-foreground"
-          >
-            Ratio Limit
-          </label>
-          <Input
-            id={ratioId}
-            size="sm"
-            type="number"
-            min="0"
-            step="0.1"
-            value={ratioText}
-            onChange={(e) => handleRatioChange(e.target.value)}
-            placeholder="Client default"
-            className="font-mono text-[11px]"
-          />
-        </div>
-        <div className="space-y-1">
-          <label
-            htmlFor={seedTimeId}
-            className="block text-[10px] font-medium text-muted-foreground"
-          >
-            Seed Time (min)
-          </label>
-          <Input
-            id={seedTimeId}
-            size="sm"
-            type="number"
-            min="0"
-            step="1"
-            value={seedTimeText}
-            onChange={(e) => handleSeedTimeChange(e.target.value)}
-            placeholder="Client default"
-            className="font-mono text-[11px]"
-          />
-        </div>
-        <div className="space-y-1">
-          <label
-            htmlFor={dlLimitId}
-            className="block text-[10px] font-medium text-muted-foreground"
-          >
-            Download Limit (MB/s)
-          </label>
-          <Input
-            id={dlLimitId}
-            size="sm"
-            type="number"
-            min="0"
-            step="0.5"
-            value={dlText}
-            onChange={(e) => handleDlChange(e.target.value)}
-            placeholder="Unlimited"
-            className="font-mono text-[11px]"
-          />
-        </div>
-        <div className="space-y-1">
-          <label
-            htmlFor={ulLimitId}
-            className="block text-[10px] font-medium text-muted-foreground"
-          >
-            Upload Limit (MB/s)
-          </label>
-          <Input
-            id={ulLimitId}
-            size="sm"
-            type="number"
-            min="0"
-            step="0.5"
-            value={ulText}
-            onChange={(e) => handleUlChange(e.target.value)}
-            placeholder="Unlimited"
-            className="font-mono text-[11px]"
-          />
-        </div>
-      </div>
-      {error && (
-        <p role="alert" className="text-[11px] text-destructive">
-          {error}
-        </p>
-      )}
+      <TorrentLimitFieldGroup
+        ratioLimit={ratioText}
+        seedTimeLimit={seedTimeText}
+        downloadLimit={dlText}
+        uploadLimit={ulText}
+        errors={fieldErrors}
+        inputSize="sm"
+        inputClassName="font-mono text-[11px]"
+        onRatioChange={handleRatioChange}
+        onSeedTimeChange={handleSeedTimeChange}
+        onDownloadLimitChange={handleDlChange}
+        onUploadLimitChange={handleUlChange}
+      />
     </div>
   );
 }

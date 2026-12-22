@@ -4,6 +4,7 @@ import { Keyboard, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import { ScrollableRegion } from "@/components/ui/scrollable-region";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import {
   getToastAutoDismissDisabled,
@@ -196,19 +197,34 @@ export function KeyboardShortcutsModal({
         </Button>
       </div>
 
-      <div className="flex-1 min-h-0 p-5 overflow-y-auto">
+      <ScrollableRegion
+        as="div"
+        aria-label="Keyboard shortcuts list"
+        className="flex-1 min-h-0 p-5 overflow-y-auto focus-visible:outline-none focus-visible:ring-inset"
+      >
         <ul className="divide-y divide-border/40 text-sm">
           {SHORTCUT_ITEMS.map(({ keys, description, isSingleKey }) => {
             const isDimmed = Boolean(isSingleKey && !singleKeyShortcutsEnabled);
             return (
               <li
                 key={description}
-                className={`flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0 transition-opacity ${
-                  isDimmed ? "opacity-50" : ""
-                }`}
+                className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
               >
-                <span className="text-foreground/90 text-xs sm:text-sm">
-                  {description}
+                <span className="inline-flex flex-wrap items-center gap-2 min-w-0 text-xs sm:text-sm">
+                  <span
+                    className={
+                      isDimmed
+                        ? "text-muted-foreground line-through"
+                        : "text-foreground/90"
+                    }
+                  >
+                    {description}
+                  </span>
+                  {isDimmed && (
+                    <span className="inline-flex items-center rounded-md border border-border/60 bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                      Disabled
+                    </span>
+                  )}
                 </span>
                 <span className="flex items-center gap-1 shrink-0">
                   {keys.map((key, idx) => (
@@ -218,7 +234,13 @@ export function KeyboardShortcutsModal({
                           /
                         </span>
                       )}
-                      <kbd className="px-2 py-0.5 text-xs font-mono font-semibold bg-secondary border border-border rounded-md text-foreground shadow-xs">
+                      <kbd
+                        className={`px-2 py-0.5 text-xs font-mono font-semibold bg-secondary border border-border rounded-md shadow-xs ${
+                          isDimmed
+                            ? "text-muted-foreground line-through"
+                            : "text-foreground"
+                        }`}
+                      >
                         {key}
                       </kbd>
                     </span>
@@ -228,7 +250,7 @@ export function KeyboardShortcutsModal({
             );
           })}
         </ul>
-      </div>
+      </ScrollableRegion>
     </ModalDialog>
   );
 }

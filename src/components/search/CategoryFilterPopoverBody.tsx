@@ -69,8 +69,10 @@ export function CategoryFilterPopoverBody({
       triggerRef={triggerRef}
       initialFocusRef={catFilterInputRef}
       id={popoverId}
+      placement="auto"
+      align="right"
       ariaLabel="Select Torznab categories"
-      className="absolute right-0 mt-2 w-full sm:w-80 rounded-2xl border border-border bg-background shadow-2xl z-40 p-3 space-y-2.5 animate-in fade-in zoom-in-95 duration-150"
+      className="w-80 rounded-2xl border border-border bg-background shadow-2xl z-40 p-3 space-y-2.5 animate-in fade-in zoom-in-95 duration-150"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">

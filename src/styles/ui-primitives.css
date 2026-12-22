@@ -100,9 +100,17 @@
     @apply border-badge-warning-soft-border bg-badge-warning-soft text-badge-warning-soft-foreground;
   }
 
+  .ui-badge-destructive-soft {
+    @apply border-badge-destructive-soft-border bg-badge-destructive-soft text-badge-destructive-soft-foreground;
+  }
+
   /* Input primitive */
   .ui-input {
     @apply flex w-full border border-input text-foreground shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground placeholder:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ui-input[aria-invalid="true"] {
+    @apply border-destructive focus-visible:ring-destructive;
   }
 
   .ui-input-size-default {
@@ -189,7 +197,7 @@
   }
 
   .ui-chip-filter-failed {
-    @apply bg-destructive/10 border-destructive/40 text-destructive;
+    @apply bg-badge-destructive-soft border-badge-destructive-soft-border text-badge-destructive-soft-foreground;
   }
 
   .ui-chip-btn {

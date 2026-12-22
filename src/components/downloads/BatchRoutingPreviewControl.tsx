@@ -188,10 +188,9 @@ export function BatchRoutingPreviewControl({
         id={popoverId}
         ariaLabel="Batch routing preview"
         placement={placement}
+        align={align}
         onResolvedPlacementChange={setResolvedPlacement}
-        className={`absolute ${
-          align === "right" ? "right-0" : "left-0"
-        } w-[26rem] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-2xl z-50 p-4 space-y-3`}
+        className="w-[26rem] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-2xl z-50 p-4 space-y-3"
       >
         <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2.5">
           <div>
@@ -289,7 +288,7 @@ export function BatchRoutingPreviewControl({
             <div className="flex flex-wrap items-center gap-3">
               <label
                 htmlFor={seqAllId}
-                className="inline-flex items-center gap-1.5 text-xs text-foreground cursor-pointer select-none"
+                className="inline-flex min-h-6 items-center gap-1.5 text-xs text-foreground cursor-pointer select-none"
               >
                 <input
                   id={seqAllId}
@@ -307,7 +306,7 @@ export function BatchRoutingPreviewControl({
               </label>
               <label
                 htmlFor={firstLastAllId}
-                className="inline-flex items-center gap-1.5 text-xs text-foreground cursor-pointer select-none"
+                className="inline-flex min-h-6 items-center gap-1.5 text-xs text-foreground cursor-pointer select-none"
               >
                 <input
                   id={firstLastAllId}
@@ -329,7 +328,7 @@ export function BatchRoutingPreviewControl({
             {activeClient.supports_paused ? (
               <label
                 htmlFor={pauseAllId}
-                className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer select-none"
+                className="inline-flex min-h-6 items-center gap-2 text-xs text-foreground cursor-pointer select-none"
               >
                 <input
                   id={pauseAllId}

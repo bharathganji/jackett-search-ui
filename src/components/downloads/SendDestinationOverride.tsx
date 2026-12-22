@@ -150,8 +150,9 @@ export function SingleSendDestinationControl({
         triggerRef={triggerRef}
         id={popoverId}
         placement="top"
+        align="stretch"
         ariaLabel="One-time send destination override"
-        className="absolute left-0 right-0 rounded-xl border border-border bg-background shadow-xl z-50 p-3.5 space-y-3"
+        className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl border border-border bg-background shadow-xl z-50 p-3.5 space-y-3"
       >
         <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
           <div>
@@ -231,7 +232,7 @@ export function SingleSendDestinationControl({
         {activeClient.supports_paused && (
           <label
             htmlFor={pausedId}
-            className="flex items-center justify-between gap-2 text-xs text-foreground cursor-pointer select-none"
+            className="flex min-h-6 items-center justify-between gap-2 text-xs text-foreground cursor-pointer select-none"
           >
             <span>Start paused for this send</span>
             <input
@@ -247,10 +248,10 @@ export function SingleSendDestinationControl({
         )}
 
         {supportsPieceControls && (
-          <div className="space-y-1.5 border-t border-border/60 pt-2">
+          <div className="space-y-1 border-t border-border/60 pt-2">
             <label
               htmlFor={sequentialId}
-              className="flex items-center justify-between gap-2 text-xs text-foreground cursor-pointer select-none"
+              className="flex min-h-6 items-center justify-between gap-2 text-xs text-foreground cursor-pointer select-none"
             >
               <span>Sequential download</span>
               <input
@@ -268,7 +269,7 @@ export function SingleSendDestinationControl({
             </label>
             <label
               htmlFor={firstLastId}
-              className="flex items-center justify-between gap-2 text-xs text-foreground cursor-pointer select-none"
+              className="flex min-h-6 items-center justify-between gap-2 text-xs text-foreground cursor-pointer select-none"
             >
               <span>First &amp; last piece priority</span>
               <input

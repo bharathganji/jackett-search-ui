@@ -17,6 +17,8 @@ import type {
   DownloadTorrentMetadataRequest,
 } from "@/lib/api";
 import {
+  type TorrentLimitFieldErrors,
+  type TorrentLimitFieldKey,
   buildTorrentLimitUpdates,
   bytesPerSecToMbPerSecInput,
 } from "@/lib/torrentLimits";
@@ -88,12 +90,12 @@ export function QueueOrganizePopover({
   const [savePathTouched, setSavePathTouched] = useState(false);
   const [limits, setLimits] = useState(() => ({
     ratio:
-      initialRatioLimit !== null && initialRatioLimit > 0
+      initialRatioLimit && initialRatioLimit > 0
         ? String(initialRatioLimit)
         : "",
     ratioTouched: false,
     seedTime:
-      initialSeedingTimeLimit !== null && initialSeedingTimeLimit > 0
+      initialSeedingTimeLimit && initialSeedingTimeLimit > 0
         ? String(initialSeedingTimeLimit)
         : "",
     seedTimeTouched: false,
@@ -102,8 +104,19 @@ export function QueueOrganizePopover({
     ul: bytesPerSecToMbPerSecInput(initialUploadLimit),
     ulTouched: false,
   }));
-  const [limitsError, setLimitsError] = useState<string | null>(null);
+  const [limitsErrors, setLimitsErrors] = useState<TorrentLimitFieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
+
+  const updateLimit = (
+    field: "ratio" | "seedTime" | "dl" | "ul",
+    errorKey: TorrentLimitFieldKey,
+    value: string
+  ) => {
+    setLimits((p) => ({ ...p, [field]: value, [`${field}Touched`]: true }));
+    setLimitsErrors((prev) =>
+      prev[errorKey] ? { ...prev, [errorKey]: undefined } : prev
+    );
+  };
 
   useDismissibleLayer(true, onClose);
 
@@ -125,7 +138,7 @@ export function QueueOrganizePopover({
       hashes,
     };
     let hasChanges = false;
-    setLimitsError(null);
+    setLimitsErrors({});
 
     if (supportsCategories && categoryTouched) {
       payload.category = category.trim();
@@ -150,7 +163,7 @@ export function QueueOrganizePopover({
       uploadLimit: { touched: limits.ulTouched, value: limits.ul },
     });
     if (!limitResult.valid) {
-      setLimitsError(limitResult.error);
+      setLimitsErrors(limitResult.fieldErrors);
       return;
     }
     if (limitResult.hasChanges) {
@@ -360,23 +373,11 @@ export function QueueOrganizePopover({
         downloadLimit={limits.dl}
         uploadLimit={limits.ul}
         disabled={isBusy}
-        error={limitsError}
-        onRatioChange={(v) => {
-          setLimits((p) => ({ ...p, ratio: v, ratioTouched: true }));
-          setLimitsError(null);
-        }}
-        onSeedTimeChange={(v) => {
-          setLimits((p) => ({ ...p, seedTime: v, seedTimeTouched: true }));
-          setLimitsError(null);
-        }}
-        onDownloadLimitChange={(v) => {
-          setLimits((p) => ({ ...p, dl: v, dlTouched: true }));
-          setLimitsError(null);
-        }}
-        onUploadLimitChange={(v) => {
-          setLimits((p) => ({ ...p, ul: v, ulTouched: true }));
-          setLimitsError(null);
-        }}
+        errors={limitsErrors}
+        onRatioChange={(v) => updateLimit("ratio", "ratio", v)}
+        onSeedTimeChange={(v) => updateLimit("seedTime", "seedTime", v)}
+        onDownloadLimitChange={(v) => updateLimit("dl", "downloadLimit", v)}
+        onUploadLimitChange={(v) => updateLimit("ul", "uploadLimit", v)}
       />
 
       {onPriorityAction && (

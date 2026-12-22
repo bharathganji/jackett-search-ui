@@ -141,4 +141,40 @@ describe("SendDestinationOverride", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveAttribute("data-placement", "bottom");
   });
+
+  it("gives send override checkbox rows min-h-6 (24px) targets and emits override toggles", () => {
+    const onOverrideChange = vi.fn();
+    render(
+      <SingleSendDestinationControl
+        result={makeResult("Dune", [2045])}
+        activeClient={qbClient}
+        prefs={basePrefs}
+        routingRules={{ "2000": { category: "movies" } }}
+        override={undefined}
+        onOverrideChange={onOverrideChange}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /movies/i }));
+
+    const pausedCheckbox = screen.getByLabelText("Start paused for this send");
+    const seqCheckbox = screen.getByLabelText("Sequential download");
+    const firstLastCheckbox = screen.getByLabelText(
+      "First & last piece priority"
+    );
+
+    expect(pausedCheckbox.closest("label")).toHaveClass("min-h-6");
+    expect(seqCheckbox.closest("label")).toHaveClass("min-h-6");
+    expect(firstLastCheckbox.closest("label")).toHaveClass("min-h-6");
+
+    fireEvent.click(seqCheckbox);
+    expect(onOverrideChange).toHaveBeenCalledWith({
+      sequentialDownload: true,
+    });
+
+    fireEvent.click(firstLastCheckbox);
+    expect(onOverrideChange).toHaveBeenCalledWith({
+      firstLastPiecePrio: true,
+    });
+  });
 });

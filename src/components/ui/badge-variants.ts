@@ -12,6 +12,7 @@ export const badgeVariants = cva("ui-badge", {
       successSoft: "ui-badge-success-soft",
       warning: "ui-badge-warning",
       warningSoft: "ui-badge-warning-soft",
+      destructiveSoft: "ui-badge-destructive-soft",
     },
   },
   defaultVariants: {

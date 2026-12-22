@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 
 import { PopoverDialog } from "@/components/ui/popover-dialog";
+import { ScrollableRegion } from "@/components/ui/scrollable-region";
 import {
   type PreparedQualityProfileTerms,
   type QualityProfile,
@@ -45,7 +46,7 @@ export function BestMatchScorePill({
     roundedTotal > 0
       ? "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
       : roundedTotal < 0
-        ? "border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20"
+        ? "border-badge-destructive-soft-border bg-badge-destructive-soft text-badge-destructive-soft-foreground hover:bg-badge-destructive-soft-hover"
         : "border-border/70 bg-secondary/70 text-muted-foreground hover:bg-secondary";
 
   return (
@@ -76,7 +77,7 @@ export function BestMatchScorePill({
         triggerRef={triggerRef}
         placement="auto"
         ariaLabel={`Best Match score breakdown for ${result.Title}`}
-        className="absolute left-0 z-50 w-64 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
+        className="z-50 w-64 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-lg"
       >
         <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2 mb-2">
           <div className="min-w-0">
@@ -102,7 +103,11 @@ export function BestMatchScorePill({
             No active scoring factors matched this release.
           </p>
         ) : (
-          <ul className="space-y-1 max-h-52 overflow-y-auto pr-0.5">
+          <ScrollableRegion
+            as="ul"
+            aria-label="Score breakdown factors"
+            className="space-y-1 max-h-52 overflow-y-auto pr-0.5"
+          >
             {sortedFactors.map((factor) => (
               <li
                 key={factor.key}
@@ -120,7 +125,7 @@ export function BestMatchScorePill({
                 </span>
               </li>
             ))}
-          </ul>
+          </ScrollableRegion>
         )}
       </PopoverDialog>
     </span>

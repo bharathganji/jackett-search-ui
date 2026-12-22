@@ -32,9 +32,37 @@ describe("SendLimitsFields", () => {
     });
     expect(onPatch).toHaveBeenCalledWith({ downloadLimit: 5 * BYTES_PER_MIB });
 
-    fireEvent.change(screen.getByLabelText(/Ratio Limit/i), {
+    const ratioInput = screen.getByLabelText(/Ratio Limit/i);
+    const seedInput = screen.getByLabelText(/Seed Time/i);
+
+    fireEvent.change(seedInput, {
+      target: { value: "1.5" },
+    });
+    expect(seedInput).toHaveAttribute("aria-invalid", "true");
+    expect(ratioInput).not.toHaveAttribute("aria-invalid");
+    const seedErrId = seedInput.getAttribute("aria-describedby");
+    expect(seedErrId).toBeTruthy();
+    const seedAlert = document.getElementById(seedErrId!);
+    expect(seedAlert).toHaveAttribute("role", "alert");
+    expect(seedAlert).toHaveTextContent("Must be a whole number >= 0");
+
+    fireEvent.change(ratioInput, {
       target: { value: "-1" },
     });
-    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(ratioInput).toHaveAttribute("aria-invalid", "true");
+    const ratioErrId = ratioInput.getAttribute("aria-describedby");
+    expect(ratioErrId).toBeTruthy();
+    expect(ratioErrId).not.toBe(seedErrId);
+    expect(document.getElementById(ratioErrId!)).toHaveTextContent(
+      "Must be 0 or greater"
+    );
+
+    // Fixing Ratio Limit clears only Ratio Limit error while preserving Seed Time error
+    fireEvent.change(ratioInput, {
+      target: { value: "2" },
+    });
+    expect(ratioInput).not.toHaveAttribute("aria-invalid");
+    expect(ratioInput).not.toHaveAttribute("aria-describedby");
+    expect(seedInput).toHaveAttribute("aria-invalid", "true");
   });
 });
