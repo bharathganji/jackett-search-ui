@@ -14,6 +14,10 @@ module.exports = {
     extend: {
       colors: {
         border: "hsl(var(--border))",
+        "control-border": {
+          DEFAULT: "hsl(var(--control-border))",
+          destructive: "hsl(var(--control-border-destructive))",
+        },
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",

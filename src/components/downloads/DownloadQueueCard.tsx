@@ -16,6 +16,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import { useRestoreFocusOnClose } from "@/hooks/useFocusRestoration";
 import type {
@@ -338,16 +339,19 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
         </div>
 
         {item.error_message && (
-          <div className="flex items-start gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
-            <AlertTriangle
-              className="h-3.5 w-3.5 shrink-0 mt-0.5"
-              aria-hidden="true"
-            />
-            <span className="break-words">
-              <span className="sr-only">Error: </span>
-              {item.error_message}
-            </span>
-          </div>
+          <ErrorBanner
+            announceMode="visual-only"
+            icon={
+              <AlertTriangle
+                className="h-3.5 w-3.5 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+            }
+            className="border-destructive/30 py-1.5"
+          >
+            <span className="sr-only">Error: </span>
+            {item.error_message}
+          </ErrorBanner>
         )}
 
         {/* Progress bar */}

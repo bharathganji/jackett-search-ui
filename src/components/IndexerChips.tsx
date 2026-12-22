@@ -4,6 +4,7 @@ import { AlertTriangle, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { StatusDisclosurePopover } from "@/components/ui/status-disclosure-popover";
 import { getResultMirrors } from "@/lib/mirrorGrouping";
 import { getSafeUrl } from "@/lib/utils";
 import type { Indexer } from "@/types/indexer";
@@ -31,8 +32,11 @@ export const IndexerChips = memo(function IndexerChips({
   loading = false,
 }: IndexerChipsProps) {
   const filterLabelId = useId();
+  const failedPopoverId = useId();
   const chipButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const activeFailedTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [showZeroMatch, setShowZeroMatch] = useState(false);
+  const [openFailedId, setOpenFailedId] = useState<string | null>(null);
 
   const selectedFilterSet = useMemo(
     () => new Set(selectedIndexerFilters),
@@ -137,6 +141,15 @@ export const IndexerChips = memo(function IndexerChips({
     (failedIds.length > 0 && Boolean(onRetryFailed) && !loading) ||
     selectedIndexerFilters.length > 0;
 
+  const openFailedEntry = openFailedId
+    ? (visibleIndexerStats.find(
+        (entry) => entry.indexerId === openFailedId && entry.status === "failed"
+      ) ?? null)
+    : null;
+  activeFailedTriggerRef.current = openFailedEntry
+    ? (chipButtonRefs.current[openFailedEntry.indexerId] ?? null)
+    : null;
+
   return (
     <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 p-3 sm:p-4 bg-secondary/30 rounded-xl border border-border/60 shadow-sm">
       <div className="flex items-center justify-between gap-2 sm:contents">
@@ -151,7 +164,7 @@ export const IndexerChips = memo(function IndexerChips({
             type="button"
             aria-expanded={showZeroMatch}
             onClick={() => setShowZeroMatch((prev) => !prev)}
-            className="sm:order-3 sm:ml-auto shrink-0 rounded-full border border-dashed border-border/80 bg-background/80 px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors"
+            className="sm:order-3 sm:ml-auto shrink-0 rounded-full border border-dashed border-control-border bg-background/80 px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition-colors"
           >
             {showZeroMatch
               ? "Hide 0 results"
@@ -195,20 +208,34 @@ export const IndexerChips = memo(function IndexerChips({
 
             const safeSiteUrl = siteLink ? getSafeUrl(siteLink) : "#";
 
+            const failedDescription = isFailed ? error || "Failed" : undefined;
+            const isFailedOpen =
+              isFailed && openFailedEntry?.indexerId === indexerId;
+
             return (
               <Chip
                 key={indexerId}
                 className="shrink-0"
                 buttonRef={(el) => {
                   chipButtonRefs.current[indexerId] = el;
+                  if (openFailedEntry?.indexerId === indexerId) {
+                    activeFailedTriggerRef.current = el;
+                  }
                 }}
                 variant={variant}
-                pressed={isFiltered}
+                pressed={isFailed ? undefined : isFiltered}
                 ariaDisabled={count === 0 && !isFiltered}
-                title={titleText}
+                title={isFailed ? undefined : titleText}
+                description={failedDescription}
+                ariaExpanded={isFailed ? isFailedOpen : undefined}
+                ariaControls={isFailedOpen ? failedPopoverId : undefined}
                 buttonClassName="gap-2 py-1.5"
                 onClick={() => {
-                  if (count > 0 || isFiltered) {
+                  if (isFailed) {
+                    setOpenFailedId((prev) =>
+                      prev === indexerId ? null : indexerId
+                    );
+                  } else if (count > 0 || isFiltered) {
                     onToggleFilter(indexerId);
                   }
                 }}
@@ -291,7 +318,7 @@ export const IndexerChips = memo(function IndexerChips({
               type="button"
               variant="outline"
               size="sm"
-              className="text-[10px] h-8 px-3 font-bold uppercase tracking-wider border-destructive/40 text-destructive hover:bg-destructive/10 rounded-full"
+              className="text-[10px] h-8 px-3 font-bold uppercase tracking-wider border-control-border-destructive text-destructive hover:bg-destructive/10 rounded-full"
               onClick={() => onRetryFailed(failedIds)}
             >
               <RefreshCw className="h-3 w-3 mr-1.5" aria-hidden="true" />
@@ -312,6 +339,29 @@ export const IndexerChips = memo(function IndexerChips({
           )}
         </div>
       )}
+
+      <StatusDisclosurePopover
+        open={Boolean(openFailedEntry)}
+        onClose={() => setOpenFailedId(null)}
+        triggerRef={activeFailedTriggerRef}
+        id={failedPopoverId}
+        title={openFailedEntry ? `${openFailedEntry.indexerId} failed` : ""}
+        description={openFailedEntry?.error || "Failed"}
+        tone="destructive"
+        action={
+          openFailedEntry && onRetryFailed && !loading
+            ? {
+                label: `Retry ${openFailedEntry.indexerId}`,
+                icon: <RefreshCw className="h-3 w-3" aria-hidden="true" />,
+                onClick: () => {
+                  const idToRetry = openFailedEntry.indexerId;
+                  setOpenFailedId(null);
+                  onRetryFailed([idToRetry]);
+                },
+              }
+            : undefined
+        }
+      />
     </div>
   );
 });

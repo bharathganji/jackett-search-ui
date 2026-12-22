@@ -80,7 +80,7 @@ export function ResultsMobileCardActions({
           asChild
           variant="outline"
           size="sm"
-          className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 border-border/70"
+          className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 border-control-border"
         >
           <a
             href={safeDetailsUrl}
@@ -99,7 +99,7 @@ export function ResultsMobileCardActions({
           size="sm"
           disabled
           aria-label={`Source details unavailable for ${result.Title}`}
-          className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm flex-1 border-border/70"
+          className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm flex-1 border-control-border"
         >
           <ExternalLink className="h-4 w-4 mr-1.5" aria-hidden="true" />
           <span>Source</span>
@@ -120,7 +120,7 @@ export function ResultsMobileCardActions({
             className={`min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 ${
               isMagnetCopied
                 ? ""
-                : "hover:bg-primary hover:text-primary-foreground border border-border/60"
+                : "hover:bg-primary hover:text-primary-foreground border border-control-border"
             }`}
             onClick={() => onCopy("magnet", magnetUri, rowId)}
           >
@@ -143,7 +143,7 @@ export function ResultsMobileCardActions({
             asChild
             variant="outline"
             size="icon"
-            className="min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 border-border/70"
+            className="min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 border-control-border"
           >
             <a
               href={magnetUri}
@@ -159,7 +159,7 @@ export function ResultsMobileCardActions({
           asChild
           variant="secondary"
           size="sm"
-          className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 hover:bg-primary hover:text-primary-foreground border border-border/60"
+          className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm hover:scale-[1.01] transition-transform flex-1 hover:bg-primary hover:text-primary-foreground border border-control-border"
         >
           <a
             href={proxiedDownloadUrl}
@@ -177,7 +177,7 @@ export function ResultsMobileCardActions({
           size="sm"
           disabled
           aria-label={`Download unavailable for ${result.Title}`}
-          className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm flex-1 border border-border/60"
+          className="min-h-[44px] h-11 px-3 text-xs font-semibold shadow-sm flex-1 border border-control-border"
         >
           <DownloadLinkIcon link={result.Link} />
           <span className="ml-1.5">Download</span>
@@ -191,7 +191,7 @@ export function ResultsMobileCardActions({
           aria-label={`Hide ${result.Title}`}
           title="Hide this release"
           onClick={() => onHideResult(result)}
-          className="min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 border-border/70 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+          className="min-h-[44px] min-w-[44px] h-11 w-11 shrink-0 border-control-border text-muted-foreground hover:text-destructive hover:bg-destructive/10"
         >
           <EyeOff className="h-4 w-4" aria-hidden="true" />
         </Button>

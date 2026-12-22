@@ -241,7 +241,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
                   onReleaseGroupClick(parsed.releaseGroup!, e.altKey);
                 }}
                 title={`Filter by group ${parsed.releaseGroup} · Alt+click to exclude`}
-                className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 flex-shrink-0 rounded-full border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors"
+                className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 flex-shrink-0 rounded-full border border-control-border bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors"
               >
                 -{parsed.releaseGroup}
               </button>

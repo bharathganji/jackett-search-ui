@@ -96,6 +96,39 @@ describe("Tabs", () => {
     );
   });
 
+  it("makes TabsPanel keyboard-focusable by default with focus-visible ring and supports tabIndex override", () => {
+    render(
+      <Tabs value="one" onValueChange={() => {}}>
+        <TabsList ariaLabel="Focusable panels">
+          <TabsTrigger value="one">One</TabsTrigger>
+          <TabsTrigger value="two">Two</TabsTrigger>
+        </TabsList>
+        <TabsPanel value="one">Default focusable panel</TabsPanel>
+      </Tabs>
+    );
+
+    const defaultPanel = screen.getByRole("tabpanel", { name: "One" });
+    expect(defaultPanel).toHaveAttribute("tabindex", "0");
+    expect(defaultPanel.className).toContain("focus-visible:ring-2");
+    expect(defaultPanel.className).toContain(
+      "focus-visible:outline-transparent"
+    );
+
+    render(
+      <Tabs value="custom" onValueChange={() => {}}>
+        <TabsList ariaLabel="Opt-out panels">
+          <TabsTrigger value="custom">Custom</TabsTrigger>
+        </TabsList>
+        <TabsPanel value="custom" tabIndex={undefined}>
+          Opt-out panel
+        </TabsPanel>
+      </Tabs>
+    );
+
+    const optOutPanel = screen.getByRole("tabpanel", { name: "Custom" });
+    expect(optOutPanel).not.toHaveAttribute("tabindex");
+  });
+
   it("passes axe-core checks with zero violations", async () => {
     const { container } = render(<PerTabHarness />);
     const results = await axe.run(container);

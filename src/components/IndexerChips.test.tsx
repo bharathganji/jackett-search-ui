@@ -352,14 +352,14 @@ describe("IndexerChips", () => {
     await user.click(toggleBtn);
 
     const group = screen.getByRole("group", { name: /filter by:/i });
-    const chipTitles = Array.from(group.querySelectorAll("button")).map((btn) =>
-      btn.parentElement?.getAttribute("title")
+    const chipIds = Array.from(group.querySelectorAll("button")).map((btn) =>
+      btn.textContent?.trim()
     );
-    expect(chipTitles).toEqual([
-      "1337x: 1 results",
-      "zetaFailed: Timeout",
-      "betaPending: searching...",
-      "alphaEmpty: 0 results",
+    expect(chipIds).toEqual([
+      "1337x1",
+      "FailedzetaFailedERR",
+      "SearchingbetaPending0",
+      "alphaEmpty0",
     ]);
 
     // Collapse 0-results again, then finish betaPending as cancelled -> it collapses behind toggle
@@ -389,5 +389,68 @@ describe("IndexerChips", () => {
     expect(
       screen.getByRole("button", { name: /show 2 with 0 results/i })
     ).toBeInTheDocument();
+  });
+
+  it("exposes failed indexer error via aria-describedby and opens a dismissible status popover with Retry action", async () => {
+    const user = userEvent.setup();
+    const onToggleFilter = vi.fn();
+    const onRetryFailed = vi.fn();
+    const statuses: Record<string, IndexerSearchStatus> = {
+      "1337x": { indexerId: "1337x", status: "complete", resultCount: 1 },
+      yts: {
+        indexerId: "yts",
+        status: "failed",
+        resultCount: 0,
+        error: "HTTP 503 Cloudflare challenge",
+      },
+    };
+
+    render(
+      <IndexerChips
+        results={sampleResults}
+        indexers={sampleIndexers}
+        selectedIndexerFilters={[]}
+        onToggleFilter={onToggleFilter}
+        onClearFilters={vi.fn()}
+        indexerStatuses={statuses}
+        onRetryFailed={onRetryFailed}
+        loading={false}
+      />
+    );
+
+    const failedChipBtn = screen.getByRole("button", { name: /yts/i });
+    expect(failedChipBtn).toHaveAttribute("aria-disabled", "true");
+    expect(failedChipBtn).not.toBeDisabled();
+    expect(failedChipBtn).toHaveAttribute("aria-expanded", "false");
+    expect(failedChipBtn.parentElement).not.toHaveAttribute("title");
+
+    const descId = failedChipBtn.getAttribute("aria-describedby");
+    expect(descId).toBeTruthy();
+    expect(document.getElementById(descId!)).toHaveTextContent(
+      "HTTP 503 Cloudflare challenge"
+    );
+
+    // Activating the failed chip opens the disclosure popover without toggling filters
+    await user.click(failedChipBtn);
+    expect(onToggleFilter).not.toHaveBeenCalled();
+    expect(failedChipBtn).toHaveAttribute("aria-expanded", "true");
+
+    const dialog = screen.getByRole("dialog", { name: "yts failed" });
+    expect(dialog).toHaveTextContent("HTTP 503 Cloudflare challenge");
+
+    // Escape closes popover and restores focus to the failed chip
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "yts failed" })
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(failedChipBtn);
+
+    // Reopen and click Retry yts
+    await user.click(failedChipBtn);
+    await user.click(screen.getByRole("button", { name: "Retry yts" }));
+    expect(onRetryFailed).toHaveBeenCalledWith(["yts"]);
+    expect(
+      screen.queryByRole("dialog", { name: "yts failed" })
+    ).not.toBeInTheDocument();
   });
 });

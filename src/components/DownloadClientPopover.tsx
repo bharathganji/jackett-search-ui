@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 import { PopoverDialog } from "@/components/ui/popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
@@ -133,7 +134,7 @@ export function DownloadClientPopover({
         variant="outline"
         size="sm"
         onClick={() => setOpen((prev) => !prev)}
-        className="h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+        className="h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
       >
         <HardDriveDownload
           className="h-4 w-4 text-primary shrink-0"
@@ -205,30 +206,30 @@ export function DownloadClientPopover({
         </div>
 
         {error && (
-          <div
-            role="alert"
-            className="flex items-start justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-[11px] text-destructive"
-          >
-            <div className="flex items-start gap-1.5 min-w-0">
+          <ErrorBanner
+            announceMode="visual-only"
+            message={error}
+            icon={
               <AlertCircle
                 className="h-3.5 w-3.5 shrink-0 mt-0.5"
                 aria-hidden="true"
               />
-              <span className="break-words">{error}</span>
-            </div>
-            {onRefresh && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={refreshing}
-                onClick={() => void handleRefresh()}
-                className="h-6 px-2 text-[11px] shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10"
-              >
-                Retry
-              </Button>
-            )}
-          </div>
+            }
+            action={
+              onRefresh && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={refreshing}
+                  onClick={() => void handleRefresh()}
+                  className="h-6 px-2 text-[11px] shrink-0 border-control-border-destructive text-destructive hover:bg-destructive/10"
+                >
+                  Retry
+                </Button>
+              )
+            }
+          />
         )}
 
         {(() => {

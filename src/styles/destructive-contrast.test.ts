@@ -99,4 +99,51 @@ describe("Destructive soft badge WCAG 2.2 AA contrast tokens", () => {
       expect(source).not.toMatch(/bg-destructive\/20/);
     }
   });
+
+  it("meets >= 3:1 WCAG SC 1.4.11 contrast for --control-border and --control-border-destructive across light and dark surfaces", () => {
+    const surfaces = ["--background", "--card", "--secondary", "--muted"];
+
+    for (const block of [lightBlock, darkBlock]) {
+      const controlBorder = extractToken(block, "--control-border");
+      const destructiveBorder = extractToken(
+        block,
+        "--control-border-destructive"
+      );
+      const destructiveSoft = extractToken(block, "--badge-destructive-soft");
+
+      for (const surface of surfaces) {
+        const surfaceColor = extractToken(block, surface);
+        expect(
+          contrastRatio(controlBorder, surfaceColor)
+        ).toBeGreaterThanOrEqual(3.0);
+        expect(
+          contrastRatio(destructiveBorder, surfaceColor)
+        ).toBeGreaterThanOrEqual(3.0);
+      }
+
+      expect(
+        contrastRatio(destructiveBorder, destructiveSoft)
+      ).toBeGreaterThanOrEqual(3.0);
+    }
+  });
+
+  it("does not use translucent border-border/* or border-destructive/* on interactive .ui-* primitives", () => {
+    const primitivesCss = readFileSync(
+      resolve(rootDir, "src/styles/ui-primitives.css"),
+      "utf8"
+    );
+    const interactiveSelectors = [
+      /\.ui-select-size-pill\s*\{[\s\S]*?\}/g,
+      /\.ui-chip-filter(?:-[a-z-]+)?\s*\{[\s\S]*?\}/g,
+    ];
+
+    for (const pattern of interactiveSelectors) {
+      const matches = primitivesCss.match(pattern) ?? [];
+      expect(matches.length).toBeGreaterThan(0);
+      for (const rule of matches) {
+        expect(rule).not.toMatch(/border-border\/\d+/);
+        expect(rule).not.toMatch(/border-destructive\/\d+/);
+      }
+    }
+  });
 });

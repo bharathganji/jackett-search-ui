@@ -1,3 +1,4 @@
+import { InlineFieldError } from "@/components/ui/inline-field-error";
 import type { TorrentLimitFieldErrors } from "@/lib/torrentLimits";
 
 import { TorrentLimitFieldGroup } from "./TorrentLimitFieldGroup";
@@ -53,15 +54,7 @@ export function QueueOrganizeLimitsGrid({
         onDownloadLimitChange={onDownloadLimitChange}
         onUploadLimitChange={onUploadLimitChange}
       />
-      {!hasFieldErrors && error && (
-        <p
-          role="alert"
-          aria-live="polite"
-          className="text-[11px] text-destructive"
-        >
-          {error}
-        </p>
-      )}
+      {!hasFieldErrors && error && <InlineFieldError message={error} />}
     </div>
   );
 }

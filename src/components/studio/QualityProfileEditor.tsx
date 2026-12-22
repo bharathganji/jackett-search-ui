@@ -5,6 +5,7 @@ import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RemovableChipList } from "@/components/ui/removable-chip-list";
+import { ScrollableRegion } from "@/components/ui/scrollable-region";
 import {
   type QualityProfile,
   type QualityProfileWeights,
@@ -111,7 +112,10 @@ export function QualityProfileEditor({
   };
 
   return (
-    <div className="rounded-xl border border-border/70 bg-secondary/15 p-3.5 space-y-4 md:max-h-[380px] md:overflow-y-auto">
+    <ScrollableRegion
+      aria-label={`${profile.label} quality profile weights`}
+      className="rounded-xl border border-border/70 bg-secondary/15 p-3.5 space-y-4 md:max-h-[380px] md:overflow-y-auto"
+    >
       {isReadOnly ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
           <p className="text-xs text-foreground/90">
@@ -380,6 +384,6 @@ export function QualityProfileEditor({
         onUpdateDiscreteWeights={updateDiscreteWeights}
         onCommitWeights={onCommitWeights}
       />
-    </div>
+    </ScrollableRegion>
   );
 }

@@ -125,7 +125,7 @@ export function SingleSendDestinationControl({
         variant="outline"
         size="sm"
         onClick={() => setOpen((v) => !v)}
-        className="w-full justify-between h-8 px-2.5 rounded-lg text-[11px] font-medium border-border/70 bg-background/80"
+        className="w-full justify-between h-8 px-2.5 rounded-lg text-[11px] font-medium border-control-border bg-background/80"
       >
         <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
           <Route

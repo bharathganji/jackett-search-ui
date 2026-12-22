@@ -1,7 +1,7 @@
 @layer components {
   /* Button primitive */
   .ui-btn {
-    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed;
   }
 
   .ui-btn svg {
@@ -135,7 +135,7 @@
   }
 
   .ui-select-size-pill {
-    @apply h-7 rounded-full border-border/70 py-1 pl-2.5 pr-6 text-[11px] font-semibold;
+    @apply h-7 rounded-full border-control-border py-1 pl-2.5 pr-6 text-[11px] font-semibold;
   }
 
   /* Card primitive */
@@ -173,7 +173,7 @@
   }
 
   .ui-chip-filter {
-    @apply bg-background border-border/40 hover:border-primary/40 hover:bg-primary/5 shadow-sm;
+    @apply bg-background border-control-border hover:border-primary/40 hover:bg-primary/5 shadow-sm;
   }
 
   .ui-chip-filter-active {
@@ -185,19 +185,19 @@
   }
 
   .ui-chip-filter-dimmed {
-    @apply bg-secondary/25 border-border/60 text-muted-foreground hover:border-primary/40 hover:bg-secondary/40;
+    @apply bg-secondary/25 border-control-border text-muted-foreground hover:border-primary/40 hover:bg-secondary/40;
   }
 
   .ui-chip-filter-zero-count {
-    @apply bg-background border-border/50 text-muted-foreground hover:border-primary/40 hover:bg-muted/50;
+    @apply bg-background border-control-border text-muted-foreground hover:border-primary/40 hover:bg-muted/50;
   }
 
   .ui-chip-filter-empty {
-    @apply bg-background/60 border-border/40 text-muted-foreground;
+    @apply bg-background/60 border-control-border text-muted-foreground;
   }
 
   .ui-chip-filter-failed {
-    @apply bg-badge-destructive-soft border-badge-destructive-soft-border text-badge-destructive-soft-foreground;
+    @apply bg-badge-destructive-soft border-control-border-destructive text-badge-destructive-soft-foreground;
   }
 
   .ui-chip-btn {

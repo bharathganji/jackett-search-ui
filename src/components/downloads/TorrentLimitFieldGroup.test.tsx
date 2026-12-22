@@ -39,13 +39,15 @@ describe("TorrentLimitFieldGroup", () => {
     expect(seedDescId).toBeTruthy();
     expect(ratioDescId).not.toBe(seedDescId);
 
-    const ratioAlert = document.getElementById(ratioDescId!);
-    const seedAlert = document.getElementById(seedDescId!);
-    expect(ratioAlert).toHaveAttribute("role", "alert");
-    expect(ratioAlert).toHaveAttribute("aria-live", "polite");
-    expect(ratioAlert).toHaveTextContent("Must be 0 or greater");
-    expect(seedAlert).toHaveAttribute("role", "alert");
-    expect(seedAlert).toHaveTextContent("Must be a whole number >= 0");
+    const ratioStatus = document.getElementById(ratioDescId!);
+    const seedStatus = document.getElementById(seedDescId!);
+    expect(ratioStatus).toHaveAttribute("role", "status");
+    expect(ratioStatus).toHaveAttribute("aria-live", "polite");
+    expect(ratioStatus).toHaveAttribute("aria-atomic", "true");
+    expect(ratioStatus).toHaveTextContent("Must be 0 or greater");
+    expect(seedStatus).toHaveAttribute("role", "status");
+    expect(seedStatus).toHaveAttribute("aria-live", "polite");
+    expect(seedStatus).toHaveTextContent("Must be a whole number >= 0");
 
     const results = await axe.run(container);
     expect(results.violations).toHaveLength(0);

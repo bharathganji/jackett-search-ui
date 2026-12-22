@@ -185,7 +185,7 @@ export function TvReleaseFacetStrip({
                     className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                       active
                         ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                        : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
                     }`}
                   >
                     {PACK_MODE_LABELS[mode]} ({count})
@@ -206,7 +206,7 @@ export function TvReleaseFacetStrip({
                     className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold font-mono border transition-colors ${
                       active
                         ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                        : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
                     }`}
                   >
                     S{String(season).padStart(2, "0")} ({count})
@@ -218,7 +218,7 @@ export function TvReleaseFacetStrip({
                   type="button"
                   onClick={() => setShowAllSeasons((prev) => !prev)}
                   aria-expanded={showAllSeasons}
-                  className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border border-dashed border-border/80 bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
+                  className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border border-dashed border-control-border bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
                 >
                   {showAllSeasons
                     ? "Show fewer seasons"
@@ -250,7 +250,7 @@ export function TvReleaseFacetStrip({
                     className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                       active
                         ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                        : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
                     }`}
                   >
                     {audio} ({count})
@@ -292,7 +292,7 @@ export function TvReleaseFacetStrip({
                       } ${
                         active
                           ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                          : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                          : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
                       }`}
                     >
                       {grp} ({count})
@@ -303,7 +303,7 @@ export function TvReleaseFacetStrip({
                         aria-label={`Block group ${grp} globally`}
                         title={`Block ${grp} globally`}
                         onClick={() => onBlockReleaseGroup(grp)}
-                        className="ui-split-pill-action rounded-r-full border border-border/70 bg-background px-1.5 py-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors"
+                        className="ui-split-pill-action rounded-r-full border border-control-border bg-background px-1.5 py-1 text-muted-foreground hover:bg-destructive hover:text-destructive-foreground hover:border-destructive transition-colors"
                       >
                         <Ban className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -316,7 +316,7 @@ export function TvReleaseFacetStrip({
                   type="button"
                   onClick={() => setShowAllGroups((prev) => !prev)}
                   aria-expanded={showAllGroups}
-                  className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border border-dashed border-border/80 bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
+                  className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border border-dashed border-control-border bg-background text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
                 >
                   {showAllGroups
                     ? "Fewer groups"

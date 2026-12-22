@@ -3,6 +3,7 @@ import { Component } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollableRegion } from "@/components/ui/scrollable-region";
 
 interface Props {
   children: ReactNode;
@@ -46,9 +47,13 @@ export class ErrorBoundary extends Component<Props, State> {
               {this.state.error && (
                 <details className="text-xs">
                   <summary className="cursor-pointer">Error details</summary>
-                  <pre className="mt-2 p-2 bg-muted rounded text-xs overflow-auto">
+                  <ScrollableRegion
+                    as="pre"
+                    aria-label="Error details"
+                    className="mt-2 p-2 bg-muted rounded text-xs overflow-auto"
+                  >
                     {this.state.error.message}
-                  </pre>
+                  </ScrollableRegion>
                 </details>
               )}
               <Button

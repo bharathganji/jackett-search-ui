@@ -19,7 +19,10 @@ describe("ErrorBoundary", () => {
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.getByText("Something went wrong")).toBeInTheDocument();
-    expect(screen.getByText("Boom during render")).toBeInTheDocument();
+    const details = screen.getByRole("region", { name: "Error details" });
+    expect(details.tagName).toBe("PRE");
+    expect(details).toHaveAttribute("tabindex", "0");
+    expect(details).toHaveTextContent("Boom during render");
     expect(
       screen.getByRole("button", { name: /refresh page/i })
     ).toBeInTheDocument();

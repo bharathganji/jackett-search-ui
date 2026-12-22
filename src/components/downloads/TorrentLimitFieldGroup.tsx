@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { InlineFieldError } from "@/components/ui/inline-field-error";
 import { Input } from "@/components/ui/input";
 import type {
   TorrentLimitFieldErrors,
@@ -119,14 +120,7 @@ export function TorrentLimitFieldGroup({
               className={inputClassName}
             />
             {fieldError && (
-              <p
-                id={errorId}
-                role="alert"
-                aria-live="polite"
-                className="text-[11px] leading-tight text-destructive"
-              >
-                {fieldError}
-              </p>
+              <InlineFieldError id={errorId} message={fieldError} />
             )}
           </div>
         );

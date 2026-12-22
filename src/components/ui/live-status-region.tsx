@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export interface LiveStatusRegionProps {
   message?: string | undefined;
   children?: ReactNode | undefined;
-  as?: "div" | "span" | undefined;
+  as?: "div" | "span" | "p" | undefined;
   politeness?: "polite" | "assertive" | undefined;
   srOnly?: boolean | undefined;
   className?: string | undefined;

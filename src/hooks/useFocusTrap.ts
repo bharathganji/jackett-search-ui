@@ -154,7 +154,7 @@ export function useFocusTrap({
     focusInitial();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab" || event.defaultPrevented) return;
       if (isTopmost && !isTopmost()) return;
 
       const currentContainer = containerRef.current;
@@ -166,22 +166,7 @@ export function useFocusTrap({
         "[data-popover-dialog]"
       );
       if (modalPortal && activePopover && modalPortal.contains(activePopover)) {
-        const popoverFocusables = getFocusableElements(activePopover);
-        if (popoverFocusables.length > 0) {
-          const pFirst = popoverFocusables[0]!;
-          const pLast = popoverFocusables[popoverFocusables.length - 1]!;
-          if (event.shiftKey && activeEl === pFirst) {
-            event.preventDefault();
-            pLast.focus();
-            return;
-          }
-          if (!event.shiftKey && activeEl === pLast) {
-            event.preventDefault();
-            pFirst.focus();
-            return;
-          }
-          return;
-        }
+        return;
       }
 
       const focusables = getFocusableElements(currentContainer);

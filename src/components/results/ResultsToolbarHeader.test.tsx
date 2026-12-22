@@ -73,7 +73,7 @@ describe("ResultsToolbarHeader", () => {
     expect(onOpenShortcuts).toHaveBeenCalledTimes(1);
   });
 
-  it("disables Mark seen with explanatory tooltip when canMarkSavedSearchSeen is false", async () => {
+  it("keeps blocked Mark seen focusable with aria-disabled, aria-describedby, and a dismissible status popover when canMarkSavedSearchSeen is false", async () => {
     const user = userEvent.setup();
     const onMarkSavedSearchSeen = vi.fn();
 
@@ -106,12 +106,41 @@ describe("ResultsToolbarHeader", () => {
       />
     );
 
-    const markSeenBtn = screen.getByRole("button", { name: /mark seen/i });
-    expect(markSeenBtn).toBeDisabled();
+    const markSeenBtn = screen.getByRole("button", { name: /^mark seen$/i });
+    expect(markSeenBtn).not.toBeDisabled();
+    expect(markSeenBtn).toHaveAttribute("aria-disabled", "true");
+    expect(markSeenBtn).toHaveAttribute("aria-expanded", "false");
     expect(markSeenBtn).toHaveAttribute(
       "title",
       "All indexers must finish cleanly before updating the baseline"
     );
+
+    const descId = markSeenBtn.getAttribute("aria-describedby");
+    expect(descId).toBeTruthy();
+    expect(document.getElementById(descId!)).toHaveTextContent(
+      "All indexers must finish cleanly before updating the baseline"
+    );
+
+    markSeenBtn.focus();
+    expect(document.activeElement).toBe(markSeenBtn);
+
+    // Activating blocked Mark seen opens status popover without calling onMarkSavedSearchSeen
+    await user.click(markSeenBtn);
+    expect(onMarkSavedSearchSeen).not.toHaveBeenCalled();
+    expect(markSeenBtn).toHaveAttribute("aria-expanded", "true");
+    const dialog = screen.getByRole("dialog", {
+      name: "Mark seen unavailable",
+    });
+    expect(dialog).toHaveTextContent(
+      "All indexers must finish cleanly before updating the baseline"
+    );
+
+    // Escape closes popover and restores focus to Mark seen
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "Mark seen unavailable" })
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(markSeenBtn);
 
     rerender(
       <ResultsToolbarHeader
@@ -144,6 +173,7 @@ describe("ResultsToolbarHeader", () => {
 
     const enabledBtn = screen.getByRole("button", { name: /^mark seen$/i });
     expect(enabledBtn).not.toBeDisabled();
+    expect(enabledBtn).not.toHaveAttribute("aria-disabled");
     await user.click(enabledBtn);
     expect(onMarkSavedSearchSeen).toHaveBeenCalledTimes(1);
   });

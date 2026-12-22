@@ -378,4 +378,189 @@ describe("PopoverDialog", () => {
       screen.queryByRole("dialog", { name: "Parent modal" })
     ).not.toBeInTheDocument();
   });
+
+  it("moves Tab from last popover control to next control after trigger and Shift+Tab from first control back to trigger", () => {
+    function TabOrderHarness() {
+      const [open, setOpen] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+      return (
+        <div>
+          <button type="button">Before trigger</button>
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+          >
+            Open popover
+          </button>
+          <button type="button">After trigger</button>
+          <PopoverDialog
+            open={open}
+            onClose={() => setOpen(false)}
+            triggerRef={triggerRef}
+            ariaLabel="Tab order popover"
+          >
+            <button type="button">First inner</button>
+            <button type="button">Last inner</button>
+          </PopoverDialog>
+        </div>
+      );
+    }
+
+    render(<TabOrderHarness />);
+    const trigger = screen.getByRole("button", { name: "Open popover" });
+    const afterTrigger = screen.getByRole("button", { name: "After trigger" });
+
+    fireEvent.click(trigger);
+    const firstInner = screen.getByRole("button", { name: "First inner" });
+    expect(document.activeElement).toBe(firstInner);
+
+    // Shift+Tab from first inner returns to trigger and closes popover
+    fireEvent.keyDown(firstInner, { key: "Tab", shiftKey: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+
+    // Reopen, focus last inner, press Tab -> closes and focuses After trigger
+    fireEvent.click(trigger);
+    const lastInnerAgain = screen.getByRole("button", { name: "Last inner" });
+    lastInnerAgain.focus();
+    fireEvent.keyDown(lastInnerAgain, { key: "Tab" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(afterTrigger);
+  });
+
+  it("handles Tab and Shift+Tab when popover has no focusable children or trigger is last tabbable control", () => {
+    function EmptyLastHarness() {
+      const [open, setOpen] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+      return (
+        <div>
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+          >
+            Last trigger
+          </button>
+          <PopoverDialog
+            open={open}
+            onClose={() => setOpen(false)}
+            triggerRef={triggerRef}
+            ariaLabel="Empty popover"
+          >
+            <p>Read-only information</p>
+          </PopoverDialog>
+        </div>
+      );
+    }
+
+    render(<EmptyLastHarness />);
+    const trigger = screen.getByRole("button", { name: "Last trigger" });
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Empty popover" });
+    expect(document.activeElement).toBe(dialog);
+
+    // Tab when trigger is the final tabbable element closes without preventing default
+    // so focus can advance naturally to browser chrome
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).not.toBe(trigger);
+
+    // Shift+Tab from empty panel closes and returns focus to trigger
+    fireEvent.click(trigger);
+    const dialogAgain = screen.getByRole("dialog", { name: "Empty popover" });
+    expect(document.activeElement).toBe(dialogAgain);
+    fireEvent.keyDown(dialogAgain, { key: "Tab", shiftKey: true });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("keeps Tab order inside parent ModalDialog for nested PopoverDialog", () => {
+    function NestedTabHarness() {
+      const [modalOpen, setModalOpen] = useState(true);
+      const [popoverOpen, setPopoverOpen] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+
+      return (
+        <div>
+          <button type="button">Outside modal</button>
+          <ModalDialog
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            labelledBy="nested-modal-title"
+          >
+            <div>
+              <h2 id="nested-modal-title">Parent modal</h2>
+              <button
+                ref={triggerRef}
+                type="button"
+                onClick={() => setPopoverOpen(true)}
+              >
+                Open nested
+              </button>
+              <button type="button">Next in modal</button>
+              <PopoverDialog
+                open={popoverOpen}
+                onClose={() => setPopoverOpen(false)}
+                triggerRef={triggerRef}
+                ariaLabel="Nested tab popover"
+              >
+                <button type="button">Nested only action</button>
+              </PopoverDialog>
+            </div>
+          </ModalDialog>
+        </div>
+      );
+    }
+
+    render(<NestedTabHarness />);
+    const openBtn = screen.getByRole("button", { name: "Open nested" });
+    const nextInModal = screen.getByRole("button", { name: "Next in modal" });
+
+    fireEvent.click(openBtn);
+    const nestedAction = screen.getByRole("button", {
+      name: "Nested only action",
+    });
+    expect(document.activeElement).toBe(nestedAction);
+
+    // Tab from last nested popover control moves to next control inside modal
+    fireEvent.keyDown(nestedAction, { key: "Tab" });
+    expect(
+      screen.queryByRole("dialog", { name: "Nested tab popover" })
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(nextInModal);
+    expect(
+      screen.getByRole("dialog", { name: "Parent modal" })
+    ).toBeInTheDocument();
+
+    // Shift+Tab returns to nested trigger
+    fireEvent.click(openBtn);
+    const nestedActionAgain = screen.getByRole("button", {
+      name: "Nested only action",
+    });
+    fireEvent.keyDown(nestedActionAgain, { key: "Tab", shiftKey: true });
+    expect(
+      screen.queryByRole("dialog", { name: "Nested tab popover" })
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(openBtn);
+  });
+
+  it("closes when focus leaves the popover with null relatedTarget", () => {
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb) => {
+        cb(0);
+        return 1;
+      });
+
+    render(<Harness initialOpen />);
+    const inner = screen.getByRole("button", { name: "Inner action" });
+    expect(document.activeElement).toBe(inner);
+
+    inner.blur();
+    fireEvent.focusOut(inner, { relatedTarget: null });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    rafSpy.mockRestore();
+  });
 });

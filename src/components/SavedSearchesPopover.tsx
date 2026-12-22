@@ -84,7 +84,7 @@ export function SavedSearchesPopover({
         onMouseEnter={handlePreload}
         onFocus={handlePreload}
         onClick={() => setOpen((prev) => !prev)}
-        className="relative h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+        className="relative h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
       >
         <BookmarkCheck
           className={`h-4 w-4 ${savedSearches.length > 0 ? "text-primary" : "text-muted-foreground"}`}

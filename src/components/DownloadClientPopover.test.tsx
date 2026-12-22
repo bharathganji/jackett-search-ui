@@ -140,7 +140,7 @@ describe("DownloadClientPopover", () => {
     expect(onTagsChange).toHaveBeenCalledWith(["jackett", "4k"]);
   });
 
-  it("renders inline error alert with Retry button and handles failed onRefresh returning false", async () => {
+  it("renders visual-only error banner with Retry button without duplicating role=alert and handles failed onRefresh returning false", async () => {
     const user = userEvent.setup();
     const onRefresh = vi.fn().mockResolvedValue(false);
 
@@ -161,8 +161,10 @@ describe("DownloadClientPopover", () => {
 
     await user.click(screen.getByRole("button", { name: /qBittorrent/i }));
 
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent(/Backend temporarily unavailable/i);
+    expect(
+      screen.getByText(/Backend temporarily unavailable \(502\)/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /^Retry$/i }));
     expect(onRefresh).toHaveBeenCalledTimes(1);

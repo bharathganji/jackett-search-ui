@@ -54,4 +54,33 @@ describe("ScrollableRegion", () => {
     const results = await axe.run(container);
     expect(results.violations).toHaveLength(0);
   });
+
+  it("supports as='pre' with default region role and allows overriding role", async () => {
+    const { container } = render(
+      <div>
+        <ScrollableRegion as="pre" aria-label="Stack trace">
+          Error: example stack trace
+        </ScrollableRegion>
+        <ScrollableRegion
+          as="div"
+          role="group"
+          aria-label="Custom role container"
+        >
+          <p>Grouped content</p>
+        </ScrollableRegion>
+      </div>
+    );
+
+    const pre = screen.getByRole("region", { name: "Stack trace" });
+    expect(pre.tagName).toBe("PRE");
+    expect(pre).toHaveAttribute("tabindex", "0");
+    expect(pre.className).toContain("focus-visible:ring-2");
+
+    const group = screen.getByRole("group", { name: "Custom role container" });
+    expect(group.tagName).toBe("DIV");
+    expect(group).toHaveAttribute("tabindex", "0");
+
+    const results = await axe.run(container);
+    expect(results.violations).toHaveLength(0);
+  });
 });

@@ -46,7 +46,7 @@ export function VideoFacetChips({
             className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               active
                 ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
             }`}
           >
             {q} ({count})
@@ -69,7 +69,7 @@ export function VideoFacetChips({
             className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               active
                 ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
             }`}
           >
             {c} ({count})
@@ -91,7 +91,7 @@ export function VideoFacetChips({
             className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
               active
                 ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
             }`}
           >
             {s} ({count})
@@ -113,7 +113,7 @@ export function VideoFacetChips({
             className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
               active
                 ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
             }`}
           >
             {h} ({count})
