@@ -13,6 +13,7 @@ import type {
   UrlSearchState,
 } from "@/hooks/useUrlSearchState";
 import type { IndexerStatusSummary } from "@/lib/indexerStatusSummary";
+import type { ClearSearchOptions } from "@/lib/searchActionHelpers";
 import type { Indexer, IndexerSelectionState } from "@/types/indexer";
 import type {
   JackettSearchResult,
@@ -25,7 +26,7 @@ import type {
 export interface SearchPipelineHandle {
   submitQuery: (query?: string) => void;
   browseLatest: (categoryId?: number) => void;
-  clearAllSearch: () => void;
+  clearAllSearch: (options?: ClearSearchOptions) => void;
   suggestionClick: (suggestion: string) => void;
   applySavedSearch: (state: UrlSearchState, recipe?: SavedSearchRecipe) => void;
   replayRecentSearch: (entry: RecentSearchEntry) => void;
@@ -41,7 +42,7 @@ export interface SearchPipelineHandle {
     filename?: string
   ) => void;
   handleRetryFailedIndexers: (failedIds: string[]) => void;
-  handleClearSearch: () => void;
+  handleClearSearch: (options?: ClearSearchOptions) => void;
 }
 
 export interface SearchPipelineControllerProps {
@@ -104,4 +105,5 @@ export interface SearchPipelineControllerProps {
   deleteSavedSearch: (id: string) => void;
   recordSavedSearchRun: (id: string, keys: string[]) => void;
   onSaveRecentSearch: (entry: RecentSearchEntry) => void;
+  isIncognito?: boolean | undefined;
 }

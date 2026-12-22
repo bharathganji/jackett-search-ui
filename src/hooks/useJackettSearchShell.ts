@@ -4,6 +4,7 @@ import type { SearchFormHandle } from "@/components/SearchForm";
 import { preloadResultsChunks } from "@/components/jackettLazyChunks";
 import type { SearchPipelineHandle } from "@/components/lazy/SearchPipelineController";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
+import { useIncognitoMode } from "@/hooks/useIncognitoMode";
 import { useIndexerProfiles } from "@/hooks/useIndexerProfiles";
 import { useIndexerReconciliation } from "@/hooks/useIndexerReconciliation";
 import { useIndexers } from "@/hooks/useIndexers";
@@ -18,6 +19,8 @@ import {
 } from "@/hooks/useSavedSearches";
 import type { SearchSyncStateSnapshot } from "@/hooks/useSearchUrlSync";
 import {
+  DEFAULT_SORT_DIR,
+  DEFAULT_SORT_FIELD,
   type SortDirection,
   type SortField,
   type UrlSearchState,
@@ -33,6 +36,7 @@ import {
   buildUrlStateFromSnapshot,
   dispatchPipelineAction,
   shouldFocusSearchOnKeyDown,
+  shouldToggleIncognitoOnKeyDown,
 } from "@/lib/searchActionHelpers";
 import {
   formatRecentEntryLabel,
@@ -40,7 +44,9 @@ import {
 } from "@/lib/structuredSearchDisplay";
 import type { IndexerSelectionState } from "@/types/indexer";
 import {
+  DEFAULT_FACET_FILTERS,
   DEFAULT_QUALITY_PRESET,
+  DEFAULT_STRUCTURED_SEARCH_PARAMS,
   type JackettSearchResult,
   type QualityPresetId,
   type SearchMode,
@@ -85,7 +91,7 @@ export function useJackettSearchShell() {
   const pipelineActionsRef = useRef<SearchPipelineHandle | null>(null);
   const pendingActionsRef = useRef<PendingSearchAction[]>([]);
 
-  const { addToRecentSearches } = useRecentSearches();
+  const { addToRecentSearches: rawAddToRecentSearches } = useRecentSearches();
   const { announcePolite } = useAnnouncer();
   const indexerProfilesState = useIndexerProfiles();
   const savedSearchesState = useSavedSearches();
@@ -190,16 +196,67 @@ export function useJackettSearchShell() {
     }
   }, [initialUrlState.mode, initialUrlState.q]);
 
+  const resetForIncognitoExit = useCallback(() => {
+    pendingActionsRef.current = [];
+    if (pipelineActionsRef.current) {
+      pipelineActionsRef.current.clearAllSearch({
+        silent: true,
+        urlMode: "replace",
+        focusSearch: false,
+      });
+      return;
+    }
+    setActiveSearchQuery("");
+    setSearchMode("search");
+    searchFormRef.current?.setQuery("");
+    setHasSearched(false);
+    setLoading(false);
+    setResults([]);
+    setError(null);
+    setInfo(null);
+    setUrlIndexerOverride(null);
+    setSelectedCategories([]);
+    setSelectedIndexerFilters([]);
+    setFilterInputState("");
+    setSortFieldState(DEFAULT_SORT_FIELD);
+    setSortDirectionState(DEFAULT_SORT_DIR);
+    setQualityPresetState(DEFAULT_QUALITY_PRESET);
+    setStructuredParamsState(DEFAULT_STRUCTURED_SEARCH_PARAMS);
+    setFacetFiltersState(DEFAULT_FACET_FILTERS);
+    setStatusBarState({ summary: null, browseLabel: undefined });
+  }, []);
+
+  const incognito = useIncognitoMode({
+    addToRecentSearches: rawAddToRecentSearches,
+    onClearCache: useCallback(
+      () => pipelineActionsRef.current?.clearCache(),
+      []
+    ),
+    onResetSearchState: resetForIncognitoExit,
+    announcePolite,
+    onFallbackFocus: useCallback(() => searchFormRef.current?.focus(), []),
+  });
+  const {
+    isIncognito,
+    incognitoButtonRef,
+    addToRecentSearches,
+    toggleIncognito,
+    exitIncognito,
+  } = incognito;
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (shouldFocusSearchOnKeyDown(e)) {
         e.preventDefault();
         searchFormRef.current?.focus();
+      } else if (shouldToggleIncognitoOnKeyDown(e)) {
+        e.preventDefault();
+        toggleIncognito();
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [toggleIncognito]);
 
   const notifyInfo = useCallback(
     (msg: string) => {
@@ -365,6 +422,10 @@ export function useJackettSearchShell() {
     setHasSearched,
     searchPipelineMounted,
     statusBarState,
+    isIncognito,
+    incognitoButtonRef,
+    toggleIncognito,
+    exitIncognito,
     searchFormRef,
     initialMountRanRef,
     pipelineActionsRef,

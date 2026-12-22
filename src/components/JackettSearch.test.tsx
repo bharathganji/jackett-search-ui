@@ -493,4 +493,113 @@ describe("JackettSearch integration", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Information")).not.toBeInTheDocument();
   });
+
+  it("supports end-to-end Incognito mode: strips URL, suppresses history/recent searches/cache, and cleans state on exit", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    localStorage.setItem(
+      "jackett-recent-searches",
+      JSON.stringify(["preexisting-query"])
+    );
+    window.history.replaceState({}, "", "/");
+
+    let streamFetchCount = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/downloads/clients")) {
+        return new Response(JSON.stringify({ clients: [] }), { status: 200 });
+      }
+      if (url.includes("/downloads/torrents")) {
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      }
+      if (url.includes("/indexers")) {
+        return new Response(
+          JSON.stringify({
+            indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+            total: 1,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/search")) {
+        streamFetchCount++;
+      }
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder();
+            controller.enqueue(
+              encoder.encode(
+                'data: {"Title":"Incognito Linux ISO","Link":"magnet:?xt=urn:btih:incog123","InfoHash":"incog123","Seeders":77,"Leechers":2,"Size":1073741824,"IndexerId":"1337x","Year":2026,"Details":"https://1337x.to/torrent/incog"}\n\n'
+              )
+            );
+            controller.enqueue(
+              encoder.encode('event: search_complete\ndata: {"total":1}\n\n')
+            );
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } }
+      );
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    render(<JackettSearch />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Indexers \(1\)/i)).toBeInTheDocument()
+    );
+
+    // Enable Incognito mode via header toggle
+    const incognitoBtn = screen.getByRole("button", {
+      name: /enable incognito mode/i,
+    });
+    expect(incognitoBtn).toHaveAttribute("aria-pressed", "false");
+    await user.click(incognitoBtn);
+
+    expect(
+      screen.getByRole("button", { name: /exit incognito mode/i })
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("region", { name: /incognito mode active/i })
+    ).toBeInTheDocument();
+
+    // Perform a search while Incognito is active
+    const input = screen.getByPlaceholderText(/search for movies/i);
+    await user.type(input, "incognito linux{Enter}");
+
+    await waitFor(() =>
+      expect(screen.getByText(/Search finished/i)).toBeInTheDocument()
+    );
+    expect(streamFetchCount).toBe(1);
+    expect(screen.getByRole("button", { name: /^home$/i })).toBeInTheDocument();
+
+    // URL query params and Recent Searches must remain untouched
+    expect(window.location.search).toBe("");
+    expect(
+      JSON.parse(localStorage.getItem("jackett-recent-searches") || "[]")
+    ).toEqual(["preexisting-query"]);
+
+    // Re-running the same search bypasses the in-memory cache (triggers a 2nd stream fetch)
+    await user.click(screen.getByRole("button", { name: /^search$/i }));
+    await waitFor(() => expect(streamFetchCount).toBe(2));
+
+    // Exit Incognito via banner button -> clears input, results, status bar, banner, and URL
+    const exitBannerBtn = screen.getByRole("button", {
+      name: /^exit incognito$/i,
+    });
+    await user.click(exitBannerBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("region", { name: /incognito mode active/i })
+      ).not.toBeInTheDocument();
+    });
+    expect(input).toHaveValue("");
+    expect(screen.queryByText(/Search finished/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^home$/i })
+    ).not.toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
 });

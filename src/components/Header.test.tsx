@@ -79,4 +79,39 @@ describe("Header", () => {
     await user.click(retryBtn);
     expect(onRefreshDownloadClients).toHaveBeenCalledTimes(1);
   });
+
+  it("renders the Incognito toggle button with aria-pressed, tooltip, and active state", async () => {
+    const onToggleIncognito = vi.fn();
+    const user = userEvent.setup();
+
+    const { rerender } = render(
+      <Header isIncognito={false} onToggleIncognito={onToggleIncognito} />
+    );
+
+    const toggleBtn = screen.getByRole("button", {
+      name: /enable incognito mode/i,
+    });
+    expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+    expect(toggleBtn).toHaveAttribute(
+      "title",
+      "Enable Incognito mode (Alt+Shift+I)"
+    );
+
+    await user.click(toggleBtn);
+    expect(onToggleIncognito).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Header isIncognito={true} onToggleIncognito={onToggleIncognito} />
+    );
+
+    const activeBtn = screen.getByRole("button", {
+      name: /exit incognito mode/i,
+    });
+    expect(activeBtn).toHaveAttribute("aria-pressed", "true");
+    expect(activeBtn).toHaveAttribute(
+      "title",
+      "Exit Incognito mode (Alt+Shift+I)"
+    );
+    expect(activeBtn.className).toContain("bg-primary");
+  });
 });

@@ -16,6 +16,7 @@ import { useJackettSearchShell } from "@/hooks/useJackettSearchShell";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
 
 import { Header } from "./Header";
+import { IncognitoBanner } from "./IncognitoBanner";
 import { IndexerSelector } from "./IndexerSelector";
 import { SearchForm } from "./SearchForm";
 import {
@@ -162,6 +163,10 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
     studioActions?.openBackupModal();
   }, [downloadsActions, studioActions]);
 
+  const handleExitIncognitoFromBanner = useCallback(() => {
+    s.exitIncognito({ restoreToggleFocus: true });
+  }, [s]);
+
   return (
     <div className="relative min-h-[100dvh] bg-background selection:bg-primary/20">
       <a
@@ -188,6 +193,9 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
             canUpdateCurrentFilters={isSearchActive}
             onGetCurrentSearchState={s.buildCurrentUrlState}
             onOpenBackup={handleOpenBackup}
+            isIncognito={s.isIncognito}
+            onToggleIncognito={s.toggleIncognito}
+            incognitoButtonRef={s.incognitoButtonRef}
           />
         </div>
 
@@ -197,6 +205,9 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
           className="flex flex-col w-full gap-5 sm:gap-7 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg"
         >
           <div className="flex flex-col w-full max-w-4xl mx-auto gap-4 sm:gap-6">
+            {s.isIncognito && (
+              <IncognitoBanner onExit={handleExitIncognitoFromBanner} />
+            )}
             <SearchForm
               ref={s.searchFormRef}
               initialValue={s.initialUrlState.q}
@@ -325,6 +336,7 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
                 deleteSavedSearch={s.savedSearchesState.deleteSavedSearch}
                 recordSavedSearchRun={s.savedSearchesState.recordSavedSearchRun}
                 onSaveRecentSearch={s.handleSaveRecentSearch}
+                isIncognito={s.isIncognito}
               />
             </Suspense>
           ) : (

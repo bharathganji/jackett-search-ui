@@ -1,3 +1,4 @@
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_FACET_FILTERS } from "@/types/search";
@@ -6,6 +7,8 @@ import {
   type UrlSearchState,
   parseUrlSearchState,
   serializeUrlSearchState,
+  stripUrlQueryParams,
+  useUrlSearchState,
 } from "./useUrlSearchState";
 
 describe("useUrlSearchState serialization and parsing", () => {
@@ -98,5 +101,59 @@ describe("useUrlSearchState serialization and parsing", () => {
     const qs = serializeUrlSearchState(parsed);
     expect(qs).toContain("mode=browse");
     expect(qs).toContain("cat=2000");
+  });
+
+  it("strips query parameters via replaceState while preserving pathname and hash", () => {
+    window.history.replaceState({}, "", "/search?q=ubuntu&cat=2000#results");
+    const replaceSpy = vi.spyOn(window.history, "replaceState");
+
+    stripUrlQueryParams();
+
+    expect(replaceSpy).toHaveBeenCalledWith(null, "", "/search#results");
+    expect(window.location.search).toBe("");
+    expect(window.location.hash).toBe("#results");
+
+    // No-op when query string is already empty
+    replaceSpy.mockClear();
+    stripUrlQueryParams();
+    expect(replaceSpy).not.toHaveBeenCalled();
+  });
+
+  it("suppresses pushState/replaceState writes and cancels pending debounced writes when suppressWrites is true", () => {
+    vi.useFakeTimers();
+    const pushSpy = vi.spyOn(window.history, "pushState");
+    const replaceSpy = vi.spyOn(window.history, "replaceState");
+
+    const { result, rerender } = renderHook(
+      ({ suppressWrites }: { suppressWrites: boolean }) =>
+        useUrlSearchState({ onPopState: vi.fn(), suppressWrites }),
+      { initialProps: { suppressWrites: false } }
+    );
+
+    // Schedule a debounced replace write, then enable suppression before it fires
+    act(() => {
+      result.current.writeUrlState(
+        parseUrlSearchState("?q=ubuntu&f=1080p"),
+        "replace",
+        300
+      );
+    });
+    rerender({ suppressWrites: true });
+    vi.advanceTimersByTime(500);
+    expect(replaceSpy).not.toHaveBeenCalled();
+
+    // Direct push and replace writes are also suppressed
+    act(() => {
+      result.current.writeUrlState(parseUrlSearchState("?q=secret"), "push");
+      result.current.writeUrlState(
+        parseUrlSearchState("?q=secret&sort=Size"),
+        "replace"
+      );
+    });
+    expect(pushSpy).not.toHaveBeenCalled();
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("");
+
+    vi.useRealTimers();
   });
 });

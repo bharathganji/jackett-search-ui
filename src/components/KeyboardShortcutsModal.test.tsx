@@ -85,6 +85,11 @@ describe("KeyboardShortcutsModal", () => {
     expect(singleKeyDesc).toHaveClass("text-muted-foreground", "line-through");
     expect(singleKeyDesc.closest("li")?.className).not.toContain("opacity-50");
 
+    // Modifier-based Incognito shortcut stays active when single-key shortcuts are disabled
+    const incognitoDesc = screen.getByText(/toggle incognito mode/i);
+    expect(incognitoDesc).not.toHaveClass("line-through");
+    expect(screen.getByText("Alt+Shift+I")).toBeInTheDocument();
+
     const dialog = screen.getByRole("dialog", { name: "Keyboard Shortcuts" });
     const axeResults = await axe.run(dialog);
     expect(axeResults.violations).toHaveLength(0);

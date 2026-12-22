@@ -390,15 +390,35 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
   return qs ? `?${qs}` : "";
 }
 
-interface UseUrlSearchStateOptions {
-  onPopState: (state: UrlSearchState) => void;
+export function stripUrlQueryParams(): void {
+  if (typeof window === "undefined" || !window.location.search) return;
+  const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+  window.history.replaceState(null, "", cleanUrl);
 }
 
-export function useUrlSearchState({ onPopState }: UseUrlSearchStateOptions) {
+interface UseUrlSearchStateOptions {
+  onPopState: (state: UrlSearchState) => void;
+  suppressWrites?: boolean | undefined;
+}
+
+export function useUrlSearchState({
+  onPopState,
+  suppressWrites = false,
+}: UseUrlSearchStateOptions) {
   const onPopStateRef = useRef(onPopState);
   onPopStateRef.current = onPopState;
 
+  const suppressWritesRef = useRef(suppressWrites);
+  suppressWritesRef.current = suppressWrites;
+
   const replaceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (suppressWrites && replaceTimerRef.current) {
+      clearTimeout(replaceTimerRef.current);
+      replaceTimerRef.current = null;
+    }
+  }, [suppressWrites]);
 
   const readCurrentUrlState = useCallback((): UrlSearchState => {
     if (typeof window === "undefined") {
@@ -420,7 +440,10 @@ export function useUrlSearchState({ onPopState }: UseUrlSearchStateOptions) {
         replaceTimerRef.current = null;
       }
 
+      if (suppressWritesRef.current) return;
+
       const apply = () => {
+        if (suppressWritesRef.current) return;
         const nextSearch = serializeUrlSearchState(state);
         const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
         const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
