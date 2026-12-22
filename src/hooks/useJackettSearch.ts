@@ -226,6 +226,7 @@ export const useJackettSearch = () => {
     resetSearch,
     cleanupSearch,
     indexerStatuses,
+    getSearchGeneration,
   } = useSearch({
     indexerSelection,
     indexers,
@@ -262,6 +263,7 @@ export const useJackettSearch = () => {
     persistedIndexerSelection,
     addToRecentSearches,
     fetchDataJackett,
+    getSearchGeneration,
     resetSearch,
     setActiveSearchQuery,
     setSearchMode,

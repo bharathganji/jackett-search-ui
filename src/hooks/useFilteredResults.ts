@@ -8,7 +8,6 @@ import {
   type StructuredFacetFilters,
 } from "@/types/search";
 
-import type { DownloadTorrentItem } from "../lib/api";
 import {
   AUDIO_FACET_OPTIONS,
   AUDIO_FLAG_FACET_OPTIONS,
@@ -48,10 +47,6 @@ import {
   registerRelevanceClone,
 } from "../lib/searchUtils";
 import {
-  type TvCoverageMatrixData,
-  buildTvSeasonCoverage,
-} from "../lib/tvEpisodeCoverage";
-import {
   type ReleaseRules,
   isResultBlockedByRules,
   prepareReleaseRules,
@@ -83,7 +78,6 @@ interface UseFilteredResultsProps {
   qualityPreset?: QualityPresetId;
   customQualityProfiles?: readonly QualityProfile[] | undefined;
   liveInfoHashes?: ReadonlySet<string> | undefined;
-  liveQueueTorrents?: readonly DownloadTorrentItem[] | undefined;
   sentKeys?: ReadonlySet<string> | undefined;
   hiddenKeys?: ReadonlySet<string> | undefined;
   releaseRules?: ReleaseRules | undefined;
@@ -103,7 +97,6 @@ export function useFilteredResults({
   qualityPreset = DEFAULT_QUALITY_PRESET,
   customQualityProfiles,
   liveInfoHashes,
-  liveQueueTorrents,
   sentKeys,
   hiddenKeys,
   releaseRules,
@@ -407,23 +400,8 @@ export function useFilteredResults({
     sortDirection,
   ]);
 
-  const tvSeasonCoverage = useMemo<TvCoverageMatrixData | null>(() => {
-    if (!hasTvResults) return null;
-    return buildTvSeasonCoverage(
-      baseForFacets,
-      activeQualityProfile,
-      liveQueueTorrents,
-      liveInfoHashes
-    );
-  }, [
-    hasTvResults,
-    baseForFacets,
-    activeQualityProfile,
-    liveQueueTorrents,
-    liveInfoHashes,
-  ]);
-
   return {
+    baseForFacets,
     sortedResults,
     totalResults: sortedResults.length,
     activeQualityProfile,
@@ -441,6 +419,5 @@ export function useFilteredResults({
     availableReleaseGroups,
     hasTrackerTypes,
     facetCounts,
-    tvSeasonCoverage,
   };
 }

@@ -95,4 +95,81 @@ describe("useResultsSelection", () => {
     rerender({ query: "debian" });
     expect(result.current.selectedVisibleCount).toBe(0);
   });
+
+  it("preserves sortedResults display order via indexed lookup across out-of-order toggles, ranges, select-all, and deselectResults", () => {
+    const items = [
+      makeResult("a1", "Alpha"),
+      makeResult("b2", "Bravo"),
+      makeResult("c3", "Charlie"),
+      makeResult("d4", "Delta"),
+      makeResult("e5", "Echo"),
+    ];
+    const { result } = renderHook(() =>
+      useResultsSelection({
+        sortedResults: items,
+        searchQuery: "test",
+        announcePolite: vi.fn(),
+        restoreFocus: vi.fn(),
+        filterInputRef: createRef<HTMLInputElement>(),
+      })
+    );
+
+    // Select out of order: index 4, then index 1, then index 3
+    act(() => {
+      result.current.handleToggleRowSelect(
+        result.current.rowKeys[4]!,
+        4,
+        false
+      );
+      result.current.handleToggleRowSelect(
+        result.current.rowKeys[1]!,
+        1,
+        false
+      );
+      result.current.handleToggleRowSelect(
+        result.current.rowKeys[3]!,
+        3,
+        false
+      );
+    });
+    expect(result.current.selectedVisibleResults.map((r) => r.Title)).toEqual([
+      "Bravo",
+      "Delta",
+      "Echo",
+    ]);
+
+    // Shift+click range from anchor (3) to 0 selects 0..3 in display order
+    act(() => {
+      result.current.handleToggleRowSelect(result.current.rowKeys[0]!, 0, true);
+    });
+    expect(result.current.selectedVisibleResults.map((r) => r.Title)).toEqual([
+      "Alpha",
+      "Bravo",
+      "Charlie",
+      "Delta",
+      "Echo",
+    ]);
+
+    // Deselect specific results via deselectResults (result key is InfoHash)
+    act(() => {
+      result.current.deselectResults(new Set(["b2", "d4"]));
+    });
+    expect(result.current.selectedVisibleResults.map((r) => r.Title)).toEqual([
+      "Alpha",
+      "Charlie",
+      "Echo",
+    ]);
+
+    // Select all then deselect one
+    act(() => {
+      result.current.handleToggleSelectAll();
+    });
+    expect(result.current.selectedVisibleResults.map((r) => r.Title)).toEqual([
+      "Alpha",
+      "Bravo",
+      "Charlie",
+      "Delta",
+      "Echo",
+    ]);
+  });
 });

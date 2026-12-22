@@ -2,9 +2,14 @@ import type { DownloadTorrentItem } from "@/lib/api";
 import { getResultMirrors } from "@/lib/mirrorGrouping";
 import {
   type QualityProfile,
+  prepareQualityProfileTerms,
   scoreResultForQualityProfile,
 } from "@/lib/qualityProfiles";
-import { parseReleaseTitle } from "@/lib/releaseParser";
+import {
+  type ParsedReleaseInfo,
+  getParsedRelease,
+  parseReleaseTitle,
+} from "@/lib/releaseParser";
 import { getResultKey } from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
 
@@ -39,6 +44,35 @@ export interface TvCoverageMatrixData {
 }
 
 const MAX_VALID_EPISODE_NUMBER = 150;
+const MAX_QUEUE_TITLE_PARSE_CACHE = 4000;
+const queueTitleParseCache = new Map<string, ParsedReleaseInfo>();
+
+function getCachedQueueTitleParse(title: string): ParsedReleaseInfo {
+  const cached = queueTitleParseCache.get(title);
+  if (cached) return cached;
+  const parsed = parseReleaseTitle(title);
+  if (queueTitleParseCache.size >= MAX_QUEUE_TITLE_PARSE_CACHE) {
+    const oldestKey = queueTitleParseCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      queueTitleParseCache.delete(oldestKey);
+    }
+  }
+  queueTitleParseCache.set(title, parsed);
+  return parsed;
+}
+
+function addInClientEpisode(
+  inClientEpisodesBySeason: Map<number, Set<number>>,
+  seasonNumber: number,
+  episodeNumber: number
+): void {
+  let seasonEpisodes = inClientEpisodesBySeason.get(seasonNumber);
+  if (!seasonEpisodes) {
+    seasonEpisodes = new Set<number>();
+    inClientEpisodesBySeason.set(seasonNumber, seasonEpisodes);
+  }
+  seasonEpisodes.add(episodeNumber);
+}
 const RESOLUTION_RANK: Record<string, number> = {
   "2160p": 4,
   "1080p": 3,
@@ -69,7 +103,7 @@ function collectInClientSet(
 ) {
   const inClientHashes = new Set<string>();
   const inClientSeasonPacks = new Set<number>();
-  const inClientEpisodes = new Set<string>();
+  const inClientEpisodesBySeason = new Map<number, Set<number>>();
 
   if (liveInfoHashes) {
     for (const hash of liveInfoHashes) {
@@ -82,20 +116,20 @@ function collectInClientSet(
       if (torrent.info_hash) {
         inClientHashes.add(torrent.info_hash.trim().toLowerCase());
       }
-      const parsed = parseReleaseTitle(torrent.name);
+      const parsed = getCachedQueueTitleParse(torrent.name);
       if (parsed.seasonNumber === null) continue;
       if (parsed.isSeasonPack) {
         inClientSeasonPacks.add(parsed.seasonNumber);
       }
       for (const ep of parsed.episodeNumbers) {
         if (ep > 0 && ep <= MAX_VALID_EPISODE_NUMBER) {
-          inClientEpisodes.add(`${parsed.seasonNumber}:${ep}`);
+          addInClientEpisode(inClientEpisodesBySeason, parsed.seasonNumber, ep);
         }
       }
     }
   }
 
-  return { inClientHashes, inClientSeasonPacks, inClientEpisodes };
+  return { inClientHashes, inClientSeasonPacks, inClientEpisodesBySeason };
 }
 
 function resultMatchesInClientHash(
@@ -118,8 +152,9 @@ export function buildTvSeasonCoverage(
 ): TvCoverageMatrixData | null {
   if (results.length === 0) return null;
 
-  const { inClientHashes, inClientSeasonPacks, inClientEpisodes } =
+  const { inClientHashes, inClientSeasonPacks, inClientEpisodesBySeason } =
     collectInClientSet(liveQueueTorrents, liveInfoHashes);
+  const preparedTerms = prepareQualityProfileTerms(qualityProfile);
 
   const seasonBuckets = new Map<number, MutableSeasonBucket>();
 
@@ -137,12 +172,16 @@ export function buildTvSeasonCoverage(
   };
 
   for (const result of results) {
-    const parsed = parseReleaseTitle(result.Title);
+    const parsed = getParsedRelease(result);
     if (parsed.seasonNumber === null) continue;
 
     const seasonNumber = parsed.seasonNumber;
     const bucket = getOrCreateSeason(seasonNumber);
-    const score = scoreResultForQualityProfile(result, qualityProfile);
+    const score = scoreResultForQualityProfile(
+      result,
+      qualityProfile,
+      preparedTerms
+    );
     const hashInClient = resultMatchesInClientHash(result, inClientHashes);
 
     if (parsed.isSeasonPack) {
@@ -159,7 +198,7 @@ export function buildTvSeasonCoverage(
 
     for (const ep of validEpisodes) {
       if (hashInClient) {
-        inClientEpisodes.add(`${seasonNumber}:${ep}`);
+        addInClientEpisode(inClientEpisodesBySeason, seasonNumber, ep);
       }
       let epBucket = bucket.episodes.get(ep);
       if (!epBucket) {
@@ -195,16 +234,10 @@ export function buildTvSeasonCoverage(
     const hasSeasonPackInClient = inClientSeasonPacks.has(seasonNumber);
 
     const episodeNumsFromResults = Array.from(bucket.episodes.keys());
-    const episodeNumsFromClient: number[] = [];
-    for (const key of inClientEpisodes) {
-      const [sStr, eStr] = key.split(":");
-      if (Number(sStr) === seasonNumber) {
-        const epNum = Number(eStr);
-        if (epNum > 0 && epNum <= MAX_VALID_EPISODE_NUMBER) {
-          episodeNumsFromClient.push(epNum);
-        }
-      }
-    }
+    const clientEpisodesForSeason = inClientEpisodesBySeason.get(seasonNumber);
+    const episodeNumsFromClient = clientEpisodesForSeason
+      ? Array.from(clientEpisodesForSeason)
+      : [];
 
     const allKnownEpisodes = [
       ...episodeNumsFromResults,
@@ -231,8 +264,7 @@ export function buildTvSeasonCoverage(
     for (const epNum of episodeRange) {
       const epBucket = bucket.episodes.get(epNum);
       const isInClient =
-        hasSeasonPackInClient ||
-        inClientEpisodes.has(`${seasonNumber}:${epNum}`);
+        hasSeasonPackInClient || Boolean(clientEpisodesForSeason?.has(epNum));
       const releaseCount = epBucket?.releaseCount ?? 0;
       const resolutions = epBucket
         ? Array.from(epBucket.resolutions).sort(compareResolutionDesc)

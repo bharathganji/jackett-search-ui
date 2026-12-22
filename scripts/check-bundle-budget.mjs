@@ -47,6 +47,19 @@ const SAVED_TORRENTS_DRAWER_FORBIDDEN_CHUNKS = [
   "TorrentDetailsDrawer",
 ];
 
+const RESULTS_TABLE_FORBIDDEN_CHUNKS = [
+  "BulkActionBar",
+  "TvEpisodeCoverageSection",
+  "TvEpisodeCoverageMatrix",
+  "diskCapacity",
+  "downloadRouting",
+];
+
+const RESULTS_TABLE_FORBIDDEN_MARKERS = [
+  "Season Coverage",
+  "Bulk selection actions",
+];
+
 const STATIC_IMPORT_RE =
   /(?:import\s+(?:[^"'()]*?\s+from\s+)?|export\s+[^"'()]*?\s+from\s+)["'](\.[^"']+\.js)["']/g;
 
@@ -215,6 +228,11 @@ checkLazyClosure(
 );
 checkLazyClosure("KeyboardShortcutsModal", KEYBOARD_SHORTCUTS_FORBIDDEN_CHUNKS);
 checkLazyClosure("SavedTorrentsDrawer", SAVED_TORRENTS_DRAWER_FORBIDDEN_CHUNKS);
+checkLazyClosure(
+  "ResultsTable",
+  RESULTS_TABLE_FORBIDDEN_CHUNKS,
+  RESULTS_TABLE_FORBIDDEN_MARKERS
+);
 
 if (errors.length > 0) {
   console.error("\nBundle budget check FAILED:");

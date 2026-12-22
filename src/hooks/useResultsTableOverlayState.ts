@@ -48,6 +48,14 @@ export function useResultsTableOverlayState({
     []
   );
 
+  const handleCloseDetails = useCallback(() => setInspectedResult(null), []);
+  const handleOpenCompare = useCallback(() => setShowCompareModal(true), []);
+  const handleCloseCompare = useCallback(() => setShowCompareModal(false), []);
+  const handleCloseShortcuts = useCallback(
+    () => setShowShortcutsModal(false),
+    []
+  );
+
   return {
     singleKeyShortcutsEnabled,
     setSingleKeyShortcutsEnabled,
@@ -63,5 +71,9 @@ export function useResultsTableOverlayState({
     handleRowCopy,
     handleOpenShortcuts,
     handleInspectDetails,
+    handleCloseDetails,
+    handleOpenCompare,
+    handleCloseCompare,
+    handleCloseShortcuts,
   };
 }

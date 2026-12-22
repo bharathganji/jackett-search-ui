@@ -163,9 +163,14 @@ describe("useSearchUrlSync", () => {
     expect(fetchDataJackett).toHaveBeenCalledTimes(1);
   });
 
-  it("waits for indexersLoaded when URL specifies indexers or persisted selection is selected", () => {
+  it("dispatches URL-selected and persisted-selected searches immediately while indexersLoaded is false without duplicating when valid indexers load", () => {
     vi.useRealTimers();
     const fetchUrlSelected = vi.fn();
+    const addRecentUrl = vi.fn();
+    const urlMountRef = { current: false };
+    const urlStateRef = {
+      current: makeSnapshot({ activeSearchQuery: "ubuntu" }),
+    };
     const { rerender: rerenderUrlSelected } = renderHook(
       ({ indexersLoaded, indexers }) =>
         useSearchUrlSync({
@@ -179,8 +184,8 @@ describe("useSearchUrlSync", () => {
             dir: "desc",
             facets: DEFAULT_FACET_FILTERS,
           },
-          stateRef: { current: makeSnapshot() },
-          initialMountRanRef: { current: false },
+          stateRef: urlStateRef,
+          initialMountRanRef: urlMountRef,
           searchFormRef: { current: null },
           indexersLoaded,
           indexers,
@@ -188,7 +193,7 @@ describe("useSearchUrlSync", () => {
             searchMode: "all",
             selectedIndexers: [],
           },
-          addToRecentSearches: vi.fn(),
+          addToRecentSearches: addRecentUrl,
           fetchDataJackett: fetchUrlSelected,
           resetSearch: vi.fn(),
           setActiveSearchQuery: vi.fn(),
@@ -215,15 +220,33 @@ describe("useSearchUrlSync", () => {
       }
     );
 
-    expect(fetchUrlSelected).not.toHaveBeenCalled();
+    expect(fetchUrlSelected).toHaveBeenCalledTimes(1);
+    expect(fetchUrlSelected).toHaveBeenCalledWith("ubuntu", {
+      categories: [],
+      structured: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+      mode: "search",
+      indexerSelectionOverride: {
+        searchMode: "selected",
+        selectedIndexers: ["1337x"],
+      },
+    });
+    expect(addRecentUrl).not.toHaveBeenCalled();
 
     rerenderUrlSelected({
       indexersLoaded: true,
       indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
     });
     expect(fetchUrlSelected).toHaveBeenCalledTimes(1);
+    expect(addRecentUrl).toHaveBeenCalledWith("ubuntu", {
+      indexers: ["1337x"],
+    });
 
     const fetchPersistedSelected = vi.fn();
+    const addRecentPersisted = vi.fn();
+    const persistedMountRef = { current: false };
+    const persistedStateRef = {
+      current: makeSnapshot({ activeSearchQuery: "ubuntu" }),
+    };
     const { rerender: rerenderPersisted } = renderHook(
       ({ indexersLoaded, indexers }) =>
         useSearchUrlSync({
@@ -237,8 +260,8 @@ describe("useSearchUrlSync", () => {
             dir: "desc",
             facets: DEFAULT_FACET_FILTERS,
           },
-          stateRef: { current: makeSnapshot() },
-          initialMountRanRef: { current: false },
+          stateRef: persistedStateRef,
+          initialMountRanRef: persistedMountRef,
           searchFormRef: { current: null },
           indexersLoaded,
           indexers,
@@ -246,7 +269,7 @@ describe("useSearchUrlSync", () => {
             searchMode: "selected",
             selectedIndexers: ["1337x"],
           },
-          addToRecentSearches: vi.fn(),
+          addToRecentSearches: addRecentPersisted,
           fetchDataJackett: fetchPersistedSelected,
           resetSearch: vi.fn(),
           setActiveSearchQuery: vi.fn(),
@@ -273,12 +296,304 @@ describe("useSearchUrlSync", () => {
       }
     );
 
-    expect(fetchPersistedSelected).not.toHaveBeenCalled();
+    expect(fetchPersistedSelected).toHaveBeenCalledTimes(1);
+    expect(fetchPersistedSelected).toHaveBeenCalledWith("ubuntu", {
+      categories: [],
+      structured: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+      mode: "search",
+      indexerSelectionOverride: {
+        searchMode: "selected",
+        selectedIndexers: ["1337x"],
+      },
+    });
     rerenderPersisted({
       indexersLoaded: true,
       indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
     });
     expect(fetchPersistedSelected).toHaveBeenCalledTimes(1);
+    expect(addRecentPersisted).toHaveBeenCalledWith("ubuntu", {
+      indexers: ["1337x"],
+    });
+  });
+
+  it("falls back to all-indexers when all optimistically dispatched single or multiple indexers are invalid", () => {
+    vi.useRealTimers();
+    for (const invalidIds of [["removed-1"], ["removed-1", "removed-2"]]) {
+      const fetchDataJackett = vi.fn();
+      const resetSearch = vi.fn();
+      const setError = vi.fn();
+      const setInfo = vi.fn();
+      const addToRecentSearches = vi.fn();
+      const stateRef = {
+        current: makeSnapshot({ activeSearchQuery: "matrix" }),
+      };
+      const fallbackMountRef = { current: false };
+
+      const { rerender } = renderHook(
+        ({ indexersLoaded, indexers }) =>
+          useSearchUrlSync({
+            initialUrlState: {
+              q: "matrix",
+              indexers: invalidIds,
+              categories: [2000],
+              fi: [],
+              f: "",
+              sort: "Seeders",
+              dir: "desc",
+              facets: DEFAULT_FACET_FILTERS,
+            },
+            stateRef,
+            initialMountRanRef: fallbackMountRef,
+            searchFormRef: { current: null },
+            indexersLoaded,
+            indexers,
+            persistedIndexerSelection: {
+              searchMode: "all",
+              selectedIndexers: [],
+            },
+            addToRecentSearches,
+            fetchDataJackett,
+            getSearchGeneration: () => 1,
+            resetSearch,
+            setActiveSearchQuery: vi.fn(),
+            setSearchMode: vi.fn(),
+            setSelectedCategories: vi.fn(),
+            setSelectedIndexerFilters: vi.fn(),
+            setFilterInputState: vi.fn(),
+            setSortFieldState: vi.fn(),
+            setSortDirectionState: vi.fn(),
+            setQualityPresetState: vi.fn(),
+            setStructuredParamsState: vi.fn(),
+            setFacetFiltersState: vi.fn(),
+            setUrlIndexerOverride: vi.fn(),
+            setHasSearched: vi.fn(),
+            setResults: vi.fn(),
+            setError,
+            setInfo,
+          }),
+        {
+          initialProps: {
+            indexersLoaded: false,
+            indexers: [] as Array<{ id: string; site_link: string }>,
+          },
+        }
+      );
+
+      expect(fetchDataJackett).toHaveBeenCalledTimes(1);
+
+      rerender({
+        indexersLoaded: true,
+        indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+      });
+
+      expect(resetSearch).toHaveBeenCalledTimes(1);
+      expect(setError).toHaveBeenCalledWith(null);
+      expect(setInfo).toHaveBeenCalledWith(null);
+      expect(fetchDataJackett).toHaveBeenCalledTimes(2);
+      expect(fetchDataJackett).toHaveBeenLastCalledWith("matrix", {
+        categories: [2000],
+        structured: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+        mode: "search",
+        indexerSelectionOverride: { searchMode: "all", selectedIndexers: [] },
+      });
+      // Recent search must not store invalid-only indexer IDs
+      expect(addToRecentSearches).toHaveBeenCalledTimes(1);
+      expect(addToRecentSearches).toHaveBeenCalledWith("matrix", {
+        categories: [2000],
+      });
+    }
+  });
+
+  it("does not restart on partial-invalid indexers or failed /api/indexers, and aborts reconciliation if generation changed", () => {
+    vi.useRealTimers();
+
+    // 1. Partial-invalid: one valid, one invalid -> no restart, records only valid IDs
+    const fetchPartial = vi.fn();
+    const addRecentPartial = vi.fn();
+    const partialMountRef = { current: false };
+    const partialStateRef = {
+      current: makeSnapshot({ activeSearchQuery: "matrix" }),
+    };
+    const { rerender: rerenderPartial } = renderHook(
+      ({ indexersLoaded, indexers }) =>
+        useSearchUrlSync({
+          initialUrlState: {
+            q: "matrix",
+            indexers: ["1337x", "removed-1"],
+            categories: [],
+            fi: [],
+            f: "",
+            sort: "Seeders",
+            dir: "desc",
+            facets: DEFAULT_FACET_FILTERS,
+          },
+          stateRef: partialStateRef,
+          initialMountRanRef: partialMountRef,
+          searchFormRef: { current: null },
+          indexersLoaded,
+          indexers,
+          persistedIndexerSelection: {
+            searchMode: "all",
+            selectedIndexers: [],
+          },
+          addToRecentSearches: addRecentPartial,
+          fetchDataJackett: fetchPartial,
+          resetSearch: vi.fn(),
+          setActiveSearchQuery: vi.fn(),
+          setSearchMode: vi.fn(),
+          setSelectedCategories: vi.fn(),
+          setSelectedIndexerFilters: vi.fn(),
+          setFilterInputState: vi.fn(),
+          setSortFieldState: vi.fn(),
+          setSortDirectionState: vi.fn(),
+          setQualityPresetState: vi.fn(),
+          setStructuredParamsState: vi.fn(),
+          setFacetFiltersState: vi.fn(),
+          setUrlIndexerOverride: vi.fn(),
+          setHasSearched: vi.fn(),
+          setResults: vi.fn(),
+          setError: vi.fn(),
+          setInfo: vi.fn(),
+        }),
+      {
+        initialProps: {
+          indexersLoaded: false,
+          indexers: [] as Array<{ id: string; site_link: string }>,
+        },
+      }
+    );
+    expect(fetchPartial).toHaveBeenCalledTimes(1);
+    rerenderPartial({
+      indexersLoaded: true,
+      indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+    });
+    expect(fetchPartial).toHaveBeenCalledTimes(1);
+    expect(addRecentPartial).toHaveBeenCalledWith("matrix", {
+      indexers: ["1337x"],
+    });
+
+    // 2. Failed/empty /api/indexers -> no restart
+    const fetchEmpty = vi.fn();
+    const emptyMountRef = { current: false };
+    const emptyStateRef = {
+      current: makeSnapshot({ activeSearchQuery: "matrix" }),
+    };
+    const { rerender: rerenderEmpty } = renderHook(
+      ({ indexersLoaded, indexers }) =>
+        useSearchUrlSync({
+          initialUrlState: {
+            q: "matrix",
+            indexers: ["1337x"],
+            categories: [],
+            fi: [],
+            f: "",
+            sort: "Seeders",
+            dir: "desc",
+            facets: DEFAULT_FACET_FILTERS,
+          },
+          stateRef: emptyStateRef,
+          initialMountRanRef: emptyMountRef,
+          searchFormRef: { current: null },
+          indexersLoaded,
+          indexers,
+          persistedIndexerSelection: {
+            searchMode: "all",
+            selectedIndexers: [],
+          },
+          addToRecentSearches: vi.fn(),
+          fetchDataJackett: fetchEmpty,
+          resetSearch: vi.fn(),
+          setActiveSearchQuery: vi.fn(),
+          setSearchMode: vi.fn(),
+          setSelectedCategories: vi.fn(),
+          setSelectedIndexerFilters: vi.fn(),
+          setFilterInputState: vi.fn(),
+          setSortFieldState: vi.fn(),
+          setSortDirectionState: vi.fn(),
+          setQualityPresetState: vi.fn(),
+          setStructuredParamsState: vi.fn(),
+          setFacetFiltersState: vi.fn(),
+          setUrlIndexerOverride: vi.fn(),
+          setHasSearched: vi.fn(),
+          setResults: vi.fn(),
+          setError: vi.fn(),
+          setInfo: vi.fn(),
+        }),
+      {
+        initialProps: {
+          indexersLoaded: false,
+          indexers: [] as Array<{ id: string; site_link: string }>,
+        },
+      }
+    );
+    expect(fetchEmpty).toHaveBeenCalledTimes(1);
+    rerenderEmpty({ indexersLoaded: true, indexers: [] });
+    expect(fetchEmpty).toHaveBeenCalledTimes(1);
+
+    // 3. Generation changed (user cancelled or started new search) -> no fallback redispatch
+    let currentGen = 1;
+    const fetchCancelled = vi.fn();
+    const cancelledMountRef = { current: false };
+    const cancelledStateRef = {
+      current: makeSnapshot({ activeSearchQuery: "matrix" }),
+    };
+    const { rerender: rerenderCancelled } = renderHook(
+      ({ indexersLoaded, indexers }) =>
+        useSearchUrlSync({
+          initialUrlState: {
+            q: "matrix",
+            indexers: ["removed-1"],
+            categories: [],
+            fi: [],
+            f: "",
+            sort: "Seeders",
+            dir: "desc",
+            facets: DEFAULT_FACET_FILTERS,
+          },
+          stateRef: cancelledStateRef,
+          initialMountRanRef: cancelledMountRef,
+          searchFormRef: { current: null },
+          indexersLoaded,
+          indexers,
+          persistedIndexerSelection: {
+            searchMode: "all",
+            selectedIndexers: [],
+          },
+          addToRecentSearches: vi.fn(),
+          fetchDataJackett: fetchCancelled,
+          getSearchGeneration: () => currentGen,
+          resetSearch: vi.fn(),
+          setActiveSearchQuery: vi.fn(),
+          setSearchMode: vi.fn(),
+          setSelectedCategories: vi.fn(),
+          setSelectedIndexerFilters: vi.fn(),
+          setFilterInputState: vi.fn(),
+          setSortFieldState: vi.fn(),
+          setSortDirectionState: vi.fn(),
+          setQualityPresetState: vi.fn(),
+          setStructuredParamsState: vi.fn(),
+          setFacetFiltersState: vi.fn(),
+          setUrlIndexerOverride: vi.fn(),
+          setHasSearched: vi.fn(),
+          setResults: vi.fn(),
+          setError: vi.fn(),
+          setInfo: vi.fn(),
+        }),
+      {
+        initialProps: {
+          indexersLoaded: false,
+          indexers: [] as Array<{ id: string; site_link: string }>,
+        },
+      }
+    );
+    expect(fetchCancelled).toHaveBeenCalledTimes(1);
+    // Simulate user cancel incrementing generation before indexers load
+    currentGen = 2;
+    rerenderCancelled({
+      indexersLoaded: true,
+      indexers: [{ id: "1337x", site_link: "https://1337x.to" }],
+    });
+    expect(fetchCancelled).toHaveBeenCalledTimes(1);
   });
 
   it("sets explicit all-indexer override on popstate for active search URLs without indexers and clears to null for empty homepage URL", () => {

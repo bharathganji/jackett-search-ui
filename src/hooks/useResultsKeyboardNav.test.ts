@@ -160,4 +160,64 @@ describe("useResultsKeyboardNav", () => {
     });
     expect(result.current.activeRowIndex).toBe(0);
   });
+
+  it("keeps the document keydown listener attached without re-registering across consecutive j and k steps", () => {
+    const addListenerSpy = vi.spyOn(document, "addEventListener");
+    const filterInputRef = createRef<HTMLInputElement>();
+    const shortcutsBtnRef = createRef<HTMLButtonElement>();
+    const tableVirtuosoRef = createRef<TableVirtuosoHandle>();
+    const announcePolite = vi.fn();
+    const restoreFocus = vi.fn();
+    const onRowCopy = vi.fn();
+    const onOpenShortcuts = vi.fn();
+    const onInspectResult = vi.fn();
+    const rowKeys = ["k1", "k2"];
+
+    const { result } = renderHook(() =>
+      useResultsKeyboardNav({
+        resultsCount: items.length,
+        sortedResults: items,
+        rowKeys,
+        searchQuery: "test",
+        isMobile: false,
+        singleKeyShortcutsEnabled: true,
+        isOverlayOpen: false,
+        filterInputRef,
+        shortcutsBtnRef,
+        tableVirtuosoRef,
+        announcePolite,
+        restoreFocus,
+        onRowCopy,
+        onOpenShortcuts,
+        onInspectResult,
+      })
+    );
+
+    const keydownRegistrationsBefore = addListenerSpy.mock.calls.filter(
+      ([eventName]) => eventName === "keydown"
+    ).length;
+    expect(keydownRegistrationsBefore).toBe(1);
+
+    act(() => {
+      fireEvent.keyDown(document, { key: "j" });
+    });
+    expect(result.current.activeRowIndex).toBe(0);
+
+    act(() => {
+      fireEvent.keyDown(document, { key: "j" });
+    });
+    expect(result.current.activeRowIndex).toBe(1);
+
+    act(() => {
+      fireEvent.keyDown(document, { key: "k" });
+    });
+    expect(result.current.activeRowIndex).toBe(0);
+
+    const keydownRegistrationsAfter = addListenerSpy.mock.calls.filter(
+      ([eventName]) => eventName === "keydown"
+    ).length;
+    expect(keydownRegistrationsAfter).toBe(1);
+
+    addListenerSpy.mockRestore();
+  });
 });

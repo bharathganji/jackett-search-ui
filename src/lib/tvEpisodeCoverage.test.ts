@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { DownloadTorrentItem } from "@/lib/api";
 import { resolveQualityProfile } from "@/lib/qualityProfiles";
+import * as releaseParserModule from "@/lib/releaseParser";
 import type { JackettSearchResult } from "@/types/search";
 
 import { buildTvSeasonCoverage } from "./tvEpisodeCoverage";
@@ -154,5 +155,42 @@ describe("buildTvSeasonCoverage", () => {
     const s1 = coverage!.seasons[0]!;
     expect(s1.cells).toHaveLength(2);
     expect(s1.queueableMissingResults).toHaveLength(1);
+  });
+
+  it("reuses getParsedRelease WeakMap cache for search results and caches repeated queue torrent names", () => {
+    const uniqueSuffix = "CacheRegressionCheck99";
+    const results: JackettSearchResult[] = [
+      makeResult({
+        Title: `Andor.${uniqueSuffix}.S01E01.1080p.WEB-DL-NTb`,
+      }),
+      makeResult({
+        Title: `Andor.${uniqueSuffix}.S01E02.1080p.WEB-DL-NTb`,
+      }),
+    ];
+    const queueTorrents: DownloadTorrentItem[] = [
+      makeQueueTorrent({
+        name: `Andor.${uniqueSuffix}.S01E01.2160p.WEB-DL-FLUX`,
+        info_hash: "cache-test-hash-1",
+      }),
+    ];
+
+    // Pre-warm WeakMap cache as facet extraction / scoring does
+    for (const r of results) {
+      releaseParserModule.getParsedRelease(r);
+    }
+
+    const parseSpy = vi.spyOn(releaseParserModule, "parseReleaseTitle");
+
+    // First pass: search results are already in WeakMap (0 calls); queue title parsed once
+    const first = buildTvSeasonCoverage(results, profile, queueTorrents);
+    expect(first).not.toBeNull();
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    // Second pass with same search results and same queue torrent name: 0 parseReleaseTitle calls
+    const second = buildTvSeasonCoverage(results, profile, queueTorrents);
+    expect(second).toEqual(first);
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+
+    parseSpy.mockRestore();
   });
 });

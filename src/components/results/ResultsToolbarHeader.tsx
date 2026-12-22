@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { type RefObject, memo } from "react";
 
 import {
   AlignJustify,
@@ -61,7 +61,7 @@ interface ResultsToolbarHeaderProps {
   onSort: (field: SortField) => void;
 }
 
-export function ResultsToolbarHeader({
+export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
   headingId,
   isAnyFilterActive,
   totalResults,
@@ -388,4 +388,4 @@ export function ResultsToolbarHeader({
       </div>
     </div>
   );
-}
+});

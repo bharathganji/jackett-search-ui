@@ -356,9 +356,13 @@ describe("useJackettSearch", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("cancels pending URL hydration when user runs a manual search before /indexers finishes", async () => {
+  it("does not trigger post-load fallback when user runs a manual search before /indexers finishes", async () => {
     vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
-    window.history.replaceState({}, "", "/?q=stale-url-query&indexers=1337x");
+    window.history.replaceState(
+      {},
+      "",
+      "/?q=stale-url-query&indexers=removed-indexer"
+    );
 
     let resolveIndexers!: (res: Response) => void;
     const searchUrls: string[] = [];
@@ -408,15 +412,18 @@ describe("useJackettSearch", () => {
       wrapper: LiveAnnouncerProvider,
     });
 
+    // Optimistic initial search starts in parallel with /indexers
+    await waitFor(() => expect(searchUrls).toHaveLength(1));
+
     // User initiates a manual search while /indexers is still in-flight
     await act(async () => {
       result.current.fetchDataJackettWrapper("manual-query");
     });
 
-    await waitFor(() => expect(searchUrls).toHaveLength(1));
-    expect(searchUrls[0]).toContain("manual-query");
+    await waitFor(() => expect(searchUrls).toHaveLength(2));
+    expect(searchUrls[1]).toContain("manual-query");
 
-    // Now /indexers resolves — deferred URL hydration must NOT fire
+    // Now /indexers resolves without `removed-indexer` — post-load fallback must NOT fire
     await act(async () => {
       resolveIndexers(
         new Response(
@@ -431,15 +438,18 @@ describe("useJackettSearch", () => {
     });
 
     await waitFor(() => expect(result.current.indexersLoaded).toBe(true));
-    expect(searchUrls).toHaveLength(1);
-    expect(searchUrls.some((u) => u.includes("stale-url-query"))).toBe(false);
+    expect(searchUrls).toHaveLength(2);
     expect(result.current.activeSearchQuery).toBe("manual-query");
     window.history.replaceState({}, "", "/");
   });
 
-  it("cancels pending URL hydration when user clears search before /indexers finishes", async () => {
+  it("does not trigger post-load fallback when user clears search before /indexers finishes", async () => {
     vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
-    window.history.replaceState({}, "", "/?q=stale-url-query&indexers=1337x");
+    window.history.replaceState(
+      {},
+      "",
+      "/?q=stale-url-query&indexers=removed-indexer"
+    );
 
     let resolveIndexers!: (res: Response) => void;
     const searchUrls: string[] = [];
@@ -479,6 +489,8 @@ describe("useJackettSearch", () => {
       wrapper: LiveAnnouncerProvider,
     });
 
+    await waitFor(() => expect(searchUrls).toHaveLength(1));
+
     act(() => {
       result.current.handleClearSearch();
     });
@@ -497,8 +509,105 @@ describe("useJackettSearch", () => {
     });
 
     await waitFor(() => expect(result.current.indexersLoaded).toBe(true));
-    expect(searchUrls).toHaveLength(0);
+    // No fallback search dispatched after user cleared
+    expect(searchUrls).toHaveLength(1);
     expect(result.current.hasSearched).toBe(false);
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("dispatches POST /api/search/multiple in parallel with slow GET /api/indexers so first result arrives before indexers resolve", async () => {
+    vi.stubEnv("VITE_JACKETT_API_URL", "https://api.example.com");
+    window.history.replaceState(
+      {},
+      "",
+      "/?q=matrix&indexers=indexer-a,indexer-b"
+    );
+
+    const INDEXERS_DELAY_MS = 350;
+    const SEARCH_TTFB_MS = 30;
+    const startTime = performance.now();
+    let searchStartedAt = 0;
+    let indexersResolvedAt = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/downloads/clients")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ clients: [] }), { status: 200 })
+          );
+        }
+        if (url.includes("/downloads/torrents")) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ torrents: [] }), { status: 200 })
+          );
+        }
+        if (url.includes("/indexers")) {
+          return new Promise<Response>((resolve) => {
+            setTimeout(() => {
+              indexersResolvedAt = performance.now();
+              resolve(
+                new Response(
+                  JSON.stringify({
+                    indexers: [
+                      { id: "indexer-a", site_link: "https://a.example.com" },
+                      { id: "indexer-b", site_link: "https://b.example.com" },
+                    ],
+                    total: 2,
+                  }),
+                  { status: 200 }
+                )
+              );
+            }, INDEXERS_DELAY_MS);
+          });
+        }
+        if (url.includes("/search/multiple")) {
+          searchStartedAt = performance.now();
+          return new Promise<Response>((resolve) => {
+            setTimeout(() => {
+              resolve(
+                new Response(
+                  new ReadableStream<Uint8Array>({
+                    start(controller) {
+                      controller.enqueue(
+                        new TextEncoder().encode(
+                          'data: {"Title":"The.Matrix.1999.1080p","Link":"magnet:?xt=1","InfoHash":"m1","Seeders":50,"Leechers":2,"Size":1000,"IndexerId":"indexer-a","Year":1999,"Details":"https://e.com"}\n\n' +
+                            'event: search_complete\ndata: {"completed":["indexer-a","indexer-b"],"failed":[]}\n\n'
+                        )
+                      );
+                      controller.close();
+                    },
+                  }),
+                  {
+                    status: 200,
+                    headers: { "Content-Type": "text/event-stream" },
+                  }
+                )
+              );
+            }, SEARCH_TTFB_MS);
+          });
+        }
+        return Promise.resolve(new Response("", { status: 200 }));
+      })
+    );
+
+    const { result } = renderHook(() => useJackettSearch(), {
+      wrapper: LiveAnnouncerProvider,
+    });
+
+    await waitFor(() =>
+      expect(result.current.results.length).toBeGreaterThan(0)
+    );
+    const firstResultElapsedMs = performance.now() - startTime;
+
+    expect(searchStartedAt).toBeGreaterThan(0);
+    // First result must arrive well before /api/indexers settles
+    expect(indexersResolvedAt).toBe(0);
+    expect(firstResultElapsedMs).toBeLessThan(INDEXERS_DELAY_MS);
+
+    await waitFor(() => expect(result.current.indexersLoaded).toBe(true));
+    expect(searchStartedAt).toBeLessThan(indexersResolvedAt);
     window.history.replaceState({}, "", "/");
   });
 

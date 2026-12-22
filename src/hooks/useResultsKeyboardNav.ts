@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import type { TableVirtuosoHandle } from "react-virtuoso";
 
@@ -68,6 +68,8 @@ export function useResultsKeyboardNav({
   sendingKeys,
 }: UseResultsKeyboardNavOptions) {
   const [activeRowIndex, setActiveRowIndex] = useState<number | null>(null);
+  const activeRowIndexRef = useRef<number | null>(activeRowIndex);
+  activeRowIndexRef.current = activeRowIndex;
 
   // Reset active row when searchQuery changes
   useEffect(() => {
@@ -132,8 +134,9 @@ export function useResultsKeyboardNav({
       }
 
       if (e.key === "Escape") {
-        if (activeRowIndex !== null) {
+        if (activeRowIndexRef.current !== null) {
           e.preventDefault();
+          activeRowIndexRef.current = null;
           setActiveRowIndex(null);
         }
         return;
@@ -146,6 +149,7 @@ export function useResultsKeyboardNav({
           0,
           Math.min(nextIndex, sortedResults.length - 1)
         );
+        activeRowIndexRef.current = clamped;
         setActiveRowIndex(clamped);
         if (!isMobile) {
           const virtuoso = tableVirtuosoRef.current;
@@ -173,16 +177,16 @@ export function useResultsKeyboardNav({
         (e.key === "j" && singleKeyShortcutsEnabled)
       ) {
         e.preventDefault();
-        moveActiveRow(activeRowIndex === null ? 0 : activeRowIndex + 1);
+        const currentIndex = activeRowIndexRef.current;
+        moveActiveRow(currentIndex === null ? 0 : currentIndex + 1);
         return;
       }
 
       if (e.key === "ArrowUp" || (e.key === "k" && singleKeyShortcutsEnabled)) {
         e.preventDefault();
+        const currentIndex = activeRowIndexRef.current;
         moveActiveRow(
-          activeRowIndex === null
-            ? sortedResults.length - 1
-            : activeRowIndex - 1
+          currentIndex === null ? sortedResults.length - 1 : currentIndex - 1
         );
         return;
       }
@@ -199,8 +203,9 @@ export function useResultsKeyboardNav({
         return;
       }
 
-      if (activeRowIndex === null) return;
-      const activeResult = sortedResults[activeRowIndex];
+      const currentActiveRowIndex = activeRowIndexRef.current;
+      if (currentActiveRowIndex === null) return;
+      const activeResult = sortedResults[currentActiveRowIndex];
       if (!activeResult) return;
 
       // Primary action: c (single-key gated) or Enter (always enabled when non-button/link focused)
@@ -218,7 +223,7 @@ export function useResultsKeyboardNav({
           onRowCopy(
             "magnet",
             magnet,
-            rowKeys[activeRowIndex] ?? getRowId(activeResult)
+            rowKeys[currentActiveRowIndex] ?? getRowId(activeResult)
           );
         } else {
           const downloadUrl = getPrimaryDownloadLink(activeResult);
@@ -274,7 +279,6 @@ export function useResultsKeyboardNav({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [
-    activeRowIndex,
     announcePolite,
     filterInputRef,
     hasRemoteClient,
