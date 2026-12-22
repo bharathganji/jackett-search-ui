@@ -7,6 +7,7 @@ import {
   buildRecentSearchMeta,
   resolveValidIndexerSelection,
   shouldFocusSearchOnKeyDown,
+  shouldToggleIncognitoOnKeyDown,
 } from "./searchActionHelpers";
 
 function makeIndexer(id: string): Indexer {
@@ -47,6 +48,50 @@ describe("searchActionHelpers", () => {
       });
       Object.defineProperty(shiftCtrlK, "target", { value: div });
       expect(shouldFocusSearchOnKeyDown(shiftCtrlK)).toBe(false);
+    });
+  });
+
+  describe("shouldToggleIncognitoOnKeyDown", () => {
+    it("returns true for Alt+Shift+I (by key or code) on non-editable targets", () => {
+      const div = document.createElement("div");
+      const evt = new KeyboardEvent("keydown", {
+        key: "I",
+        altKey: true,
+        shiftKey: true,
+      });
+      Object.defineProperty(evt, "target", { value: div });
+      expect(shouldToggleIncognitoOnKeyDown(evt)).toBe(true);
+
+      // macOS Option+Shift+I produces a dead key / symbol with code KeyI
+      const macEvt = new KeyboardEvent("keydown", {
+        key: "ˆ",
+        code: "KeyI",
+        altKey: true,
+        shiftKey: true,
+      });
+      Object.defineProperty(macEvt, "target", { value: div });
+      expect(shouldToggleIncognitoOnKeyDown(macEvt)).toBe(true);
+    });
+
+    it("returns false for editable targets or mismatched modifiers", () => {
+      const input = document.createElement("input");
+      const inputEvt = new KeyboardEvent("keydown", {
+        key: "I",
+        altKey: true,
+        shiftKey: true,
+      });
+      Object.defineProperty(inputEvt, "target", { value: input });
+      expect(shouldToggleIncognitoOnKeyDown(inputEvt)).toBe(false);
+
+      const div = document.createElement("div");
+      const ctrlAltShiftI = new KeyboardEvent("keydown", {
+        key: "I",
+        altKey: true,
+        shiftKey: true,
+        ctrlKey: true,
+      });
+      Object.defineProperty(ctrlAltShiftI, "target", { value: div });
+      expect(shouldToggleIncognitoOnKeyDown(ctrlAltShiftI)).toBe(false);
     });
   });
 

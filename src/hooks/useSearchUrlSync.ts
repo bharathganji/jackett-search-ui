@@ -70,6 +70,7 @@ interface UseSearchUrlSyncProps {
   setResults: (results: JackettSearchResult[]) => void;
   setError: (error: string | null) => void;
   setInfo: (info: string | null) => void;
+  suppressUrlWrites?: boolean | undefined;
 }
 
 export function useSearchUrlSync({
@@ -98,6 +99,7 @@ export function useSearchUrlSync({
   setResults,
   setError,
   setInfo,
+  suppressUrlWrites = false,
 }: UseSearchUrlSyncProps) {
   const buildUrlState = useCallback(
     (overrides?: Partial<UrlSearchState>): UrlSearchState => {
@@ -201,7 +203,10 @@ export function useSearchUrlSync({
     ]
   );
 
-  const { writeUrlState } = useUrlSearchState({ onPopState: handlePopState });
+  const { writeUrlState } = useUrlSearchState({
+    onPopState: handlePopState,
+    suppressWrites: suppressUrlWrites,
+  });
 
   // Trigger initial search on mount when URL has a non-empty `q` or structured media ID
   useEffect(() => {

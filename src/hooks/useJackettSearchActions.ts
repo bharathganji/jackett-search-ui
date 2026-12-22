@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 
 import {
+  type ClearSearchOptions,
   type FetchDataJackettWrapperOptions,
   type UseJackettSearchActionsOptions,
   buildAppliedUrlState,
@@ -326,50 +327,53 @@ export function useJackettSearchActions({
     }
   }, [fetchDataJackettWrapper, setIndexerSelection, stateRef]);
 
-  const handleClearSearch = useCallback(() => {
-    initialMountRanRef.current = true;
-    resetSearch();
-    setActiveSearchQuery("");
-    setSearchMode("search");
-    searchFormRef.current?.setQuery("");
-    setHasSearched(false);
-    setResults([]);
-    setError(null);
-    setInfo(null);
-    setUrlIndexerOverride(null);
-    setSelectedCategories([]);
-    setSelectedIndexerFilters([]);
-    setFilterInputState("");
-    setSortFieldState(DEFAULT_SORT_FIELD);
-    setSortDirectionState(DEFAULT_SORT_DIR);
-    setQualityPresetState(DEFAULT_QUALITY_PRESET);
-    setStructuredParamsState(DEFAULT_STRUCTURED_SEARCH_PARAMS);
-    setFacetFiltersState(DEFAULT_FACET_FILTERS);
-    writeUrlState(parseUrlSearchState(""), "push");
-    announcePolite("Returned to homepage");
-    searchFormRef.current?.focus();
-  }, [
-    announcePolite,
-    initialMountRanRef,
-    resetSearch,
-    searchFormRef,
-    setActiveSearchQuery,
-    setError,
-    setFacetFiltersState,
-    setFilterInputState,
-    setHasSearched,
-    setInfo,
-    setQualityPresetState,
-    setResults,
-    setSearchMode,
-    setSelectedCategories,
-    setSelectedIndexerFilters,
-    setSortDirectionState,
-    setSortFieldState,
-    setStructuredParamsState,
-    setUrlIndexerOverride,
-    writeUrlState,
-  ]);
+  const handleClearSearch = useCallback(
+    (options?: ClearSearchOptions) => {
+      initialMountRanRef.current = true;
+      resetSearch();
+      setActiveSearchQuery("");
+      setSearchMode("search");
+      searchFormRef.current?.setQuery("");
+      setHasSearched(false);
+      setResults([]);
+      setError(null);
+      setInfo(null);
+      setUrlIndexerOverride(null);
+      setSelectedCategories([]);
+      setSelectedIndexerFilters([]);
+      setFilterInputState("");
+      setSortFieldState(DEFAULT_SORT_FIELD);
+      setSortDirectionState(DEFAULT_SORT_DIR);
+      setQualityPresetState(DEFAULT_QUALITY_PRESET);
+      setStructuredParamsState(DEFAULT_STRUCTURED_SEARCH_PARAMS);
+      setFacetFiltersState(DEFAULT_FACET_FILTERS);
+      writeUrlState(parseUrlSearchState(""), options?.urlMode ?? "push");
+      if (!options?.silent) announcePolite("Returned to homepage");
+      if (options?.focusSearch !== false) searchFormRef.current?.focus();
+    },
+    [
+      announcePolite,
+      initialMountRanRef,
+      resetSearch,
+      searchFormRef,
+      setActiveSearchQuery,
+      setError,
+      setFacetFiltersState,
+      setFilterInputState,
+      setHasSearched,
+      setInfo,
+      setQualityPresetState,
+      setResults,
+      setSearchMode,
+      setSelectedCategories,
+      setSelectedIndexerFilters,
+      setSortDirectionState,
+      setSortFieldState,
+      setStructuredParamsState,
+      setUrlIndexerOverride,
+      writeUrlState,
+    ]
+  );
 
   const handleRelaxStructured = useCallback(
     (next: StructuredSearchParams) => {

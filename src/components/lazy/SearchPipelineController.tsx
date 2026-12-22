@@ -26,6 +26,7 @@ import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import { buildCategoryLabelMap } from "@/lib/indexerApi";
 import { summarizeIndexerStatuses } from "@/lib/indexerStatusSummary";
 import type { QualityProfile } from "@/lib/qualityProfiles";
+import type { ClearSearchOptions } from "@/lib/searchActionHelpers";
 import { formatBrowseLabel } from "@/types/search";
 
 import type {
@@ -93,6 +94,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     deleteSavedSearch,
     recordSavedSearchRun,
     onSaveRecentSearch,
+    isIncognito = false,
   } = props;
 
   const clientsSlice = useDownloadClientsState();
@@ -102,7 +104,9 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
   const studioActions = useStudioActions();
 
   const { announcePolite } = useAnnouncer();
-  const { getCachedResults, setCachedResults, clearCache } = useSearchCache();
+  const { getCachedResults, setCachedResults, clearCache } = useSearchCache({
+    disabled: isIncognito,
+  });
 
   const {
     addResultToBatch,
@@ -171,6 +175,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     setResults,
     setError,
     setInfo,
+    suppressUrlWrites: isIncognito,
   });
 
   const {
@@ -249,10 +254,13 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     [fetchDataJackettWrapper, watchlist]
   );
 
-  const clearAllSearch = useCallback(() => {
-    watchlist.clearActiveSavedSearch();
-    handleClearSearch();
-  }, [handleClearSearch, watchlist]);
+  const clearAllSearch = useCallback(
+    (options?: ClearSearchOptions) => {
+      watchlist.clearActiveSavedSearch();
+      handleClearSearch(options);
+    },
+    [handleClearSearch, watchlist]
+  );
 
   const suggestionClick = useCallback(
     (suggestion: string) => {

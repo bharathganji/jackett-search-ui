@@ -1,6 +1,6 @@
 import { type MouseEvent, type RefObject, memo } from "react";
 
-import { Bookmark, DatabaseBackup, Home, Star } from "lucide-react";
+import { Bookmark, DatabaseBackup, EyeOff, Home, Star } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useStudioActions, useStudioUi } from "@/contexts/StudioContext";
@@ -81,6 +81,9 @@ interface HeaderProps extends HeaderDownloadControlsProps {
   canUpdateCurrentFilters?: boolean;
   onGetCurrentSearchState?: () => UrlSearchState;
   onOpenBackup?: () => void;
+  isIncognito?: boolean | undefined;
+  onToggleIncognito?: (() => void) | undefined;
+  incognitoButtonRef?: RefObject<HTMLButtonElement | null> | undefined;
 }
 
 export const Header = memo(function Header({
@@ -100,6 +103,9 @@ export const Header = memo(function Header({
   canUpdateCurrentFilters,
   onGetCurrentSearchState,
   onOpenBackup,
+  isIncognito = false,
+  onToggleIncognito,
+  incognitoButtonRef,
   downloadClients,
   activeDownloadClient,
   selectedDownloadClientId,
@@ -265,6 +271,37 @@ export const Header = memo(function Header({
             />
             <span>Star</span>
           </a>
+          {onToggleIncognito && (
+            <Button
+              ref={incognitoButtonRef}
+              type="button"
+              variant={isIncognito ? "default" : "outline"}
+              size="sm"
+              aria-pressed={isIncognito}
+              aria-label={
+                isIncognito ? "Exit Incognito mode" : "Enable Incognito mode"
+              }
+              title={
+                isIncognito
+                  ? "Exit Incognito mode (Alt+Shift+I)"
+                  : "Enable Incognito mode (Alt+Shift+I)"
+              }
+              onClick={onToggleIncognito}
+              className={
+                isIncognito
+                  ? "h-9 px-2.5 sm:px-3 rounded-full border-primary bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5 shadow-sm"
+                  : "h-9 px-2.5 sm:px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+              }
+            >
+              <EyeOff
+                className={`h-4 w-4 ${isIncognito ? "text-primary-foreground" : "text-muted-foreground"}`}
+                aria-hidden="true"
+              />
+              <span className="sr-only sm:not-sr-only sm:inline text-xs font-semibold">
+                Incognito
+              </span>
+            </Button>
+          )}
           <ThemeToggle />
         </div>
       </div>

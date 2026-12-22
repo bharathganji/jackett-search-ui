@@ -133,4 +133,110 @@ describe("useJackettSearchShell", () => {
     expect(submitQuery).toHaveBeenCalledTimes(1);
     expect(submitQuery).toHaveBeenCalledWith("fedora");
   });
+
+  it("toggles Incognito mode via Alt+Shift+I, suppresses Recent Searches, strips URL, and cleans state on exit", () => {
+    localStorage.setItem(
+      "jackett-recent-searches",
+      JSON.stringify(["existing-search"])
+    );
+    window.history.replaceState({}, "", "/?q=ubuntu&sort=Size");
+
+    const { result } = renderHook(() => useJackettSearchShell());
+
+    const clearCache = vi.fn();
+    const clearAllSearch = vi.fn();
+    result.current.pipelineActionsRef.current = {
+      submitQuery: vi.fn(),
+      browseLatest: vi.fn(),
+      suggestionClick: vi.fn(),
+      applySavedSearch: vi.fn(),
+      replayRecentSearch: vi.fn(),
+      clearAllSearch,
+      handleClearSearch: vi.fn(),
+      cancelSearch: vi.fn(),
+      handleCategoriesChange: vi.fn(),
+      handleRetryFailedIndexers: vi.fn(),
+      handleQualityPresetChange: vi.fn(),
+      handleCopy: vi.fn(),
+      handleBulkCopyMagnets: vi.fn(),
+      handleExportMagnetsTxt: vi.fn(),
+      buildUrlState: vi.fn(),
+      clearCache,
+    };
+
+    expect(result.current.isIncognito).toBe(false);
+
+    // Toggle on via Alt+Shift+I
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "I",
+          altKey: true,
+          shiftKey: true,
+          bubbles: true,
+        })
+      );
+    });
+
+    expect(result.current.isIncognito).toBe(true);
+    expect(clearCache).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toBe("");
+
+    // Recent Searches writes are suppressed while Incognito is active
+    act(() => {
+      result.current.addToRecentSearches("private-query", {
+        categories: [2000],
+      });
+    });
+    expect(
+      JSON.parse(localStorage.getItem("jackett-recent-searches") || "[]")
+    ).toEqual(["existing-search"]);
+
+    // Toggle off via Alt+Shift+I clears cache and search state cleanly
+    act(() => {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "I",
+          altKey: true,
+          shiftKey: true,
+          bubbles: true,
+        })
+      );
+    });
+
+    expect(result.current.isIncognito).toBe(false);
+    expect(clearCache).toHaveBeenCalledTimes(2);
+    expect(clearAllSearch).toHaveBeenCalledWith({
+      silent: true,
+      urlMode: "replace",
+      focusSearch: false,
+    });
+    expect(window.location.search).toBe("");
+  });
+
+  it("resets shell state cleanly on Incognito exit even before pipeline mounts", () => {
+    const { result } = renderHook(() => useJackettSearchShell());
+
+    act(() => {
+      result.current.toggleIncognito();
+      result.current.setActiveSearchQuery("draft");
+      result.current.setError("some error");
+      result.current.setInfo("some info");
+      result.current.setSelectedCategories([2000]);
+    });
+
+    expect(result.current.isIncognito).toBe(true);
+    expect(result.current.activeSearchQuery).toBe("draft");
+
+    act(() => {
+      result.current.exitIncognito();
+    });
+
+    expect(result.current.isIncognito).toBe(false);
+    expect(result.current.activeSearchQuery).toBe("");
+    expect(result.current.error).toBeNull();
+    expect(result.current.info).toBeNull();
+    expect(result.current.selectedCategories).toEqual([]);
+    expect(result.current.hasSearched).toBe(false);
+  });
 });

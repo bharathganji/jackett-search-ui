@@ -82,6 +82,12 @@ export interface UseJackettSearchActionsOptions {
   setInfo: (info: string | null) => void;
 }
 
+export interface ClearSearchOptions {
+  silent?: boolean | undefined;
+  urlMode?: "push" | "replace" | undefined;
+  focusSearch?: boolean | undefined;
+}
+
 export function shouldFocusSearchOnKeyDown(event: KeyboardEvent): boolean {
   if (event.isComposing) return false;
   const target = event.target;
@@ -98,6 +104,26 @@ export function shouldFocusSearchOnKeyDown(event: KeyboardEvent): boolean {
     !event.altKey &&
     !event.shiftKey &&
     event.key.toLowerCase() === "k"
+  );
+}
+
+export function shouldToggleIncognitoOnKeyDown(event: KeyboardEvent): boolean {
+  if (event.isComposing) return false;
+  const target = event.target;
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  ) {
+    return false;
+  }
+  return (
+    event.altKey &&
+    event.shiftKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    (event.key.toLowerCase() === "i" || event.code === "KeyI")
   );
 }
 

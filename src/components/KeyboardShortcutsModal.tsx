@@ -26,6 +26,10 @@ const SHORTCUT_ITEMS: Array<{
   isSingleKey?: boolean;
 }> = [
   { keys: ["Ctrl", "K"], description: "Focus main search input (or Cmd+K)" },
+  {
+    keys: ["Alt+Shift+I"],
+    description: "Toggle Incognito mode (pauses history, URL & cache)",
+  },
   { keys: ["/"], description: "Focus fuzzy results filter", isSingleKey: true },
   {
     keys: ["j", "↓"],

@@ -98,4 +98,38 @@ describe("useSearchCache", () => {
     expect(result.current.getCachedResults("burst-5")).toEqual([updatedResult]);
     expect(result.current.getCachedResults("burst-25")).toEqual([sampleResult]);
   });
+
+  it("bypasses reads/writes when disabled and clears cache on enter and exit transitions", () => {
+    const { result, rerender } = renderHook(
+      ({ disabled }: { disabled: boolean }) => useSearchCache({ disabled }),
+      { initialProps: { disabled: false } }
+    );
+
+    act(() => {
+      result.current.setCachedResults("ubuntu", [sampleResult]);
+    });
+    expect(result.current.getCachedResults("ubuntu")).toEqual([sampleResult]);
+    expect(result.current.getCacheStats().totalEntries).toBe(1);
+
+    // Entering Incognito (disabled = true) clears existing cache and blocks reads/writes
+    rerender({ disabled: true });
+    expect(result.current.getCacheStats().totalEntries).toBe(0);
+    expect(result.current.getCachedResults("ubuntu")).toBeNull();
+
+    act(() => {
+      result.current.setCachedResults("secret", [sampleResult]);
+    });
+    expect(result.current.getCacheStats().totalEntries).toBe(0);
+    expect(result.current.getCachedResults("secret")).toBeNull();
+
+    // Exiting Incognito (disabled = false) keeps cache clean and re-enables caching
+    rerender({ disabled: false });
+    expect(result.current.getCacheStats().totalEntries).toBe(0);
+    expect(result.current.getCachedResults("secret")).toBeNull();
+
+    act(() => {
+      result.current.setCachedResults("fedora", [sampleResult]);
+    });
+    expect(result.current.getCachedResults("fedora")).toEqual([sampleResult]);
+  });
 });

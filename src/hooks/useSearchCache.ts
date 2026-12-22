@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { JackettSearchResult } from "../types/search";
 
@@ -8,14 +8,33 @@ interface CacheEntry {
   query: string;
 }
 
+interface UseSearchCacheOptions {
+  disabled?: boolean | undefined;
+}
+
 const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 const MAX_CACHE_SIZE = 20; // Maximum number of cached queries
 
-export function useSearchCache() {
+export function useSearchCache(options?: UseSearchCacheOptions) {
+  const disabled = Boolean(options?.disabled);
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+  const prevDisabledRef = useRef(disabled);
   const cacheRef = useRef<Map<string, CacheEntry>>(new Map());
+
+  useEffect(() => {
+    if (prevDisabledRef.current !== disabled) {
+      prevDisabledRef.current = disabled;
+      cacheRef.current.clear();
+    }
+  }, [disabled]);
 
   const getCachedResults = useCallback(
     (query: string): JackettSearchResult[] | null => {
+      if (disabledRef.current) {
+        return null;
+      }
+
       const normalizedQuery = query.toLowerCase().trim();
       const cached = cacheRef.current.get(normalizedQuery);
 
@@ -37,6 +56,10 @@ export function useSearchCache() {
 
   const setCachedResults = useCallback(
     (query: string, results: JackettSearchResult[]) => {
+      if (disabledRef.current) {
+        return;
+      }
+
       const normalizedQuery = query.toLowerCase().trim();
       const cache = cacheRef.current;
       const now = Date.now();
