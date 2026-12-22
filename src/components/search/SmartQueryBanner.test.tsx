@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/types/search";
+import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/lib/structuredSearch";
 
 import { SmartQueryBanner } from "./SmartQueryBanner";
 

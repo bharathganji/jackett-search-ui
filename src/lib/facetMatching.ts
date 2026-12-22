@@ -11,7 +11,7 @@ import { resolveCanonicalResult } from "./resultAliasRegistry";
 import { getResultKey } from "./resultNormalizer";
 import { BYTES_PER_GB, parseSizeBytes } from "./sizeUtils";
 
-export { BYTES_PER_GB, parseSizeBytes };
+export { parseSizeBytes };
 
 export interface FacetMatchContext {
   liveInfoHashes?: ReadonlySet<string> | undefined;

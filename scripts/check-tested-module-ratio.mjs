@@ -39,7 +39,15 @@ function isProductionModule(relPath) {
   return true;
 }
 
+const EXTERNAL_TEST_MAP = new Map([
+  ["functions/api/[[path]].ts", "src/lib/apiProxy.test.ts"],
+]);
+
 function hasSiblingTest(relPath) {
+  const mappedTest = EXTERNAL_TEST_MAP.get(relPath);
+  if (mappedTest && fs.existsSync(path.join(ROOT, mappedTest))) {
+    return true;
+  }
   const base = relPath.replace(/\.(ts|tsx)$/, "");
   return (
     fs.existsSync(path.join(ROOT, `${base}.test.ts`)) ||

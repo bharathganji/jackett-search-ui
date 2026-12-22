@@ -1,30 +1,13 @@
-import { Suspense, memo, useCallback } from "react";
+import { Suspense, memo, useCallback, useMemo } from "react";
 
 import type { RecentSearchEntry } from "@/hooks/useRecentSearches";
-import type { ReleaseRules } from "@/hooks/useReleaseRules";
-import type {
-  SavedSearchMetaInput,
-  SavedSearchRecipe,
-} from "@/hooks/useSavedSearches";
-import type {
-  SortDirection,
-  SortField,
-  UrlSearchState,
-} from "@/hooks/useUrlSearchState";
-import type { DownloadTorrentItem } from "@/lib/api";
-import type {
-  DownloadRoutingContext,
-  DownloadSendOverride,
-} from "@/lib/downloadRouting";
-import type { LiveStatusBadge } from "@/lib/downloadStatus";
+import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import type { UrlSearchState } from "@/hooks/useUrlSearchState";
 import type { IndexerStatusSummary } from "@/lib/indexerStatusSummary";
-import type { QualityProfile } from "@/lib/qualityProfiles";
 import type { Indexer, IndexerSelectionState } from "@/types/indexer";
 import type {
   IndexerSearchStatus,
   JackettSearchResult,
-  QualityPresetId,
-  StructuredFacetFilters,
   StructuredSearchParams,
 } from "@/types/search";
 
@@ -35,77 +18,34 @@ import {
   SearchSuggestions,
   ZeroResultsState,
 } from "./jackettLazyChunks";
-import type { ResultsTableProps } from "./results/types";
-import type { StudioTab } from "./studio/QualityRulesStudioModal";
+import type {
+  ResultsDownloadsGroup,
+  ResultsFilterSortGroup,
+  ResultsIndexerFilterGroup,
+  ResultsQualityAndRulesGroup,
+  ResultsSavedAndExportGroup,
+  ResultsTableProps,
+} from "./results/types";
 
-export interface JackettResultsPanelProps {
+export interface ResultsPanelSearchGroup {
   loading: boolean;
   results: JackettSearchResult[];
-  indexers: Indexer[];
-  selectedIndexerFilters: string[];
-  onToggleIndexerFilter: (id: string) => void;
-  onClearIndexerFilters: () => void;
-  indexerStatuses: Record<string, IndexerSearchStatus>;
-  onRetryFailedIndexers: (failedIds: string[]) => void;
   activeSearchQuery: string;
-  filterInput: string;
-  onFilterInputChange: (next: string | ((prev: string) => string)) => void;
-  sortField: SortField;
-  sortDirection: SortDirection;
-  onSortChange: (field: SortField, dir: SortDirection) => void;
-  qualityPreset: QualityPresetId;
-  onQualityPresetChange: (preset: QualityPresetId) => void;
-  qualityProfiles: QualityProfile[];
-  customQualityProfiles: QualityProfile[];
-  onOpenStudio: (tab?: StudioTab) => void;
-  releaseRules: ReleaseRules;
-  bypassReleaseRules: boolean;
-  onToggleBypassReleaseRules: () => void;
-  onBlockReleaseGroup: (group: string) => void;
-  facetFilters: StructuredFacetFilters;
-  onFacetFiltersChange: (
-    next:
-      | StructuredFacetFilters
-      | ((prev: StructuredFacetFilters) => StructuredFacetFilters)
-  ) => void;
-  savedKeys: Set<string>;
-  onToggleSave: (result: JackettSearchResult) => void;
-  onSaveMany: (results: JackettSearchResult[]) => number;
-  onCopy: (type: "magnet" | "source" | "infohash", content: string) => void;
-  onBulkCopyMagnets: (results: JackettSearchResult[]) => void;
-  onExportMagnetsTxt: (results: JackettSearchResult[]) => void;
-  onCopySearchLink: () => Promise<boolean>;
-  onSaveSearch: (name: string, meta?: SavedSearchMetaInput) => void;
-  existingSavedCollections: string[];
-  hasSavedSearchBaseline: boolean;
-  canMarkSavedSearchSeen?: boolean | undefined;
-  unseenKeys?: ReadonlySet<string> | undefined;
-  onMarkSavedSearchSeen: () => void;
-  onSendToClient?:
-    | ((
-        result: JackettSearchResult,
-        keyOverride?: string,
-        sendOverride?: DownloadSendOverride
-      ) => void)
-    | undefined;
-  onBulkSendToClient?: ResultsTableProps["onBulkSendToClient"];
-  activeClientName?: string | undefined;
-  downloadRouting?: DownloadRoutingContext | undefined;
-  sendingKeys: Set<string>;
-  sentKeys: Set<string>;
-  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
-  liveQueueTorrents?: readonly DownloadTorrentItem[] | undefined;
-  batchSending: boolean;
-  onPivotMediaSearch: (params: StructuredSearchParams) => void;
-  hiddenKeys: Set<string>;
-  onHideResult: (result: JackettSearchResult) => void;
-  onHideMany: (results: JackettSearchResult[]) => void;
   showZeroResults: boolean;
   browseLabel: string | undefined;
+}
+
+export interface ResultsPanelIndexersGroup {
+  indexers: Indexer[];
+  indexerStatuses: Record<string, IndexerSearchStatus>;
   indexerSelection: IndexerSelectionState;
   selectedCategories: number[];
   statusSummary: IndexerStatusSummary | null;
   structuredParams: StructuredSearchParams;
+  onRetryFailedIndexers: (failedIds: string[]) => void;
+}
+
+export interface ResultsPanelEmptyAndSuggestionsGroup {
   onSuggestionClick: (q: string) => void;
   onBrowseLatest: () => void;
   onSearchAllIndexers: () => void;
@@ -122,42 +62,53 @@ export interface JackettResultsPanelProps {
   onDeleteSavedSearch: (id: string) => void;
 }
 
-export const JackettResultsPanel = memo(function JackettResultsPanel(
-  props: JackettResultsPanelProps
-) {
+export interface JackettResultsPanelProps {
+  search: ResultsPanelSearchGroup;
+  indexers: ResultsPanelIndexersGroup;
+  indexerFilter: ResultsIndexerFilterGroup;
+  filterSort: ResultsFilterSortGroup;
+  qualityAndRules: ResultsQualityAndRulesGroup;
+  savedAndExport: ResultsSavedAndExportGroup;
+  downloads: ResultsDownloadsGroup;
+  onCopy: ResultsTableProps["onCopy"];
+  emptyAndSuggestions: ResultsPanelEmptyAndSuggestionsGroup;
+}
+
+export const JackettResultsPanel = memo(function JackettResultsPanel({
+  search,
+  indexers: indexersGroup,
+  indexerFilter,
+  filterSort,
+  qualityAndRules,
+  savedAndExport,
+  downloads,
+  onCopy,
+  emptyAndSuggestions,
+}: JackettResultsPanelProps) {
+  const { loading, results, activeSearchQuery, showZeroResults, browseLabel } =
+    search;
   const {
-    loading,
-    results,
     indexers,
-    selectedIndexerFilters,
-    onToggleIndexerFilter,
-    onClearIndexerFilters,
     indexerStatuses,
-    onRetryFailedIndexers,
-    activeSearchQuery,
-    showZeroResults,
-    browseLabel,
     indexerSelection,
     selectedCategories,
     statusSummary,
     structuredParams,
-    onSuggestionClick,
-    onBrowseLatest,
-    onSearchAllIndexers,
-    onClearSearch,
-    onClearCategoryAndSearch,
-    onRelaxStructured,
-    onReplayRecentSearch,
-    onSaveRecentSearch,
-    savedSearches,
-    onApplySavedSearch,
-    onDeleteSavedSearch,
-    onOpenStudio,
-  } = props;
+    onRetryFailedIndexers,
+  } = indexersGroup;
+  const { onOpenStudio } = qualityAndRules;
 
   const handleRestoreHidden = useCallback(
-    () => onOpenStudio("hidden"),
+    () => onOpenStudio?.("hidden"),
     [onOpenStudio]
+  );
+
+  const qualityAndRulesWithRestore = useMemo(
+    () =>
+      qualityAndRules.onRestoreHidden
+        ? qualityAndRules
+        : { ...qualityAndRules, onRestoreHidden: handleRestoreHidden },
+    [handleRestoreHidden, qualityAndRules]
   );
 
   return (
@@ -181,9 +132,11 @@ export const JackettResultsPanel = memo(function JackettResultsPanel(
               <IndexerChips
                 results={results}
                 indexers={indexers}
-                selectedIndexerFilters={selectedIndexerFilters}
-                onToggleFilter={onToggleIndexerFilter}
-                onClearFilters={onClearIndexerFilters}
+                selectedIndexerFilters={indexerFilter.selectedIndexerFilters}
+                onToggleFilter={
+                  indexerFilter.onToggleIndexerFilter ?? (() => {})
+                }
+                onClearFilters={indexerFilter.onClearIndexerFilters}
                 indexerStatuses={indexerStatuses}
                 onRetryFailed={onRetryFailedIndexers}
                 loading={loading}
@@ -192,54 +145,14 @@ export const JackettResultsPanel = memo(function JackettResultsPanel(
 
             <ResultsTable
               results={results}
-              onCopy={props.onCopy}
-              selectedIndexerFilters={selectedIndexerFilters}
-              onToggleIndexerFilter={onToggleIndexerFilter}
               searchQuery={activeSearchQuery}
-              onClearIndexerFilters={onClearIndexerFilters}
               isStreaming={loading}
-              filterInput={props.filterInput}
-              onFilterInputChange={props.onFilterInputChange}
-              sortField={props.sortField}
-              sortDirection={props.sortDirection}
-              onSortChange={props.onSortChange}
-              qualityPreset={props.qualityPreset}
-              onQualityPresetChange={props.onQualityPresetChange}
-              qualityProfiles={props.qualityProfiles}
-              customQualityProfiles={props.customQualityProfiles}
-              onOpenStudio={props.onOpenStudio}
-              releaseRules={props.releaseRules}
-              bypassReleaseRules={props.bypassReleaseRules}
-              onToggleBypassReleaseRules={props.onToggleBypassReleaseRules}
-              onBlockReleaseGroup={props.onBlockReleaseGroup}
-              facetFilters={props.facetFilters}
-              onFacetFiltersChange={props.onFacetFiltersChange}
-              savedKeys={props.savedKeys}
-              onToggleSave={props.onToggleSave}
-              onSaveMany={props.onSaveMany}
-              onBulkCopyMagnets={props.onBulkCopyMagnets}
-              onExportMagnetsTxt={props.onExportMagnetsTxt}
-              onCopySearchLink={props.onCopySearchLink}
-              onSaveSearch={props.onSaveSearch}
-              existingSavedCollections={props.existingSavedCollections}
-              hasSavedSearchBaseline={props.hasSavedSearchBaseline}
-              canMarkSavedSearchSeen={props.canMarkSavedSearchSeen}
-              unseenKeys={props.unseenKeys}
-              onMarkSavedSearchSeen={props.onMarkSavedSearchSeen}
-              onSendToClient={props.onSendToClient}
-              onBulkSendToClient={props.onBulkSendToClient}
-              activeClientName={props.activeClientName}
-              downloadRouting={props.downloadRouting}
-              sendingKeys={props.sendingKeys}
-              sentKeys={props.sentKeys}
-              liveBadgeByHash={props.liveBadgeByHash}
-              liveQueueTorrents={props.liveQueueTorrents}
-              batchSending={props.batchSending}
-              onPivotMediaSearch={props.onPivotMediaSearch}
-              hiddenKeys={props.hiddenKeys}
-              onHideResult={props.onHideResult}
-              onHideMany={props.onHideMany}
-              onRestoreHidden={handleRestoreHidden}
+              onCopy={onCopy}
+              indexerFilter={indexerFilter}
+              filterSort={filterSort}
+              qualityAndRules={qualityAndRulesWithRestore}
+              savedAndExport={savedAndExport}
+              downloads={downloads}
             />
           </div>
         </Suspense>
@@ -254,12 +167,12 @@ export const JackettResultsPanel = memo(function JackettResultsPanel(
               selectedCategories={selectedCategories}
               failedIndexers={statusSummary?.failed ?? []}
               structuredParams={structuredParams}
-              onBroadenQuery={onSuggestionClick}
-              onSearchAllIndexers={onSearchAllIndexers}
+              onBroadenQuery={emptyAndSuggestions.onSuggestionClick}
+              onSearchAllIndexers={emptyAndSuggestions.onSearchAllIndexers}
               onRetryFailed={onRetryFailedIndexers}
-              onClearSearch={onClearSearch}
-              onClearCategory={onClearCategoryAndSearch}
-              onRelaxStructured={onRelaxStructured}
+              onClearSearch={emptyAndSuggestions.onClearSearch}
+              onClearCategory={emptyAndSuggestions.onClearCategoryAndSearch}
+              onRelaxStructured={emptyAndSuggestions.onRelaxStructured}
             />
           </div>
         </Suspense>
@@ -268,13 +181,13 @@ export const JackettResultsPanel = memo(function JackettResultsPanel(
           <Suspense fallback={null}>
             <div className="max-w-4xl mx-auto w-full animate-fadeIn">
               <SearchSuggestions
-                onSuggestionClick={onSuggestionClick}
-                onBrowseLatest={onBrowseLatest}
-                onReplayRecentSearch={onReplayRecentSearch}
-                onSaveRecentSearch={onSaveRecentSearch}
-                savedSearches={savedSearches}
-                onApplySavedSearch={onApplySavedSearch}
-                onDeleteSavedSearch={onDeleteSavedSearch}
+                onSuggestionClick={emptyAndSuggestions.onSuggestionClick}
+                onBrowseLatest={emptyAndSuggestions.onBrowseLatest}
+                onReplayRecentSearch={emptyAndSuggestions.onReplayRecentSearch}
+                onSaveRecentSearch={emptyAndSuggestions.onSaveRecentSearch}
+                savedSearches={emptyAndSuggestions.savedSearches}
+                onApplySavedSearch={emptyAndSuggestions.onApplySavedSearch}
+                onDeleteSavedSearch={emptyAndSuggestions.onDeleteSavedSearch}
               />
             </div>
           </Suspense>

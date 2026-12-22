@@ -1,19 +1,19 @@
 import { useCallback, useMemo } from "react";
 
 import {
+  hasStructuredMediaId,
+  normalizeStructuredSearchParams,
+} from "@/lib/structuredSearch";
+import {
   buildRecentEntryKey,
   formatRecentEntryLabel,
   hasActiveStructuredParams,
 } from "@/lib/structuredSearchDisplay";
-import {
-  type StructuredSearchParams,
-  hasStructuredMediaId,
-  normalizeStructuredSearchParams,
-} from "@/types/search";
+import type { StructuredSearchParams } from "@/types/search";
 
 import { usePersistentState } from "./usePersistentState";
 
-export const MAX_RECENT_SEARCHES = 8;
+const MAX_RECENT_SEARCHES = 8;
 
 export interface RecentSearchMeta {
   categories?: number[];

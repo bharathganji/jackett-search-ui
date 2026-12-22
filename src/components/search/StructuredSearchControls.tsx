@@ -5,12 +5,14 @@ import { Film, Globe, Tv, X } from "lucide-react";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
-  type SearchType,
-  type StructuredSearchParams,
   hasStructuredSearchParams,
-} from "@/types/search";
+} from "@/lib/structuredSearch";
+import type { SearchType, StructuredSearchParams } from "@/types/search";
 
-const loadStructuredSearchInputs = () => import("./StructuredSearchInputs");
+const loadStructuredSearchInputs = () =>
+  import("./StructuredSearchInputs").then((m) => ({
+    default: m.StructuredSearchInputs,
+  }));
 const StructuredSearchInputs = lazy(loadStructuredSearchInputs);
 
 interface StructuredSearchControlsProps {

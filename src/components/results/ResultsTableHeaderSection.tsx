@@ -1,0 +1,184 @@
+import { type RefObject, Suspense, lazy } from "react";
+
+import { CardHeader } from "@/components/ui/card";
+import type { useControlledResultsFilters } from "@/hooks/useControlledResultsFilters";
+import type { useFilteredResults } from "@/hooks/useFilteredResults";
+import type { useResultsBadgeActions } from "@/hooks/useResultsBadgeActions";
+import type { JackettSearchResult, QualityPresetId } from "@/types/search";
+
+import { ResultsFacetToolbar } from "./ResultsFacetToolbar";
+import { ResultsToolbarHeader } from "./ResultsToolbarHeader";
+import { SaveSearchForm } from "./SaveSearchForm";
+import type {
+  ResultsDownloadsGroup,
+  ResultsQualityAndRulesGroup,
+  ResultsSavedAndExportGroup,
+} from "./types";
+
+const TvEpisodeCoverageSection = lazy(() =>
+  import("./TvEpisodeCoverageSection").then((m) => ({
+    default: m.TvEpisodeCoverageSection,
+  }))
+);
+
+export interface ResultsTableHeaderSectionProps {
+  headingId: string;
+  resultsCount: number;
+  selectedIndexerFilterCount: number;
+  hasPublishDates: boolean;
+  isAnyFilterActive: boolean;
+  activeFacetCount: number;
+  hasActiveReleaseRules: boolean;
+  bypassReleaseRules: boolean;
+  qualityPreset: QualityPresetId;
+  activeNewOnly: boolean;
+  exclusions: string[];
+  showVideoFacetGroups: boolean;
+  liveInfoHashes: Set<string> | undefined;
+  filters: ReturnType<typeof useControlledResultsFilters>;
+  filtered: ReturnType<typeof useFilteredResults>;
+  badgeActions: ReturnType<typeof useResultsBadgeActions>;
+  filterInputRef: RefObject<HTMLInputElement | null>;
+  saveSearchBtnRef: RefObject<HTMLButtonElement | null>;
+  shortcutsBtnRef: RefObject<HTMLButtonElement | null>;
+  onOpenShortcuts: () => void;
+  onStageMissingEpisodes: (items: JackettSearchResult[]) => void;
+  qualityAndRules?: ResultsQualityAndRulesGroup | undefined;
+  savedAndExport?: ResultsSavedAndExportGroup | undefined;
+  downloads?: ResultsDownloadsGroup | undefined;
+}
+
+export function ResultsTableHeaderSection({
+  headingId,
+  resultsCount,
+  selectedIndexerFilterCount,
+  hasPublishDates,
+  isAnyFilterActive,
+  activeFacetCount,
+  hasActiveReleaseRules,
+  bypassReleaseRules,
+  qualityPreset,
+  activeNewOnly,
+  exclusions,
+  showVideoFacetGroups,
+  liveInfoHashes,
+  filters,
+  filtered,
+  badgeActions,
+  filterInputRef,
+  saveSearchBtnRef,
+  shortcutsBtnRef,
+  onOpenShortcuts,
+  onStageMissingEpisodes,
+  qualityAndRules,
+  savedAndExport,
+  downloads,
+}: ResultsTableHeaderSectionProps) {
+  return (
+    <CardHeader className="p-3 sm:p-5 sm:pb-4 border-b border-border/30">
+      <div className="flex flex-col gap-3 sm:gap-3.5">
+        <ResultsToolbarHeader
+          headingId={headingId}
+          isAnyFilterActive={isAnyFilterActive}
+          totalResults={filtered.totalResults}
+          unfilteredCount={resultsCount}
+          isMobile={badgeActions.isMobile}
+          sortField={filters.sortField}
+          sortDirection={filters.sortDirection}
+          hasPublishDates={hasPublishDates}
+          selectedIndexerFilterCount={selectedIndexerFilterCount}
+          hasSaveSearch={Boolean(savedAndExport?.onSaveSearch)}
+          searchSaved={badgeActions.searchSaved}
+          saveSearchBtnRef={saveSearchBtnRef}
+          onToggleSaveSearchForm={badgeActions.handleToggleSaveSearchForm}
+          hasCopySearchLink={Boolean(savedAndExport?.onCopySearchLink)}
+          linkCopied={badgeActions.linkCopied}
+          onCopySearchLink={badgeActions.handleCopyLinkClick}
+          shortcutsBtnRef={shortcutsBtnRef}
+          onOpenShortcuts={onOpenShortcuts}
+          onSort={filters.handleSort}
+          qualityPreset={qualityPreset}
+          onQualityPresetChange={qualityAndRules?.onQualityPresetChange}
+          qualityProfiles={qualityAndRules?.qualityProfiles}
+          onOpenStudio={qualityAndRules?.onOpenStudio}
+          hasActiveReleaseRules={hasActiveReleaseRules}
+          bypassReleaseRules={bypassReleaseRules}
+          blockedByRulesCount={filtered.blockedByRulesCount}
+          onToggleBypassReleaseRules={
+            qualityAndRules?.onToggleBypassReleaseRules
+          }
+          hasSavedSearchBaseline={Boolean(
+            savedAndExport?.hasSavedSearchBaseline
+          )}
+          canMarkSavedSearchSeen={savedAndExport?.canMarkSavedSearchSeen}
+          unseenCount={savedAndExport?.unseenKeys?.size ?? 0}
+          newOnly={activeNewOnly}
+          onToggleNewOnly={badgeActions.handleToggleNewOnly}
+          onMarkSavedSearchSeen={badgeActions.handleMarkSavedSearchSeen}
+          rowDensity={badgeActions.rowDensity}
+          onToggleRowDensity={badgeActions.toggleRowDensity}
+        />
+
+        {badgeActions.savingSearch && savedAndExport?.onSaveSearch && (
+          <SaveSearchForm
+            saveSearchName={badgeActions.saveSearchName}
+            onChangeName={badgeActions.setSaveSearchName}
+            saveSearchCollection={badgeActions.saveSearchCollection}
+            onChangeCollection={badgeActions.setSaveSearchCollection}
+            saveSearchTags={badgeActions.saveSearchTags}
+            onChangeTags={badgeActions.setSaveSearchTags}
+            existingCollections={savedAndExport.existingSavedCollections}
+            onSubmit={badgeActions.handleSaveSearchSubmit}
+            onCancel={badgeActions.handleCancelSaveSearch}
+          />
+        )}
+
+        <ResultsFacetToolbar
+          filterInput={filters.filterInput}
+          onFilterInputChange={filters.setFilterInput}
+          filterInputRef={filterInputRef}
+          isFiltering={filters.isFiltering}
+          isAnyFilterActive={isAnyFilterActive}
+          onClearAllFilters={badgeActions.handleClearAllFilters}
+          exclusions={exclusions}
+          facets={filters.facets}
+          onFacetsChange={filters.setFacets}
+          activeFacetCount={activeFacetCount}
+          facetCounts={filtered.facetCounts}
+          showVideoFacetGroups={showVideoFacetGroups}
+          showTvFacets={filtered.hasTvResults}
+          availableSeasons={filtered.availableSeasons}
+          availableAudio={filtered.availableAudio}
+          availableLanguages={filtered.availableLanguages}
+          availableAudioFlags={filtered.availableAudioFlags}
+          availableEditions={filtered.availableEditions}
+          availableReleaseGroups={filtered.availableReleaseGroups}
+          hasTrackerTypes={filtered.hasTrackerTypes}
+          hasFreeleech={filtered.hasFreeleech}
+          availableYears={filtered.availableYears}
+          hasClientData={Boolean(
+            (downloads?.sentKeys && downloads.sentKeys.size > 0) ||
+            (liveInfoHashes && liveInfoHashes.size > 0)
+          )}
+          hiddenInResultsCount={filtered.hiddenInResultsCount}
+          onRestoreHidden={qualityAndRules?.onRestoreHidden}
+          onBlockReleaseGroup={qualityAndRules?.onBlockReleaseGroup}
+        />
+
+        {filtered.hasTvResults && (
+          <Suspense fallback={null}>
+            <TvEpisodeCoverageSection
+              results={filtered.baseForFacets}
+              activeQualityProfile={filtered.activeQualityProfile}
+              liveQueueTorrents={downloads?.liveQueueTorrents}
+              liveInfoHashes={liveInfoHashes}
+              facets={filters.facets}
+              onFacetsChange={filters.setFacets}
+              onStageMissingEpisodes={onStageMissingEpisodes}
+            />
+          </Suspense>
+        )}
+      </div>
+    </CardHeader>
+  );
+}

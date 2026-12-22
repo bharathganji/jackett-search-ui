@@ -47,7 +47,8 @@ function getManualChunk(id: string): string | undefined {
 
   if (
     normalized.includes("/node_modules/clsx/") ||
-    normalized.includes("/node_modules/class-variance-authority/")
+    normalized.includes("/node_modules/class-variance-authority/") ||
+    normalized.includes("/node_modules/lucide-react/dist/esm/createLucideIcon")
   ) {
     return "utils";
   }
@@ -58,6 +59,12 @@ function getManualChunk(id: string): string | undefined {
 
   if (normalized.includes("/node_modules/react-virtuoso/")) {
     return "virtuoso-vendor";
+  }
+
+  if (
+    normalized.includes("/node_modules/lucide-react/dist/esm/icons/keyboard.js")
+  ) {
+    return "icon-keyboard";
   }
 
   return undefined;
@@ -107,6 +114,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      // Generate deterministic Rollup chunk manifest for bundle-budget closure checks
+      manifest: true,
+
       // Enable CSS code splitting
       cssCodeSplit: true,
 
@@ -122,7 +132,6 @@ export default defineConfig(({ mode }) => {
         },
         output: {
           manualChunks: getManualChunk,
-          experimentalMinChunkSize: 2048,
         },
       },
 

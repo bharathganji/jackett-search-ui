@@ -7,15 +7,11 @@ export { getApiBaseUrl, getApiHeaders, parseApiError } from "./apiClient";
 export {
   ApiHttpError,
   FetchTimeoutError,
-  fetchWithTimeout,
   isAbortError,
   type FetchWithTimeoutOptions,
 } from "./fetchWithTimeout";
 
 export {
-  buildFileTree,
-  collectDescendantFileIndices,
-  inspectTorrent,
   type FileTreeNode,
   type TorrentInspectExtensionItem,
   type TorrentInspectFileItem,
@@ -40,9 +36,6 @@ export {
 } from "./downloadQueueApi";
 
 export {
-  buildCategoryLabelMap,
-  buildDynamicCategoryGroups,
-  testIndexer,
   type DynamicCategoryGroup,
   type DynamicCategoryOption,
 } from "./indexerApi";

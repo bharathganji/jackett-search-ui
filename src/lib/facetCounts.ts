@@ -42,12 +42,7 @@ export const AUDIO_FACET_OPTIONS = RELEASE_AUDIO_OPTIONS;
 export const LANGUAGE_FACET_OPTIONS = RELEASE_LANGUAGE_OPTIONS;
 export const AUDIO_FLAG_FACET_OPTIONS = RELEASE_AUDIO_FLAG_OPTIONS;
 export const EDITION_FACET_OPTIONS = RELEASE_EDITION_OPTIONS;
-export const MIN_SEEDER_FACET_OPTIONS = [5, 20, 50] as const;
-export const SIZE_FACET_OPTIONS: readonly SizePreset[] = [
-  "lt2",
-  "2to10",
-  "gt10",
-];
+const MIN_SEEDER_FACET_OPTIONS = [5, 20, 50] as const;
 export const PUBLISH_AGE_FACET_OPTIONS: readonly PublishAgePreset[] = [
   "24h",
   "7d",
@@ -58,8 +53,7 @@ export const TRACKER_TYPE_FACET_OPTIONS: readonly TrackerTypeFilter[] = [
   "public",
   "private",
 ];
-export const TV_MODE_FACET_OPTIONS: readonly TvPackMode[] = ["pack", "episode"];
-export const TV_PACK_MODE_OPTIONS = TV_MODE_FACET_OPTIONS;
+export const TV_PACK_MODE_OPTIONS: readonly TvPackMode[] = ["pack", "episode"];
 
 export interface FacetMatchCounts {
   hideDead: number;

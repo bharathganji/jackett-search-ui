@@ -1,11 +1,12 @@
+import { normalizeStructuredSearchParams } from "@/lib/structuredSearch";
+
 import type { IndexerSelectionState } from "../types/indexer";
-import {
-  type IndexerSearchStatus,
-  type JackettSearchResult,
-  type SearchCompleteSummary,
-  type SearchMode,
-  type StructuredSearchParams,
-  normalizeStructuredSearchParams,
+import type {
+  IndexerSearchStatus,
+  JackettSearchResult,
+  SearchCompleteSummary,
+  SearchMode,
+  StructuredSearchParams,
 } from "../types/search";
 import { getResultMirrors } from "./mirrorGrouping";
 

@@ -147,9 +147,11 @@ describe("ResultsTable render-count performance regression", () => {
         <ResultsTable
           results={results}
           onCopy={onCopy}
-          selectedIndexerFilters={emptyFilters}
           searchQuery="ubuntu"
-          onClearIndexerFilters={onClearIndexerFilters}
+          indexerFilter={{
+            selectedIndexerFilters: emptyFilters,
+            onClearIndexerFilters,
+          }}
         />
       </VirtuosoMockContext.Provider>
     );

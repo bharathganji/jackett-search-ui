@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useRef } from "react";
 
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import {
-  DEFAULT_FACET_FILTERS,
   DEFAULT_QUALITY_PRESET,
-  type JackettSearchResult,
-  MAX_TORZNAB_CATEGORIES,
-  type PublishAgePreset,
-  type QualityPresetId,
-  type SearchMode,
-  type SizePreset,
-  type StructuredFacetFilters,
-  type StructuredSearchParams,
-  type TrackerTypeFilter,
-  type TvPackMode,
   isCustomQualityProfileId,
   isValidQualityPreset,
-  normalizeStructuredSearchParams,
+} from "@/lib/qualityPresets";
+import { normalizeStructuredSearchParams } from "@/lib/structuredSearch";
+import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategories";
+import type {
+  JackettSearchResult,
+  PublishAgePreset,
+  QualityPresetId,
+  SearchMode,
+  SizePreset,
+  StructuredFacetFilters,
+  StructuredSearchParams,
+  TrackerTypeFilter,
+  TvPackMode,
 } from "@/types/search";
 
 export type SortField = keyof JackettSearchResult | "BestMatch";

@@ -1014,4 +1014,151 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     expect(badContentType.status).toBe(415);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("proxies GET /api/downloads/torrents/diagnostics and rejects non-GET methods", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(
+          JSON.stringify({
+            client_id: "qbit",
+            hash: "abc123",
+            trackers: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const env = makeEnv();
+
+    const okRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/diagnostics?hash=abc123&client_id=qbit",
+        { method: "GET" }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "diagnostics"] },
+    });
+    expect(okRes.status).toBe(200);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://backend.example.com/downloads/torrents/diagnostics?hash=abc123&client_id=qbit"
+    );
+
+    const wrongMethod = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/diagnostics",
+        { method: "POST" }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "diagnostics"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("GET");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("proxies GET /api/search with SSE headers and rejects non-GET methods", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response("event: result\ndata: {}\n\n", {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const env = makeEnv();
+
+    const okRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/search?q=ubuntu&cat=4000",
+        {
+          method: "GET",
+          headers: { Accept: "text/event-stream" },
+        }
+      ),
+      env,
+      params: { path: ["search"] },
+    });
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("Content-Type")).toBe(
+      "text/event-stream; charset=utf-8"
+    );
+    expect(okRes.headers.get("Cache-Control")).toBe("no-cache, no-transform");
+    expect(okRes.headers.get("X-Accel-Buffering")).toBe("no");
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://backend.example.com/search?q=ubuntu&cat=4000"
+    );
+
+    const wrongMethod = await onRequest({
+      request: new Request("https://ui.example.com/api/search", {
+        method: "POST",
+      }),
+      env,
+      params: { path: ["search"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("GET");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("proxies GET /api/search/:indexer_id, enforces SSE headers, method check, and INDEXER_ID_PATTERN", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response("event: complete\ndata: {}\n\n", {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const env = makeEnv();
+
+    const okRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/search/my_indexer-1.test?q=dune",
+        {
+          method: "GET",
+          headers: { Accept: "text/event-stream" },
+        }
+      ),
+      env,
+      params: { path: ["search", "my_indexer-1.test"] },
+    });
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("Cache-Control")).toBe("no-cache, no-transform");
+    expect(okRes.headers.get("X-Accel-Buffering")).toBe("no");
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://backend.example.com/search/my_indexer-1.test?q=dune"
+    );
+
+    const wrongMethod = await onRequest({
+      request: new Request("https://ui.example.com/api/search/my_indexer-1", {
+        method: "POST",
+      }),
+      env,
+      params: { path: ["search", "my_indexer-1"] },
+    });
+    expect(wrongMethod.status).toBe(405);
+    expect(wrongMethod.headers.get("Allow")).toBe("GET");
+
+    for (const badId of [
+      "bad indexer",
+      "bad$id!",
+      "a".repeat(129),
+      "foo%20bar",
+    ]) {
+      const badRes = await onRequest({
+        request: new Request(
+          `https://ui.example.com/api/search/${encodeURIComponent(badId)}`,
+          { method: "GET" }
+        ),
+        env,
+        params: { path: ["search", badId] },
+      });
+      expect(badRes.status).toBe(400);
+      await expect(badRes.json()).resolves.toEqual({
+        detail: "Invalid indexer ID",
+      });
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

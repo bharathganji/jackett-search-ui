@@ -32,11 +32,11 @@ import {
   getResultKey,
   getResultMirrors,
 } from "@/lib/searchUtils";
+import { normalizeImdbId } from "@/lib/structuredSearch";
 import { getSafeUrl } from "@/lib/utils";
-import {
-  type JackettSearchResult,
-  type StructuredSearchParams,
-  normalizeImdbId,
+import type {
+  JackettSearchResult,
+  StructuredSearchParams,
 } from "@/types/search";
 
 import { BestMatchBreakdownCard } from "./details/BestMatchBreakdownCard";

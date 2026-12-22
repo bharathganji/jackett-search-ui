@@ -1,14 +1,15 @@
 import { useCallback } from "react";
 
+import { hasStructuredMediaId } from "@/lib/structuredSearch";
+import { formatBrowseLabel } from "@/lib/torznabCategories";
+
 import { DEFAULT_SSE_INACTIVITY_TIMEOUT_MS } from "../lib/sseClient";
 import { buildSearchCacheKey } from "../lib/sseSearchHelpers";
 import type { Indexer, IndexerSelectionState } from "../types/indexer";
-import {
-  type JackettSearchResult,
-  type SearchMode,
-  type StructuredSearchParams,
-  formatBrowseLabel,
-  hasStructuredMediaId,
+import type {
+  JackettSearchResult,
+  SearchMode,
+  StructuredSearchParams,
 } from "../types/search";
 import { useAnnouncer } from "./useAnnouncer";
 import { useIndexerStatusTracker } from "./useIndexerStatusTracker";

@@ -2,10 +2,8 @@ import { useId } from "react";
 
 import { Input } from "@/components/ui/input";
 import { extractMediaIdFromField, parseMediaUrl } from "@/lib/smartQueryParser";
-import {
-  type StructuredSearchParams,
-  normalizePositiveIntString,
-} from "@/types/search";
+import { normalizePositiveIntString } from "@/lib/structuredSearch";
+import type { StructuredSearchParams } from "@/types/search";
 
 export interface StructuredSearchInputsProps {
   value: StructuredSearchParams;
@@ -262,5 +260,3 @@ export function StructuredSearchInputs({
     </div>
   );
 }
-
-export default StructuredSearchInputs;

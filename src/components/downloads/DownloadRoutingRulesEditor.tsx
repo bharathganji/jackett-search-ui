@@ -13,7 +13,7 @@ import {
   type DownloadRoutingRule,
   countRoutingRules,
 } from "@/lib/downloadRouting";
-import { TORZNAB_CATEGORY_GROUPS } from "@/types/search";
+import { TORZNAB_CATEGORY_GROUPS } from "@/lib/torznabCategories";
 
 export interface DownloadRoutingRulesEditorProps {
   activeClient: DownloadClientInfo;

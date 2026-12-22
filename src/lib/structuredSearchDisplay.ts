@@ -5,10 +5,10 @@ import {
 } from "@/hooks/useUrlSearchState";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
-  type StructuredSearchParams,
-  getTorznabCategoryLabel,
   normalizeStructuredSearchParams,
-} from "@/types/search";
+} from "@/lib/structuredSearch";
+import { getTorznabCategoryLabel } from "@/lib/torznabCategories";
+import type { StructuredSearchParams } from "@/types/search";
 
 export interface StructuredParamChip {
   key: string;

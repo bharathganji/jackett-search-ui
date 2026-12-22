@@ -33,6 +33,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Check dead code
+        run: npm run check:dead-code
+
       - name: Typecheck
         run: npm run typecheck
 

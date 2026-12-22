@@ -1,4 +1,4 @@
-import { Suspense, memo, useCallback, useEffect } from "react";
+import { Suspense, memo, useCallback, useEffect, useMemo } from "react";
 
 import {
   DownloadsProvider,
@@ -167,6 +167,141 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
     s.exitIncognito({ restoreToggleFocus: true });
   }, [s]);
 
+  const pipelineLifecycle = useMemo(
+    () => ({
+      initialUrlState: s.initialUrlState,
+      stateRef: s.stateRef,
+      initialMountRanRef: s.initialMountRanRef,
+      searchFormRef: s.searchFormRef,
+      actionsRef: s.pipelineActionsRef,
+      onReady: s.handlePipelineReady,
+      onStatusSummaryChange: s.handleStatusSummaryChange,
+      isIncognito: s.isIncognito,
+    }),
+    [
+      s.handlePipelineReady,
+      s.handleStatusSummaryChange,
+      s.initialMountRanRef,
+      s.initialUrlState,
+      s.isIncognito,
+      s.pipelineActionsRef,
+      s.searchFormRef,
+      s.stateRef,
+    ]
+  );
+
+  const pipelineSearchState = useMemo(
+    () => ({
+      results: s.results,
+      setResults: s.setResults,
+      loading: s.loading,
+      setLoading: s.setLoading,
+      error: s.error,
+      setError: s.setError,
+      setInfo: s.setInfo,
+      hasSearched: s.hasSearched,
+      setHasSearched: s.setHasSearched,
+      activeSearchQuery: s.activeSearchQuery,
+      setActiveSearchQuery: s.setActiveSearchQuery,
+      searchMode: s.searchMode,
+      setSearchMode: s.setSearchMode,
+    }),
+    [
+      s.activeSearchQuery,
+      s.error,
+      s.hasSearched,
+      s.loading,
+      s.results,
+      s.searchMode,
+      s.setActiveSearchQuery,
+      s.setError,
+      s.setHasSearched,
+      s.setInfo,
+      s.setLoading,
+      s.setResults,
+      s.setSearchMode,
+    ]
+  );
+
+  const pipelineIndexerState = useMemo(
+    () => ({
+      indexers: s.indexersState.indexers,
+      indexersLoaded: s.indexersState.hasLoaded,
+      indexerSelection: s.indexerSelection,
+      persistedIndexerSelection: s.persistedIndexerSelection,
+      setIndexerSelection: s.setIndexerSelection,
+      setPersistedIndexerSelection: s.setPersistedIndexerSelection,
+      setUrlIndexerOverride: s.setUrlIndexerOverride,
+      selectedCategories: s.selectedCategories,
+      setSelectedCategories: s.setSelectedCategories,
+      selectedIndexerFilters: s.selectedIndexerFilters,
+      setSelectedIndexerFilters: s.setSelectedIndexerFilters,
+    }),
+    [
+      s.indexerSelection,
+      s.indexersState.hasLoaded,
+      s.indexersState.indexers,
+      s.persistedIndexerSelection,
+      s.selectedCategories,
+      s.selectedIndexerFilters,
+      s.setIndexerSelection,
+      s.setPersistedIndexerSelection,
+      s.setSelectedCategories,
+      s.setSelectedIndexerFilters,
+      s.setUrlIndexerOverride,
+    ]
+  );
+
+  const pipelineFilterSortState = useMemo(
+    () => ({
+      filterInput: s.filterInput,
+      setFilterInputState: s.setFilterInputState,
+      sortField: s.sortField,
+      setSortFieldState: s.setSortFieldState,
+      sortDirection: s.sortDirection,
+      setSortDirectionState: s.setSortDirectionState,
+      qualityPreset: s.qualityPreset,
+      setQualityPresetState: s.setQualityPresetState,
+      structuredParams: s.structuredParams,
+      setStructuredParamsState: s.setStructuredParamsState,
+      facetFilters: s.facetFilters,
+      setFacetFiltersState: s.setFacetFiltersState,
+    }),
+    [
+      s.facetFilters,
+      s.filterInput,
+      s.qualityPreset,
+      s.setFacetFiltersState,
+      s.setFilterInputState,
+      s.setQualityPresetState,
+      s.setSortDirectionState,
+      s.setSortFieldState,
+      s.setStructuredParamsState,
+      s.sortDirection,
+      s.sortField,
+      s.structuredParams,
+    ]
+  );
+
+  const pipelineSavedAndRecent = useMemo(
+    () => ({
+      addToRecentSearches: s.addToRecentSearches,
+      savedSearches: s.savedSearchesState.savedSearches,
+      saveSearch: s.savedSearchesState.saveSearch,
+      deleteSavedSearch: s.savedSearchesState.deleteSavedSearch,
+      recordSavedSearchRun: s.savedSearchesState.recordSavedSearchRun,
+      onSaveRecentSearch: s.handleSaveRecentSearch,
+    }),
+    [
+      s.addToRecentSearches,
+      s.handleSaveRecentSearch,
+      s.savedSearchesState.deleteSavedSearch,
+      s.savedSearchesState.recordSavedSearchRun,
+      s.savedSearchesState.saveSearch,
+      s.savedSearchesState.savedSearches,
+    ]
+  );
+
   return (
     <div className="relative min-h-[100dvh] bg-background selection:bg-primary/20">
       <a
@@ -287,56 +422,11 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
               }
             >
               <SearchPipelineController
-                initialUrlState={s.initialUrlState}
-                stateRef={s.stateRef}
-                initialMountRanRef={s.initialMountRanRef}
-                searchFormRef={s.searchFormRef}
-                actionsRef={s.pipelineActionsRef}
-                onReady={s.handlePipelineReady}
-                onStatusSummaryChange={s.handleStatusSummaryChange}
-                results={s.results}
-                setResults={s.setResults}
-                loading={s.loading}
-                setLoading={s.setLoading}
-                error={s.error}
-                setError={s.setError}
-                setInfo={s.setInfo}
-                hasSearched={s.hasSearched}
-                setHasSearched={s.setHasSearched}
-                indexers={s.indexersState.indexers}
-                indexersLoaded={s.indexersState.hasLoaded}
-                indexerSelection={s.indexerSelection}
-                persistedIndexerSelection={s.persistedIndexerSelection}
-                setIndexerSelection={s.setIndexerSelection}
-                setPersistedIndexerSelection={s.setPersistedIndexerSelection}
-                setUrlIndexerOverride={s.setUrlIndexerOverride}
-                activeSearchQuery={s.activeSearchQuery}
-                setActiveSearchQuery={s.setActiveSearchQuery}
-                searchMode={s.searchMode}
-                setSearchMode={s.setSearchMode}
-                selectedCategories={s.selectedCategories}
-                setSelectedCategories={s.setSelectedCategories}
-                selectedIndexerFilters={s.selectedIndexerFilters}
-                setSelectedIndexerFilters={s.setSelectedIndexerFilters}
-                filterInput={s.filterInput}
-                setFilterInputState={s.setFilterInputState}
-                sortField={s.sortField}
-                setSortFieldState={s.setSortFieldState}
-                sortDirection={s.sortDirection}
-                setSortDirectionState={s.setSortDirectionState}
-                qualityPreset={s.qualityPreset}
-                setQualityPresetState={s.setQualityPresetState}
-                structuredParams={s.structuredParams}
-                setStructuredParamsState={s.setStructuredParamsState}
-                facetFilters={s.facetFilters}
-                setFacetFiltersState={s.setFacetFiltersState}
-                addToRecentSearches={s.addToRecentSearches}
-                savedSearches={s.savedSearchesState.savedSearches}
-                saveSearch={s.savedSearchesState.saveSearch}
-                deleteSavedSearch={s.savedSearchesState.deleteSavedSearch}
-                recordSavedSearchRun={s.savedSearchesState.recordSavedSearchRun}
-                onSaveRecentSearch={s.handleSaveRecentSearch}
-                isIncognito={s.isIncognito}
+                lifecycle={pipelineLifecycle}
+                searchState={pipelineSearchState}
+                indexerState={pipelineIndexerState}
+                filterSortState={pipelineFilterSortState}
+                savedAndRecent={pipelineSavedAndRecent}
               />
             </Suspense>
           ) : (

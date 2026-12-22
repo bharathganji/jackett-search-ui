@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FacetMatchCounts } from "@/hooks/useFilteredResults";
-import { DEFAULT_FACET_FILTERS } from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 
 import { TvReleaseFacetStrip } from "./TvReleaseFacetStrip";
 

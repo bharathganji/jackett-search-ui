@@ -6,8 +6,8 @@ import {
   type DynamicCategoryGroup,
   buildDynamicCategoryGroups,
 } from "@/lib/indexerApi";
+import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategories";
 import type { Indexer } from "@/types/indexer";
-import { MAX_TORZNAB_CATEGORIES } from "@/types/search";
 
 export interface CategoryFilterPopoverBodyProps {
   open: boolean;
@@ -168,5 +168,3 @@ export function CategoryFilterPopoverBody({
     </PopoverDialog>
   );
 }
-
-export default CategoryFilterPopoverBody;

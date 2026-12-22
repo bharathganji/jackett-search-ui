@@ -2,12 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { resolveQualityProfile } from "@/lib/qualityProfiles";
 import { buildTvSeasonCoverage } from "@/lib/tvEpisodeCoverage";
-import {
-  DEFAULT_FACET_FILTERS,
-  type JackettSearchResult,
-  type StructuredFacetFilters,
+import type {
+  JackettSearchResult,
+  StructuredFacetFilters,
 } from "@/types/search";
 
 import { TvEpisodeCoverageMatrix } from "./TvEpisodeCoverageMatrix";

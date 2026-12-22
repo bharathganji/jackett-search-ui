@@ -1,17 +1,8 @@
-import {
-  type RefObject,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useCallback, useId, useRef } from "react";
 
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { Tabs, TabsPanel } from "@/components/ui/tabs";
 import { useDownloadQueueSelection } from "@/hooks/useDownloadQueueSelection";
-import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
   type DownloadClientInfo,
   type DownloadTorrentActionType,
@@ -21,12 +12,6 @@ import {
 import {
   type DownloadQueueTelemetry,
   EMPTY_DOWNLOAD_TELEMETRY,
-  type QueueFilterTab,
-  type QueueSortKey,
-  collectQueueCategories,
-  collectQueueTags,
-  countQueueTabs,
-  filterAndSortQueueTorrents,
 } from "@/lib/downloadQueueUtils";
 
 import { DownloadQueueBulkBar } from "./downloads/DownloadQueueBulkBar";
@@ -35,6 +20,8 @@ import { DownloadQueueHeader } from "./downloads/DownloadQueueHeader";
 import { DownloadQueueListBody } from "./downloads/DownloadQueueListBody";
 import { DownloadQueueTelemetryBar } from "./downloads/DownloadQueueTelemetryBar";
 import { DownloadQueueToolbar } from "./downloads/DownloadQueueToolbar";
+import { useDownloadsQueueActions } from "./downloads/useDownloadsQueueActions";
+import { useDownloadsQueueFilters } from "./downloads/useDownloadsQueueFilters";
 
 const computeTorrentItemKey = (_index: number, item: DownloadTorrentItem) =>
   item.info_hash;
@@ -97,66 +84,35 @@ export function DownloadsQueueDrawer({
   onToggleAltSpeed,
   restoreFocusTo,
 }: DownloadsQueueDrawerProps) {
-  const [activeTab, setActiveTab] = useState<QueueFilterTab>("all");
-  const [queueSearch, setQueueSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("");
-  const [selectedTag, setSelectedTag] = useState("");
-  const [sortKey, setSortKey] = useState<QueueSortKey>("added_desc");
-
-  const resolvedClientId = selectedClientId ?? activeClient?.id;
-
-  const resetFilters = useCallback(() => {
-    setQueueSearch("");
-    setSelectedCategory("");
-    setSelectedTag("");
-  }, []);
-
-  const resetAllFiltersAndTab = useCallback(() => {
-    setActiveTab("all");
-    resetFilters();
-  }, [resetFilters]);
-
-  useEffect(() => {
-    if (!open) resetFilters();
-  }, [open, resetFilters]);
-
-  useEffect(() => {
-    resetFilters();
-  }, [resolvedClientId, clientName, resetFilters]);
-
-  const counts = useMemo(() => countQueueTabs(torrents), [torrents]);
-
-  const categoryOptions = useMemo(
-    () => collectQueueCategories(activeClient, torrents),
-    [activeClient, torrents]
-  );
-
-  const tagOptions = useMemo(
-    () => collectQueueTags(activeClient, torrents),
-    [activeClient, torrents]
-  );
-
-  const supportsCategories = activeClient?.supports_categories ?? false;
-  const supportsTags = activeClient?.supports_tags ?? false;
-  const tagLabel = activeClient?.type === "transmission" ? "Labels" : "Tags";
-
-  const visibleTorrents = useMemo(
-    () =>
-      filterAndSortQueueTorrents(torrents, activeTab, queueSearch, sortKey, {
-        category: supportsCategories ? selectedCategory : "",
-        tag: supportsTags ? selectedTag : "",
-      }),
-    [
-      activeTab,
-      queueSearch,
-      selectedCategory,
-      selectedTag,
-      sortKey,
-      supportsCategories,
-      supportsTags,
-      torrents,
-    ]
-  );
+  const {
+    activeTab,
+    setActiveTab,
+    queueSearch,
+    setQueueSearch,
+    selectedCategory,
+    setSelectedCategory,
+    selectedTag,
+    setSelectedTag,
+    sortKey,
+    setSortKey,
+    resolvedClientId,
+    resetFilters,
+    resetAllFiltersAndTab,
+    categoryOptions,
+    tagOptions,
+    supportsCategories,
+    supportsTags,
+    tagLabel,
+    visibleTorrents,
+    hasActiveFilters,
+    tabs,
+  } = useDownloadsQueueFilters({
+    open,
+    clientName,
+    activeClient,
+    selectedClientId,
+    torrents,
+  });
 
   const {
     selectedHashes,
@@ -183,17 +139,9 @@ export function DownloadsQueueDrawer({
 
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const removeBtnRefsByHash = useRef<Map<string, HTMLButtonElement>>(new Map());
   const visibleTorrentsRef = useRef<DownloadTorrentItem[]>([]);
-  const { scheduleFocus, scheduleListFocus } = useFocusRestoration();
 
   visibleTorrentsRef.current = visibleTorrents;
-
-  const hasActiveFilters =
-    activeTab !== "all" ||
-    queueSearch.trim().length > 0 ||
-    (supportsCategories && selectedCategory !== "") ||
-    (supportsTags && selectedTag !== "");
 
   const allVisibleSelected =
     visibleTorrents.length > 0 &&
@@ -216,122 +164,34 @@ export function DownloadsQueueDrawer({
     [onSelectClient, resetAll, resetFilters]
   );
 
-  const tabs = useMemo<
-    Array<{ id: QueueFilterTab; label: string; count: number }>
-  >(
-    () => [
-      { id: "all", label: "All", count: counts.all },
-      { id: "downloading", label: "Downloading", count: counts.downloading },
-      { id: "seeding", label: "Seeding", count: counts.seeding },
-      { id: "paused", label: "Paused", count: counts.paused },
-      { id: "error", label: "Error", count: counts.error },
-    ],
-    [counts]
-  );
-
-  const handleTogglePauseResume = useCallback(
-    (infoHash: string, isPaused: boolean) =>
-      void onAction(infoHash, isPaused ? "resume" : "pause"),
-    [onAction]
-  );
-  const handleRecheck = useCallback(
-    (infoHash: string) => void onAction(infoHash, "recheck"),
-    [onAction]
-  );
-  const handleReannounce = useCallback(
-    (infoHash: string) => onAction(infoHash, "reannounce"),
-    [onAction]
-  );
-  const handlePriorityAction = useCallback(
-    (
-      infoHash: string,
-      action: Extract<
-        DownloadTorrentActionType,
-        "top_prio" | "toggle_sequential" | "toggle_first_last_prio"
-      >
-    ) => onAction(infoHash, action),
-    [onAction]
-  );
-
   const handleClose = useCallback(() => {
     resetFilters();
     resetAll();
     onClose();
   }, [onClose, resetAll, resetFilters]);
 
-  const handleClearSelection = useCallback(() => {
-    clearSelection();
-    scheduleFocus(() => closeBtnRef.current);
-  }, [clearSelection, scheduleFocus]);
-
-  const handleBulkAction = useCallback(
-    async (action: DownloadTorrentActionType, deleteFiles?: boolean) => {
-      if (activeSelectedHashes.length === 0) return false;
-      const ok = onBulkAction
-        ? await onBulkAction(activeSelectedHashes, action, deleteFiles)
-        : await Promise.all(
-            activeSelectedHashes.map((h) => onAction(h, action, deleteFiles))
-          ).then((res) => res.some(Boolean));
-      if (ok && action === "remove") {
-        clearSelection();
-        scheduleFocus(() => closeBtnRef.current);
-      }
-      return ok;
-    },
-    [
-      activeSelectedHashes,
-      clearSelection,
-      onAction,
-      onBulkAction,
-      scheduleFocus,
-    ]
-  );
-
-  const handleToggleConfirmRemove = useCallback(
-    (hashKey: string) => toggleItemConfirmRemove(hashKey),
-    [toggleItemConfirmRemove]
-  );
-
-  const handleCancelRemove = useCallback(
-    (hashKey: string) => {
-      cancelItemConfirmRemove();
-      scheduleFocus(() => removeBtnRefsByHash.current.get(hashKey) ?? null);
-    },
-    [cancelItemConfirmRemove, scheduleFocus]
-  );
-
-  const handleConfirmRemove = useCallback(
-    async (
-      infoHash: string,
-      hashKey: string,
-      deleteFiles: boolean,
-      index: number
-    ) => {
-      const ok = await onAction(infoHash, "remove", deleteFiles);
-      if (ok) {
-        pruneRemovedHash(hashKey);
-        scheduleListFocus(
-          () =>
-            visibleTorrentsRef.current.map(
-              (t) =>
-                removeBtnRefsByHash.current.get(t.info_hash.toLowerCase()) ??
-                null
-            ),
-          index,
-          () => closeBtnRef.current
-        );
-      }
-    },
-    [onAction, pruneRemovedHash, scheduleListFocus]
-  );
-
-  const handleRegisterRemoveButton = useCallback(
-    (hashKey: string, el: HTMLButtonElement | null) => {
-      if (el) removeBtnRefsByHash.current.set(hashKey, el);
-      else removeBtnRefsByHash.current.delete(hashKey);
-    },
-    []
-  );
+  const {
+    handleTogglePauseResume,
+    handleRecheck,
+    handleReannounce,
+    handlePriorityAction,
+    handleClearSelection,
+    handleBulkAction,
+    handleToggleConfirmRemove,
+    handleCancelRemove,
+    handleConfirmRemove,
+    handleRegisterRemoveButton,
+  } = useDownloadsQueueActions({
+    visibleTorrentsRef,
+    closeBtnRef,
+    activeSelectedHashes,
+    clearSelection,
+    toggleItemConfirmRemove,
+    cancelItemConfirmRemove,
+    pruneRemovedHash,
+    onAction,
+    onBulkAction,
+  });
 
   const renderQueueItem = useCallback(
     (index: number, item: DownloadTorrentItem) => {

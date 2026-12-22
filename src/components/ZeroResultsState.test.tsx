@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/types/search";
+import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/lib/structuredSearch";
 
 import { ZeroResultsState } from "./ZeroResultsState";
 

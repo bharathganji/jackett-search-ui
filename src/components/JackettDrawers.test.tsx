@@ -6,7 +6,7 @@ import {
   useDownloadsActions,
 } from "@/contexts/DownloadsContext";
 import { StudioProvider, useStudioActions } from "@/contexts/StudioContext";
-import { DEFAULT_QUALITY_PRESET } from "@/types/search";
+import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
 
 import { JackettDrawers } from "./JackettDrawers";
 

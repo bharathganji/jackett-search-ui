@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import type { JackettSearchResult } from "@/types/search";
-import { DEFAULT_FACET_FILTERS } from "@/types/search";
 
 import { testData } from "../test-data";
 import {

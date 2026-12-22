@@ -363,9 +363,6 @@ export class MirrorGroupIndex {
   }
 }
 
-export const IncrementalMirrorGrouper = MirrorGroupIndex;
-export type IncrementalMirrorGrouper = MirrorGroupIndex;
-
 export function createMirrorGroupIndex(
   seed?: JackettSearchResult[]
 ): MirrorGroupIndex {

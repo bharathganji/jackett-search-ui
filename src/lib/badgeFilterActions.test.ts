@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_FACET_FILTERS } from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 
 import {
   toggleBadgeInFacets,

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  DEFAULT_FACET_FILTERS,
-  type JackettSearchResult,
-  type StructuredFacetFilters,
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import type {
+  JackettSearchResult,
+  StructuredFacetFilters,
 } from "@/types/search";
 
 import {

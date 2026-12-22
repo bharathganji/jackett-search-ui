@@ -25,7 +25,7 @@ import type {
   DownloadTorrentMetadataRequest,
 } from "@/lib/api";
 import { formatTransferSpeed } from "@/lib/downloadQueueUtils";
-import { convertSizeToGB } from "@/lib/searchUtils";
+import { convertSizeToGB } from "@/lib/formatSize";
 
 import { InlineRemoveConfirm } from "./InlineRemoveConfirm";
 import { QueueCardBadges } from "./QueueCardBadges";

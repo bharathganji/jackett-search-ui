@@ -5,11 +5,13 @@ import { ChevronDown, Tag, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
 import { buildCategoryLabelMap } from "@/lib/indexerApi";
+import { getTorznabCategoryLabel } from "@/lib/torznabCategories";
 import type { Indexer } from "@/types/indexer";
-import { getTorznabCategoryLabel } from "@/types/search";
 
 const loadCategoryFilterPopoverBody = () =>
-  import("./CategoryFilterPopoverBody");
+  import("./CategoryFilterPopoverBody").then((m) => ({
+    default: m.CategoryFilterPopoverBody,
+  }));
 const CategoryFilterPopoverBody = lazy(loadCategoryFilterPopoverBody);
 
 interface CategoryFilterPopoverProps {

@@ -1,29 +1,19 @@
-import { useState } from "react";
-
-import {
-  ArrowUpToLine,
-  ChevronsLeftRight,
-  ListOrdered,
-  SlidersHorizontal,
-  X,
-} from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDismissibleLayer } from "@/hooks/useDismissibleLayer";
 import type {
   DownloadClientInfo,
-  DownloadTorrentActionType,
   DownloadTorrentMetadataRequest,
 } from "@/lib/api";
-import {
-  type TorrentLimitFieldErrors,
-  type TorrentLimitFieldKey,
-  buildTorrentLimitUpdates,
-  bytesPerSecToMbPerSecInput,
-} from "@/lib/torrentLimits";
 
 import { QueueOrganizeLimitsGrid } from "./QueueOrganizeLimitsGrid";
+import {
+  QueueOrganizePriorityActions,
+  type QueuePriorityAction,
+} from "./QueueOrganizePriorityActions";
+import { useQueueOrganizeForm } from "./useQueueOrganizeForm";
 
 export interface QueueOrganizePopoverProps {
   id: string;
@@ -43,25 +33,8 @@ export interface QueueOrganizePopoverProps {
     payload: Omit<DownloadTorrentMetadataRequest, "client_id">
   ) => Promise<boolean>;
   onPriorityAction?:
-    | ((
-        action: Extract<
-          DownloadTorrentActionType,
-          "top_prio" | "toggle_sequential" | "toggle_first_last_prio"
-        >
-      ) => Promise<boolean> | void)
-    | undefined;
+    ((action: QueuePriorityAction) => Promise<boolean> | void) | undefined;
   onClose: () => void;
-}
-
-function parseTagInput(raw: string): string[] {
-  return Array.from(
-    new Set(
-      raw
-        .split(",")
-        .map((t) => t.trim())
-        .filter(Boolean)
-    )
-  );
 }
 
 export function QueueOrganizePopover({
@@ -82,121 +55,44 @@ export function QueueOrganizePopover({
   onPriorityAction,
   onClose,
 }: QueueOrganizePopoverProps) {
-  const [category, setCategory] = useState(initialCategory ?? "");
-  const [categoryTouched, setCategoryTouched] = useState(false);
-  const [addTagsInput, setAddTagsInput] = useState("");
-  const [removeTagsInput, setRemoveTagsInput] = useState("");
-  const [savePath, setSavePath] = useState(initialSavePath ?? "");
-  const [savePathTouched, setSavePathTouched] = useState(false);
-  const [limits, setLimits] = useState(() => ({
-    ratio:
-      initialRatioLimit && initialRatioLimit > 0
-        ? String(initialRatioLimit)
-        : "",
-    ratioTouched: false,
-    seedTime:
-      initialSeedingTimeLimit && initialSeedingTimeLimit > 0
-        ? String(initialSeedingTimeLimit)
-        : "",
-    seedTimeTouched: false,
-    dl: bytesPerSecToMbPerSecInput(initialDownloadLimit),
-    dlTouched: false,
-    ul: bytesPerSecToMbPerSecInput(initialUploadLimit),
-    ulTouched: false,
-  }));
-  const [limitsErrors, setLimitsErrors] = useState<TorrentLimitFieldErrors>({});
-  const [submitting, setSubmitting] = useState(false);
-
-  const updateLimit = (
-    field: "ratio" | "seedTime" | "dl" | "ul",
-    errorKey: TorrentLimitFieldKey,
-    value: string
-  ) => {
-    setLimits((p) => ({ ...p, [field]: value, [`${field}Touched`]: true }));
-    setLimitsErrors((prev) =>
-      prev[errorKey] ? { ...prev, [errorKey]: undefined } : prev
-    );
-  };
+  const {
+    category,
+    setCategory,
+    setCategoryTouched,
+    addTagsInput,
+    setAddTagsInput,
+    removeTagsInput,
+    setRemoveTagsInput,
+    savePath,
+    setSavePath,
+    setSavePathTouched,
+    limits,
+    limitsErrors,
+    isBusy,
+    supportsCategories,
+    supportsTags,
+    supportsSavePath,
+    updateLimit,
+    appendTag,
+    handleApply,
+  } = useQueueOrganizeForm({
+    client,
+    hashes,
+    initialCategory,
+    initialSavePath,
+    initialRatioLimit,
+    initialSeedingTimeLimit,
+    initialDownloadLimit,
+    initialUploadLimit,
+    disabled,
+    onUpdateMetadata,
+    onClose,
+  });
 
   useDismissibleLayer(true, onClose);
 
-  const supportsCategories = client?.supports_categories ?? false;
-  const supportsTags = client?.supports_tags ?? false;
-  const supportsSavePath = client?.supports_save_path ?? true;
   const supportsSequential = client?.type !== "transmission";
   const isSingleTorrent = hashes.length === 1;
-  const isBusy = disabled || submitting;
-
-  const handleApply = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isBusy || hashes.length === 0) return;
-
-    const addTags = supportsTags ? parseTagInput(addTagsInput) : [];
-    const removeTags = supportsTags ? parseTagInput(removeTagsInput) : [];
-
-    const payload: Omit<DownloadTorrentMetadataRequest, "client_id"> = {
-      hashes,
-    };
-    let hasChanges = false;
-    setLimitsErrors({});
-
-    if (supportsCategories && categoryTouched) {
-      payload.category = category.trim();
-      hasChanges = true;
-    }
-    if (supportsTags && addTags.length > 0) {
-      payload.add_tags = addTags;
-      hasChanges = true;
-    }
-    if (supportsTags && removeTags.length > 0) {
-      payload.remove_tags = removeTags;
-      hasChanges = true;
-    }
-    if (supportsSavePath && savePathTouched && savePath.trim()) {
-      payload.save_path = savePath.trim();
-      hasChanges = true;
-    }
-    const limitResult = buildTorrentLimitUpdates({
-      ratio: { touched: limits.ratioTouched, value: limits.ratio },
-      seedTime: { touched: limits.seedTimeTouched, value: limits.seedTime },
-      downloadLimit: { touched: limits.dlTouched, value: limits.dl },
-      uploadLimit: { touched: limits.ulTouched, value: limits.ul },
-    });
-    if (!limitResult.valid) {
-      setLimitsErrors(limitResult.fieldErrors);
-      return;
-    }
-    if (limitResult.hasChanges) {
-      Object.assign(payload, limitResult.patch);
-      hasChanges = true;
-    }
-
-    if (!hasChanges) {
-      onClose();
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const ok = await onUpdateMetadata(payload);
-      if (ok) {
-        onClose();
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const appendTag = (
-    current: string,
-    setter: (v: string) => void,
-    tag: string
-  ) => {
-    const existing = parseTagInput(current);
-    if (!existing.includes(tag)) {
-      setter([...existing, tag].join(", "));
-    }
-  };
 
   return (
     <form
@@ -381,72 +277,14 @@ export function QueueOrganizePopover({
       />
 
       {onPriorityAction && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/50">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isBusy}
-            onClick={() => void onPriorityAction("top_prio")}
-            className="h-7 px-2 text-[11px]"
-          >
-            <ArrowUpToLine className="h-3 w-3 mr-1" aria-hidden="true" />
-            Move to top
-          </Button>
-          {supportsSequential && (
-            <>
-              <Button
-                type="button"
-                variant={
-                  isSingleTorrent && initialSequential === true
-                    ? "secondary"
-                    : "outline"
-                }
-                size="sm"
-                disabled={isBusy}
-                aria-pressed={
-                  isSingleTorrent && typeof initialSequential === "boolean"
-                    ? initialSequential
-                    : undefined
-                }
-                onClick={() => void onPriorityAction("toggle_sequential")}
-                className="h-7 px-2 text-[11px]"
-              >
-                <ListOrdered className="h-3 w-3 mr-1" aria-hidden="true" />
-                {isSingleTorrent && typeof initialSequential === "boolean"
-                  ? `Sequential: ${initialSequential ? "On" : "Off"}`
-                  : "Toggle sequential"}
-              </Button>
-              <Button
-                type="button"
-                variant={
-                  isSingleTorrent && initialFirstLastPiecePrio === true
-                    ? "secondary"
-                    : "outline"
-                }
-                size="sm"
-                disabled={isBusy}
-                aria-pressed={
-                  isSingleTorrent &&
-                  typeof initialFirstLastPiecePrio === "boolean"
-                    ? initialFirstLastPiecePrio
-                    : undefined
-                }
-                onClick={() => void onPriorityAction("toggle_first_last_prio")}
-                className="h-7 px-2 text-[11px]"
-              >
-                <ChevronsLeftRight
-                  className="h-3 w-3 mr-1"
-                  aria-hidden="true"
-                />
-                {isSingleTorrent &&
-                typeof initialFirstLastPiecePrio === "boolean"
-                  ? `First/Last pieces: ${initialFirstLastPiecePrio ? "On" : "Off"}`
-                  : "Toggle first/last pieces"}
-              </Button>
-            </>
-          )}
-        </div>
+        <QueueOrganizePriorityActions
+          disabled={isBusy}
+          isSingleTorrent={isSingleTorrent}
+          supportsSequential={supportsSequential}
+          initialSequential={initialSequential}
+          initialFirstLastPiecePrio={initialFirstLastPiecePrio}
+          onPriorityAction={onPriorityAction}
+        />
       )}
 
       <div className="flex items-center justify-end gap-1.5 pt-1">

@@ -19,10 +19,10 @@ import type { LiveStatusBadge } from "@/lib/downloadStatus";
 
 import type { DownloadClientsStatus } from "./useDownloadClients";
 import { useDownloadQueueActions } from "./useDownloadQueueActions";
-
-const OPEN_POLL_INTERVAL_MS = 4000;
-const CLOSED_POLL_INTERVAL_MS = 30000;
-const MAX_BACKOFF_INTERVAL_MS = 30000;
+import {
+  type FetchQueueOptions,
+  useDownloadQueuePolling,
+} from "./useDownloadQueuePolling";
 
 interface UseDownloadQueueOptions {
   clientId: string;
@@ -50,21 +50,15 @@ export function useDownloadQueue({
   const mountedRef = useRef(true);
   const controllerRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef(false);
-  const timerRef = useRef<number | null>(null);
   const unreachableRef = useRef(false);
   const consecutiveFailuresRef = useRef(0);
-  const isDrawerOpenRef = useRef(isDrawerOpen);
-  isDrawerOpenRef.current = isDrawerOpen;
-  const prevDrawerOpenRef = useRef(isDrawerOpen);
   const discoveryStatusRef = useRef<DownloadClientsStatus>(discoveryStatus);
   discoveryStatusRef.current = discoveryStatus;
   const authoritativeClientIdRef = useRef(clientId);
   authoritativeClientIdRef.current = clientId;
   const hydratedClientIdRef = useRef<string | null>(null);
   const optimisticInFlightClientIdRef = useRef<string | null>(null);
-  const optimisticAttemptedRef = useRef(false);
   const etagByClientRef = useRef<Map<string, string>>(new Map());
-
   const prevLiveInfoHashesRef = useRef<Set<string>>(new Set());
   const prevLiveBadgesRef = useRef<Map<string, LiveStatusBadge>>(new Map());
 
@@ -83,13 +77,6 @@ export function useDownloadQueue({
     consecutiveFailuresRef.current = 0;
   }, [updateUnreachable]);
 
-  const clearScheduledPoll = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
   const abortInFlight = useCallback(() => {
     if (!controllerRef.current) return;
     controllerRef.current.abort();
@@ -98,7 +85,6 @@ export function useDownloadQueue({
     optimisticInFlightClientIdRef.current = null;
   }, []);
 
-  // Mount-only lifecycle effect so polling restarts never flip mountedRef
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -106,58 +92,29 @@ export function useDownloadQueue({
     };
   }, []);
 
-  const shouldPoll = useCallback(() => {
-    if (discoveryStatus !== "ready" || !hasRemoteClient || !clientId) {
-      return false;
-    }
-    if (typeof document !== "undefined" && document.hidden) return false;
-    if (unreachableRef.current && !isDrawerOpenRef.current) return false;
-    return true;
-  }, [clientId, discoveryStatus, hasRemoteClient]);
-
-  const computeNextDelayMs = useCallback(() => {
-    if (!isDrawerOpenRef.current) {
-      return CLOSED_POLL_INTERVAL_MS;
-    }
-    const failures = consecutiveFailuresRef.current;
-    if (failures > 0) {
-      return Math.min(
-        MAX_BACKOFF_INTERVAL_MS,
-        OPEN_POLL_INTERVAL_MS * 2 ** (failures - 1)
-      );
-    }
-    return OPEN_POLL_INTERVAL_MS;
-  }, []);
-
   const fetchQueueRef = useRef<
-    | ((options?: {
-        manual?: boolean;
-        force?: boolean;
-        optimistic?: boolean;
-        targetClientId?: string;
-      }) => Promise<void>)
-    | null
+    ((options?: FetchQueueOptions) => Promise<void>) | null
   >(null);
 
-  const scheduleNextPoll = useCallback(() => {
-    clearScheduledPoll();
-    if (!mountedRef.current || !shouldPoll()) return;
-    const delayMs = computeNextDelayMs();
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      if (mountedRef.current && shouldPoll() && !inFlightRef.current) {
-        void fetchQueueRef.current?.();
-      }
-    }, delayMs);
-  }, [clearScheduledPoll, computeNextDelayMs, shouldPoll]);
+  const { clearScheduledPoll, scheduleNextPoll } = useDownloadQueuePolling({
+    clientId,
+    hasRemoteClient,
+    isDrawerOpen,
+    discoveryStatus,
+    persistedClientId,
+    mountedRef,
+    inFlightRef,
+    unreachableRef,
+    consecutiveFailuresRef,
+    hydratedClientIdRef,
+    optimisticInFlightClientIdRef,
+    fetchQueueRef,
+    abortInFlight,
+    resetQueueState,
+  });
 
   const fetchQueue = useCallback(
-    async (options?: {
-      manual?: boolean;
-      force?: boolean;
-      optimistic?: boolean;
-      targetClientId?: string;
-    }) => {
+    async (options?: FetchQueueOptions) => {
       const isOptimistic = Boolean(options?.optimistic);
       const effectiveClientId = isOptimistic
         ? (options?.targetClientId ?? "")
@@ -196,7 +153,6 @@ export function useDownloadQueue({
       if (isOptimistic) {
         optimisticInFlightClientIdRef.current = effectiveClientId;
       }
-
       if (options?.manual) {
         setLoading(true);
       }
@@ -272,7 +228,6 @@ export function useDownloadQueue({
         ) {
           return;
         }
-
         if (
           isOptimistic &&
           discoveryStatusRef.current === "loading" &&
@@ -283,11 +238,9 @@ export function useDownloadQueue({
         }
 
         consecutiveFailuresRef.current += 1;
-        const message =
-          err instanceof Error
-            ? err.message
-            : "Unable to load active downloads";
-        setError(message);
+        setError(
+          err instanceof Error ? err.message : "Unable to load active downloads"
+        );
         updateUnreachable(true);
       } finally {
         if (controllerRef.current === controller) {
@@ -317,106 +270,6 @@ export function useDownloadQueue({
     ]
   );
   fetchQueueRef.current = fetchQueue;
-
-  // Reset queue when switching to a different client (preserving matching optimistic hydration)
-  useEffect(() => {
-    if (clientId && hydratedClientIdRef.current === clientId) return;
-    if (!clientId && discoveryStatus === "loading") return;
-    resetQueueState();
-  }, [clientId, discoveryStatus, resetQueueState]);
-
-  // Parallel optimistic startup fetch while client discovery is still loading
-  useEffect(() => {
-    if (discoveryStatus !== "loading") return;
-    if (optimisticAttemptedRef.current) return;
-    if (typeof document !== "undefined" && document.hidden) return;
-    optimisticAttemptedRef.current = true;
-    void fetchQueueRef.current?.({
-      optimistic: true,
-      targetClientId: persistedClientId,
-    });
-  }, [discoveryStatus, persistedClientId]);
-
-  // Initial fetch & sequential post-completion polling loop
-  useEffect(() => {
-    if (discoveryStatus === "loading") {
-      return;
-    }
-
-    if (discoveryStatus === "unconfigured" || !hasRemoteClient || !clientId) {
-      clearScheduledPoll();
-      abortInFlight();
-      return;
-    }
-
-    if (shouldPoll()) {
-      const hasMatchingHydration = hydratedClientIdRef.current === clientId;
-      const hasCompatibleOptimisticInFlight =
-        inFlightRef.current &&
-        optimisticInFlightClientIdRef.current !== null &&
-        (optimisticInFlightClientIdRef.current === clientId ||
-          optimisticInFlightClientIdRef.current === "");
-
-      if (hasMatchingHydration) {
-        scheduleNextPoll();
-      } else if (!hasCompatibleOptimisticInFlight) {
-        if (inFlightRef.current) abortInFlight();
-        void fetchQueue({ manual: isDrawerOpenRef.current });
-      }
-    }
-
-    const handleVisibilityChange = () => {
-      if (shouldPoll() && !inFlightRef.current) {
-        void fetchQueue();
-      }
-    };
-
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", handleVisibilityChange);
-    }
-
-    return () => {
-      clearScheduledPoll();
-      if (typeof document !== "undefined") {
-        document.removeEventListener(
-          "visibilitychange",
-          handleVisibilityChange
-        );
-      }
-      abortInFlight();
-    };
-  }, [
-    abortInFlight,
-    clearScheduledPoll,
-    clientId,
-    discoveryStatus,
-    fetchQueue,
-    hasRemoteClient,
-    scheduleNextPoll,
-    shouldPoll,
-  ]);
-
-  // React to drawer open/close transitions without aborting in-flight requests
-  useEffect(() => {
-    const wasOpen = prevDrawerOpenRef.current;
-    prevDrawerOpenRef.current = isDrawerOpen;
-    if (wasOpen === isDrawerOpen) return;
-
-    if (isDrawerOpen) {
-      if (!inFlightRef.current && shouldPoll()) {
-        clearScheduledPoll();
-        void fetchQueue();
-      }
-    } else if (!inFlightRef.current) {
-      scheduleNextPoll();
-    }
-  }, [
-    clearScheduledPoll,
-    fetchQueue,
-    isDrawerOpen,
-    scheduleNextPoll,
-    shouldPoll,
-  ]);
 
   const liveStatusByHash = useMemo(
     () => buildLiveStatusByHash(torrents),

@@ -68,9 +68,9 @@ for (const [rawPath, metrics] of Object.entries(summary)) {
   }
 }
 
-if (checkedSrc === 0 && checkedFunctions === 0) {
+if (checkedSrc === 0 || checkedFunctions === 0) {
   console.error(
-    "Per-file coverage check FAILED: no src/ or functions/ entries found in coverage-summary.json."
+    `Per-file coverage check FAILED: expected both src/ and functions/ entries in coverage-summary.json (found ${checkedSrc} src/, ${checkedFunctions} functions/).`
   );
   process.exit(1);
 }
