@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildProxiedTorrentUrl,
   fetchDownloadClients,
+  fetchDownloadTorrents,
   getApiBaseUrl,
   getApiHeaders,
   parseApiError,
@@ -349,6 +350,76 @@ describe("api helpers", () => {
         buildProxiedTorrentUrl("https://jackett.example/dl/1.torrent")
       ).toBe(
         "/api/downloads/torrent?url=https%3A%2F%2Fjackett.example%2Fdl%2F1.torrent"
+      );
+    });
+
+    it("sends If-None-Match on fetchDownloadTorrents, returns ETag on 200, and handles 304 without parsing JSON", async () => {
+      vi.stubEnv("VITE_JACKETT_API_URL", "");
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            client_id: "qbit",
+            torrents: [
+              {
+                info_hash: "abc123",
+                name: "Ubuntu 24.04",
+                state: "downloading",
+                progress: 0.5,
+                size: 1024,
+                download_speed: 500,
+                upload_speed: 0,
+                eta: 60,
+                category: "linux",
+                tags: [],
+                save_path: "/downloads",
+              },
+            ],
+            free_space_bytes: 5000,
+            download_speed: 500,
+            upload_speed: 0,
+            alt_speed_enabled: false,
+          }),
+          {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              ETag: '"rev-1"',
+            },
+          }
+        )
+      );
+
+      const first = await fetchDownloadTorrents("qbit");
+      expect(first.notModified).toBe(false);
+      if (!first.notModified) {
+        expect(first.etag).toBe('"rev-1"');
+        expect(first.torrents).toHaveLength(1);
+      }
+      const firstInit = fetchSpy.mock.calls[0]?.[1];
+      expect(firstInit?.headers).not.toHaveProperty("If-None-Match");
+
+      const jsonSpy = vi.fn(() => {
+        throw new Error("should not parse JSON on 304");
+      });
+      const notModifiedResponse = new Response(null, {
+        status: 304,
+        headers: { ETag: '"rev-1"' },
+      });
+      Object.defineProperty(notModifiedResponse, "json", { value: jsonSpy });
+      fetchSpy.mockResolvedValueOnce(notModifiedResponse);
+
+      const second = await fetchDownloadTorrents("qbit", undefined, '"rev-1"');
+      expect(second).toEqual({
+        notModified: true,
+        client_id: "qbit",
+        etag: '"rev-1"',
+      });
+      expect(jsonSpy).not.toHaveBeenCalled();
+      expect(fetchSpy.mock.calls[1]?.[1]?.headers).toEqual(
+        expect.objectContaining({
+          Accept: "application/json",
+          "If-None-Match": '"rev-1"',
+        })
       );
     });
   });

@@ -14,7 +14,7 @@ import {
 import { DiskCapacityBanner } from "@/components/downloads/DiskCapacityBanner";
 import { SingleSendDestinationControl } from "@/components/downloads/SendDestinationOverride";
 import { Button } from "@/components/ui/button";
-import { useDownloadClientsState } from "@/contexts/DownloadsContext";
+import { useDownloadFreeSpace } from "@/contexts/DownloadsContext";
 import { assessDiskCapacity } from "@/lib/diskCapacity";
 import type {
   DownloadRoutingContext,
@@ -98,12 +98,12 @@ export function DetailsFooterActions({
     DownloadSendOverride | undefined
   >(() => buildInitialSendOverride(activeMirror));
   const [confirmingLowSpace, setConfirmingLowSpace] = useState(false);
-  const clientsSlice = useDownloadClientsState();
+  const contextFreeSpace = useDownloadFreeSpace();
   const activeClientId = downloadRouting?.activeClient.id;
   const resolvedFreeSpace =
     freeSpaceBytesProp !== undefined
       ? freeSpaceBytesProp
-      : (clientsSlice?.freeSpaceBytes ??
+      : (contextFreeSpace ??
         downloadRouting?.activeClient.free_space_bytes ??
         null);
   const mirrorSizeBytes =

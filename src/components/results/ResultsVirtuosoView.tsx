@@ -11,6 +11,7 @@ import { ArrowUp } from "lucide-react";
 import type { TableVirtuosoHandle, VirtuosoHandle } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
+import { useDownloadBadges } from "@/contexts/DownloadsContext";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import type { DownloadTorrentItem } from "@/lib/api";
 import {
@@ -180,7 +181,10 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
     [onSort, onToggleSelectAll, sortDirection, sortField]
   );
 
-  const fallbackLiveStatusByHash = liveBadgeByHash
+  const contextBadges = useDownloadBadges();
+  const effectiveLiveBadgeByHash =
+    liveBadgeByHash ?? contextBadges?.liveBadgeByHash;
+  const fallbackLiveStatusByHash = effectiveLiveBadgeByHash
     ? undefined
     : liveStatusByHash;
 
@@ -188,10 +192,10 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
     (result: JackettSearchResult): LiveStatusBadge | null =>
       resolveLiveDownloadStatus(
         result,
-        liveBadgeByHash,
+        effectiveLiveBadgeByHash,
         fallbackLiveStatusByHash
       ),
-    [fallbackLiveStatusByHash, liveBadgeByHash]
+    [effectiveLiveBadgeByHash, fallbackLiveStatusByHash]
   );
 
   const renderDesktopRowContent = useCallback(

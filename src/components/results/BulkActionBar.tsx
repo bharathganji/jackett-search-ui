@@ -13,7 +13,7 @@ import {
 import { BatchRoutingPreviewControl } from "@/components/downloads/BatchRoutingPreviewControl";
 import { DiskCapacityBanner } from "@/components/downloads/DiskCapacityBanner";
 import { Button } from "@/components/ui/button";
-import { useDownloadClientsState } from "@/contexts/DownloadsContext";
+import { useDownloadFreeSpace } from "@/contexts/DownloadsContext";
 import type { DownloadSendResponse } from "@/lib/api";
 import { assessDiskCapacity, sumResultBytes } from "@/lib/diskCapacity";
 import type {
@@ -64,13 +64,13 @@ export function BulkActionBar({
     BatchSendOverride | undefined
   >(undefined);
   const [confirmingLowSpace, setConfirmingLowSpace] = useState(false);
-  const clientsSlice = useDownloadClientsState();
+  const contextFreeSpace = useDownloadFreeSpace();
   const selectedVisibleCount = selectedVisibleResults.length;
   const activeClientId = downloadRouting?.activeClient.id;
   const resolvedFreeSpace =
     freeSpaceBytesProp !== undefined
       ? freeSpaceBytesProp
-      : (clientsSlice?.freeSpaceBytes ??
+      : (contextFreeSpace ??
         downloadRouting?.activeClient.free_space_bytes ??
         null);
   const totalRequiredBytes = sumResultBytes(selectedVisibleResults);

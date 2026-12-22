@@ -93,7 +93,7 @@ export interface JackettResultsPanelProps {
   downloadRouting?: DownloadRoutingContext | undefined;
   sendingKeys: Set<string>;
   sentKeys: Set<string>;
-  liveBadgeByHash: ReadonlyMap<string, LiveStatusBadge>;
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   liveQueueTorrents?: readonly DownloadTorrentItem[] | undefined;
   batchSending: boolean;
   onPivotMediaSearch: (params: StructuredSearchParams) => void;

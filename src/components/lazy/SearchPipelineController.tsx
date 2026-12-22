@@ -3,9 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo } from "react";
 import { JackettResultsPanel } from "@/components/JackettResultsPanel";
 import { preloadResultsChunks } from "@/components/jackettLazyChunks";
 import {
-  useDownloadBadges,
   useDownloadClientsState,
-  useDownloadQueueState,
+  useDownloadQueueMembership,
 } from "@/contexts/DownloadsContext";
 import { useStudioActions, useStudioSnapshot } from "@/contexts/StudioContext";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
@@ -22,7 +21,6 @@ import { useSearch } from "@/hooks/useSearch";
 import { useSearchCache } from "@/hooks/useSearchCache";
 import { useSearchUrlSync } from "@/hooks/useSearchUrlSync";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
-import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import { buildCategoryLabelMap } from "@/lib/indexerApi";
 import { summarizeIndexerStatuses } from "@/lib/indexerStatusSummary";
 import type { QualityProfile } from "@/lib/qualityProfiles";
@@ -37,7 +35,6 @@ import type {
 export type { SearchPipelineControllerProps, SearchPipelineHandle };
 
 const EMPTY_SET = new Set<string>();
-const EMPTY_BADGE_MAP: ReadonlyMap<string, LiveStatusBadge> = new Map();
 const EMPTY_QUALITY_PROFILES: QualityProfile[] = [];
 const EMPTY_RELEASE_RULES = { blockedGroups: [], blockedKeywords: [] };
 const NOOP = () => {};
@@ -98,8 +95,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
   } = props;
 
   const clientsSlice = useDownloadClientsState();
-  const downloadBadges = useDownloadBadges();
-  const downloadQueue = useDownloadQueueState();
+  const liveQueueTorrents = useDownloadQueueMembership();
   const studioSnapshot = useStudioSnapshot();
   const studioActions = useStudioActions();
 
@@ -426,8 +422,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
       downloadRouting={clientsSlice?.downloadRouting}
       sendingKeys={downloadClientsState?.sendingKeys ?? EMPTY_SET}
       sentKeys={downloadClientsState?.sentKeys ?? EMPTY_SET}
-      liveBadgeByHash={downloadBadges?.liveBadgeByHash ?? EMPTY_BADGE_MAP}
-      liveQueueTorrents={downloadQueue?.torrents}
+      liveQueueTorrents={liveQueueTorrents}
       batchSending={downloadClientsState?.batchSending ?? false}
       onPivotMediaSearch={handlePivotMediaSearch}
       hiddenKeys={studioSnapshot?.hiddenReleasesState.hiddenKeys ?? EMPTY_SET}

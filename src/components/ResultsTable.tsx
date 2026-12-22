@@ -21,7 +21,10 @@ import { useResultsSelection } from "@/hooks/useResultsSelection";
 import { useResultsTableOverlayState } from "@/hooks/useResultsTableOverlayState";
 import { useSafeTimers } from "@/hooks/useSafeTimers";
 import type { BatchSendOverride } from "@/lib/downloadRouting";
-import { extractSucceededResultKeys } from "@/lib/downloadStatus";
+import {
+  extractSucceededResultKeys,
+  stabilizeLiveInfoHashesFromSources,
+} from "@/lib/downloadStatus";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityProfiles";
 import { countActiveFacetFilters, parseFilterQuery } from "@/lib/searchUtils";
 import type { JackettSearchResult } from "@/types/search";
@@ -104,13 +107,16 @@ export const ResultsTable = memo(function ResultsTable(
   });
   const { isMobile, rowDensity, toggleRowDensity } = badgeActions;
 
-  const liveInfoHashes = useMemo(
-    () =>
-      props.liveBadgeByHash && props.liveBadgeByHash.size > 0
-        ? new Set(props.liveBadgeByHash.keys())
-        : undefined,
-    [props.liveBadgeByHash]
-  );
+  const prevLiveInfoHashesRef = useRef<Set<string> | undefined>(undefined);
+  const liveInfoHashes = useMemo(() => {
+    const next = stabilizeLiveInfoHashesFromSources(
+      prevLiveInfoHashesRef.current,
+      props.liveBadgeByHash,
+      props.liveQueueTorrents
+    );
+    prevLiveInfoHashesRef.current = next;
+    return next;
+  }, [props.liveBadgeByHash, props.liveQueueTorrents]);
   const activeNewOnly =
     badgeActions.newOnly && Boolean(props.hasSavedSearchBaseline);
   const filtered = useFilteredResults({

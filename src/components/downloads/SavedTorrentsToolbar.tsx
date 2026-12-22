@@ -14,7 +14,7 @@ import { BatchRoutingPreviewControl } from "@/components/downloads/SendDestinati
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { useDownloadClientsState } from "@/contexts/DownloadsContext";
+import { useDownloadFreeSpace } from "@/contexts/DownloadsContext";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import type { DownloadSendResponse } from "@/lib/api";
 import { assessDiskCapacity, sumResultBytes } from "@/lib/diskCapacity";
@@ -82,7 +82,7 @@ export function SavedTorrentsToolbar({
   onClearAll,
 }: SavedTorrentsToolbarProps) {
   const [confirmingLowSpace, setConfirmingLowSpace] = useState(false);
-  const clientsSlice = useDownloadClientsState();
+  const contextFreeSpace = useDownloadFreeSpace();
   const activeClientId = downloadRouting?.activeClient.id;
 
   const unsent = sentKeys
@@ -92,7 +92,7 @@ export function SavedTorrentsToolbar({
   const resolvedFreeSpace =
     freeSpaceBytesProp !== undefined
       ? freeSpaceBytesProp
-      : (clientsSlice?.freeSpaceBytes ??
+      : (contextFreeSpace ??
         downloadRouting?.activeClient.free_space_bytes ??
         null);
   const requiredBytes = sumResultBytes(targets);
