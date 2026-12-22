@@ -73,4 +73,63 @@ describe("useIndexerReconciliation", () => {
       searchMode: "all",
     });
   });
+
+  it("transitions a urlIndexerOverride with zero live IDs to explicit all mode without altering persistedIndexerSelection", () => {
+    const setUrlIndexerOverride = vi.fn();
+    const setPersistedIndexerSelection = vi.fn();
+
+    renderHook(() =>
+      useIndexerReconciliation({
+        indexers: liveIndexers,
+        selectedIndexerFilters: [],
+        setSelectedIndexerFilters: vi.fn(),
+        urlIndexerOverride: {
+          selectedIndexers: ["stale1", "stale2"],
+          searchMode: "selected",
+        },
+        setUrlIndexerOverride,
+        persistedIndexerSelection: {
+          selectedIndexers: ["1337x"],
+          searchMode: "selected",
+        },
+        setPersistedIndexerSelection,
+        setInfo: vi.fn(),
+        announcePolite: vi.fn(),
+      })
+    );
+
+    expect(setUrlIndexerOverride).toHaveBeenCalledWith({
+      selectedIndexers: [],
+      searchMode: "all",
+    });
+    expect(setPersistedIndexerSelection).not.toHaveBeenCalled();
+  });
+
+  it("leaves an existing all-mode urlIndexerOverride unchanged without altering persistedIndexerSelection", () => {
+    const setUrlIndexerOverride = vi.fn();
+    const setPersistedIndexerSelection = vi.fn();
+
+    renderHook(() =>
+      useIndexerReconciliation({
+        indexers: liveIndexers,
+        selectedIndexerFilters: [],
+        setSelectedIndexerFilters: vi.fn(),
+        urlIndexerOverride: {
+          selectedIndexers: [],
+          searchMode: "all",
+        },
+        setUrlIndexerOverride,
+        persistedIndexerSelection: {
+          selectedIndexers: ["gone"],
+          searchMode: "selected",
+        },
+        setPersistedIndexerSelection,
+        setInfo: vi.fn(),
+        announcePolite: vi.fn(),
+      })
+    );
+
+    expect(setUrlIndexerOverride).not.toHaveBeenCalled();
+    expect(setPersistedIndexerSelection).not.toHaveBeenCalled();
+  });
 });

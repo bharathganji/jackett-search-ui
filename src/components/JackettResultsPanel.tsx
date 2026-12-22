@@ -78,6 +78,7 @@ export interface JackettResultsPanelProps {
   onSaveSearch: (name: string, meta?: SavedSearchMetaInput) => void;
   existingSavedCollections: string[];
   hasSavedSearchBaseline: boolean;
+  canMarkSavedSearchSeen?: boolean | undefined;
   unseenKeys?: ReadonlySet<string> | undefined;
   onMarkSavedSearchSeen: () => void;
   onSendToClient?:
@@ -222,6 +223,7 @@ export const JackettResultsPanel = memo(function JackettResultsPanel(
               onSaveSearch={props.onSaveSearch}
               existingSavedCollections={props.existingSavedCollections}
               hasSavedSearchBaseline={props.hasSavedSearchBaseline}
+              canMarkSavedSearchSeen={props.canMarkSavedSearchSeen}
               unseenKeys={props.unseenKeys}
               onMarkSavedSearchSeen={props.onMarkSavedSearchSeen}
               onSendToClient={props.onSendToClient}

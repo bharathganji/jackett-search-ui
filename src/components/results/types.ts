@@ -54,6 +54,7 @@ export interface ResultsTableProps {
     ((name: string, meta?: SavedSearchMetaInput) => void) | undefined;
   existingSavedCollections?: string[] | undefined;
   hasSavedSearchBaseline?: boolean | undefined;
+  canMarkSavedSearchSeen?: boolean | undefined;
   unseenKeys?: ReadonlySet<string> | undefined;
   onMarkSavedSearchSeen?: (() => void) | undefined;
   onSendToClient?:

@@ -147,17 +147,20 @@ export function useSearchUrlSync({
       setStructuredParamsState(restoredStructured);
       setFacetFiltersState(restored.facets);
 
-      const overrideSel: IndexerSelectionState | null =
-        restored.indexers.length > 0
-          ? { selectedIndexers: restored.indexers, searchMode: "selected" }
-          : null;
-      setUrlIndexerOverride(overrideSel);
-
-      if (
+      const hasRestoredSearch = Boolean(
         restored.q.trim() ||
         hasStructuredMediaId(restoredStructured) ||
         restored.mode === "browse"
-      ) {
+      );
+      const overrideSel: IndexerSelectionState | null =
+        restored.indexers.length > 0
+          ? { selectedIndexers: restored.indexers, searchMode: "selected" }
+          : hasRestoredSearch
+            ? { selectedIndexers: [], searchMode: "all" }
+            : null;
+      setUrlIndexerOverride(overrideSel);
+
+      if (hasRestoredSearch) {
         setHasSearched(true);
         fetchDataJackett(restored.q, {
           categories: restored.categories,

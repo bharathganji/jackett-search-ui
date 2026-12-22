@@ -235,6 +235,8 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     results,
     loading,
     hasSearched,
+    error,
+    indexerStatuses,
     recordSavedSearchRun,
     notifyInfo,
   });
@@ -405,6 +407,7 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
       onSaveSearch={handleSaveSearch}
       existingSavedCollections={watchlist.existingSavedCollections}
       hasSavedSearchBaseline={watchlist.hasSavedSearchBaseline}
+      canMarkSavedSearchSeen={watchlist.canMarkSavedSearchSeen}
       unseenKeys={watchlist.unseenKeys}
       onMarkSavedSearchSeen={watchlist.handleMarkSavedSearchSeen}
       onSendToClient={sendSingle}

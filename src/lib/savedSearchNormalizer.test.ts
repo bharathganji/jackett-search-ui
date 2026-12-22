@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MAX_LAST_CHECK_ERROR_LENGTH,
   MAX_LAST_SEEN_KEYS,
   normalizeCollection,
+  normalizeLastCheckError,
   normalizeLastRunAt,
   normalizeLastSeenKeys,
   normalizeSavedSearchRecipe,
@@ -87,5 +89,40 @@ describe("savedSearchNormalizer", () => {
     expect(
       normalizeSavedSearchRecipe({ id: "1", name: "Empty", state: { q: "" } })
     ).toBeNull();
+  });
+
+  it("normalizes lastCheckError by collapsing whitespace, capping length, and dropping empty/non-string values", () => {
+    expect(normalizeLastCheckError("  Indexer\n  timeout\t504  ")).toBe(
+      "Indexer timeout 504"
+    );
+    expect(normalizeLastCheckError("   \n\t  ")).toBeUndefined();
+    expect(normalizeLastCheckError(42)).toBeUndefined();
+
+    const longErr = "x".repeat(MAX_LAST_CHECK_ERROR_LENGTH + 50);
+    expect(normalizeLastCheckError(longErr)).toHaveLength(
+      MAX_LAST_CHECK_ERROR_LENGTH
+    );
+
+    const withError = normalizeSavedSearchRecipe({
+      id: "recipe-err",
+      name: "Broken",
+      createdAt: 1700000000000,
+      lastCheckStatus: "error",
+      lastCheckError: "  Check failed for 2 indexers:\n yts, 1337x  ",
+      state: { q: "dune" },
+    });
+    expect(withError?.lastCheckError).toBe(
+      "Check failed for 2 indexers: yts, 1337x"
+    );
+
+    const legacy = normalizeSavedSearchRecipe({
+      id: "recipe-legacy",
+      name: "Legacy",
+      createdAt: 1700000000000,
+      lastCheckStatus: "error",
+      state: { q: "dune" },
+    });
+    expect(legacy?.lastCheckStatus).toBe("error");
+    expect(legacy?.lastCheckError).toBeUndefined();
   });
 });

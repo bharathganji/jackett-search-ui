@@ -87,9 +87,10 @@ export const IndexerChips = memo(function IndexerChips({
 
     entries.sort((a, b) => {
       if (b.count !== a.count) return b.count - a.count;
-      const failedDiff =
-        (b.status === "failed" ? 1 : 0) - (a.status === "failed" ? 1 : 0);
-      if (failedDiff !== 0) return failedDiff;
+      const rank = (s: string) =>
+        s === "failed" ? 2 : s === "pending" ? 1 : 0;
+      const rankDiff = rank(b.status) - rank(a.status);
+      if (rankDiff !== 0) return rankDiff;
       return a.indexerId.localeCompare(b.indexerId);
     });
 
@@ -104,7 +105,8 @@ export const IndexerChips = memo(function IndexerChips({
       const isHideableZero =
         entry.count === 0 &&
         !selectedFilterSet.has(entry.indexerId) &&
-        entry.status !== "failed";
+        entry.status !== "failed" &&
+        entry.status !== "pending";
       if (isHideableZero) {
         zeroCount++;
         if (showZeroMatch) {

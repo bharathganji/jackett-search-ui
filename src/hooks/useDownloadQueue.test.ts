@@ -268,4 +268,155 @@ describe("useDownloadQueue", () => {
     expect(result.current.torrents).toHaveLength(1);
     expect(result.current.torrents[0]?.info_hash).toBe("bbb222");
   });
+
+  it("keeps an in-flight refresh() alive across drawer toggles, populates torrents, and resets loading to false", async () => {
+    let resolveRefresh: ((res: Response) => void) | null = null;
+    const signals: AbortSignal[] = [];
+    let callNum = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) => {
+      callNum++;
+      if (init?.signal) signals.push(init.signal);
+      if (callNum === 1) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ client_id: "qbit", torrents: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        );
+      }
+      return new Promise<Response>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    });
+
+    const { result, rerender } = renderHook(
+      ({ isDrawerOpen }: { isDrawerOpen: boolean }) =>
+        useDownloadQueue({
+          clientId: "qbit",
+          hasRemoteClient: true,
+          isDrawerOpen,
+        }),
+      { initialProps: { isDrawerOpen: false } }
+    );
+
+    // Initial hydration while closed
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.torrents).toHaveLength(0);
+
+    // Trigger manual refresh (e.g. handleAfterSend)
+    act(() => {
+      void result.current.refresh();
+    });
+    expect(result.current.loading).toBe(true);
+    const refreshSignal = signals[signals.length - 1];
+    expect(refreshSignal?.aborted).toBe(false);
+
+    // Open and close drawer while refresh is in flight -> must NOT abort
+    rerender({ isDrawerOpen: true });
+    expect(refreshSignal?.aborted).toBe(false);
+    rerender({ isDrawerOpen: false });
+    expect(refreshSignal?.aborted).toBe(false);
+    rerender({ isDrawerOpen: true });
+    expect(refreshSignal?.aborted).toBe(false);
+
+    // Resolve in-flight refresh -> populates torrents and resets loading to false
+    await act(async () => {
+      resolveRefresh?.(
+        new Response(
+          JSON.stringify({ client_id: "qbit", torrents: [torrentA] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.loading).toBe(false);
+    expect(result.current.torrents).toHaveLength(1);
+    expect(result.current.torrents[0]?.info_hash).toBe("aaa111");
+  });
+
+  it("triggers an immediate recovery probe on reopen after unreachable backoff and switches idle cadence from 4s to 30s on close", async () => {
+    let callCount = 0;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
+      callCount++;
+      if (callCount === 1) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ client_id: "qbit", torrents: [torrentA] }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        );
+      }
+      if (callCount === 2) {
+        return Promise.resolve(
+          new Response("Service Unavailable", { status: 503 })
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ client_id: "qbit", torrents: [torrentA] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+    });
+
+    const { result, rerender } = renderHook(
+      ({ isDrawerOpen }: { isDrawerOpen: boolean }) =>
+        useDownloadQueue({
+          clientId: "qbit",
+          hasRemoteClient: true,
+          isDrawerOpen,
+        }),
+      { initialProps: { isDrawerOpen: true } }
+    );
+
+    // Call 1: initial hydration succeeds
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Call 2 at +4000ms: fails -> marks unreachable while preserving hydration
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(result.current.unreachable).toBe(true);
+    expect(result.current.error).not.toBeNull();
+
+    // Close drawer while unreachable -> pauses polling
+    rerender({ isDrawerOpen: false });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(35000);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    // Reopen drawer -> triggers immediate probe without waiting for backoff timer
+    rerender({ isDrawerOpen: true });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(result.current.unreachable).toBe(false);
+    expect(result.current.error).toBeNull();
+
+    // Close idle healthy drawer -> switches from 4s open cadence to 30s closed cadence
+    rerender({ isDrawerOpen: false });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(29999);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+  });
 });

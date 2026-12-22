@@ -53,7 +53,7 @@ export function useIndexerReconciliation({
         setUrlIndexerOverride(
           validOverrideIds.length > 0
             ? { selectedIndexers: validOverrideIds, searchMode: "selected" }
-            : null
+            : { selectedIndexers: [], searchMode: "all" }
         );
       }
       return;

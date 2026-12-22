@@ -90,6 +90,43 @@ describe("useWatchlistBatchRunner", () => {
     expect(result.current.errorsById["r1"]).toBe("Network error");
     expect(onRecordCheck).toHaveBeenCalledWith("r1", {
       status: "error",
+      error: "Network error",
     });
+  });
+
+  it("forwards per-recipe error message through onRecordChecksBatch", async () => {
+    const onRecordChecksBatch = vi.fn();
+    vi.spyOn(runnerLib, "runWatchlistBatchCheck").mockImplementation(
+      async (recipes, options) => {
+        for (const r of recipes) {
+          options.onRecipeResult?.({
+            recipeId: r.id,
+            status: "error",
+            unseenCount: 0,
+            totalCount: 0,
+            error: "Check failed for 1 indexer: yts",
+          });
+        }
+        return [];
+      }
+    );
+
+    const { result } = renderHook(() =>
+      useWatchlistBatchRunner(undefined, onRecordChecksBatch)
+    );
+
+    await act(async () => {
+      await result.current.runBatch([recipeA]);
+    });
+
+    expect(onRecordChecksBatch).toHaveBeenCalledWith([
+      {
+        id: "r1",
+        outcome: {
+          status: "error",
+          error: "Check failed for 1 indexer: yts",
+        },
+      },
+    ]);
   });
 });

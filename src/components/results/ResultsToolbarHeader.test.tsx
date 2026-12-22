@@ -72,4 +72,79 @@ describe("ResultsToolbarHeader", () => {
     );
     expect(onOpenShortcuts).toHaveBeenCalledTimes(1);
   });
+
+  it("disables Mark seen with explanatory tooltip when canMarkSavedSearchSeen is false", async () => {
+    const user = userEvent.setup();
+    const onMarkSavedSearchSeen = vi.fn();
+
+    const { rerender } = render(
+      <ResultsToolbarHeader
+        headingId="results-title"
+        isAnyFilterActive={false}
+        totalResults={5}
+        unfilteredCount={5}
+        isMobile={false}
+        sortField="Seeders"
+        sortDirection="desc"
+        hasPublishDates={false}
+        selectedIndexerFilterCount={0}
+        hasSaveSearch={false}
+        searchSaved={false}
+        saveSearchBtnRef={{ current: null }}
+        onToggleSaveSearchForm={vi.fn()}
+        hasCopySearchLink={false}
+        linkCopied={false}
+        onCopySearchLink={vi.fn()}
+        shortcutsBtnRef={{ current: null }}
+        onOpenShortcuts={vi.fn()}
+        onSort={vi.fn()}
+        hasSavedSearchBaseline={true}
+        canMarkSavedSearchSeen={false}
+        unseenCount={3}
+        onToggleNewOnly={vi.fn()}
+        onMarkSavedSearchSeen={onMarkSavedSearchSeen}
+      />
+    );
+
+    const markSeenBtn = screen.getByRole("button", { name: /mark seen/i });
+    expect(markSeenBtn).toBeDisabled();
+    expect(markSeenBtn).toHaveAttribute(
+      "title",
+      "All indexers must finish cleanly before updating the baseline"
+    );
+
+    rerender(
+      <ResultsToolbarHeader
+        headingId="results-title"
+        isAnyFilterActive={false}
+        totalResults={5}
+        unfilteredCount={5}
+        isMobile={false}
+        sortField="Seeders"
+        sortDirection="desc"
+        hasPublishDates={false}
+        selectedIndexerFilterCount={0}
+        hasSaveSearch={false}
+        searchSaved={false}
+        saveSearchBtnRef={{ current: null }}
+        onToggleSaveSearchForm={vi.fn()}
+        hasCopySearchLink={false}
+        linkCopied={false}
+        onCopySearchLink={vi.fn()}
+        shortcutsBtnRef={{ current: null }}
+        onOpenShortcuts={vi.fn()}
+        onSort={vi.fn()}
+        hasSavedSearchBaseline={true}
+        canMarkSavedSearchSeen={true}
+        unseenCount={3}
+        onToggleNewOnly={vi.fn()}
+        onMarkSavedSearchSeen={onMarkSavedSearchSeen}
+      />
+    );
+
+    const enabledBtn = screen.getByRole("button", { name: /^mark seen$/i });
+    expect(enabledBtn).not.toBeDisabled();
+    await user.click(enabledBtn);
+    expect(onMarkSavedSearchSeen).toHaveBeenCalledTimes(1);
+  });
 });
