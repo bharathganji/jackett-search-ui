@@ -1,10 +1,9 @@
 import {
   DEFAULT_QUALITY_PRESET,
-  type JackettSearchResult,
-  type QualityPresetId,
   VALID_QUALITY_PRESETS,
   isValidQualityPreset,
-} from "@/types/search";
+} from "@/lib/qualityPresets";
+import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
 import {
   BUILT_IN_QUALITY_PROFILES,

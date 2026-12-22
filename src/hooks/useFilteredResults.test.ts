@@ -1,8 +1,8 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { BUILT_IN_QUALITY_PROFILES } from "@/lib/qualityProfiles";
-import { DEFAULT_FACET_FILTERS } from "@/types/search";
 import type { JackettSearchResult } from "@/types/search";
 
 import { useFilteredResults } from "./useFilteredResults";

@@ -27,7 +27,7 @@ import {
   BROWSE_CATEGORY_SHELF,
   formatBrowseLabel,
   getTorznabCategoryLabel,
-} from "@/types/search";
+} from "@/lib/torznabCategories";
 
 import {
   type RecentSearchEntry,

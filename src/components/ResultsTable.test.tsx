@@ -128,9 +128,11 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={sampleResults}
         onCopy={onCopy}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="linux"
-        onClearIndexerFilters={vi.fn()}
       />
     );
 
@@ -165,9 +167,11 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={sampleResults}
         onCopy={vi.fn()}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="linux"
-        onClearIndexerFilters={vi.fn()}
       />
     );
 
@@ -226,9 +230,11 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={sampleResults}
         onCopy={vi.fn()}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="linux"
-        onClearIndexerFilters={vi.fn()}
       />
     );
 
@@ -259,9 +265,11 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={[httpResult]}
         onCopy={vi.fn()}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="arch"
-        onClearIndexerFilters={vi.fn()}
       />
     );
 
@@ -317,9 +325,11 @@ describe("ResultsTable", () => {
         <ResultsTable
           results={[sampleResults[0]!]}
           onCopy={vi.fn()}
-          selectedIndexerFilters={[]}
+          indexerFilter={{
+            selectedIndexerFilters: [],
+            onClearIndexerFilters: vi.fn(),
+          }}
           searchQuery="linux"
-          onClearIndexerFilters={vi.fn()}
           isStreaming={true}
         />
       </LiveAnnouncerProvider>
@@ -331,9 +341,11 @@ describe("ResultsTable", () => {
         <ResultsTable
           results={sampleResults}
           onCopy={vi.fn()}
-          selectedIndexerFilters={[]}
+          indexerFilter={{
+            selectedIndexerFilters: [],
+            onClearIndexerFilters: vi.fn(),
+          }}
           searchQuery="linux"
-          onClearIndexerFilters={vi.fn()}
           isStreaming={true}
         />
       </LiveAnnouncerProvider>
@@ -351,9 +363,11 @@ describe("ResultsTable", () => {
         <ResultsTable
           results={sampleResults}
           onCopy={vi.fn()}
-          selectedIndexerFilters={[]}
+          indexerFilter={{
+            selectedIndexerFilters: [],
+            onClearIndexerFilters: vi.fn(),
+          }}
           searchQuery="linux"
-          onClearIndexerFilters={vi.fn()}
           isStreaming={false}
         />
       </LiveAnnouncerProvider>
@@ -399,9 +413,11 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={richResults}
         onCopy={vi.fn()}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="linux"
-        onClearIndexerFilters={vi.fn()}
       />
     );
 
@@ -445,13 +461,17 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={sampleResults}
         onCopy={vi.fn()}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="linux"
-        onClearIndexerFilters={vi.fn()}
-        onBulkCopyMagnets={onBulkCopyMagnets}
-        onExportMagnetsTxt={onExportMagnetsTxt}
-        onSaveMany={onSaveMany}
-        onToggleSave={onToggleSaved}
+        savedAndExport={{
+          onBulkCopyMagnets,
+          onExportMagnetsTxt,
+          onSaveMany,
+          onToggleSave: onToggleSaved,
+        }}
       />
     );
 
@@ -521,9 +541,11 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={tvResults}
         onCopy={vi.fn()}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="severance"
-        onClearIndexerFilters={vi.fn()}
       />
     );
 
@@ -551,10 +573,12 @@ describe("ResultsTable", () => {
           sampleResults[1]!,
         ]}
         onCopy={onCopy}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="linux"
-        onClearIndexerFilters={vi.fn()}
-        onCopySearchLink={onCopySearchLink}
+        savedAndExport={{ onCopySearchLink }}
       />
     );
 
@@ -615,9 +639,11 @@ describe("ResultsTable", () => {
         <ResultsTable
           results={sampleResults}
           onCopy={vi.fn()}
-          selectedIndexerFilters={[]}
+          indexerFilter={{
+            selectedIndexerFilters: [],
+            onClearIndexerFilters: vi.fn(),
+          }}
           searchQuery="linux"
-          onClearIndexerFilters={vi.fn()}
         />
       </StrictMode>
     );
@@ -657,9 +683,11 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={duplicateHashResults}
         onCopy={onCopy}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="ubuntu"
-        onClearIndexerFilters={vi.fn()}
       />
     );
 
@@ -705,12 +733,16 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={[torrentOnlyResult, sampleResults[1]!]}
         onCopy={vi.fn()}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="ubuntu"
-        onClearIndexerFilters={vi.fn()}
-        onBulkSendToClient={vi.fn()}
-        activeClientName="qBittorrent"
-        batchSending={false}
+        downloads={{
+          onBulkSendToClient: vi.fn(),
+          activeClientName: "qBittorrent",
+          batchSending: false,
+        }}
       />
     );
 
@@ -764,12 +796,16 @@ describe("ResultsTable", () => {
       <ResultsTable
         results={[torrentOnlyResult, sampleResults[1]!]}
         onCopy={vi.fn()}
-        selectedIndexerFilters={[]}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
         searchQuery="ubuntu"
-        onClearIndexerFilters={vi.fn()}
-        onBulkSendToClient={vi.fn()}
-        activeClientName="qBittorrent"
-        batchSending={true}
+        downloads={{
+          onBulkSendToClient: vi.fn(),
+          activeClientName: "qBittorrent",
+          batchSending: true,
+        }}
       />
     );
     const sendingBtn = screen.getByRole("button", { name: /sending/i });

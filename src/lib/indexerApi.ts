@@ -1,8 +1,8 @@
-import type { Indexer, IndexerTestResponse } from "@/types/indexer";
 import {
   ALL_TORZNAB_CATEGORY_LABELS,
   TORZNAB_CATEGORY_GROUPS,
-} from "@/types/search";
+} from "@/lib/torznabCategories";
+import type { Indexer, IndexerTestResponse } from "@/types/indexer";
 
 import { getApiBaseUrl, getApiHeaders, parseApiError } from "./apiClient";
 import { fetchWithTimeout } from "./fetchWithTimeout";

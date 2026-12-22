@@ -173,10 +173,14 @@ function resolveAllowlistedUpstreamPath(
 
   // GET /api/search/:indexer_id -> /search/:indexer_id
   if (segments.length === 2 && segments[0] === "search" && segments[1]) {
+    const indexerId = segments[1];
+    if (!INDEXER_ID_PATTERN.test(indexerId)) {
+      return { status: 400, detail: "Invalid indexer ID" };
+    }
     if (method !== "GET") {
       return { status: 405, detail: "Method not allowed", allow: "GET" };
     }
-    return { upstreamPath: `/search/${encodeURIComponent(segments[1])}` };
+    return { upstreamPath: `/search/${encodeURIComponent(indexerId)}` };
   }
 
   return { status: 404, detail: "Not found" };

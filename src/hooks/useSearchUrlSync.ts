@@ -1,16 +1,18 @@
 import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
 
 import type { SearchFormHandle } from "@/components/SearchForm";
-import { hasActiveStructuredParams } from "@/lib/structuredSearchDisplay";
+import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
 import {
-  DEFAULT_QUALITY_PRESET,
-  type JackettSearchResult,
-  type QualityPresetId,
-  type SearchMode,
-  type StructuredFacetFilters,
-  type StructuredSearchParams,
   hasStructuredMediaId,
   normalizeStructuredSearchParams,
+} from "@/lib/structuredSearch";
+import { hasActiveStructuredParams } from "@/lib/structuredSearchDisplay";
+import type {
+  JackettSearchResult,
+  QualityPresetId,
+  SearchMode,
+  StructuredFacetFilters,
+  StructuredSearchParams,
 } from "@/types/search";
 
 import type { Indexer, IndexerSelectionState } from "../types/indexer";
@@ -247,31 +249,19 @@ export function useSearchUrlSync({
         ? new Set(indexers.map((idx) => idx.id))
         : null;
 
-    let effectiveSelection: IndexerSelectionState;
-    if (initialUrlState.indexers.length > 0) {
-      const validUrlIds = liveIds
-        ? initialUrlState.indexers.filter((id) => liveIds.has(id))
-        : initialUrlState.indexers;
-      effectiveSelection =
-        validUrlIds.length > 0
-          ? { selectedIndexers: validUrlIds, searchMode: "selected" }
-          : { selectedIndexers: [], searchMode: "all" };
-    } else if (
-      persistedIndexerSelection.searchMode === "selected" &&
-      persistedIndexerSelection.selectedIndexers.length > 0
-    ) {
-      const validPersistedIds = liveIds
-        ? persistedIndexerSelection.selectedIndexers.filter((id) =>
-            liveIds.has(id)
-          )
-        : persistedIndexerSelection.selectedIndexers;
-      effectiveSelection =
-        validPersistedIds.length > 0
-          ? { selectedIndexers: validPersistedIds, searchMode: "selected" }
-          : { selectedIndexers: [], searchMode: "all" };
-    } else {
-      effectiveSelection = { selectedIndexers: [], searchMode: "all" };
-    }
+    const candidateIds =
+      initialUrlState.indexers.length > 0
+        ? initialUrlState.indexers
+        : persistedIndexerSelection.searchMode === "selected"
+          ? persistedIndexerSelection.selectedIndexers
+          : [];
+    const validIds = liveIds
+      ? candidateIds.filter((id) => liveIds.has(id))
+      : candidateIds;
+    const effectiveSelection: IndexerSelectionState =
+      validIds.length > 0
+        ? { selectedIndexers: validIds, searchMode: "selected" }
+        : { selectedIndexers: [], searchMode: "all" };
 
     const trimmedQuery = initialUrlState.q.trim();
     const initialMode: SearchMode = isInitialBrowse ? "browse" : "search";

@@ -45,7 +45,7 @@ export interface SearchPipelineHandle {
   handleClearSearch: (options?: ClearSearchOptions) => void;
 }
 
-export interface SearchPipelineControllerProps {
+export interface SearchPipelineLifecycleGroup {
   initialUrlState: UrlSearchState;
   stateRef: MutableRefObject<SearchSyncStateSnapshot>;
   initialMountRanRef: MutableRefObject<boolean>;
@@ -56,6 +56,10 @@ export interface SearchPipelineControllerProps {
     summary: IndexerStatusSummary | null,
     browseLabel: string | undefined
   ) => void;
+  isIncognito?: boolean | undefined;
+}
+
+export interface SearchPipelineSearchStateGroup {
   results: JackettSearchResult[];
   setResults: Dispatch<SetStateAction<JackettSearchResult[]>>;
   loading: boolean;
@@ -65,6 +69,13 @@ export interface SearchPipelineControllerProps {
   setInfo: Dispatch<SetStateAction<string | null>>;
   hasSearched: boolean;
   setHasSearched: Dispatch<SetStateAction<boolean>>;
+  activeSearchQuery: string;
+  setActiveSearchQuery: Dispatch<SetStateAction<string>>;
+  searchMode: SearchMode;
+  setSearchMode: Dispatch<SetStateAction<SearchMode>>;
+}
+
+export interface SearchPipelineIndexerStateGroup {
   indexers: Indexer[];
   indexersLoaded: boolean;
   indexerSelection: IndexerSelectionState;
@@ -72,14 +83,13 @@ export interface SearchPipelineControllerProps {
   setIndexerSelection: (next: IndexerSelectionState) => void;
   setPersistedIndexerSelection: Dispatch<SetStateAction<IndexerSelectionState>>;
   setUrlIndexerOverride: Dispatch<SetStateAction<IndexerSelectionState | null>>;
-  activeSearchQuery: string;
-  setActiveSearchQuery: Dispatch<SetStateAction<string>>;
-  searchMode: SearchMode;
-  setSearchMode: Dispatch<SetStateAction<SearchMode>>;
   selectedCategories: number[];
   setSelectedCategories: Dispatch<SetStateAction<number[]>>;
   selectedIndexerFilters: string[];
   setSelectedIndexerFilters: Dispatch<SetStateAction<string[]>>;
+}
+
+export interface SearchPipelineFilterSortGroup {
   filterInput: string;
   setFilterInputState: Dispatch<SetStateAction<string>>;
   sortField: SortField;
@@ -92,6 +102,9 @@ export interface SearchPipelineControllerProps {
   setStructuredParamsState: Dispatch<SetStateAction<StructuredSearchParams>>;
   facetFilters: StructuredFacetFilters;
   setFacetFiltersState: Dispatch<SetStateAction<StructuredFacetFilters>>;
+}
+
+export interface SearchPipelineSavedAndRecentGroup {
   addToRecentSearches: (
     query: string,
     meta?: { categories?: number[]; structured?: StructuredSearchParams }
@@ -105,5 +118,12 @@ export interface SearchPipelineControllerProps {
   deleteSavedSearch: (id: string) => void;
   recordSavedSearchRun: (id: string, keys: string[]) => void;
   onSaveRecentSearch: (entry: RecentSearchEntry) => void;
-  isIncognito?: boolean | undefined;
+}
+
+export interface SearchPipelineControllerProps {
+  lifecycle: SearchPipelineLifecycleGroup;
+  searchState: SearchPipelineSearchStateGroup;
+  indexerState: SearchPipelineIndexerStateGroup;
+  filterSortState: SearchPipelineFilterSortGroup;
+  savedAndRecent: SearchPipelineSavedAndRecentGroup;
 }

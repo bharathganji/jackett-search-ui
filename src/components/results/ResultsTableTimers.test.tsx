@@ -34,10 +34,12 @@ describe("ResultsTable unmount timer safety", () => {
       <ResultsTable
         results={sampleResults}
         onCopy={vi.fn()}
-        selectedIndexerFilters={[]}
         searchQuery="ubuntu"
-        onClearIndexerFilters={vi.fn()}
-        onSaveSearch={onSaveSearch}
+        indexerFilter={{
+          selectedIndexerFilters: [],
+          onClearIndexerFilters: vi.fn(),
+        }}
+        savedAndExport={{ onSaveSearch }}
       />
     );
 

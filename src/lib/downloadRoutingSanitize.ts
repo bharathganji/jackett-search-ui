@@ -1,4 +1,4 @@
-import { TORZNAB_CATEGORY_GROUPS } from "@/types/search";
+import { TORZNAB_CATEGORY_GROUPS } from "@/lib/torznabCategories";
 
 import type {
   ClientRoutingRules,
@@ -6,7 +6,7 @@ import type {
   DownloadRoutingRulesByClient,
 } from "./downloadRouting";
 
-export const VALID_ROUTING_PARENT_KEYS = new Set<string>(
+const VALID_ROUTING_PARENT_KEYS = new Set<string>(
   TORZNAB_CATEGORY_GROUPS.map((group) => String(group.id))
 );
 

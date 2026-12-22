@@ -12,7 +12,7 @@ export interface SavedTorrent extends JackettSearchResult {
   tags?: string[] | undefined;
 }
 
-export const SAVED_TORRENTS_STORAGE_KEY = "jackett-saved-torrents";
+const SAVED_TORRENTS_STORAGE_KEY = "jackett-saved-torrents";
 export const MAX_SAVED_TORRENTS = 200;
 
 function normalizeCollectionName(raw: unknown): string | undefined {

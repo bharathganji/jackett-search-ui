@@ -14,7 +14,7 @@ export interface ReleaseRules {
   blockedKeywords: string[];
 }
 
-export const DEFAULT_RELEASE_RULES: ReleaseRules = {
+const DEFAULT_RELEASE_RULES: ReleaseRules = {
   blockedGroups: [],
   blockedKeywords: [],
 };

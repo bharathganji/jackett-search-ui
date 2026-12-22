@@ -1,4 +1,6 @@
-import { type JackettSearchResult, normalizeImdbId } from "../types/search";
+import { normalizeImdbId } from "@/lib/structuredSearch";
+
+import type { JackettSearchResult } from "../types/search";
 
 function parseFiniteNumber(value: unknown): number | null {
   if (value === null || value === undefined || value === "") {

@@ -44,7 +44,6 @@ export default tseslint.config(
       //   },
       // ],
       "import/no-duplicates": "error",
-      "import/no-unused-modules": "warn",
       // Unused imports
       "unused-imports/no-unused-imports": "error",
       "unused-imports/no-unused-vars": [
@@ -83,6 +82,49 @@ export default tseslint.config(
       "max-lines": [
         "error",
         { max: 450, skipBlankLines: true, skipComments: true },
+      ],
+      "max-lines-per-function": [
+        "warn",
+        { max: 400, skipBlankLines: true, skipComments: true },
+      ],
+      complexity: ["warn", { max: 85 }],
+    },
+  },
+  {
+    files: ["src/types/**/*.{ts,tsx}", "**/types.ts"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "ExportNamedDeclaration[declaration.type='VariableDeclaration']",
+          message:
+            "Type modules must not export runtime values. Move executable logic or constants to src/lib/.",
+        },
+        {
+          selector:
+            "ExportNamedDeclaration[declaration.type='FunctionDeclaration']",
+          message:
+            "Type modules must not export runtime functions. Move executable logic to src/lib/.",
+        },
+        {
+          selector:
+            "ExportNamedDeclaration[declaration.type='ClassDeclaration']",
+          message:
+            "Type modules must not export runtime classes. Move executable logic to src/lib/.",
+        },
+        {
+          selector:
+            "ExportNamedDeclaration[declaration.type='TSEnumDeclaration']",
+          message:
+            "Type modules must not export runtime enums. Use union types or move constants to src/lib/.",
+        },
+        {
+          selector: "ExportDefaultDeclaration",
+          message:
+            "Type modules must not use default runtime exports. Move executable logic to src/lib/.",
+        },
       ],
     },
   }

@@ -3,20 +3,24 @@ import type {
   SortField,
   UrlSearchState,
 } from "@/hooks/useUrlSearchState";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import {
-  DEFAULT_FACET_FILTERS,
   DEFAULT_QUALITY_PRESET,
-  MAX_TORZNAB_CATEGORIES,
-  type PublishAgePreset,
-  type QualityPresetId,
-  type SizePreset,
-  type StructuredFacetFilters,
-  type TrackerTypeFilter,
-  type TvPackMode,
-  hasStructuredMediaId,
   isCustomQualityProfileId,
   isValidQualityPreset,
+} from "@/lib/qualityPresets";
+import {
+  hasStructuredMediaId,
   normalizeStructuredSearchParams,
+} from "@/lib/structuredSearch";
+import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategories";
+import type {
+  PublishAgePreset,
+  QualityPresetId,
+  SizePreset,
+  StructuredFacetFilters,
+  TrackerTypeFilter,
+  TvPackMode,
 } from "@/types/search";
 
 export const MAX_SAVED_SEARCHES = 50;
@@ -81,14 +85,14 @@ export function normalizeLastSeenKeys(raw: unknown): string[] | undefined {
   return deduped;
 }
 
-export function normalizeLastUnseenCount(raw: unknown): number | undefined {
+function normalizeLastUnseenCount(raw: unknown): number | undefined {
   if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) {
     return undefined;
   }
   return Math.floor(raw);
 }
 
-export function normalizeLastCheckStatus(
+function normalizeLastCheckStatus(
   raw: unknown
 ): SavedSearchCheckStatus | undefined {
   if (raw === "ok" || raw === "error") return raw;

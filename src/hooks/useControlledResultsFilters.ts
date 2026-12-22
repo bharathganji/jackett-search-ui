@@ -1,12 +1,9 @@
 import { useCallback, useDeferredValue, useState } from "react";
 
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
-import {
-  DEFAULT_FACET_FILTERS,
-  DEFAULT_QUALITY_PRESET,
-  type QualityPresetId,
-  type StructuredFacetFilters,
-} from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
+import type { QualityPresetId, StructuredFacetFilters } from "@/types/search";
 
 interface UseControlledResultsFiltersOptions {
   filterInput?: string | undefined;

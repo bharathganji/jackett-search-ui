@@ -26,11 +26,13 @@ import {
   type UrlSearchState,
   parseUrlSearchState,
 } from "@/hooks/useUrlSearchState";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import {
   DEFAULT_INDEXER_SELECTION,
   sanitizeIndexerSelection,
 } from "@/lib/indexerSelectionSanitizer";
 import type { IndexerStatusSummary } from "@/lib/indexerStatusSummary";
+import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
 import {
   type PendingSearchAction,
   buildUrlStateFromSnapshot,
@@ -39,21 +41,21 @@ import {
   shouldToggleIncognitoOnKeyDown,
 } from "@/lib/searchActionHelpers";
 import {
+  DEFAULT_STRUCTURED_SEARCH_PARAMS,
+  hasStructuredMediaId,
+  normalizeStructuredSearchParams,
+} from "@/lib/structuredSearch";
+import {
   formatRecentEntryLabel,
   recentEntryToUrlSearchState,
 } from "@/lib/structuredSearchDisplay";
 import type { IndexerSelectionState } from "@/types/indexer";
-import {
-  DEFAULT_FACET_FILTERS,
-  DEFAULT_QUALITY_PRESET,
-  DEFAULT_STRUCTURED_SEARCH_PARAMS,
-  type JackettSearchResult,
-  type QualityPresetId,
-  type SearchMode,
-  type StructuredFacetFilters,
-  type StructuredSearchParams,
-  hasStructuredMediaId,
-  normalizeStructuredSearchParams,
+import type {
+  JackettSearchResult,
+  QualityPresetId,
+  SearchMode,
+  StructuredFacetFilters,
+  StructuredSearchParams,
 } from "@/types/search";
 
 export function useJackettSearchShell() {

@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  DEFAULT_FACET_FILTERS,
-  DEFAULT_STRUCTURED_SEARCH_PARAMS,
-} from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/lib/structuredSearch";
 
 import {
   BACKUP_SCHEMA_VERSION,

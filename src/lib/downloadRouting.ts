@@ -1,8 +1,6 @@
 import type { DownloadClientInfo, DownloadSendItem } from "@/lib/api";
-import {
-  type JackettSearchResult,
-  TORZNAB_CATEGORY_GROUPS,
-} from "@/types/search";
+import { TORZNAB_CATEGORY_GROUPS } from "@/lib/torznabCategories";
+import type { JackettSearchResult } from "@/types/search";
 
 export interface DownloadRoutingRule {
   category?: string | undefined;
@@ -103,7 +101,7 @@ export interface BatchRouteGroupSummary {
   destination: ResolvedItemDestination;
 }
 
-export const DEFAULT_ROUTE_GROUP_KEY = "default";
+const DEFAULT_ROUTE_GROUP_KEY = "default";
 
 const TORZNAB_PARENT_GROUP_ORDER = new Map<number, number>(
   TORZNAB_CATEGORY_GROUPS.map((group, idx) => [group.id, idx])
@@ -116,10 +114,8 @@ const TORZNAB_PARENT_GROUP_LABELS = new Map<number, string>(
 export {
   countRoutingRules,
   hasAnyRoutingRules,
-  sanitizeClientRoutingRules,
   sanitizeRoutingRule,
   sanitizeRoutingRulesByClient,
-  VALID_ROUTING_PARENT_KEYS,
 } from "./downloadRoutingSanitize";
 
 /**
@@ -142,9 +138,7 @@ export function resolveTorznabParentGroupId(
   return null;
 }
 
-export function getTorznabParentGroupLabel(
-  parentGroupId: number | null
-): string {
+function getTorznabParentGroupLabel(parentGroupId: number | null): string {
   if (parentGroupId === null) return "Default";
   return TORZNAB_PARENT_GROUP_LABELS.get(parentGroupId) ?? "Default";
 }

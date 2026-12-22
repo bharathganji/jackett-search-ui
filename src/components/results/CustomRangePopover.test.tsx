@@ -2,10 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  DEFAULT_FACET_FILTERS,
-  type StructuredFacetFilters,
-} from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import type { StructuredFacetFilters } from "@/types/search";
 
 import { CustomRangePopover } from "./CustomRangePopover";
 

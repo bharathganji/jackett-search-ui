@@ -8,10 +8,8 @@ import { ResultsMobileCard } from "@/components/results/ResultsMobileCard";
 import { ResultsToolbarHeader } from "@/components/results/ResultsToolbarHeader";
 import { SearchSuggestionsGrid } from "@/components/search/SearchSuggestionsGrid";
 import type { DownloadClientInfo } from "@/lib/api";
-import {
-  DEFAULT_FACET_FILTERS,
-  type JackettSearchResult,
-} from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import type { JackettSearchResult } from "@/types/search";
 
 const sampleClient: DownloadClientInfo = {
   id: "qbit",

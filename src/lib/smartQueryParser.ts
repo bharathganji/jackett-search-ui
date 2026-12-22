@@ -1,9 +1,8 @@
 import {
-  type SearchType,
-  type StructuredSearchParams,
   normalizeImdbId,
   normalizePositiveIntString,
-} from "@/types/search";
+} from "@/lib/structuredSearch";
+import type { SearchType, StructuredSearchParams } from "@/types/search";
 
 export interface ParsedMediaUrl {
   provider: "imdb" | "tmdb" | "tvdb";

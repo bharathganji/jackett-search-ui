@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { runWatchlistBatchCheck } from "@/lib/watchlistBatchRunner";
-import { DEFAULT_FACET_FILTERS } from "@/types/search";
 
 import { SavedSearchesPopover } from "./SavedSearchesPopover";
 

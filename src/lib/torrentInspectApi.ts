@@ -1,6 +1,6 @@
 import { getApiBaseUrl, getApiHeaders, parseApiError } from "./apiClient";
 import { fetchWithTimeout } from "./fetchWithTimeout";
-import { convertSizeToGB } from "./searchUtils";
+import { convertSizeToGB } from "./formatSize";
 
 export const TORRENT_INSPECT_TIMEOUT_MS = 25_000;
 
@@ -109,7 +109,7 @@ export function computeUnwantedCountByFolderPath(
   return counts;
 }
 
-export const SUSPICIOUS_EXTENSIONS = new Set([
+const SUSPICIOUS_EXTENSIONS = new Set([
   ".exe",
   ".bat",
   ".scr",

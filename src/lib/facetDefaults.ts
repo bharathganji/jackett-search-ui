@@ -1,0 +1,26 @@
+import type { StructuredFacetFilters } from "@/types/search";
+
+export const DEFAULT_FACET_FILTERS: StructuredFacetFilters = {
+  hideDead: false,
+  hideInClient: false,
+  minSeeders: null,
+  sizePreset: null,
+  minGB: null,
+  maxGB: null,
+  qualities: [],
+  codecs: [],
+  sources: [],
+  hdr: [],
+  year: null,
+  freeleechOnly: false,
+  seasons: [],
+  episodes: [],
+  tvMode: null,
+  audio: [],
+  languages: [],
+  audioFlags: [],
+  editions: [],
+  releaseGroups: [],
+  publishAge: null,
+  trackerType: null,
+};

@@ -19,7 +19,7 @@ export function getNextMenuIndex(
   }
 }
 
-export function getNextSuggestionsGridPosition(
+function getNextSuggestionsGridPosition(
   activeRow: number,
   activeCol: 0 | 1 | 2,
   key: "ArrowDown" | "ArrowUp" | "ArrowRight" | "ArrowLeft",

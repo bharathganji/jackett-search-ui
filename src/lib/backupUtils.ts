@@ -23,6 +23,10 @@ import {
   normalizeSavedTorrent,
 } from "@/hooks/useSavedTorrents";
 import {
+  DEFAULT_QUALITY_PRESET,
+  isValidQualityPreset,
+} from "@/lib/qualityPresets";
+import {
   MAX_CUSTOM_QUALITY_PROFILES,
   type QualityProfile,
   normalizeCustomQualityProfile,
@@ -32,11 +36,7 @@ import {
   isPlainObject,
   sanitizeDownloadClientPrefs,
 } from "@/lib/storageSanitizers";
-import {
-  DEFAULT_QUALITY_PRESET,
-  type QualityPresetId,
-  isValidQualityPreset,
-} from "@/types/search";
+import type { QualityPresetId } from "@/types/search";
 
 export const BACKUP_SCHEMA_VERSION = 1;
 

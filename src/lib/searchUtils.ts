@@ -8,33 +8,21 @@ export {
   getPrimaryMagnetUri,
   getResultKey,
   getRowId,
-  isValidSearchResult,
   normalizeSearchResult,
 } from "./resultNormalizer";
 export {
   createIncrementalMirrorGrouper,
-  createMirrorGroupIndex,
   getResultMirrors,
-  IncrementalMirrorGrouper,
-  matchesMirrorCriteria,
-  mergeGroupedResults,
-  MirrorGroupIndex,
-  normalizeMirrorTrackerType,
   promoteMatchingMirror,
-  rankMirrors,
   type MirrorFilterCriteria,
 } from "./mirrorGrouping";
 export {
   getParsedRelease,
   isTvResult,
   isVideoLikeResult,
-  parseReleaseTitle,
   type ParsedReleaseInfo,
 } from "./releaseParser";
-export {
-  registerRelevanceClone,
-  resolveCanonicalResult,
-} from "./resultAliasRegistry";
+export { registerRelevanceClone } from "./resultAliasRegistry";
 export { parseFilterQuery, type ParsedFilterQuery } from "./searchScoring";
 export {
   advancedFuzzySearch,
@@ -47,7 +35,6 @@ export {
   getEffectiveResultYear,
   getResultFacetMetadata,
   hasActiveFacetFilters,
-  matchesPublishAge,
   matchesStructuredFacets,
   parseSizeBytes,
   type CachedFacetMetadata,

@@ -1,4 +1,4 @@
-import { createRef } from "react";
+import { createRef, useMemo } from "react";
 
 import { render, screen } from "@testing-library/react";
 import type { TableVirtuosoHandle } from "react-virtuoso";
@@ -287,6 +287,11 @@ describe("ResultsVirtuosoView & ResultsTable liveBadgeByHash stability", () => {
       ],
     ]);
 
+    const indexerFilter = {
+      selectedIndexerFilters,
+      onClearIndexerFilters,
+    };
+
     function Harness({
       tick,
       liveBadgeByHash,
@@ -294,15 +299,15 @@ describe("ResultsVirtuosoView & ResultsTable liveBadgeByHash stability", () => {
       tick: number;
       liveBadgeByHash: ReadonlyMap<string, LiveStatusBadge>;
     }) {
+      const downloads = useMemo(() => ({ liveBadgeByHash }), [liveBadgeByHash]);
       return (
         <div data-tick={tick}>
           <ResultsTable
             results={results}
             onCopy={onCopy}
-            selectedIndexerFilters={selectedIndexerFilters}
             searchQuery="ubuntu"
-            onClearIndexerFilters={onClearIndexerFilters}
-            liveBadgeByHash={liveBadgeByHash}
+            indexerFilter={indexerFilter}
+            downloads={downloads}
           />
         </div>
       );

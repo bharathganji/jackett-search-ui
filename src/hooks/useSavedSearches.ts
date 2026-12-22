@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 
 import {
-  MAX_LAST_SEEN_KEYS,
   MAX_SAVED_SEARCHES,
   type SavedSearchRecipe,
   cloneUrlSearchState,
@@ -14,14 +13,13 @@ import {
 import {
   hasStructuredMediaId,
   normalizeStructuredSearchParams,
-} from "@/types/search";
+} from "@/lib/structuredSearch";
 
 import { useLocalStorage } from "./usePersistentState";
 import type { UrlSearchState } from "./useUrlSearchState";
 
 export const SAVED_SEARCHES_STORAGE_KEY = "jackett-saved-searches";
 export {
-  MAX_LAST_SEEN_KEYS,
   MAX_SAVED_SEARCHES,
   normalizeSavedSearchRecipe,
   type SavedSearchRecipe,

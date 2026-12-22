@@ -6,8 +6,8 @@
 import { formatTransferSpeed } from "./downloadQueueUtils";
 
 export const BYTES_PER_MIB = 1024 * 1024;
-export const SHARE_LIMIT_GLOBAL_DEFAULT = -2;
-export const LIMIT_UNLIMITED = 0;
+const SHARE_LIMIT_GLOBAL_DEFAULT = -2;
+const LIMIT_UNLIMITED = 0;
 
 export function mbPerSecToBytesPerSec(mbPerSec: number): number {
   return Math.round(mbPerSec * BYTES_PER_MIB);

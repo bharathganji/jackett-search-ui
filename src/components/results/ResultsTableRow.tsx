@@ -1,14 +1,6 @@
 import { memo } from "react";
 
-import {
-  Bookmark,
-  Check,
-  ExternalLink,
-  EyeOff,
-  HardDriveDownload,
-  Loader2,
-  Magnet,
-} from "lucide-react";
+import { ExternalLink, EyeOff } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,9 +27,9 @@ import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult, RowDensity } from "@/types/search";
 
 import { BestMatchScorePill } from "./BestMatchScorePill";
-import { DownloadLinkIcon } from "./DownloadLinkIcon";
 import { HighlightedTitle } from "./HighlightedTitle";
 import { ResultMetadataBadges } from "./ResultMetadataBadges";
+import { ResultsTableRowActions } from "./ResultsTableRowActions";
 
 export interface CopiedAction {
   id: string;
@@ -241,142 +233,23 @@ export const ResultsTableRow = memo(function ResultsTableRow({
       </td>
 
       {/* Download / Magnet, Send to Client & Bookmark Actions */}
-      <td className={`w-[13%] ${cellPy} px-1 align-middle text-center`}>
-        <div className="flex items-center justify-center gap-1">
-          {canSend && onSendToClient && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              disabled={isSendingToClient}
-              aria-label={
-                isSentToClient
-                  ? `Sent ${result.Title} to ${activeClientName ?? "download client"}`
-                  : `Send ${result.Title} to ${activeClientName ?? "download client"}`
-              }
-              title={
-                isSentToClient
-                  ? `Queued in ${activeClientName ?? "download client"}`
-                  : `Send to ${activeClientName ?? "download client"}`
-              }
-              className={`h-8 w-8 rounded-full transition-all duration-200 shadow-sm border ${
-                isSentToClient
-                  ? "bg-badge-success-soft border-badge-success-soft-border text-badge-success-soft-foreground"
-                  : "bg-primary/10 border-primary/30 text-primary hover:scale-110 hover:bg-primary hover:text-primary-foreground"
-              }`}
-              onClick={() => onSendToClient(result)}
-            >
-              {isSendingToClient ? (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-              ) : isSentToClient ? (
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <HardDriveDownload className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-            </Button>
-          )}
-
-          {magnetUri ? (
-            <>
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon"
-                aria-label={
-                  isMagnetCopied
-                    ? "Magnet link copied to clipboard"
-                    : `Copy magnet link for ${result.Title}`
-                }
-                title="Copy magnet link"
-                className={`h-8 w-8 rounded-full transition-all duration-200 shadow-sm border ${
-                  isMagnetCopied
-                    ? "bg-badge-success-soft border-badge-success-soft-border text-badge-success-soft-foreground scale-105"
-                    : "bg-background border-border hover:scale-110 hover:bg-primary hover:text-primary-foreground"
-                }`}
-                onClick={() => onCopy("magnet", magnetUri, rowId)}
-              >
-                {isMagnetCopied ? (
-                  <Check
-                    className="h-3.5 w-3.5 animate-in zoom-in-50 duration-200"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <DownloadLinkIcon link={magnetUri} />
-                )}
-              </Button>
-              <Button
-                asChild
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 rounded-full border border-transparent text-muted-foreground hover:text-primary hover:bg-primary/10"
-              >
-                <a
-                  href={magnetUri}
-                  aria-label={`Open magnet link for ${result.Title}`}
-                  title="Open in local torrent app"
-                >
-                  <Magnet className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-              </Button>
-            </>
-          ) : proxiedDownloadUrl && downloadUrl ? (
-            <Button
-              asChild
-              variant="secondary"
-              size="icon"
-              className="h-8 w-8 rounded-full transition-all duration-200 shadow-sm border bg-background border-border hover:scale-110 hover:bg-primary hover:text-primary-foreground"
-            >
-              <a
-                href={proxiedDownloadUrl}
-                download
-                aria-label={`Download torrent for ${result.Title}`}
-                title="Download .torrent"
-              >
-                <DownloadLinkIcon link={downloadUrl} />
-              </a>
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon"
-              disabled
-              aria-label={`Download unavailable for ${result.Title}`}
-              className="h-8 w-8 rounded-full shadow-sm border bg-background border-border"
-            >
-              <DownloadLinkIcon link={result.Link} />
-            </Button>
-          )}
-
-          {onToggleSave && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-pressed={isSaved}
-              aria-label={
-                isSaved
-                  ? `Remove ${result.Title} from saved`
-                  : `Save ${result.Title}`
-              }
-              onClick={() => onToggleSave(result)}
-              className={`h-8 w-8 rounded-full transition-all border ${
-                isSaved
-                  ? "bg-primary/15 border-primary/40 text-primary"
-                  : "border-transparent text-muted-foreground hover:text-primary hover:bg-primary/10"
-              }`}
-            >
-              <Bookmark
-                className={`h-3.5 w-3.5 ${isSaved ? "fill-current" : ""}`}
-                aria-hidden="true"
-              />
-            </Button>
-          )}
-        </div>
-      </td>
+      <ResultsTableRowActions
+        result={result}
+        rowId={rowId}
+        cellPy={cellPy}
+        magnetUri={magnetUri}
+        downloadUrl={downloadUrl}
+        proxiedDownloadUrl={proxiedDownloadUrl}
+        isMagnetCopied={isMagnetCopied}
+        onCopy={onCopy}
+        canSend={canSend}
+        onSendToClient={onSendToClient}
+        activeClientName={activeClientName}
+        isSendingToClient={isSendingToClient}
+        isSentToClient={isSentToClient}
+        isSaved={isSaved}
+        onToggleSave={onToggleSave}
+      />
 
       {/* Details Link Action */}
       <td className={`w-[7%] ${cellPy} px-1 align-middle text-center`}>

@@ -28,14 +28,14 @@ import {
   resolveSuggestionsKeyDown,
 } from "@/lib/menuNavigation";
 import { toggleTorznabCategoryId } from "@/lib/searchActionHelpers";
-import { buildSearchSuggestions } from "@/lib/structuredSearchDisplay";
-import type { Indexer } from "@/types/indexer";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
-  MAX_TORZNAB_CATEGORIES,
-  type StructuredSearchParams,
   hasStructuredMediaId,
-} from "@/types/search";
+} from "@/lib/structuredSearch";
+import { buildSearchSuggestions } from "@/lib/structuredSearchDisplay";
+import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategories";
+import type { Indexer } from "@/types/indexer";
+import type { StructuredSearchParams } from "@/types/search";
 
 import {
   ActiveCategoryChips,

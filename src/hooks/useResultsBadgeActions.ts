@@ -7,11 +7,8 @@ import {
   toggleExclusionTerm,
   toggleReleaseGroupInFacets,
 } from "@/lib/badgeFilterActions";
-import {
-  DEFAULT_FACET_FILTERS,
-  type RowDensity,
-  type StructuredFacetFilters,
-} from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import type { RowDensity, StructuredFacetFilters } from "@/types/search";
 
 interface UseResultsBadgeActionsOptions {
   setFilterInput: (value: string | ((prev: string) => string)) => void;

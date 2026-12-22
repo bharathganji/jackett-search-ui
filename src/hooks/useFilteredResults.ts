@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 
-import {
-  DEFAULT_FACET_FILTERS,
-  DEFAULT_QUALITY_PRESET,
-  type JackettSearchResult,
-  type QualityPresetId,
-  type StructuredFacetFilters,
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
+import type {
+  JackettSearchResult,
+  QualityPresetId,
+  StructuredFacetFilters,
 } from "@/types/search";
 
 import {
@@ -16,10 +16,8 @@ import {
   type FacetMatchCounts,
   HDR_FACET_OPTIONS,
   LANGUAGE_FACET_OPTIONS,
-  MIN_SEEDER_FACET_OPTIONS,
   PUBLISH_AGE_FACET_OPTIONS,
   QUALITY_FACET_OPTIONS,
-  SIZE_FACET_OPTIONS,
   SOURCE_FACET_OPTIONS,
   TRACKER_TYPE_FACET_OPTIONS,
   TV_PACK_MODE_OPTIONS,
@@ -54,13 +52,10 @@ import {
 import type { SortField } from "./useUrlSearchState";
 
 export {
-  AUDIO_FACET_OPTIONS,
   CODEC_FACET_OPTIONS,
   HDR_FACET_OPTIONS,
-  MIN_SEEDER_FACET_OPTIONS,
   PUBLISH_AGE_FACET_OPTIONS,
   QUALITY_FACET_OPTIONS,
-  SIZE_FACET_OPTIONS,
   SOURCE_FACET_OPTIONS,
   TRACKER_TYPE_FACET_OPTIONS,
   TV_PACK_MODE_OPTIONS,

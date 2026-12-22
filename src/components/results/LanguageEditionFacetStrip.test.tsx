@@ -2,10 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FacetMatchCounts } from "@/hooks/useFilteredResults";
-import {
-  DEFAULT_FACET_FILTERS,
-  type StructuredFacetFilters,
-} from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import type { StructuredFacetFilters } from "@/types/search";
 
 import { LanguageEditionFacetStrip } from "./LanguageEditionFacetStrip";
 

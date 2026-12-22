@@ -16,19 +16,32 @@ import type {
   StructuredSearchParams,
 } from "@/types/search";
 
-export interface ResultsTableProps {
-  results: JackettSearchResult[];
-  onCopy: (type: "magnet" | "source" | "infohash", content: string) => void;
+export interface ResultsIndexerFilterGroup {
   selectedIndexerFilters: string[];
   onToggleIndexerFilter?: ((indexerId: string) => void) | undefined;
-  searchQuery: string;
   onClearIndexerFilters: () => void;
-  isStreaming?: boolean;
-  filterInput?: string;
-  onFilterInputChange?: (value: string | ((prev: string) => string)) => void;
-  sortField?: SortField;
-  sortDirection?: SortDirection;
-  onSortChange?: (field: SortField, direction: SortDirection) => void;
+}
+
+export interface ResultsFilterSortGroup {
+  filterInput?: string | undefined;
+  onFilterInputChange?:
+    ((value: string | ((prev: string) => string)) => void) | undefined;
+  sortField?: SortField | undefined;
+  sortDirection?: SortDirection | undefined;
+  onSortChange?:
+    ((field: SortField, direction: SortDirection) => void) | undefined;
+  facetFilters?: StructuredFacetFilters | undefined;
+  onFacetFiltersChange?:
+    | ((
+        updater:
+          | StructuredFacetFilters
+          | ((prev: StructuredFacetFilters) => StructuredFacetFilters)
+      ) => void)
+    | undefined;
+  onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
+}
+
+export interface ResultsQualityAndRulesGroup {
   qualityPreset?: QualityPresetId | undefined;
   onQualityPresetChange?: ((preset: QualityPresetId) => void) | undefined;
   qualityProfiles?: readonly QualityProfile[] | undefined;
@@ -38,18 +51,19 @@ export interface ResultsTableProps {
   bypassReleaseRules?: boolean | undefined;
   onToggleBypassReleaseRules?: (() => void) | undefined;
   onBlockReleaseGroup?: ((group: string) => void) | undefined;
-  facetFilters?: StructuredFacetFilters;
-  onFacetFiltersChange?: (
-    updater:
-      | StructuredFacetFilters
-      | ((prev: StructuredFacetFilters) => StructuredFacetFilters)
-  ) => void;
-  savedKeys?: Set<string>;
-  onToggleSave?: (result: JackettSearchResult) => void;
-  onSaveMany?: (results: JackettSearchResult[]) => number;
-  onBulkCopyMagnets?: (results: JackettSearchResult[]) => void;
-  onExportMagnetsTxt?: (results: JackettSearchResult[]) => void;
-  onCopySearchLink?: () => Promise<boolean>;
+  hiddenKeys?: ReadonlySet<string> | undefined;
+  onHideResult?: ((result: JackettSearchResult) => void) | undefined;
+  onHideMany?: ((results: JackettSearchResult[]) => void) | undefined;
+  onRestoreHidden?: (() => void) | undefined;
+}
+
+export interface ResultsSavedAndExportGroup {
+  savedKeys?: Set<string> | undefined;
+  onToggleSave?: ((result: JackettSearchResult) => void) | undefined;
+  onSaveMany?: ((results: JackettSearchResult[]) => number) | undefined;
+  onBulkCopyMagnets?: ((results: JackettSearchResult[]) => void) | undefined;
+  onExportMagnetsTxt?: ((results: JackettSearchResult[]) => void) | undefined;
+  onCopySearchLink?: (() => Promise<boolean>) | undefined;
   onSaveSearch?:
     ((name: string, meta?: SavedSearchMetaInput) => void) | undefined;
   existingSavedCollections?: string[] | undefined;
@@ -57,6 +71,9 @@ export interface ResultsTableProps {
   canMarkSavedSearchSeen?: boolean | undefined;
   unseenKeys?: ReadonlySet<string> | undefined;
   onMarkSavedSearchSeen?: (() => void) | undefined;
+}
+
+export interface ResultsDownloadsGroup {
   onSendToClient?:
     | ((
         result: JackettSearchResult,
@@ -78,9 +95,16 @@ export interface ResultsTableProps {
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   liveQueueTorrents?: readonly DownloadTorrentItem[] | undefined;
   batchSending?: boolean | undefined;
-  onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
-  hiddenKeys?: ReadonlySet<string> | undefined;
-  onHideResult?: ((result: JackettSearchResult) => void) | undefined;
-  onHideMany?: ((results: JackettSearchResult[]) => void) | undefined;
-  onRestoreHidden?: (() => void) | undefined;
+}
+
+export interface ResultsTableProps {
+  results: JackettSearchResult[];
+  searchQuery: string;
+  isStreaming?: boolean | undefined;
+  onCopy: (type: "magnet" | "source" | "infohash", content: string) => void;
+  indexerFilter: ResultsIndexerFilterGroup;
+  filterSort?: ResultsFilterSortGroup | undefined;
+  qualityAndRules?: ResultsQualityAndRulesGroup | undefined;
+  savedAndExport?: ResultsSavedAndExportGroup | undefined;
+  downloads?: ResultsDownloadsGroup | undefined;
 }

@@ -5,7 +5,7 @@ import {
   type DownloadQueueTelemetry,
   formatTransferSpeed,
 } from "@/lib/downloadQueueUtils";
-import { convertSizeToGB } from "@/lib/searchUtils";
+import { convertSizeToGB } from "@/lib/formatSize";
 
 interface DownloadQueueTelemetryBarProps {
   telemetry: DownloadQueueTelemetry;

@@ -2,8 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import * as runnerLib from "@/lib/watchlistBatchRunner";
-import { DEFAULT_FACET_FILTERS } from "@/types/search";
 
 import { useWatchlistBatchRunner } from "./useWatchlistBatchRunner";
 

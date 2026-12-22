@@ -2,12 +2,10 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { DownloadTorrentItem } from "@/lib/api";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { resolveQualityProfile } from "@/lib/qualityProfiles";
 import * as tvEpisodeCoverageModule from "@/lib/tvEpisodeCoverage";
-import {
-  DEFAULT_FACET_FILTERS,
-  type JackettSearchResult,
-} from "@/types/search";
+import type { JackettSearchResult } from "@/types/search";
 
 import { TvEpisodeCoverageSection } from "./TvEpisodeCoverageSection";
 

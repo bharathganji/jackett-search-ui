@@ -2,7 +2,10 @@ import type {
   DownloadClientInfo,
   DownloadTorrentItem,
 } from "./downloadClientApi";
-import { type LiveStatusBadge, computeLiveStatusBadge } from "./downloadStatus";
+import {
+  type LiveStatusBadge,
+  computeLiveStatusBadge,
+} from "./liveStatusBadge";
 
 export const QUEUE_CATEGORY_UNCATEGORIZED = "__uncategorized__";
 export const QUEUE_TAG_UNTAGGED = "__untagged__";
@@ -26,7 +29,7 @@ export const EMPTY_DOWNLOAD_TELEMETRY: DownloadQueueTelemetry = {
   altSpeedEnabled: null,
 };
 
-export function areTelemetryEqual(
+function areTelemetryEqual(
   a: DownloadQueueTelemetry,
   b: DownloadQueueTelemetry
 ): boolean {
@@ -206,7 +209,7 @@ export function isDownloadingQueueState(
   );
 }
 
-export function isErrorQueueItem(item: DownloadTorrentItem): boolean {
+function isErrorQueueItem(item: DownloadTorrentItem): boolean {
   return item.state === "error" || Boolean(item.error_message?.trim());
 }
 

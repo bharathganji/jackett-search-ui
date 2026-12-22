@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/lib/structuredSearch";
 import type { Indexer } from "@/types/indexer";
-import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/types/search";
 
 import {
   buildRecentSearchMeta,

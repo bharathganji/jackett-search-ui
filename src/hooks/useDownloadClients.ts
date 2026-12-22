@@ -44,7 +44,7 @@ import {
 } from "./useDownloadClientDiscovery";
 import { useLocalStorage } from "./usePersistentState";
 
-export const SENT_TORRENT_KEYS_STORAGE_KEY = "jackett-sent-torrent-keys";
+const SENT_TORRENT_KEYS_STORAGE_KEY = "jackett-sent-torrent-keys";
 const MAX_PERSISTED_SENT_KEYS = 500;
 
 export type { DownloadClientsStatus };

@@ -1,13 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { DEFAULT_INDEXER_SELECTION } from "@/lib/indexerSelectionSanitizer";
-import {
-  DEFAULT_FACET_FILTERS,
-  DEFAULT_QUALITY_PRESET,
-  DEFAULT_STRUCTURED_SEARCH_PARAMS,
-  type JackettSearchResult,
-} from "@/types/search";
+import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
+import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/lib/structuredSearch";
+import type { JackettSearchResult } from "@/types/search";
 
 import {
   JackettResultsPanel,
@@ -28,71 +26,91 @@ vi.mock("./jackettLazyChunks", () => ({
 }));
 
 function makeBaseProps(
-  overrides: Partial<JackettResultsPanelProps> = {}
+  overrides: {
+    search?: Partial<JackettResultsPanelProps["search"]>;
+    indexers?: Partial<JackettResultsPanelProps["indexers"]>;
+  } = {}
 ): JackettResultsPanelProps {
   return {
-    loading: false,
-    results: [],
-    indexers: [],
-    selectedIndexerFilters: [],
-    onToggleIndexerFilter: vi.fn(),
-    onClearIndexerFilters: vi.fn(),
-    indexerStatuses: {},
-    onRetryFailedIndexers: vi.fn(),
-    activeSearchQuery: "dune",
-    filterInput: "",
-    onFilterInputChange: vi.fn(),
-    sortField: "BestMatch",
-    sortDirection: "desc",
-    onSortChange: vi.fn(),
-    qualityPreset: DEFAULT_QUALITY_PRESET,
-    onQualityPresetChange: vi.fn(),
-    qualityProfiles: [],
-    customQualityProfiles: [],
-    onOpenStudio: vi.fn(),
-    releaseRules: { blockedGroups: [], blockedKeywords: [] },
-    bypassReleaseRules: false,
-    onToggleBypassReleaseRules: vi.fn(),
-    onBlockReleaseGroup: vi.fn(),
-    facetFilters: DEFAULT_FACET_FILTERS,
-    onFacetFiltersChange: vi.fn(),
-    savedKeys: new Set(),
-    onToggleSave: vi.fn(),
-    onSaveMany: vi.fn(() => 0),
+    search: {
+      loading: false,
+      results: [],
+      activeSearchQuery: "dune",
+      showZeroResults: false,
+      browseLabel: undefined,
+      ...overrides.search,
+    },
+    indexers: {
+      indexers: [],
+      indexerStatuses: {},
+      indexerSelection: DEFAULT_INDEXER_SELECTION,
+      selectedCategories: [],
+      statusSummary: null,
+      structuredParams: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+      onRetryFailedIndexers: vi.fn(),
+      ...overrides.indexers,
+    },
+    indexerFilter: {
+      selectedIndexerFilters: [],
+      onToggleIndexerFilter: vi.fn(),
+      onClearIndexerFilters: vi.fn(),
+    },
+    filterSort: {
+      filterInput: "",
+      onFilterInputChange: vi.fn(),
+      sortField: "BestMatch",
+      sortDirection: "desc",
+      onSortChange: vi.fn(),
+      facetFilters: DEFAULT_FACET_FILTERS,
+      onFacetFiltersChange: vi.fn(),
+      onPivotMediaSearch: vi.fn(),
+    },
+    qualityAndRules: {
+      qualityPreset: DEFAULT_QUALITY_PRESET,
+      onQualityPresetChange: vi.fn(),
+      qualityProfiles: [],
+      customQualityProfiles: [],
+      onOpenStudio: vi.fn(),
+      releaseRules: { blockedGroups: [], blockedKeywords: [] },
+      bypassReleaseRules: false,
+      onToggleBypassReleaseRules: vi.fn(),
+      onBlockReleaseGroup: vi.fn(),
+      hiddenKeys: new Set(),
+      onHideResult: vi.fn(),
+      onHideMany: vi.fn(),
+    },
+    savedAndExport: {
+      savedKeys: new Set(),
+      onToggleSave: vi.fn(),
+      onSaveMany: vi.fn(() => 0),
+      onBulkCopyMagnets: vi.fn(),
+      onExportMagnetsTxt: vi.fn(),
+      onCopySearchLink: vi.fn(async () => true),
+      onSaveSearch: vi.fn(),
+      existingSavedCollections: [],
+      hasSavedSearchBaseline: false,
+      onMarkSavedSearchSeen: vi.fn(),
+    },
+    downloads: {
+      sendingKeys: new Set(),
+      sentKeys: new Set(),
+      liveBadgeByHash: new Map(),
+      batchSending: false,
+    },
     onCopy: vi.fn(),
-    onBulkCopyMagnets: vi.fn(),
-    onExportMagnetsTxt: vi.fn(),
-    onCopySearchLink: vi.fn(async () => true),
-    onSaveSearch: vi.fn(),
-    existingSavedCollections: [],
-    hasSavedSearchBaseline: false,
-    onMarkSavedSearchSeen: vi.fn(),
-    sendingKeys: new Set(),
-    sentKeys: new Set(),
-    liveBadgeByHash: new Map(),
-    batchSending: false,
-    onPivotMediaSearch: vi.fn(),
-    hiddenKeys: new Set(),
-    onHideResult: vi.fn(),
-    onHideMany: vi.fn(),
-    showZeroResults: false,
-    browseLabel: undefined,
-    indexerSelection: DEFAULT_INDEXER_SELECTION,
-    selectedCategories: [],
-    statusSummary: null,
-    structuredParams: DEFAULT_STRUCTURED_SEARCH_PARAMS,
-    onSuggestionClick: vi.fn(),
-    onBrowseLatest: vi.fn(),
-    onSearchAllIndexers: vi.fn(),
-    onClearSearch: vi.fn(),
-    onClearCategoryAndSearch: vi.fn(),
-    onRelaxStructured: vi.fn(),
-    onReplayRecentSearch: vi.fn(),
-    onSaveRecentSearch: vi.fn(),
-    savedSearches: [],
-    onApplySavedSearch: vi.fn(),
-    onDeleteSavedSearch: vi.fn(),
-    ...overrides,
+    emptyAndSuggestions: {
+      onSuggestionClick: vi.fn(),
+      onBrowseLatest: vi.fn(),
+      onSearchAllIndexers: vi.fn(),
+      onClearSearch: vi.fn(),
+      onClearCategoryAndSearch: vi.fn(),
+      onRelaxStructured: vi.fn(),
+      onReplayRecentSearch: vi.fn(),
+      onSaveRecentSearch: vi.fn(),
+      savedSearches: [],
+      onApplySavedSearch: vi.fn(),
+      onDeleteSavedSearch: vi.fn(),
+    },
   };
 }
 
@@ -107,7 +125,9 @@ describe("JackettResultsPanel", () => {
   it("renders ZeroResultsState when showZeroResults is true", async () => {
     render(
       <JackettResultsPanel
-        {...makeBaseProps({ showZeroResults: true, activeSearchQuery: "none" })}
+        {...makeBaseProps({
+          search: { showZeroResults: true, activeSearchQuery: "none" },
+        })}
       />
     );
     await waitFor(() => {
@@ -132,7 +152,9 @@ describe("JackettResultsPanel", () => {
     };
 
     render(
-      <JackettResultsPanel {...makeBaseProps({ results: [sampleResult] })} />
+      <JackettResultsPanel
+        {...makeBaseProps({ search: { results: [sampleResult] } })}
+      />
     );
     await waitFor(() => {
       expect(screen.getByTestId("indexer-chips")).toBeInTheDocument();

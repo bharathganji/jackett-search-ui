@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { type JackettSearchResult, normalizeImdbId } from "@/types/search";
+import { normalizeImdbId } from "@/lib/structuredSearch";
+import type { JackettSearchResult } from "@/types/search";
 
 import {
   advancedFuzzySearch,

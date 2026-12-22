@@ -1,11 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  DEFAULT_FACET_FILTERS,
-  DEFAULT_QUALITY_PRESET,
-  DEFAULT_STRUCTURED_SEARCH_PARAMS,
-} from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
+import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/lib/structuredSearch";
 
 import {
   type SearchSyncStateSnapshot,

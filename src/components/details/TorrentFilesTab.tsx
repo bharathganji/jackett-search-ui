@@ -3,37 +3,27 @@ import {
   useDeferredValue,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 
-import {
-  AlertTriangle,
-  Loader2,
-  Magnet,
-  RefreshCw,
-  Search,
-} from "lucide-react";
+import { Search } from "lucide-react";
 import { Virtuoso } from "react-virtuoso";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  type FileTreeNode,
   type FlatFileTreeRow,
   type TorrentInspectResponse,
   buildFileTree,
-  collectDescendantFileIndices,
   computeUnwantedCountByFolderPath,
   flattenVisibleFileTree,
-  getFileExtension,
-  isSuspiciousFilePath,
   normalizeExtensionKey,
 } from "@/lib/torrentInspectApi";
 
 import { TorrentFileTreeRow } from "./TorrentFileTreeRow";
 import { TorrentFilesSelectionBar } from "./TorrentFilesSelectionBar";
+import { TorrentFilesStatusPanel } from "./TorrentFilesStatusPanel";
 import { TorrentFilesSummaryHeader } from "./TorrentFilesSummaryHeader";
+import { useTorrentFileSelection } from "./useTorrentFileSelection";
 
 const ESTIMATED_ROW_HEIGHT_PX = 40;
 const MAX_TREE_VIEWPORT_HEIGHT_PX = 380;
@@ -88,107 +78,26 @@ export function TorrentFilesTab({
     });
   }, []);
 
-  const indexedFiles = useMemo(() => {
-    if (!data || data.source !== "torrent") return [];
-    return data.files.map((file, idx) => ({
-      ...file,
-      index:
-        typeof file.index === "number" &&
-        Number.isInteger(file.index) &&
-        file.index >= 0
-          ? file.index
-          : idx,
-    }));
-  }, [data]);
-
-  const filteredFiles = useMemo(() => {
-    const needle = deferredFileFilter.trim().toLowerCase();
-    return indexedFiles.filter(
-      (file) =>
-        (!needle || file.path.toLowerCase().includes(needle)) &&
-        (selectedExt === null || getFileExtension(file.path) === selectedExt)
-    );
-  }, [indexedFiles, deferredFileFilter, selectedExt]);
-
-  const selectionEnabled = Boolean(
-    canSelectFiles &&
-    data &&
-    data.source === "torrent" &&
-    !data.truncated &&
-    indexedFiles.length > 0 &&
-    onChangeUnwantedFileIndices
-  );
-
-  const suspiciousIndices = useMemo(() => {
-    if (!data || data.source !== "torrent") return [];
-    const suspiciousSet = new Set(data.suspicious_files);
-    return indexedFiles
-      .filter((file) => isSuspiciousFilePath(file.path, suspiciousSet))
-      .map((file) => file.index);
-  }, [data, indexedFiles]);
-
-  const selectionStats = useMemo(() => {
-    let selectedCount = 0;
-    let selectedBytes = 0;
-    for (const file of indexedFiles) {
-      if (!unwantedFileIndices.has(file.index)) {
-        selectedCount += 1;
-        selectedBytes += file.size;
-      }
-    }
-    return { selectedCount, selectedBytes };
-  }, [indexedFiles, unwantedFileIndices]);
-
-  const allSuspiciousSkipped =
-    suspiciousIndices.length > 0 &&
-    suspiciousIndices.every((idx) => unwantedFileIndices.has(idx));
-
-  const unwantedFileIndicesRef = useRef(unwantedFileIndices);
-  unwantedFileIndicesRef.current = unwantedFileIndices;
-
-  const handleToggleSelection = useCallback(
-    (node: FileTreeNode) => {
-      if (!onChangeUnwantedFileIndices) return;
-      const indices =
-        node.descendantFileIndices ?? collectDescendantFileIndices(node);
-      if (indices.length === 0) return;
-      const current = unwantedFileIndicesRef.current;
-      const allSelected = indices.every((idx) => !current.has(idx));
-      const next = new Set(current);
-      for (const idx of indices) {
-        if (allSelected) next.add(idx);
-        else next.delete(idx);
-      }
-      onChangeUnwantedFileIndices(next);
-    },
-    [onChangeUnwantedFileIndices]
-  );
-
-  const handleSelectAll = useCallback(
-    () => onChangeUnwantedFileIndices?.(new Set()),
-    [onChangeUnwantedFileIndices]
-  );
-
-  const handleSelectMatching = useCallback(() => {
-    if (!onChangeUnwantedFileIndices) return;
-    const next = new Set(unwantedFileIndicesRef.current);
-    for (const file of filteredFiles) next.delete(file.index);
-    onChangeUnwantedFileIndices(next);
-  }, [filteredFiles, onChangeUnwantedFileIndices]);
-
-  const handleDeselectMatching = useCallback(() => {
-    if (!onChangeUnwantedFileIndices) return;
-    const next = new Set(unwantedFileIndicesRef.current);
-    for (const file of filteredFiles) next.add(file.index);
-    onChangeUnwantedFileIndices(next);
-  }, [filteredFiles, onChangeUnwantedFileIndices]);
-
-  const handleSkipSuspicious = useCallback(() => {
-    if (!onChangeUnwantedFileIndices) return;
-    const next = new Set(unwantedFileIndicesRef.current);
-    for (const idx of suspiciousIndices) next.add(idx);
-    onChangeUnwantedFileIndices(next);
-  }, [onChangeUnwantedFileIndices, suspiciousIndices]);
+  const {
+    indexedFiles,
+    filteredFiles,
+    selectionEnabled,
+    suspiciousIndices,
+    selectionStats,
+    allSuspiciousSkipped,
+    handleToggleSelection,
+    handleSelectAll,
+    handleSelectMatching,
+    handleDeselectMatching,
+    handleSkipSuspicious,
+  } = useTorrentFileSelection({
+    data,
+    deferredFileFilter,
+    selectedExt,
+    canSelectFiles,
+    unwantedFileIndices,
+    onChangeUnwantedFileIndices,
+  });
 
   const treeNodes = useMemo(
     () => buildFileTree(filteredFiles, data?.suspicious_files ?? []),
@@ -257,117 +166,26 @@ export function TorrentFilesTab({
     ]
   );
 
-  if (!hasTorrentLink) {
+  if (!hasTorrentLink || loading || error || data?.source === "magnet") {
     return (
-      <div className="rounded-xl border border-border/70 bg-secondary/20 p-5 text-center space-y-2.5">
-        <Magnet
-          className="h-7 w-7 mx-auto text-primary/80"
-          aria-hidden="true"
-        />
-        <p className="text-sm font-semibold text-foreground">
-          Magnet-only release
-        </p>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          File tree inspection requires a{" "}
-          <code className="font-mono">.torrent</code> download link. This
-          release provides only a magnet URI.
-        </p>
-        <div className="pt-1 text-left rounded-lg bg-background/80 border border-border/60 p-2.5 space-y-1 text-[11px]">
-          <p className="truncate font-semibold text-foreground">
-            {fallbackTitle}
-          </p>
-          {fallbackInfoHash && (
-            <p className="font-mono text-muted-foreground break-all">
-              InfoHash: {fallbackInfoHash}
-            </p>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  if (loading) {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex flex-col items-center justify-center py-12 gap-2.5 text-muted-foreground"
-      >
-        <Loader2
-          className="h-6 w-6 animate-spin text-primary"
-          aria-hidden="true"
-        />
-        <p className="text-xs font-medium">Inspecting .torrent file tree...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div
-        role="alert"
-        className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 space-y-3"
-      >
-        <div className="flex items-start gap-2 text-destructive">
-          <AlertTriangle
-            className="h-4 w-4 shrink-0 mt-0.5"
-            aria-hidden="true"
-          />
-          <div className="space-y-1 text-xs">
-            <p className="font-semibold">Unable to inspect torrent files</p>
-            <p className="opacity-90">{error}</p>
-          </div>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onRetry}
-          className="h-8 text-xs"
-        >
-          <RefreshCw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-          Retry inspection
-        </Button>
-      </div>
+      <TorrentFilesStatusPanel
+        hasTorrentLink={hasTorrentLink}
+        loading={loading}
+        error={error}
+        data={data}
+        fallbackTitle={fallbackTitle}
+        fallbackInfoHash={fallbackInfoHash}
+        onRetry={onRetry}
+      />
     );
   }
 
   if (!data) return null;
 
-  if (data.source === "magnet") {
-    return (
-      <div className="rounded-xl border border-border/70 bg-secondary/20 p-5 text-center space-y-2.5">
-        <Magnet
-          className="h-7 w-7 mx-auto text-primary/80"
-          aria-hidden="true"
-        />
-        <p className="text-sm font-semibold text-foreground">
-          Tracker redirected to a magnet URI
-        </p>
-        <p className="text-xs text-muted-foreground leading-relaxed">
-          File previews require a <code className="font-mono">.torrent</code>{" "}
-          file. Metadata is unavailable until your download client fetches it
-          from peers.
-        </p>
-        <div className="pt-1 text-left rounded-lg bg-background/80 border border-border/60 p-2.5 space-y-1 text-[11px]">
-          <p className="truncate font-semibold text-foreground">
-            {data.name || fallbackTitle}
-          </p>
-          {(data.info_hash || fallbackInfoHash) && (
-            <p className="font-mono text-muted-foreground break-all">
-              InfoHash: {data.info_hash || fallbackInfoHash}
-            </p>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-3.5">
       <TorrentFilesSummaryHeader data={data} />
 
-      {/* Filter input */}
       <div className="relative">
         <Search
           className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -383,7 +201,6 @@ export function TorrentFilesTab({
         />
       </div>
 
-      {/* Extension summary chips */}
       {data.extensions.length > 0 && (
         <div
           role="group"
@@ -424,7 +241,6 @@ export function TorrentFilesTab({
         </div>
       )}
 
-      {/* Truncation notice */}
       {data.truncated && (
         <p className="text-[11px] text-muted-foreground bg-muted/40 rounded-lg px-2.5 py-1.5 border border-border/50">
           Showing first {data.files.length} of {data.total_files} files.
@@ -433,7 +249,6 @@ export function TorrentFilesTab({
         </p>
       )}
 
-      {/* Selective download summary & quick actions */}
       {selectionEnabled && (
         <TorrentFilesSelectionBar
           totalCount={indexedFiles.length}
@@ -452,7 +267,6 @@ export function TorrentFilesTab({
         />
       )}
 
-      {/* Collapsible file tree */}
       <div
         tabIndex={0}
         role="region"

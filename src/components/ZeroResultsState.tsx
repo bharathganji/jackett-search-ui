@@ -13,17 +13,17 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
+  DEFAULT_STRUCTURED_SEARCH_PARAMS,
+  hasStructuredMediaId,
+  normalizeStructuredSearchParams,
+} from "@/lib/structuredSearch";
+import {
   formatStructuredSummary,
   getStructuredParamChips,
   hasActiveStructuredParams,
 } from "@/lib/structuredSearchDisplay";
-import {
-  DEFAULT_STRUCTURED_SEARCH_PARAMS,
-  type StructuredSearchParams,
-  getTorznabCategoryLabel,
-  hasStructuredMediaId,
-  normalizeStructuredSearchParams,
-} from "@/types/search";
+import { getTorznabCategoryLabel } from "@/lib/torznabCategories";
+import type { StructuredSearchParams } from "@/types/search";
 
 interface ZeroResultsStateProps {
   query: string;

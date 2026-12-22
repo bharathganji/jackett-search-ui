@@ -2,11 +2,9 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
-import {
-  DEFAULT_FACET_FILTERS,
-  DEFAULT_STRUCTURED_SEARCH_PARAMS,
-  type JackettSearchResult,
-} from "@/types/search";
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/lib/structuredSearch";
+import type { JackettSearchResult } from "@/types/search";
 
 import { useSavedSearchWatchlist } from "./useSavedSearchWatchlist";
 

@@ -23,24 +23,24 @@ import { useSearchUrlSync } from "@/hooks/useSearchUrlSync";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
 import { buildCategoryLabelMap } from "@/lib/indexerApi";
 import { summarizeIndexerStatuses } from "@/lib/indexerStatusSummary";
-import type { QualityProfile } from "@/lib/qualityProfiles";
 import type { ClearSearchOptions } from "@/lib/searchActionHelpers";
-import { formatBrowseLabel } from "@/types/search";
+import { formatBrowseLabel } from "@/lib/torznabCategories";
 
 import type {
   SearchPipelineControllerProps,
   SearchPipelineHandle,
 } from "./types";
+import { useResultsPanelProps } from "./useResultsPanelProps";
 
 export type { SearchPipelineControllerProps, SearchPipelineHandle };
 
-const EMPTY_SET = new Set<string>();
-const EMPTY_QUALITY_PROFILES: QualityProfile[] = [];
-const EMPTY_RELEASE_RULES = { blockedGroups: [], blockedKeywords: [] };
-const NOOP = () => {};
-const NOOP_ZERO = () => 0;
-
-export function SearchPipelineController(props: SearchPipelineControllerProps) {
+export function SearchPipelineController({
+  lifecycle,
+  searchState,
+  indexerState,
+  filterSortState,
+  savedAndRecent,
+}: SearchPipelineControllerProps) {
   const {
     initialUrlState,
     stateRef,
@@ -49,6 +49,9 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     actionsRef,
     onReady,
     onStatusSummaryChange,
+    isIncognito = false,
+  } = lifecycle;
+  const {
     results,
     setResults,
     loading,
@@ -58,6 +61,12 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     setInfo,
     hasSearched,
     setHasSearched,
+    activeSearchQuery,
+    setActiveSearchQuery,
+    searchMode,
+    setSearchMode,
+  } = searchState;
+  const {
     indexers,
     indexersLoaded,
     indexerSelection,
@@ -65,14 +74,12 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     setIndexerSelection,
     setPersistedIndexerSelection,
     setUrlIndexerOverride,
-    activeSearchQuery,
-    setActiveSearchQuery,
-    searchMode,
-    setSearchMode,
     selectedCategories,
     setSelectedCategories,
     selectedIndexerFilters,
     setSelectedIndexerFilters,
+  } = indexerState;
+  const {
     filterInput,
     setFilterInputState,
     sortField,
@@ -85,14 +92,15 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
     setStructuredParamsState,
     facetFilters,
     setFacetFiltersState,
+  } = filterSortState;
+  const {
     addToRecentSearches,
     savedSearches,
     saveSearch,
     deleteSavedSearch,
     recordSavedSearchRun,
     onSaveRecentSearch,
-    isIncognito = false,
-  } = props;
+  } = savedAndRecent;
 
   const clientsSlice = useDownloadClientsState();
   const liveQueueTorrents = useDownloadQueueMembership();
@@ -350,101 +358,55 @@ export function SearchPipelineController(props: SearchPipelineControllerProps) {
 
   const showZeroResults =
     hasSearched && !loading && !error && results.length === 0;
-  const downloadClientsState = clientsSlice?.downloadClientsState;
-  const sendSingle = downloadClientsState?.hasRemoteClient
-    ? downloadClientsState.sendSingle
-    : undefined;
-  const sendBatch = downloadClientsState?.hasRemoteClient
-    ? downloadClientsState.sendBatch
-    : undefined;
 
-  return (
-    <JackettResultsPanel
-      loading={loading}
-      results={results}
-      indexers={indexers}
-      selectedIndexerFilters={selectedIndexerFilters}
-      onToggleIndexerFilter={handleIndexerFilterToggle}
-      onClearIndexerFilters={handleClearIndexerFilters}
-      indexerStatuses={indexerStatuses}
-      onRetryFailedIndexers={handleRetryFailedIndexers}
-      activeSearchQuery={activeSearchQuery}
-      filterInput={filterInput}
-      onFilterInputChange={setFilterInput}
-      sortField={sortField}
-      sortDirection={sortDirection}
-      onSortChange={handleSortChange}
-      qualityPreset={qualityPreset}
-      onQualityPresetChange={handleQualityPresetChange}
-      qualityProfiles={
-        studioSnapshot?.studio.qualityProfilesState.allProfiles ??
-        EMPTY_QUALITY_PROFILES
-      }
-      customQualityProfiles={
-        studioSnapshot?.studio.qualityProfilesState.customProfiles ??
-        EMPTY_QUALITY_PROFILES
-      }
-      onOpenStudio={
-        studioSnapshot?.studio.openStudio ??
-        studioActions?.requestOpenStudio ??
-        NOOP
-      }
-      releaseRules={
-        studioSnapshot?.studio.releaseRulesState.rules ?? EMPTY_RELEASE_RULES
-      }
-      bypassReleaseRules={
-        studioSnapshot?.studio.releaseRulesState.bypassRules ?? false
-      }
-      onToggleBypassReleaseRules={
-        studioSnapshot?.studio.releaseRulesState.toggleBypassRules ?? NOOP
-      }
-      onBlockReleaseGroup={
-        studioSnapshot?.studio.handleBlockReleaseGroup ?? NOOP
-      }
-      facetFilters={facetFilters}
-      onFacetFiltersChange={setFacetFilters}
-      savedKeys={studioSnapshot?.savedTorrentsState.savedKeys ?? EMPTY_SET}
-      onToggleSave={studioSnapshot?.savedTorrentsState.toggleSave ?? NOOP}
-      onSaveMany={studioSnapshot?.savedTorrentsState.saveMany ?? NOOP_ZERO}
-      onCopy={handleCopy}
-      onBulkCopyMagnets={handleBulkCopyMagnets}
-      onExportMagnetsTxt={handleExportMagnetsTxt}
-      onCopySearchLink={handleCopySearchLink}
-      onSaveSearch={handleSaveSearch}
-      existingSavedCollections={watchlist.existingSavedCollections}
-      hasSavedSearchBaseline={watchlist.hasSavedSearchBaseline}
-      canMarkSavedSearchSeen={watchlist.canMarkSavedSearchSeen}
-      unseenKeys={watchlist.unseenKeys}
-      onMarkSavedSearchSeen={watchlist.handleMarkSavedSearchSeen}
-      onSendToClient={sendSingle}
-      onBulkSendToClient={sendBatch}
-      activeClientName={downloadClientsState?.activeClient?.name}
-      downloadRouting={clientsSlice?.downloadRouting}
-      sendingKeys={downloadClientsState?.sendingKeys ?? EMPTY_SET}
-      sentKeys={downloadClientsState?.sentKeys ?? EMPTY_SET}
-      liveQueueTorrents={liveQueueTorrents}
-      batchSending={downloadClientsState?.batchSending ?? false}
-      onPivotMediaSearch={handlePivotMediaSearch}
-      hiddenKeys={studioSnapshot?.hiddenReleasesState.hiddenKeys ?? EMPTY_SET}
-      onHideResult={studioSnapshot?.handleHideResult ?? NOOP}
-      onHideMany={studioSnapshot?.handleHideMany ?? NOOP}
-      showZeroResults={showZeroResults}
-      browseLabel={browseLabel}
-      indexerSelection={indexerSelection}
-      selectedCategories={selectedCategories}
-      statusSummary={statusSummary}
-      structuredParams={structuredParams}
-      onSuggestionClick={suggestionClick}
-      onBrowseLatest={browseLatest}
-      onSearchAllIndexers={handleSearchAllIndexers}
-      onClearSearch={handleClearSearch}
-      onClearCategoryAndSearch={handleClearCategoryAndSearch}
-      onRelaxStructured={handleRelaxStructured}
-      onReplayRecentSearch={replayRecentSearch}
-      onSaveRecentSearch={onSaveRecentSearch}
-      savedSearches={savedSearches}
-      onApplySavedSearch={applySavedSearch}
-      onDeleteSavedSearch={deleteSavedSearch}
-    />
-  );
+  const panelProps = useResultsPanelProps({
+    loading,
+    results,
+    activeSearchQuery,
+    showZeroResults,
+    browseLabel,
+    indexers,
+    indexerStatuses,
+    indexerSelection,
+    selectedCategories,
+    statusSummary,
+    structuredParams,
+    handleRetryFailedIndexers,
+    selectedIndexerFilters,
+    handleIndexerFilterToggle,
+    handleClearIndexerFilters,
+    filterInput,
+    setFilterInput,
+    sortField,
+    sortDirection,
+    handleSortChange,
+    facetFilters,
+    setFacetFilters,
+    handlePivotMediaSearch,
+    qualityPreset,
+    handleQualityPresetChange,
+    studioSnapshot,
+    studioActions,
+    clientsSlice,
+    liveQueueTorrents,
+    handleCopy,
+    handleBulkCopyMagnets,
+    handleExportMagnetsTxt,
+    handleCopySearchLink,
+    handleSaveSearch,
+    watchlist,
+    suggestionClick,
+    browseLatest,
+    handleSearchAllIndexers,
+    handleClearSearch,
+    handleClearCategoryAndSearch,
+    handleRelaxStructured,
+    replayRecentSearch,
+    onSaveRecentSearch,
+    savedSearches,
+    applySavedSearch,
+    deleteSavedSearch,
+  });
+
+  return <JackettResultsPanel {...panelProps} />;
 }
