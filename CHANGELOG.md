@@ -1,3 +1,9 @@
+## [1.25.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.25.1...v1.25.2) (2026-12-22)
+
+### Bug Fixes
+
+* **a11y:** implement Frontend Accessibility Wave 1 WCAG 2.2 fixes ([#77](https://github.com/bharathganji/jackett-search-ui/issues/77)) ([3ad021c](https://github.com/bharathganji/jackett-search-ui/commit/3ad021c0f7cdae68c4d58b0fc94fb6a9a5a0065b))
+
 ## [1.25.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.25.0...v1.25.1) (2026-12-21)
 
 ### Bug Fixes
