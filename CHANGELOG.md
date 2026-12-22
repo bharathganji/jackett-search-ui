@@ -1,3 +1,9 @@
+## [1.27.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.27.0...v1.27.1) (2026-12-22)
+
+### Bug Fixes
+
+* **a11y:** implement WCAG 2.2 fixes for popovers, regions, contrast, errors, and disclosures ([#85](https://github.com/bharathganji/jackett-search-ui/issues/85)) ([c0a94f6](https://github.com/bharathganji/jackett-search-ui/commit/c0a94f6b4f399495d05f0494db8dc554138fa8c0))
+
 ## [1.27.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.26.3...v1.27.0) (2026-12-22)
 
 ### Features
