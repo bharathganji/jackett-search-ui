@@ -90,8 +90,8 @@ export function PopoverDialog({
     panel.style.transform = prevTransform;
     panel.style.animation = prevAnimation;
 
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
+    const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
 
     // Safe fallback for jsdom / SSR where layout rects are all zeros
     const hasZeroTriggerRect =
@@ -190,9 +190,20 @@ export function PopoverDialog({
       ...(stretchedWidth !== undefined ? { width: stretchedWidth } : {}),
     };
 
-    setFixedCoords(nextCoords);
-    setResolvedSide(nextSide);
-    setClampedMaxHeight(nextMaxHeight);
+    setFixedCoords((prev) =>
+      prev &&
+      prev.side === nextCoords.side &&
+      prev.left === nextCoords.left &&
+      prev.top === nextCoords.top &&
+      prev.bottom === nextCoords.bottom &&
+      prev.width === nextCoords.width
+        ? prev
+        : nextCoords
+    );
+    setResolvedSide((prev) => (prev === nextSide ? prev : nextSide));
+    setClampedMaxHeight((prev) =>
+      prev === nextMaxHeight ? prev : nextMaxHeight
+    );
     onResolvedPlacementChangeRef.current?.(nextSide);
   }, [align, placement, triggerRef]);
 
@@ -204,8 +215,21 @@ export function PopoverDialog({
     recomputePlacement();
 
     const handleReposition = () => recomputePlacement();
+    const handleScroll = (event: Event) => {
+      if (
+        panelRef.current &&
+        event.target instanceof Node &&
+        panelRef.current.contains(event.target)
+      ) {
+        return;
+      }
+      recomputePlacement();
+    };
     window.addEventListener("resize", handleReposition);
-    window.addEventListener("scroll", handleReposition, true);
+    window.addEventListener("scroll", handleScroll, true);
+    const visualViewport = window.visualViewport;
+    visualViewport?.addEventListener("resize", handleReposition);
+    visualViewport?.addEventListener("scroll", handleReposition);
 
     let observer: ResizeObserver | null = null;
     const panel = panelRef.current;
@@ -216,7 +240,9 @@ export function PopoverDialog({
 
     return () => {
       window.removeEventListener("resize", handleReposition);
-      window.removeEventListener("scroll", handleReposition, true);
+      window.removeEventListener("scroll", handleScroll, true);
+      visualViewport?.removeEventListener("resize", handleReposition);
+      visualViewport?.removeEventListener("scroll", handleReposition);
       observer?.disconnect();
     };
   }, [open, recomputePlacement]);
