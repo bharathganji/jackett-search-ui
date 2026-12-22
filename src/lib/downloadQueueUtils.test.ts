@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { DownloadTorrentItem } from "@/lib/downloadClientApi";
+import type {
+  DownloadClientInfo,
+  DownloadTorrentItem,
+} from "@/lib/downloadClientApi";
 import {
+  QUEUE_CATEGORY_UNCATEGORIZED,
+  QUEUE_TAG_UNTAGGED,
   areTorrentItemsEqual,
+  collectQueueCategories,
+  collectQueueTags,
   countQueueTabs,
   filterAndSortQueueTorrents,
   formatTransferSpeed,
@@ -156,5 +163,89 @@ describe("downloadQueueUtils & speedLimitApi", () => {
       expect.stringContaining("/downloads/speed-limit"),
       expect.objectContaining({ method: "POST" })
     );
+  });
+
+  it("collects merged categories and tags and filters by category, uncategorized, tag, and untagged", () => {
+    const client: DownloadClientInfo = {
+      id: "qb-1",
+      type: "qbittorrent",
+      name: "qBittorrent",
+      configured: true,
+      reachable: true,
+      categories: ["movies", "tv-shows"],
+      category_save_paths: {},
+      available_tags: ["jackett", "4k"],
+      default_save_path: null,
+      default_category: null,
+      default_tags: [],
+      default_paused: false,
+      supports_categories: true,
+      supports_tags: true,
+      supports_paused: true,
+      supports_save_path: true,
+    };
+
+    const items: DownloadTorrentItem[] = [
+      makeTorrent({
+        info_hash: "h1",
+        name: "Movie 1",
+        state: "seeding",
+        category: "movies",
+        tags: ["4k", "hdr"],
+      }),
+      makeTorrent({
+        info_hash: "h2",
+        name: "Show 1",
+        state: "seeding",
+        category: "anime",
+        tags: ["jackett"],
+      }),
+      makeTorrent({
+        info_hash: "h3",
+        name: "Linux ISO",
+        state: "paused",
+        category: null,
+        tags: [],
+      }),
+    ];
+
+    expect(collectQueueCategories(client, items)).toEqual([
+      "anime",
+      "movies",
+      "tv-shows",
+    ]);
+    expect(collectQueueTags(client, items)).toEqual(["4k", "hdr", "jackett"]);
+
+    expect(
+      filterAndSortQueueTorrents(items, "all", "", "name_asc", {
+        category: "movies",
+      }).map((t) => t.info_hash)
+    ).toEqual(["h1"]);
+
+    expect(
+      filterAndSortQueueTorrents(items, "all", "", "name_asc", {
+        category: QUEUE_CATEGORY_UNCATEGORIZED,
+      }).map((t) => t.info_hash)
+    ).toEqual(["h3"]);
+
+    expect(
+      filterAndSortQueueTorrents(items, "all", "", "name_asc", {
+        tag: "hdr",
+      }).map((t) => t.info_hash)
+    ).toEqual(["h1"]);
+
+    expect(
+      filterAndSortQueueTorrents(items, "all", "", "name_asc", {
+        tag: QUEUE_TAG_UNTAGGED,
+      }).map((t) => t.info_hash)
+    ).toEqual(["h3"]);
+
+    // Compose tab + category + tag + search
+    expect(
+      filterAndSortQueueTorrents(items, "seeding", "movie", "name_asc", {
+        category: "movies",
+        tag: "4k",
+      }).map((t) => t.info_hash)
+    ).toEqual(["h1"]);
   });
 });

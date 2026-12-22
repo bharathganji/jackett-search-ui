@@ -1,0 +1,226 @@
+import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import type { IndexerBatchRunState } from "@/hooks/useIndexerBatchTest";
+
+import {
+  INDEXER_HEALTH_FILTER_LABELS,
+  INDEXER_HEALTH_FILTER_ORDER,
+  type IndexerHealthFilter,
+} from "./indexerUtils";
+
+export interface TrackerTypeOption {
+  value: string;
+  label: string;
+  count: number;
+}
+
+export interface LanguageOption {
+  value: string;
+  count: number;
+}
+
+export interface IndexerMetadataFilterBarProps {
+  typeOptions: readonly TrackerTypeOption[];
+  languageOptions: readonly LanguageOption[];
+  healthCounts: Record<IndexerHealthFilter, number>;
+  totalWithHealth: number;
+  selectedType: string | null;
+  selectedLanguage: string | null;
+  selectedHealth: IndexerHealthFilter | null;
+  isFiltered: boolean;
+  onSelectType: (value: string | null) => void;
+  onSelectLanguage: (value: string | null) => void;
+  onSelectHealth: (value: IndexerHealthFilter | null) => void;
+  onClearFilters: () => void;
+  batchState: IndexerBatchRunState;
+  onCancelBatchTest: () => void;
+}
+
+export function IndexerMetadataFilterBar({
+  typeOptions,
+  languageOptions,
+  healthCounts,
+  totalWithHealth,
+  selectedType,
+  selectedLanguage,
+  selectedHealth,
+  isFiltered,
+  onSelectType,
+  onSelectLanguage,
+  onSelectHealth,
+  onClearFilters,
+  batchState,
+  onCancelBatchTest,
+}: IndexerMetadataFilterBarProps) {
+  const showTypeFilter = typeOptions.length >= 2 || selectedType !== null;
+  const showLanguageFilter =
+    languageOptions.length >= 2 || selectedLanguage !== null;
+  const showHealthFilter = totalWithHealth > 0 || selectedHealth !== null;
+
+  const isBatchRunning = batchState.status === "running";
+  const progressPct =
+    batchState.progress.total > 0
+      ? Math.round(
+          (batchState.progress.completed / batchState.progress.total) * 100
+        )
+      : 0;
+
+  return (
+    <>
+      {(showTypeFilter ||
+        showLanguageFilter ||
+        showHealthFilter ||
+        isFiltered) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {showTypeFilter && (
+              <Select
+                size="pill"
+                aria-label="Filter indexers by tracker type"
+                value={selectedType ?? ""}
+                onChange={(e) =>
+                  onSelectType(e.target.value ? e.target.value : null)
+                }
+                className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  selectedType
+                    ? "bg-primary/10 border-primary/40 text-primary"
+                    : "bg-secondary/40 border-border/60 text-foreground/80"
+                }`}
+              >
+                <option value="">Type: All Types</option>
+                {typeOptions.map(({ value, label, count }) => (
+                  <option key={value} value={value}>
+                    Type: {label} ({count})
+                  </option>
+                ))}
+              </Select>
+            )}
+
+            {showLanguageFilter && (
+              <Select
+                size="pill"
+                aria-label="Filter indexers by language"
+                value={selectedLanguage ?? ""}
+                onChange={(e) =>
+                  onSelectLanguage(e.target.value ? e.target.value : null)
+                }
+                className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  selectedLanguage
+                    ? "bg-primary/10 border-primary/40 text-primary"
+                    : "bg-secondary/40 border-border/60 text-foreground/80"
+                }`}
+              >
+                <option value="">Language: All Languages</option>
+                {languageOptions.map(({ value, count }) => (
+                  <option key={value} value={value}>
+                    Language: {value} ({count})
+                  </option>
+                ))}
+              </Select>
+            )}
+
+            {showHealthFilter && (
+              <Select
+                size="pill"
+                aria-label="Filter indexers by health status"
+                value={selectedHealth ?? ""}
+                onChange={(e) =>
+                  onSelectHealth(
+                    e.target.value
+                      ? (e.target.value as IndexerHealthFilter)
+                      : null
+                  )
+                }
+                className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  selectedHealth
+                    ? "bg-primary/10 border-primary/40 text-primary"
+                    : "bg-secondary/40 border-border/60 text-foreground/80"
+                }`}
+              >
+                <option value="">Health: All Health</option>
+                {INDEXER_HEALTH_FILTER_ORDER.map((bucket) => (
+                  <option key={bucket} value={bucket}>
+                    Health: {INDEXER_HEALTH_FILTER_LABELS[bucket]} (
+                    {healthCounts[bucket]})
+                  </option>
+                ))}
+              </Select>
+            )}
+          </div>
+
+          {isFiltered && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onClearFilters}
+              className="min-h-[44px] px-3 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Clear filters
+            </Button>
+          )}
+        </div>
+      )}
+
+      {batchState.status !== "idle" && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            {isBatchRunning ? (
+              <Loader2
+                className="h-4 w-4 text-primary animate-spin shrink-0"
+                aria-hidden="true"
+              />
+            ) : batchState.status === "cancelled" ? (
+              <XCircle
+                className="h-4 w-4 text-muted-foreground shrink-0"
+                aria-hidden="true"
+              />
+            ) : (
+              <CheckCircle2
+                className="h-4 w-4 text-badge-success shrink-0"
+                aria-hidden="true"
+              />
+            )}
+            <span className="text-xs font-semibold text-foreground whitespace-nowrap">
+              {isBatchRunning
+                ? `Testing ${batchState.progress.completed} of ${batchState.progress.total} indexers`
+                : batchState.status === "cancelled"
+                  ? `Cancelled (${batchState.progress.completed} of ${batchState.progress.total} tested)`
+                  : `Tested ${batchState.progress.completed} of ${batchState.progress.total} indexers`}{" "}
+              · {batchState.progress.passed} passed ·{" "}
+              {batchState.progress.failed} failed
+            </span>
+            {isBatchRunning && (
+              <div
+                className="flex-1 min-w-[80px] max-w-xs h-1.5 bg-border/60 rounded-full overflow-hidden"
+                aria-hidden="true"
+              >
+                <div
+                  className="h-full bg-primary rounded-full transition-all duration-200"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            )}
+          </div>
+          {isBatchRunning && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onCancelBatchTest}
+              className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold shrink-0 focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Cancel
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

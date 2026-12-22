@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { DownloadTorrentItem } from "@/lib/api";
+import type { DownloadClientInfo, DownloadTorrentItem } from "@/lib/api";
 
 import { DownloadsQueueDrawer } from "./DownloadsQueueDrawer";
 
@@ -298,8 +298,9 @@ describe("DownloadsQueueDrawer", () => {
 
     // Multi-select + bulk remove confirmation
     const checkboxes = screen.getAllByRole("checkbox");
-    fireEvent.click(checkboxes[0]!);
+    // checkboxes[0] is "Select all visible torrents"
     fireEvent.click(checkboxes[1]!);
+    fireEvent.click(checkboxes[2]!);
     expect(screen.getByText("2 selected")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^Pause$/i }));
@@ -322,5 +323,197 @@ describe("DownloadsQueueDrawer", () => {
         true
       );
     });
+  });
+
+  it("renders inline header client switcher for 2+ clients, filters by category/tag, supports tri-state select-all visible, and scopes bulk actions", async () => {
+    const qbClient: DownloadClientInfo = {
+      id: "qb-main",
+      type: "qbittorrent",
+      name: "qBittorrent",
+      configured: true,
+      reachable: true,
+      categories: ["movies", "tv"],
+      category_save_paths: {},
+      available_tags: ["jackett", "4k"],
+      default_save_path: "/downloads",
+      default_category: null,
+      default_tags: [],
+      default_paused: false,
+      supports_categories: true,
+      supports_tags: true,
+      supports_paused: true,
+      supports_save_path: true,
+    };
+    const trClient: DownloadClientInfo = {
+      ...qbClient,
+      id: "tr-box",
+      type: "transmission",
+      name: "Transmission",
+      categories: [],
+      available_tags: ["linux"],
+      supports_categories: false,
+      supports_tags: true,
+    };
+
+    const onSelectClient = vi.fn();
+    const onBulkAction = vi.fn().mockResolvedValue(true);
+
+    const { rerender } = render(
+      <DownloadsQueueDrawer
+        open={true}
+        onClose={vi.fn()}
+        clientName="qBittorrent"
+        activeClient={qbClient}
+        clients={[qbClient, trClient]}
+        selectedClientId="qb-main"
+        onSelectClient={onSelectClient}
+        torrents={sampleTorrents}
+        loading={false}
+        error={null}
+        actionPendingHashes={new Set()}
+        onRefresh={vi.fn()}
+        onAction={vi.fn().mockResolvedValue(true)}
+        onBulkAction={onBulkAction}
+      />
+    );
+
+    // Inline client switcher rendered when 2+ clients exist
+    const clientSelect = screen.getByRole("combobox", {
+      name: /Select download client/i,
+    });
+    expect(clientSelect).toHaveValue("qb-main");
+
+    // Select all visible tri-state checkbox
+    const selectAllCheckbox = screen.getByRole("checkbox", {
+      name: /Select all visible torrents/i,
+    }) as HTMLInputElement;
+    expect(selectAllCheckbox.checked).toBe(false);
+    expect(selectAllCheckbox.indeterminate).toBe(false);
+
+    // Select 1 item -> indeterminate
+    fireEvent.click(screen.getAllByRole("checkbox")[1]!);
+    expect(selectAllCheckbox.checked).toBe(false);
+    expect(selectAllCheckbox.indeterminate).toBe(true);
+
+    // Click select all visible -> all 3 selected
+    fireEvent.click(selectAllCheckbox);
+    expect(selectAllCheckbox.checked).toBe(true);
+    expect(screen.getByText("3 selected")).toBeInTheDocument();
+
+    // Filter by category "movies" -> only 1 visible, bulk bar scoped to 1 selected
+    const categorySelect = screen.getByRole("combobox", {
+      name: /Filter download queue by category/i,
+    });
+    fireEvent.change(categorySelect, { target: { value: "movies" } });
+    expect(screen.getByText(/Select all visible \(1\)/i)).toBeInTheDocument();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Pause$/i }));
+    await waitFor(() => {
+      expect(onBulkAction).toHaveBeenCalledWith(["aaa111"], "pause", undefined);
+    });
+
+    // Clicking select-all again deselects all visible
+    fireEvent.click(selectAllCheckbox);
+    expect(screen.queryByText(/selected$/i)).not.toBeInTheDocument();
+
+    // Filter by Uncategorized
+    fireEvent.change(categorySelect, {
+      target: { value: "__uncategorized__" },
+    });
+    expect(screen.getByText(/Ubuntu\.24\.04/)).toBeInTheDocument();
+    expect(screen.queryByText(/Dune\.Part\.Two/)).not.toBeInTheDocument();
+
+    // Combine with tag "4k" -> zero matches -> Reset filters button
+    const tagSelect = screen.getByRole("combobox", {
+      name: /Filter download queue by tag/i,
+    });
+    fireEvent.change(tagSelect, { target: { value: "4k" } });
+    expect(
+      screen.getByText(/No torrents match the current filters/i)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Reset filters/i }));
+    expect(screen.getByText(/Select all visible \(3\)/i)).toBeInTheDocument();
+
+    // Switch client in header -> calls onSelectClient
+    fireEvent.change(clientSelect, { target: { value: "tr-box" } });
+    expect(onSelectClient).toHaveBeenCalledWith("tr-box");
+
+    // Re-render with Transmission activeClient -> hides Category, shows Labels
+    rerender(
+      <DownloadsQueueDrawer
+        open={true}
+        onClose={vi.fn()}
+        clientName="Transmission"
+        activeClient={trClient}
+        clients={[qbClient, trClient]}
+        selectedClientId="tr-box"
+        onSelectClient={onSelectClient}
+        torrents={sampleTorrents}
+        loading={false}
+        error={null}
+        actionPendingHashes={new Set()}
+        onRefresh={vi.fn()}
+        onAction={vi.fn().mockResolvedValue(true)}
+        onBulkAction={onBulkAction}
+      />
+    );
+
+    expect(
+      screen.queryByRole("combobox", {
+        name: /Filter download queue by category/i,
+      })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", {
+        name: /Filter download queue by label/i,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("keeps static client header text when only 1 client is configured", () => {
+    const singleClient: DownloadClientInfo = {
+      id: "qb-only",
+      type: "qbittorrent",
+      name: "qBittorrent Solo",
+      configured: true,
+      reachable: true,
+      categories: [],
+      category_save_paths: {},
+      available_tags: [],
+      default_save_path: null,
+      default_category: null,
+      default_tags: [],
+      default_paused: false,
+      supports_categories: false,
+      supports_tags: false,
+      supports_paused: true,
+      supports_save_path: false,
+    };
+
+    render(
+      <DownloadsQueueDrawer
+        open={true}
+        onClose={vi.fn()}
+        clientName="qBittorrent Solo"
+        activeClient={singleClient}
+        clients={[singleClient]}
+        selectedClientId="qb-only"
+        onSelectClient={vi.fn()}
+        torrents={sampleTorrents}
+        loading={false}
+        error={null}
+        actionPendingHashes={new Set()}
+        onRefresh={vi.fn()}
+        onAction={vi.fn().mockResolvedValue(true)}
+      />
+    );
+
+    expect(
+      screen.queryByRole("combobox", { name: /Select download client/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/qBittorrent Solo · 3 torrents/i)
+    ).toBeInTheDocument();
   });
 });

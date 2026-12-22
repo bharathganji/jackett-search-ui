@@ -1,5 +1,16 @@
-import type { DownloadTorrentItem } from "./downloadClientApi";
+import type {
+  DownloadClientInfo,
+  DownloadTorrentItem,
+} from "./downloadClientApi";
 import { type LiveStatusBadge, computeLiveStatusBadge } from "./downloadStatus";
+
+export const QUEUE_CATEGORY_UNCATEGORIZED = "__uncategorized__";
+export const QUEUE_TAG_UNTAGGED = "__untagged__";
+
+export interface QueueFilterOptions {
+  category?: string | undefined;
+  tag?: string | undefined;
+}
 
 export interface DownloadQueueTelemetry {
   freeSpaceBytes: number | null;
@@ -219,13 +230,51 @@ export function countQueueTabs(torrents: readonly DownloadTorrentItem[]) {
   return { all: torrents.length, downloading, seeding, paused, error };
 }
 
+export function collectQueueCategories(
+  activeClient: DownloadClientInfo | undefined,
+  torrents: readonly DownloadTorrentItem[]
+): string[] {
+  const seen = new Set<string>();
+  for (const cat of activeClient?.categories ?? []) {
+    const trimmed = cat.trim();
+    if (trimmed) seen.add(trimmed);
+  }
+  for (const item of torrents) {
+    const trimmed = item.category?.trim();
+    if (trimmed) seen.add(trimmed);
+  }
+  return Array.from(seen).sort((a, b) => a.localeCompare(b));
+}
+
+export function collectQueueTags(
+  activeClient: DownloadClientInfo | undefined,
+  torrents: readonly DownloadTorrentItem[]
+): string[] {
+  const seen = new Set<string>();
+  for (const tag of activeClient?.available_tags ?? []) {
+    const trimmed = tag.trim();
+    if (trimmed) seen.add(trimmed);
+  }
+  for (const item of torrents) {
+    for (const tag of item.tags ?? []) {
+      const trimmed = tag.trim();
+      if (trimmed) seen.add(trimmed);
+    }
+  }
+  return Array.from(seen).sort((a, b) => a.localeCompare(b));
+}
+
 export function filterAndSortQueueTorrents(
   torrents: readonly DownloadTorrentItem[],
   tab: QueueFilterTab,
   searchQuery: string,
-  sortKey: QueueSortKey
+  sortKey: QueueSortKey,
+  options?: QueueFilterOptions
 ): DownloadTorrentItem[] {
   const normalizedQuery = searchQuery.trim().toLowerCase();
+  const categoryFilter = options?.category ?? "";
+  const tagFilter = options?.tag ?? "";
+
   const filtered = torrents.filter((item) => {
     if (tab === "downloading" && !isDownloadingQueueState(item.state)) {
       return false;
@@ -238,6 +287,24 @@ export function filterAndSortQueueTorrents(
     }
     if (tab === "error" && !isErrorQueueItem(item)) {
       return false;
+    }
+    if (categoryFilter) {
+      const itemCategory = item.category?.trim() ?? "";
+      if (categoryFilter === QUEUE_CATEGORY_UNCATEGORIZED) {
+        if (itemCategory.length > 0) return false;
+      } else if (itemCategory !== categoryFilter) {
+        return false;
+      }
+    }
+    if (tagFilter) {
+      const itemTags = (item.tags ?? [])
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0);
+      if (tagFilter === QUEUE_TAG_UNTAGGED) {
+        if (itemTags.length > 0) return false;
+      } else if (!itemTags.includes(tagFilter)) {
+        return false;
+      }
     }
     if (normalizedQuery) {
       const hay =

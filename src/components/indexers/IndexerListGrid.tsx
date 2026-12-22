@@ -14,7 +14,10 @@ export interface IndexerListGridProps {
   filteredIndexers: Indexer[];
   selectedIndexers: string[];
   healthOverrides?: Record<string, IndexerHealthOverride> | undefined;
+  testStates?: Record<string, InlineTestState> | undefined;
+  batchActiveIds?: ReadonlySet<string> | undefined;
   onToggleIndexer: (indexerId: string) => void;
+  onTestIndexer?: ((indexer: Indexer) => void) | undefined;
   onIndexerTested?: ((result: IndexerTestResponse) => void) | undefined;
 }
 
@@ -22,12 +25,16 @@ export function IndexerListGrid({
   filteredIndexers,
   selectedIndexers,
   healthOverrides,
+  testStates: controlledTestStates,
+  batchActiveIds,
   onToggleIndexer,
+  onTestIndexer: controlledOnTestIndexer,
   onIndexerTested,
 }: IndexerListGridProps) {
-  const [testStates, setTestStates] = useState<Record<string, InlineTestState>>(
-    {}
-  );
+  const [internalTestStates, setInternalTestStates] = useState<
+    Record<string, InlineTestState>
+  >({});
+  const testStates = controlledTestStates ?? internalTestStates;
   const { announcePolite, announceAssertive } = useAnnouncer();
   const mountedRef = useRef(true);
   const controllersRef = useRef<Map<string, AbortController>>(new Map());
@@ -57,7 +64,7 @@ export function IndexerListGrid({
 
       const displayName = indexer.name?.trim() || indexer.id;
       announcePolite(`Testing ${displayName}...`);
-      setTestStates((prev) => ({
+      setInternalTestStates((prev) => ({
         ...prev,
         [indexer.id]: { status: "testing" },
       }));
@@ -71,7 +78,7 @@ export function IndexerListGrid({
           return;
         }
         const latencyMs = Math.round(result.latency_ms);
-        setTestStates((prev) => ({
+        setInternalTestStates((prev) => ({
           ...prev,
           [indexer.id]: {
             status: result.status,
@@ -100,7 +107,7 @@ export function IndexerListGrid({
           err instanceof Error && err.message
             ? err.message
             : "Indexer test failed";
-        setTestStates((prev) => ({
+        setInternalTestStates((prev) => ({
           ...prev,
           [indexer.id]: {
             status: "error",
@@ -119,9 +126,14 @@ export function IndexerListGrid({
 
   const handleTestIndexerClick = useCallback(
     (indexer: Indexer) => {
+      if (batchActiveIds?.has(indexer.id)) return;
+      if (controlledOnTestIndexer) {
+        controlledOnTestIndexer(indexer);
+        return;
+      }
       void handleTestIndexer(indexer);
     },
-    [handleTestIndexer]
+    [batchActiveIds, controlledOnTestIndexer, handleTestIndexer]
   );
 
   return (
@@ -136,6 +148,7 @@ export function IndexerListGrid({
               groups={getIndexerGroups(indexer)}
               healthOverride={healthOverrides?.[indexer.id]}
               testState={testStates[indexer.id]}
+              testDisabled={batchActiveIds?.has(indexer.id) ?? false}
               onToggleIndexer={onToggleIndexer}
               onTestIndexer={handleTestIndexerClick}
             />

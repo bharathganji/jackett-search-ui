@@ -5,13 +5,17 @@ import type { DownloadTorrentItem } from "@/lib/api";
 export interface UseDownloadQueueSelectionOptions {
   open: boolean;
   clientName: string;
+  clientId?: string | undefined;
   torrents: readonly DownloadTorrentItem[];
+  visibleTorrents?: readonly DownloadTorrentItem[] | undefined;
 }
 
 export function useDownloadQueueSelection({
   open,
   clientName,
+  clientId,
   torrents,
+  visibleTorrents,
 }: UseDownloadQueueSelectionOptions) {
   const [selectedHashes, setSelectedHashes] = useState<Set<string>>(
     () => new Set()
@@ -35,7 +39,9 @@ export function useDownloadQueueSelection({
 
   useEffect(() => {
     resetAll();
-  }, [clientName, resetAll]);
+  }, [clientId, clientName, resetAll]);
+
+  const scopedTorrents = visibleTorrents ?? torrents;
 
   const liveHashMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -45,14 +51,22 @@ export function useDownloadQueueSelection({
     return map;
   }, [torrents]);
 
+  const visibleHashMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of scopedTorrents) {
+      map.set(t.info_hash.toLowerCase(), t.info_hash);
+    }
+    return map;
+  }, [scopedTorrents]);
+
   const activeSelectedHashes = useMemo(() => {
     const list: string[] = [];
     for (const key of selectedHashes) {
-      const raw = liveHashMap.get(key);
+      const raw = visibleHashMap.get(key);
       if (raw) list.push(raw);
     }
     return list;
-  }, [liveHashMap, selectedHashes]);
+  }, [selectedHashes, visibleHashMap]);
 
   useEffect(() => {
     if (activeSelectedHashes.length === 0 && confirmingBulkRemove) {
@@ -76,6 +90,29 @@ export function useDownloadQueueSelection({
     });
     setConfirmingBulkRemove(false);
   }, []);
+
+  const selectAllVisible = useCallback(() => {
+    setSelectedHashes((prev) => {
+      const next = new Set(prev);
+      for (const t of scopedTorrents) {
+        next.add(t.info_hash.toLowerCase());
+      }
+      return next;
+    });
+    setConfirmingBulkRemove(false);
+  }, [scopedTorrents]);
+
+  const deselectAllVisible = useCallback(() => {
+    setSelectedHashes((prev) => {
+      if (prev.size === 0) return prev;
+      const next = new Set(prev);
+      for (const t of scopedTorrents) {
+        next.delete(t.info_hash.toLowerCase());
+      }
+      return next;
+    });
+    setConfirmingBulkRemove(false);
+  }, [scopedTorrents]);
 
   const clearSelection = useCallback(() => {
     setSelectedHashes(new Set());
@@ -128,6 +165,8 @@ export function useDownloadQueueSelection({
     confirmRemoveHash,
     confirmingBulkRemove,
     toggleSelect,
+    selectAllVisible,
+    deselectAllVisible,
     clearSelection,
     toggleItemConfirmRemove,
     cancelItemConfirmRemove,

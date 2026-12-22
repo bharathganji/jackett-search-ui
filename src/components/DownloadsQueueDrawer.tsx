@@ -1,23 +1,13 @@
 import {
   type RefObject,
   useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
 
-import {
-  Activity,
-  AlertTriangle,
-  HardDriveDownload,
-  Loader2,
-  RefreshCw,
-  X,
-} from "lucide-react";
-import { Virtuoso } from "react-virtuoso";
-
-import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { Tabs, TabsPanel } from "@/components/ui/tabs";
 import { useDownloadQueueSelection } from "@/hooks/useDownloadQueueSelection";
@@ -33,20 +23,30 @@ import {
   EMPTY_DOWNLOAD_TELEMETRY,
   type QueueFilterTab,
   type QueueSortKey,
+  collectQueueCategories,
+  collectQueueTags,
   countQueueTabs,
   filterAndSortQueueTorrents,
 } from "@/lib/downloadQueueUtils";
 
 import { DownloadQueueBulkBar } from "./downloads/DownloadQueueBulkBar";
 import { DownloadQueueCard } from "./downloads/DownloadQueueCard";
+import { DownloadQueueHeader } from "./downloads/DownloadQueueHeader";
+import { DownloadQueueListBody } from "./downloads/DownloadQueueListBody";
 import { DownloadQueueTelemetryBar } from "./downloads/DownloadQueueTelemetryBar";
 import { DownloadQueueToolbar } from "./downloads/DownloadQueueToolbar";
+
+const computeTorrentItemKey = (_index: number, item: DownloadTorrentItem) =>
+  item.info_hash;
 
 interface DownloadsQueueDrawerProps {
   open: boolean;
   onClose: () => void;
   clientName: string;
   activeClient?: DownloadClientInfo | undefined;
+  clients?: readonly DownloadClientInfo[] | undefined;
+  selectedClientId?: string | undefined;
+  onSelectClient?: ((clientId: string) => void) | undefined;
   torrents: DownloadTorrentItem[];
   telemetry?: DownloadQueueTelemetry | undefined;
   altSpeedPending?: boolean | undefined;
@@ -81,6 +81,9 @@ export function DownloadsQueueDrawer({
   onClose,
   clientName,
   activeClient,
+  clients,
+  selectedClientId,
+  onSelectClient,
   torrents,
   telemetry = EMPTY_DOWNLOAD_TELEMETRY,
   altSpeedPending = false,
@@ -96,13 +99,73 @@ export function DownloadsQueueDrawer({
 }: DownloadsQueueDrawerProps) {
   const [activeTab, setActiveTab] = useState<QueueFilterTab>("all");
   const [queueSearch, setQueueSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [selectedTag, setSelectedTag] = useState("");
   const [sortKey, setSortKey] = useState<QueueSortKey>("added_desc");
+
+  const resolvedClientId = selectedClientId ?? activeClient?.id;
+
+  const resetFilters = useCallback(() => {
+    setQueueSearch("");
+    setSelectedCategory("");
+    setSelectedTag("");
+  }, []);
+
+  const resetAllFiltersAndTab = useCallback(() => {
+    setActiveTab("all");
+    resetFilters();
+  }, [resetFilters]);
+
+  useEffect(() => {
+    if (!open) resetFilters();
+  }, [open, resetFilters]);
+
+  useEffect(() => {
+    resetFilters();
+  }, [resolvedClientId, clientName, resetFilters]);
+
+  const counts = useMemo(() => countQueueTabs(torrents), [torrents]);
+
+  const categoryOptions = useMemo(
+    () => collectQueueCategories(activeClient, torrents),
+    [activeClient, torrents]
+  );
+
+  const tagOptions = useMemo(
+    () => collectQueueTags(activeClient, torrents),
+    [activeClient, torrents]
+  );
+
+  const supportsCategories = activeClient?.supports_categories ?? false;
+  const supportsTags = activeClient?.supports_tags ?? false;
+  const tagLabel = activeClient?.type === "transmission" ? "Labels" : "Tags";
+
+  const visibleTorrents = useMemo(
+    () =>
+      filterAndSortQueueTorrents(torrents, activeTab, queueSearch, sortKey, {
+        category: supportsCategories ? selectedCategory : "",
+        tag: supportsTags ? selectedTag : "",
+      }),
+    [
+      activeTab,
+      queueSearch,
+      selectedCategory,
+      selectedTag,
+      sortKey,
+      supportsCategories,
+      supportsTags,
+      torrents,
+    ]
+  );
+
   const {
     selectedHashes,
     activeSelectedHashes,
     confirmRemoveHash,
     confirmingBulkRemove,
     toggleSelect: handleToggleSelect,
+    selectAllVisible,
+    deselectAllVisible,
     clearSelection,
     toggleItemConfirmRemove,
     cancelItemConfirmRemove,
@@ -110,21 +173,48 @@ export function DownloadsQueueDrawer({
     cancelBulkConfirmRemove,
     pruneRemovedHash,
     resetAll,
-  } = useDownloadQueueSelection({ open, clientName, torrents });
+  } = useDownloadQueueSelection({
+    open,
+    clientName,
+    clientId: resolvedClientId,
+    torrents,
+    visibleTorrents,
+  });
+
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const removeBtnRefsByHash = useRef<Map<string, HTMLButtonElement>>(new Map());
   const visibleTorrentsRef = useRef<DownloadTorrentItem[]>([]);
   const { scheduleFocus, scheduleListFocus } = useFocusRestoration();
 
-  const counts = useMemo(() => countQueueTabs(torrents), [torrents]);
+  visibleTorrentsRef.current = visibleTorrents;
 
-  const visibleTorrents = useMemo(
-    () => filterAndSortQueueTorrents(torrents, activeTab, queueSearch, sortKey),
-    [activeTab, queueSearch, sortKey, torrents]
+  const hasActiveFilters =
+    activeTab !== "all" ||
+    queueSearch.trim().length > 0 ||
+    (supportsCategories && selectedCategory !== "") ||
+    (supportsTags && selectedTag !== "");
+
+  const allVisibleSelected =
+    visibleTorrents.length > 0 &&
+    activeSelectedHashes.length === visibleTorrents.length;
+  const someVisibleSelected =
+    activeSelectedHashes.length > 0 &&
+    activeSelectedHashes.length < visibleTorrents.length;
+
+  const handleToggleSelectAllVisible = useCallback(
+    () => (allVisibleSelected ? deselectAllVisible() : selectAllVisible()),
+    [allVisibleSelected, deselectAllVisible, selectAllVisible]
   );
 
-  visibleTorrentsRef.current = visibleTorrents;
+  const handleSelectClient = useCallback(
+    (nextClientId: string) => {
+      resetFilters();
+      resetAll();
+      onSelectClient?.(nextClientId);
+    },
+    [onSelectClient, resetAll, resetFilters]
+  );
 
   const tabs = useMemo<
     Array<{ id: QueueFilterTab; label: string; count: number }>
@@ -136,34 +226,22 @@ export function DownloadsQueueDrawer({
       { id: "paused", label: "Paused", count: counts.paused },
       { id: "error", label: "Error", count: counts.error },
     ],
-    [
-      counts.all,
-      counts.downloading,
-      counts.error,
-      counts.paused,
-      counts.seeding,
-    ]
+    [counts]
   );
 
   const handleTogglePauseResume = useCallback(
-    (infoHash: string, isPaused: boolean) => {
-      void onAction(infoHash, isPaused ? "resume" : "pause");
-    },
+    (infoHash: string, isPaused: boolean) =>
+      void onAction(infoHash, isPaused ? "resume" : "pause"),
     [onAction]
   );
-
   const handleRecheck = useCallback(
-    (infoHash: string) => {
-      void onAction(infoHash, "recheck");
-    },
+    (infoHash: string) => void onAction(infoHash, "recheck"),
     [onAction]
   );
-
   const handleReannounce = useCallback(
     (infoHash: string) => onAction(infoHash, "reannounce"),
     [onAction]
   );
-
   const handlePriorityAction = useCallback(
     (
       infoHash: string,
@@ -176,9 +254,10 @@ export function DownloadsQueueDrawer({
   );
 
   const handleClose = useCallback(() => {
+    resetFilters();
     resetAll();
     onClose();
-  }, [onClose, resetAll]);
+  }, [onClose, resetAll, resetFilters]);
 
   const handleClearSelection = useCallback(() => {
     clearSelection();
@@ -209,9 +288,7 @@ export function DownloadsQueueDrawer({
   );
 
   const handleToggleConfirmRemove = useCallback(
-    (hashKey: string, _isConfirming: boolean) => {
-      toggleItemConfirmRemove(hashKey);
-    },
+    (hashKey: string) => toggleItemConfirmRemove(hashKey),
     [toggleItemConfirmRemove]
   );
 
@@ -250,17 +327,9 @@ export function DownloadsQueueDrawer({
 
   const handleRegisterRemoveButton = useCallback(
     (hashKey: string, el: HTMLButtonElement | null) => {
-      if (el) {
-        removeBtnRefsByHash.current.set(hashKey, el);
-      } else {
-        removeBtnRefsByHash.current.delete(hashKey);
-      }
+      if (el) removeBtnRefsByHash.current.set(hashKey, el);
+      else removeBtnRefsByHash.current.delete(hashKey);
     },
-    []
-  );
-
-  const computeItemKey = useCallback(
-    (_index: number, item: DownloadTorrentItem) => item.info_hash,
     []
   );
 
@@ -322,54 +391,18 @@ export function DownloadsQueueDrawer({
       panelClassName="flex flex-col w-full max-w-lg h-full max-h-none bg-background border-l border-border shadow-2xl animate-in slide-in-from-right duration-200"
     >
       <div className="flex flex-col h-full">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-border/60">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <HardDriveDownload
-              className="h-5 w-5 text-primary shrink-0"
-              aria-hidden="true"
-            />
-            <div className="min-w-0">
-              <h2
-                id={titleId}
-                className="text-base font-bold text-foreground truncate"
-              >
-                Downloads Queue
-              </h2>
-              <p className="text-xs text-muted-foreground truncate">
-                {clientName} · {torrents.length} torrent
-                {torrents.length === 1 ? "" : "s"}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={onRefresh}
-              disabled={loading}
-              aria-label="Refresh download queue"
-              className="h-8 w-8 rounded-full"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-            </Button>
-            <Button
-              ref={closeBtnRef}
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={handleClose}
-              aria-label="Close downloads queue"
-              className="h-8 w-8 rounded-full"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
+        <DownloadQueueHeader
+          titleId={titleId}
+          clientName={clientName}
+          clients={clients}
+          resolvedClientId={resolvedClientId}
+          onSelectClient={onSelectClient ? handleSelectClient : undefined}
+          torrentCount={torrents.length}
+          loading={loading}
+          onRefresh={onRefresh}
+          onClose={handleClose}
+          closeBtnRef={closeBtnRef}
+        />
 
         {/* Telemetry & Alt-Speed Bar */}
         <DownloadQueueTelemetryBar
@@ -391,57 +424,34 @@ export function DownloadsQueueDrawer({
             sortKey={sortKey}
             onQueueSearchChange={setQueueSearch}
             onSortKeyChange={setSortKey}
+            supportsCategories={supportsCategories}
+            supportsTags={supportsTags}
+            tagLabel={tagLabel}
+            categories={categoryOptions}
+            tags={tagOptions}
+            selectedCategory={selectedCategory}
+            selectedTag={selectedTag}
+            onCategoryChange={setSelectedCategory}
+            onTagChange={setSelectedTag}
           />
 
           <TabsPanel
             value={activeTab}
             className="flex-1 min-h-0 flex flex-col p-4 gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           >
-            {error && (
-              <div
-                role="alert"
-                className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive flex items-start gap-2 shrink-0"
-              >
-                <AlertTriangle
-                  className="h-4 w-4 shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">Download client unreachable</p>
-                  <p className="opacity-90 mt-0.5">{error}</p>
-                </div>
-              </div>
-            )}
-
-            {loading && torrents.length === 0 ? (
-              <div
-                role="status"
-                aria-live="polite"
-                className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2"
-              >
-                <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
-                <p className="text-xs">Loading active torrents...</p>
-              </div>
-            ) : visibleTorrents.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground gap-2">
-                <Activity className="h-6 w-6 opacity-50" aria-hidden="true" />
-                <p className="text-sm font-medium text-foreground">
-                  No torrents in this view
-                </p>
-                <p className="text-xs max-w-xs">
-                  Send a torrent from search results to track live progress
-                  here.
-                </p>
-              </div>
-            ) : (
-              <Virtuoso
-                className="flex-1 min-h-0"
-                data={visibleTorrents}
-                overscan={200}
-                computeItemKey={computeItemKey}
-                itemContent={renderQueueItem}
-              />
-            )}
+            <DownloadQueueListBody
+              torrents={torrents}
+              visibleTorrents={visibleTorrents}
+              loading={loading}
+              error={error}
+              hasActiveFilters={hasActiveFilters}
+              allVisibleSelected={allVisibleSelected}
+              someVisibleSelected={someVisibleSelected}
+              onToggleSelectAllVisible={handleToggleSelectAllVisible}
+              onResetFilters={resetAllFiltersAndTab}
+              computeItemKey={computeTorrentItemKey}
+              renderQueueItem={renderQueueItem}
+            />
           </TabsPanel>
         </Tabs>
 
