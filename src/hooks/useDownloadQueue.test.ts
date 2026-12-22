@@ -419,4 +419,179 @@ describe("useDownloadQueue", () => {
     });
     expect(fetchSpy).toHaveBeenCalledTimes(4);
   });
+
+  it("sends If-None-Match on steady-state polls, preserves state on HTTP 304, and resets ETag on client switch and forced refresh", async () => {
+    const jsonSpy304 = vi.fn(() => {
+      throw new Error("should not parse JSON on 304");
+    });
+    let callIndex = 0;
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input, init) => {
+        callIndex += 1;
+        const url = String(input);
+        if (url.includes("/downloads/torrents/action")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                client_id: "qbit",
+                action: "pause",
+                hashes: ["aaa111"],
+                success: true,
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            )
+          );
+        }
+        if (callIndex === 1) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                client_id: "qbit",
+                torrents: [{ ...torrentA }],
+                free_space_bytes: 123456,
+                download_speed: 1000,
+              }),
+              {
+                status: 200,
+                headers: {
+                  "Content-Type": "application/json",
+                  ETag: '"etag-qbit-1"',
+                },
+              }
+            )
+          );
+        }
+        if (callIndex === 2) {
+          const res304 = new Response(null, {
+            status: 304,
+            headers: { ETag: '"etag-qbit-1"' },
+          });
+          Object.defineProperty(res304, "json", { value: jsonSpy304 });
+          return Promise.resolve(res304);
+        }
+        if (callIndex === 3) {
+          return Promise.resolve(
+            new Response("Service Unavailable", { status: 503 })
+          );
+        }
+        if (callIndex === 4) {
+          const res304 = new Response(null, {
+            status: 304,
+            headers: { ETag: '"etag-qbit-1"' },
+          });
+          Object.defineProperty(res304, "json", { value: jsonSpy304 });
+          return Promise.resolve(res304);
+        }
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        const targetClient = url.includes("client_id=trans") ? "trans" : "qbit";
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              client_id: targetClient,
+              torrents: [{ ...torrentA, name: `fresh-${targetClient}` }],
+              free_space_bytes: headers["If-None-Match"] ? 0 : 999999,
+            }),
+            {
+              status: 200,
+              headers: {
+                "Content-Type": "application/json",
+                ETag: `"etag-${targetClient}-2"`,
+              },
+            }
+          )
+        );
+      });
+
+    const { result, rerender } = renderHook(
+      ({ clientId }: { clientId: string }) =>
+        useDownloadQueue({
+          clientId,
+          hasRemoteClient: true,
+          isDrawerOpen: true,
+        }),
+      { initialProps: { clientId: "qbit" } }
+    );
+
+    // 1. Initial poll: no If-None-Match, stores "etag-qbit-1"
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(
+      (fetchSpy.mock.calls[0]?.[1]?.headers as Record<string, string>)?.[
+        "If-None-Match"
+      ]
+    ).toBeUndefined();
+    const firstTorrents = result.current.torrents;
+    const firstTelemetry = result.current.telemetry;
+
+    // 2. Steady-state poll at +4000ms: sends If-None-Match, gets 304, keeps exact refs
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(
+      (fetchSpy.mock.calls[1]?.[1]?.headers as Record<string, string>)?.[
+        "If-None-Match"
+      ]
+    ).toBe('"etag-qbit-1"');
+    expect(jsonSpy304).not.toHaveBeenCalled();
+    expect(result.current.torrents).toBe(firstTorrents);
+    expect(result.current.telemetry).toBe(firstTelemetry);
+    expect(result.current.error).toBeNull();
+    expect(result.current.unreachable).toBe(false);
+
+    // 3. Transient 503 failure -> 4. Next poll gets 304 and clears error/unreachable
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(result.current.unreachable).toBe(true);
+    expect(result.current.error).not.toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(result.current.unreachable).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(result.current.torrents).toBe(firstTorrents);
+
+    // 5. Forced refresh clears stored ETag and omits If-None-Match
+    await act(async () => {
+      await result.current.refresh();
+    });
+    const refreshHeaders = fetchSpy.mock.calls[4]?.[1]?.headers as Record<
+      string,
+      string
+    >;
+    expect(refreshHeaders["If-None-Match"]).toBeUndefined();
+    expect(result.current.telemetry.freeSpaceBytes).toBe(999999);
+
+    // 6. Mutating action forces unconditional refetch without If-None-Match
+    await act(async () => {
+      await result.current.performAction("aaa111", "pause");
+    });
+    const postActionQueueCall =
+      fetchSpy.mock.calls[fetchSpy.mock.calls.length - 1];
+    expect(String(postActionQueueCall?.[0])).toContain("/downloads/torrents");
+    expect(
+      (postActionQueueCall?.[1]?.headers as Record<string, string>)?.[
+        "If-None-Match"
+      ]
+    ).toBeUndefined();
+
+    // 7. Switching clients clears ETag and omits If-None-Match for new client
+    rerender({ clientId: "trans" });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const transCall = fetchSpy.mock.calls[fetchSpy.mock.calls.length - 1];
+    expect(String(transCall?.[0])).toContain("client_id=trans");
+    expect(
+      (transCall?.[1]?.headers as Record<string, string>)?.["If-None-Match"]
+    ).toBeUndefined();
+  });
 });

@@ -22,6 +22,7 @@ import {
   buildDownloadSendPayload,
   buildPartialBatchFailure,
   buildSentKeysSet,
+  collectChunkSentKeys,
   getBatchSendFeedback,
   toDownloadSendItem,
 } from "@/lib/downloadStatus";
@@ -329,9 +330,7 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
             override: resolveBatchItemOverride(r, batchOverride),
           }),
         }))
-        .filter((pair) =>
-          Boolean(pair.item.magnet_uri || pair.item.download_url)
-        );
+        .filter((p) => Boolean(p.item.magnet_uri || p.item.download_url));
       if (pairs.length === 0) {
         toast.error("No magnet or .torrent links available in selected items");
         return null;
@@ -357,26 +356,13 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
           totalQueued += chunkResponse.queued;
           totalDuplicates += chunkResponse.duplicates ?? 0;
           totalFailed += chunkResponse.failed;
-          const chunkSentKeys: string[] = [];
-          for (const itemResult of chunkResponse.results ?? []) {
-            const globalIndex = itemResult.index + offset;
-            aggregatedResults.push({
-              ...itemResult,
-              index: globalIndex,
-            });
-            if (
-              itemResult.status === "queued" ||
-              itemResult.status === "duplicate"
-            ) {
-              const pair = pairs[globalIndex];
-              if (pair) {
-                chunkSentKeys.push(getResultKey(pair.result));
-              }
-            }
-          }
-          if (chunkSentKeys.length > 0) {
-            recordSentKeys(chunkSentKeys);
-          }
+          const chunkSentKeys = collectChunkSentKeys(
+            chunkResponse.results,
+            offset,
+            pairs,
+            aggregatedResults
+          );
+          if (chunkSentKeys.length > 0) recordSentKeys(chunkSentKeys);
         }
 
         if (totalQueued > 0 || totalDuplicates > 0) {
@@ -431,37 +417,73 @@ export function useDownloadClients(options?: UseDownloadClientsOptions) {
     ]
   );
 
-  return {
-    clients,
-    activeClient,
-    hasRemoteClient: clients.length > 0 && activeClient !== null,
-    loading,
-    refreshing,
-    error,
-    status,
-    refreshClients,
-    persistedClientId: prefs.clientId,
-    selectedClientId: activeClient?.id ?? "",
-    setSelectedClientId,
-    category: prefs.category,
-    setCategory,
-    paused: effectivePaused,
-    setPaused,
-    tags: effectiveTags,
-    setTags,
-    savePath,
-    setSavePath,
-    downloadClientPrefs: prefs,
-    routingRulesByClient,
-    activeRoutingRules,
-    setRoutingRule,
-    clearRoutingRule,
-    clearAllRoutingRules,
-    importDownloadClientPrefs,
-    sendingKeys,
-    sentKeys,
-    batchSending,
-    sendSingle,
-    sendBatch,
-  };
+  const hasRemoteClient = clients.length > 0 && activeClient !== null;
+  const selectedClientId = activeClient?.id ?? "";
+
+  return useMemo(
+    () => ({
+      clients,
+      activeClient,
+      hasRemoteClient,
+      loading,
+      refreshing,
+      error,
+      status,
+      refreshClients,
+      persistedClientId: prefs.clientId,
+      selectedClientId,
+      setSelectedClientId,
+      category: prefs.category,
+      setCategory,
+      paused: effectivePaused,
+      setPaused,
+      tags: effectiveTags,
+      setTags,
+      savePath,
+      setSavePath,
+      downloadClientPrefs: prefs,
+      routingRulesByClient,
+      activeRoutingRules,
+      setRoutingRule,
+      clearRoutingRule,
+      clearAllRoutingRules,
+      importDownloadClientPrefs,
+      sendingKeys,
+      sentKeys,
+      batchSending,
+      sendSingle,
+      sendBatch,
+    }),
+    [
+      activeClient,
+      activeRoutingRules,
+      batchSending,
+      clearAllRoutingRules,
+      clearRoutingRule,
+      clients,
+      effectivePaused,
+      effectiveTags,
+      error,
+      hasRemoteClient,
+      importDownloadClientPrefs,
+      loading,
+      prefs,
+      refreshClients,
+      refreshing,
+      routingRulesByClient,
+      savePath,
+      selectedClientId,
+      sendBatch,
+      sendSingle,
+      sendingKeys,
+      sentKeys,
+      setCategory,
+      setPaused,
+      setRoutingRule,
+      setSavePath,
+      setSelectedClientId,
+      setTags,
+      status,
+    ]
+  );
 }

@@ -14,12 +14,30 @@ import type {
   DownloadClientsSnapshot,
   DownloadQueueSnapshot,
 } from "@/components/lazy/DownloadsSubsystemController";
+import type { DownloadTorrentItem } from "@/lib/api";
 import type { DownloadRoutingContext } from "@/lib/downloadRouting";
+
+const EMPTY_QUEUE_MEMBERSHIP: readonly DownloadTorrentItem[] = [];
+
+function hasSameQueueMembership(
+  prev: readonly DownloadTorrentItem[],
+  next: readonly DownloadTorrentItem[]
+): boolean {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i += 1) {
+    const a = prev[i]!;
+    const b = next[i]!;
+    if (a.info_hash !== b.info_hash || a.name !== b.name) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export interface DownloadClientsSlice {
   downloadClientsState: DownloadClientsSnapshot;
   downloadRouting: DownloadRoutingContext | undefined;
-  freeSpaceBytes?: number | null | undefined;
 }
 
 export interface DownloadBadgesSlice {
@@ -43,11 +61,16 @@ export interface DownloadsActions {
   closeDownloadsDrawer: () => void;
   mountDownloads: () => void;
   publishClientsSlice: (slice: DownloadClientsSlice) => void;
+  publishFreeSpace: (freeSpaceBytes: number | null) => void;
   publishQueueSlice: (queue: DownloadQueueSnapshot) => void;
 }
 
 const DownloadClientsContext = createContext<DownloadClientsSlice | null>(null);
+const DownloadFreeSpaceContext = createContext<number | null>(null);
 const DownloadBadgeContext = createContext<DownloadBadgesSlice | null>(null);
+const DownloadQueueMembershipContext = createContext<
+  readonly DownloadTorrentItem[]
+>(EMPTY_QUEUE_MEMBERSHIP);
 const DownloadSummaryContext = createContext<DownloadSummarySlice | null>(null);
 const DownloadQueueContext = createContext<DownloadQueueSnapshot | null>(null);
 const DownloadsUiContext = createContext<DownloadsUiState | null>(null);
@@ -67,9 +90,13 @@ export function DownloadsProvider({
   const [clientsSlice, setClientsSlice] = useState<DownloadClientsSlice | null>(
     null
   );
+  const [freeSpaceBytes, setFreeSpaceBytes] = useState<number | null>(null);
   const [badgesSlice, setBadgesSlice] = useState<DownloadBadgesSlice | null>(
     null
   );
+  const [queueMembership, setQueueMembership] = useState<
+    readonly DownloadTorrentItem[]
+  >(EMPTY_QUEUE_MEMBERSHIP);
   const [summarySlice, setSummarySlice] = useState<DownloadSummarySlice | null>(
     null
   );
@@ -107,11 +134,14 @@ export function DownloadsProvider({
     setClientsSlice((prev) =>
       prev &&
       prev.downloadClientsState === slice.downloadClientsState &&
-      prev.downloadRouting === slice.downloadRouting &&
-      prev.freeSpaceBytes === slice.freeSpaceBytes
+      prev.downloadRouting === slice.downloadRouting
         ? prev
         : slice
     );
+  }, []);
+
+  const publishFreeSpace = useCallback((next: number | null) => {
+    setFreeSpaceBytes((prev) => (prev === next ? prev : next));
   }, []);
 
   const publishQueueSlice = useCallback((queue: DownloadQueueSnapshot) => {
@@ -126,7 +156,11 @@ export function DownloadsProvider({
             liveInfoHashes: queue.liveInfoHashes,
           }
     );
-    const nextTotalCount = queue.torrents?.length ?? 0;
+    const nextTorrents = queue.torrents ?? EMPTY_QUEUE_MEMBERSHIP;
+    setQueueMembership((prev) =>
+      hasSameQueueMembership(prev, nextTorrents) ? prev : nextTorrents
+    );
+    const nextTotalCount = nextTorrents.length;
     setSummarySlice((prev) =>
       prev &&
       prev.downloadingCount === queue.downloadingCount &&
@@ -154,6 +188,7 @@ export function DownloadsProvider({
       closeDownloadsDrawer,
       mountDownloads,
       publishClientsSlice,
+      publishFreeSpace,
       publishQueueSlice,
     }),
     [
@@ -161,6 +196,7 @@ export function DownloadsProvider({
       mountDownloads,
       openDownloadsDrawer,
       publishClientsSlice,
+      publishFreeSpace,
       publishQueueSlice,
     ]
   );
@@ -169,13 +205,17 @@ export function DownloadsProvider({
     <DownloadsActionsContext.Provider value={actions}>
       <DownloadsUiContext.Provider value={uiState}>
         <DownloadClientsContext.Provider value={clientsSlice}>
-          <DownloadBadgeContext.Provider value={badgesSlice}>
-            <DownloadSummaryContext.Provider value={summarySlice}>
-              <DownloadQueueContext.Provider value={queueSlice}>
-                {children}
-              </DownloadQueueContext.Provider>
-            </DownloadSummaryContext.Provider>
-          </DownloadBadgeContext.Provider>
+          <DownloadFreeSpaceContext.Provider value={freeSpaceBytes}>
+            <DownloadBadgeContext.Provider value={badgesSlice}>
+              <DownloadQueueMembershipContext.Provider value={queueMembership}>
+                <DownloadSummaryContext.Provider value={summarySlice}>
+                  <DownloadQueueContext.Provider value={queueSlice}>
+                    {children}
+                  </DownloadQueueContext.Provider>
+                </DownloadSummaryContext.Provider>
+              </DownloadQueueMembershipContext.Provider>
+            </DownloadBadgeContext.Provider>
+          </DownloadFreeSpaceContext.Provider>
         </DownloadClientsContext.Provider>
       </DownloadsUiContext.Provider>
     </DownloadsActionsContext.Provider>
@@ -187,8 +227,16 @@ export function useDownloadClientsState(): DownloadClientsSlice | null {
   return useContext(DownloadClientsContext);
 }
 
+export function useDownloadFreeSpace(): number | null {
+  return useContext(DownloadFreeSpaceContext);
+}
+
 export function useDownloadBadges(): DownloadBadgesSlice | null {
   return useContext(DownloadBadgeContext);
+}
+
+export function useDownloadQueueMembership(): readonly DownloadTorrentItem[] {
+  return useContext(DownloadQueueMembershipContext);
 }
 
 export function useDownloadQueueSummary(): DownloadSummarySlice | null {

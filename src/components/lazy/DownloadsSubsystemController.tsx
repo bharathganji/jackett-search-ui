@@ -86,14 +86,17 @@ export const DownloadsSubsystemController = memo(
       () => ({
         downloadClientsState,
         downloadRouting,
-        freeSpaceBytes,
       }),
-      [downloadClientsState, downloadRouting, freeSpaceBytes]
+      [downloadClientsState, downloadRouting]
     );
 
     useEffect(() => {
       downloadsActions?.publishClientsSlice(clientsSlice);
     }, [clientsSlice, downloadsActions]);
+
+    useEffect(() => {
+      downloadsActions?.publishFreeSpace(freeSpaceBytes);
+    }, [downloadsActions, freeSpaceBytes]);
 
     useEffect(() => {
       downloadsActions?.publishQueueSlice(downloadQueueState);

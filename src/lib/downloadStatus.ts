@@ -14,6 +14,42 @@ import {
 } from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
 
+export function stabilizeLiveInfoHashesFromSources(
+  prev: Set<string> | undefined,
+  liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge>,
+  liveQueueTorrents?: readonly DownloadTorrentItem[]
+): Set<string> | undefined {
+  const hashes =
+    liveBadgeByHash && liveBadgeByHash.size > 0
+      ? Array.from(liveBadgeByHash.keys())
+      : (liveQueueTorrents ?? [])
+          .map((item) => item.info_hash?.toLowerCase())
+          .filter((h): h is string => Boolean(h));
+  if (hashes.length === 0) return undefined;
+  if (prev && prev.size === hashes.length && hashes.every((h) => prev.has(h))) {
+    return prev;
+  }
+  return new Set(hashes);
+}
+
+export function collectChunkSentKeys(
+  chunkResults: readonly DownloadSendItemResult[] | undefined,
+  offset: number,
+  pairs: readonly { result: JackettSearchResult }[],
+  aggregatedResults: DownloadSendItemResult[]
+): string[] {
+  const sentKeys: string[] = [];
+  for (const itemResult of chunkResults ?? []) {
+    const globalIndex = itemResult.index + offset;
+    aggregatedResults.push({ ...itemResult, index: globalIndex });
+    if (itemResult.status === "queued" || itemResult.status === "duplicate") {
+      const pair = pairs[globalIndex];
+      if (pair) sentKeys.push(getResultKey(pair.result));
+    }
+  }
+  return sentKeys;
+}
+
 export function toDownloadSendItem(
   result: JackettSearchResult
 ): DownloadSendItem {

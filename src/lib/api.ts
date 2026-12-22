@@ -67,6 +67,8 @@ export {
   type DownloadTorrentActionType,
   type DownloadTorrentItem,
   type DownloadTorrentState,
+  type DownloadTorrentsFetchResult,
+  type DownloadTorrentsNotModifiedResponse,
   type DownloadTorrentsResponse,
 } from "./downloadClientApi";
 

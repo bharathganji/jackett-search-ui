@@ -1,5 +1,6 @@
 import { Suspense, lazy } from "react";
 
+import { useDownloadBadges } from "@/contexts/DownloadsContext";
 import type { FocusTargetCandidate } from "@/hooks/useFocusRestoration";
 import type { DownloadTorrentItem } from "@/lib/api";
 import type {
@@ -95,6 +96,10 @@ export function ResultsOverlays({
   activeQualityProfile,
   onRemoveCompareItem,
 }: ResultsOverlaysProps) {
+  const contextBadges = useDownloadBadges();
+  const effectiveLiveBadgeByHash =
+    liveBadgeByHash ?? contextBadges?.liveBadgeByHash;
+
   return (
     <>
       {inspectedResult && (
@@ -111,7 +116,7 @@ export function ResultsOverlays({
             sendingKeys={sendingKeys}
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}
-            liveBadgeByHash={liveBadgeByHash}
+            liveBadgeByHash={effectiveLiveBadgeByHash}
             onPivotMediaSearch={onPivotMediaSearch}
             onFilterReleaseGroup={onFilterReleaseGroup}
             activeQualityProfile={activeQualityProfile}
@@ -132,7 +137,7 @@ export function ResultsOverlays({
             sendingKeys={sendingKeys}
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}
-            liveBadgeByHash={liveBadgeByHash}
+            liveBadgeByHash={effectiveLiveBadgeByHash}
             activeQualityProfile={activeQualityProfile}
             onRemoveItem={onRemoveCompareItem}
             restoreFocusTo={compareRestoreEl}

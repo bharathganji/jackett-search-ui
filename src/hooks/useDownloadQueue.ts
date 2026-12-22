@@ -8,8 +8,10 @@ import {
 import {
   type DownloadQueueTelemetry,
   EMPTY_DOWNLOAD_TELEMETRY,
+  buildLiveStatusByHash,
   isDownloadingQueueState,
   stabilizeLiveBadges,
+  stabilizeLiveInfoHashes,
   stabilizeTelemetry,
   stabilizeTorrentList,
 } from "@/lib/downloadQueueUtils";
@@ -61,6 +63,7 @@ export function useDownloadQueue({
   const hydratedClientIdRef = useRef<string | null>(null);
   const optimisticInFlightClientIdRef = useRef<string | null>(null);
   const optimisticAttemptedRef = useRef(false);
+  const etagByClientRef = useRef<Map<string, string>>(new Map());
 
   const prevLiveInfoHashesRef = useRef<Set<string>>(new Set());
   const prevLiveBadgesRef = useRef<Map<string, LiveStatusBadge>>(new Map());
@@ -69,6 +72,16 @@ export function useDownloadQueue({
     unreachableRef.current = value;
     setUnreachable(value);
   }, []);
+
+  const resetQueueState = useCallback(() => {
+    hydratedClientIdRef.current = null;
+    etagByClientRef.current.clear();
+    setTorrents((prev) => (prev.length === 0 ? prev : []));
+    setTelemetry((prev) => stabilizeTelemetry(prev, EMPTY_DOWNLOAD_TELEMETRY));
+    setError(null);
+    updateUnreachable(false);
+    consecutiveFailuresRef.current = 0;
+  }, [updateUnreachable]);
 
   const clearScheduledPoll = useCallback(() => {
     if (timerRef.current !== null) {
@@ -160,14 +173,7 @@ export function useDownloadQueue({
 
       if (!isOptimistic && (!hasRemoteClient || !effectiveClientId)) {
         clearScheduledPoll();
-        setTorrents((prev) => (prev.length === 0 ? prev : []));
-        setTelemetry((prev) =>
-          stabilizeTelemetry(prev, EMPTY_DOWNLOAD_TELEMETRY)
-        );
-        setError(null);
-        updateUnreachable(false);
-        consecutiveFailuresRef.current = 0;
-        hydratedClientIdRef.current = null;
+        resetQueueState();
         return;
       }
 
@@ -177,8 +183,11 @@ export function useDownloadQueue({
 
       clearScheduledPoll();
 
-      if (options?.force && controllerRef.current) {
-        controllerRef.current.abort();
+      if (options?.force) {
+        if (effectiveClientId)
+          etagByClientRef.current.delete(effectiveClientId);
+        else etagByClientRef.current.clear();
+        controllerRef.current?.abort();
       }
 
       const controller = new AbortController();
@@ -193,11 +202,16 @@ export function useDownloadQueue({
       }
 
       let shouldRefetchAuthoritative = false;
+      const requestEtag =
+        options?.force || !effectiveClientId
+          ? undefined
+          : etagByClientRef.current.get(effectiveClientId);
 
       try {
         const response = await fetchDownloadTorrents(
           effectiveClientId || undefined,
-          controller.signal
+          controller.signal,
+          requestEtag
         );
         if (!mountedRef.current || controller.signal.aborted) return;
         if (
@@ -221,16 +235,26 @@ export function useDownloadQueue({
           return;
         }
 
+        if (resolvedClientId) {
+          if (response.etag) {
+            etagByClientRef.current.set(resolvedClientId, response.etag);
+          } else if (!response.notModified) {
+            etagByClientRef.current.delete(resolvedClientId);
+          }
+        }
+
         hydratedClientIdRef.current = resolvedClientId || null;
-        setTorrents((prev) => stabilizeTorrentList(prev, response.torrents));
-        setTelemetry((prev) =>
-          stabilizeTelemetry(prev, {
-            freeSpaceBytes: response.free_space_bytes ?? null,
-            downloadSpeed: response.download_speed ?? null,
-            uploadSpeed: response.upload_speed ?? null,
-            altSpeedEnabled: response.alt_speed_enabled ?? null,
-          })
-        );
+        if (!response.notModified) {
+          setTorrents((prev) => stabilizeTorrentList(prev, response.torrents));
+          setTelemetry((prev) =>
+            stabilizeTelemetry(prev, {
+              freeSpaceBytes: response.free_space_bytes ?? null,
+              downloadSpeed: response.download_speed ?? null,
+              uploadSpeed: response.upload_speed ?? null,
+              altSpeedEnabled: response.alt_speed_enabled ?? null,
+            })
+          );
+        }
         setError(null);
         updateUnreachable(false);
         consecutiveFailuresRef.current = 0;
@@ -287,6 +311,7 @@ export function useDownloadQueue({
       clearScheduledPoll,
       clientId,
       hasRemoteClient,
+      resetQueueState,
       scheduleNextPoll,
       updateUnreachable,
     ]
@@ -295,19 +320,10 @@ export function useDownloadQueue({
 
   // Reset queue when switching to a different client (preserving matching optimistic hydration)
   useEffect(() => {
-    if (clientId && hydratedClientIdRef.current === clientId) {
-      return;
-    }
-    if (!clientId && discoveryStatus === "loading") {
-      return;
-    }
-    hydratedClientIdRef.current = null;
-    setTorrents((prev) => (prev.length === 0 ? prev : []));
-    setTelemetry((prev) => stabilizeTelemetry(prev, EMPTY_DOWNLOAD_TELEMETRY));
-    setError(null);
-    updateUnreachable(false);
-    consecutiveFailuresRef.current = 0;
-  }, [clientId, discoveryStatus, updateUnreachable]);
+    if (clientId && hydratedClientIdRef.current === clientId) return;
+    if (!clientId && discoveryStatus === "loading") return;
+    resetQueueState();
+  }, [clientId, discoveryStatus, resetQueueState]);
 
   // Parallel optimistic startup fetch while client discovery is still loading
   useEffect(() => {
@@ -402,13 +418,10 @@ export function useDownloadQueue({
     shouldPoll,
   ]);
 
-  const liveStatusByHash = useMemo(() => {
-    const map = new Map<string, DownloadTorrentItem>();
-    for (const item of torrents) {
-      if (item.info_hash) map.set(item.info_hash.toLowerCase(), item);
-    }
-    return map;
-  }, [torrents]);
+  const liveStatusByHash = useMemo(
+    () => buildLiveStatusByHash(torrents),
+    [torrents]
+  );
 
   const liveBadgeByHash = useMemo<ReadonlyMap<string, LiveStatusBadge>>(() => {
     const next = stabilizeLiveBadges(
@@ -420,14 +433,10 @@ export function useDownloadQueue({
   }, [liveStatusByHash]);
 
   const liveInfoHashes = useMemo(() => {
-    const prev = prevLiveInfoHashesRef.current;
-    if (
-      prev.size === liveStatusByHash.size &&
-      Array.from(liveStatusByHash.keys()).every((hash) => prev.has(hash))
-    ) {
-      return prev;
-    }
-    const next = new Set(liveStatusByHash.keys());
+    const next = stabilizeLiveInfoHashes(
+      prevLiveInfoHashesRef.current,
+      liveStatusByHash
+    );
     prevLiveInfoHashesRef.current = next;
     return next;
   }, [liveStatusByHash]);

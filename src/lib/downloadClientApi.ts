@@ -150,13 +150,24 @@ export interface DownloadTorrentItem {
 }
 
 export interface DownloadTorrentsResponse {
+  notModified?: false;
   client_id: string;
   torrents: DownloadTorrentItem[];
+  etag?: string | null | undefined;
   free_space_bytes?: number | null;
   download_speed?: number | null;
   upload_speed?: number | null;
   alt_speed_enabled?: boolean | null;
 }
+
+export interface DownloadTorrentsNotModifiedResponse {
+  notModified: true;
+  client_id: string;
+  etag: string | null;
+}
+
+export type DownloadTorrentsFetchResult =
+  DownloadTorrentsResponse | DownloadTorrentsNotModifiedResponse;
 
 export type DownloadTorrentActionType =
   | "pause"
@@ -278,21 +289,37 @@ export async function fetchDownloadClients(
 
 export async function fetchDownloadTorrents(
   clientId?: string | null,
-  signal?: AbortSignal
-): Promise<DownloadTorrentsResponse> {
+  signal?: AbortSignal,
+  etag?: string | null
+): Promise<DownloadTorrentsFetchResult> {
   const params = new URLSearchParams();
-  if (clientId && clientId.trim()) {
-    params.set("client_id", clientId.trim());
+  const trimmedClientId = clientId?.trim() ?? "";
+  if (trimmedClientId) {
+    params.set("client_id", trimmedClientId);
   }
   const qs = params.toString();
   const url = `${getApiBaseUrl()}/downloads/torrents${qs ? `?${qs}` : ""}`;
+  const trimmedEtag = etag?.trim() ?? "";
   const response = await fetchWithTimeout(url, {
     method: "GET",
-    headers: getApiHeaders({ Accept: "application/json" }),
+    headers: getApiHeaders({
+      Accept: "application/json",
+      ...(trimmedEtag ? { "If-None-Match": trimmedEtag } : {}),
+    }),
     signal: signal ?? null,
     timeoutMs: DOWNLOAD_READ_TIMEOUT_MS,
     timeoutMessage: "Request timed out while fetching download queue",
   });
+
+  const responseEtag = response.headers?.get("ETag")?.trim() || null;
+
+  if (response.status === 304) {
+    return {
+      notModified: true,
+      client_id: trimmedClientId,
+      etag: responseEtag ?? (trimmedEtag || null),
+    };
+  }
 
   if (!response.ok) {
     const message = await parseApiError(response);
@@ -301,7 +328,12 @@ export async function fetchDownloadTorrents(
 
   const data: unknown = await response.json();
   if (!data || typeof data !== "object") {
-    return { client_id: clientId ?? "", torrents: [] };
+    return {
+      notModified: false,
+      client_id: clientId ?? "",
+      torrents: [],
+      etag: responseEtag,
+    };
   }
 
   const record = data as Record<string, unknown>;
@@ -317,11 +349,13 @@ export async function fetchDownloadTorrents(
     .map(normalizeDownloadTorrentItem);
 
   return {
+    notModified: false,
     client_id:
       typeof record.client_id === "string"
         ? record.client_id
         : (clientId ?? ""),
     torrents,
+    etag: responseEtag,
     free_space_bytes: finiteOrNull(record.free_space_bytes),
     download_speed: finiteOrNull(record.download_speed),
     upload_speed: finiteOrNull(record.upload_speed),

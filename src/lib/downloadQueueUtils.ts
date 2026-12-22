@@ -161,6 +161,29 @@ export function stabilizeLiveBadges(
   return allSame ? prevBadges : nextBadges;
 }
 
+export function buildLiveStatusByHash(
+  torrents: readonly DownloadTorrentItem[]
+): Map<string, DownloadTorrentItem> {
+  const map = new Map<string, DownloadTorrentItem>();
+  for (const item of torrents) {
+    if (item.info_hash) map.set(item.info_hash.toLowerCase(), item);
+  }
+  return map;
+}
+
+export function stabilizeLiveInfoHashes(
+  prev: Set<string>,
+  liveStatusByHash: ReadonlyMap<string, DownloadTorrentItem>
+): Set<string> {
+  if (
+    prev.size === liveStatusByHash.size &&
+    Array.from(liveStatusByHash.keys()).every((hash) => prev.has(hash))
+  ) {
+    return prev;
+  }
+  return new Set(liveStatusByHash.keys());
+}
+
 export function isDownloadingQueueState(
   state: DownloadTorrentItem["state"]
 ): boolean {

@@ -9,6 +9,8 @@ import {
   DownloadsProvider,
   useDownloadBadges,
   useDownloadClientsState,
+  useDownloadFreeSpace,
+  useDownloadQueueMembership,
   useDownloadQueueState,
   useDownloadQueueSummary,
   useDownloadsActions,
@@ -188,5 +190,132 @@ describe("DownloadsContext", () => {
     expect(queueRenderSpy).toHaveBeenCalledTimes(3);
     expect(badgeRenderSpy).toHaveBeenCalledTimes(2);
     expect(summaryRenderSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("isolates volatile freeSpaceBytes updates from DownloadClientsContext consumers", () => {
+    const clientsRenderSpy = vi.fn();
+    const freeSpaceRenderSpy = vi.fn();
+    let actionsRef: ReturnType<typeof useDownloadsActions> = null;
+
+    const ClientsConsumer = memo(function ClientsConsumer() {
+      clientsRenderSpy();
+      const clients = useDownloadClientsState();
+      actionsRef = useDownloadsActions();
+      return <div data-testid="clients">{clients ? "ready" : "empty"}</div>;
+    });
+
+    const FreeSpaceConsumer = memo(function FreeSpaceConsumer() {
+      freeSpaceRenderSpy();
+      const freeSpace = useDownloadFreeSpace();
+      return <div data-testid="free-space">{freeSpace ?? "unknown"}</div>;
+    });
+
+    render(
+      <DownloadsProvider initialMounted={true}>
+        <ClientsConsumer />
+        <FreeSpaceConsumer />
+      </DownloadsProvider>
+    );
+
+    expect(clientsRenderSpy).toHaveBeenCalledTimes(1);
+    expect(freeSpaceRenderSpy).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      actionsRef?.publishFreeSpace(500_000_000_000);
+    });
+    expect(screen.getByTestId("free-space")).toHaveTextContent("500000000000");
+    expect(freeSpaceRenderSpy).toHaveBeenCalledTimes(2);
+    expect(clientsRenderSpy).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      actionsRef?.publishFreeSpace(499_500_000_000);
+    });
+    expect(screen.getByTestId("free-space")).toHaveTextContent("499500000000");
+    expect(freeSpaceRenderSpy).toHaveBeenCalledTimes(3);
+    expect(clientsRenderSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps DownloadQueueMembershipContext stable on transfer/state ticks and updates on add, remove, or rename", () => {
+    const membershipRenderSpy = vi.fn();
+    let publishQueue: ((q: DownloadQueueSnapshot) => void) | null = null;
+
+    const MembershipConsumer = memo(function MembershipConsumer() {
+      membershipRenderSpy();
+      const membership = useDownloadQueueMembership();
+      const actions = useDownloadsActions();
+      publishQueue = actions?.publishQueueSlice ?? null;
+      return (
+        <div data-testid="membership">
+          {membership.map((t) => `${t.info_hash}:${t.name}`).join(",")}
+        </div>
+      );
+    });
+
+    render(
+      <DownloadsProvider initialMounted={true}>
+        <MembershipConsumer />
+      </DownloadsProvider>
+    );
+
+    expect(membershipRenderSpy).toHaveBeenCalledTimes(1);
+
+    const torrent1 = {
+      info_hash: "h1",
+      name: "Show.S01E01",
+      state: "downloading",
+      progress: 0.2,
+      download_speed: 1000,
+      upload_speed: 0,
+      eta: 120,
+    } as DownloadQueueSnapshot["torrents"][0];
+
+    act(() => {
+      publishQueue?.({ ...makeQueueSnapshot(1), torrents: [torrent1] });
+    });
+    expect(membershipRenderSpy).toHaveBeenCalledTimes(2);
+
+    // Transfer/progress/state update with identical info_hash + name -> NO re-render
+    act(() => {
+      publishQueue?.({
+        ...makeQueueSnapshot(0),
+        torrents: [
+          {
+            ...torrent1,
+            state: "seeding",
+            progress: 1,
+            download_speed: 0,
+            eta: null,
+          },
+        ],
+      });
+    });
+    expect(membershipRenderSpy).toHaveBeenCalledTimes(2);
+
+    // Rename triggers update
+    act(() => {
+      publishQueue?.({
+        ...makeQueueSnapshot(0),
+        torrents: [{ ...torrent1, name: "Show.S01E01.REPACK" }],
+      });
+    });
+    expect(membershipRenderSpy).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId("membership")).toHaveTextContent(
+      "h1:Show.S01E01.REPACK"
+    );
+
+    // Add torrent triggers update
+    act(() => {
+      publishQueue?.({
+        ...makeQueueSnapshot(1),
+        torrents: [
+          { ...torrent1, name: "Show.S01E01.REPACK" },
+          { ...torrent1, info_hash: "h2", name: "Show.S01E02" },
+        ],
+      });
+    });
+    expect(membershipRenderSpy).toHaveBeenCalledTimes(4);
+    expect(screen.getByTestId("membership")).toHaveTextContent(
+      "h1:Show.S01E01.REPACK,h2:Show.S01E02"
+    );
   });
 });
