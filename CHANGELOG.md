@@ -1,3 +1,9 @@
+## [1.25.3](https://github.com/bharathganji/jackett-search-ui/compare/v1.25.2...v1.25.3) (2026-12-22)
+
+### Bug Fixes
+
+* implement Frontend Reliability Wave 2 fixes ([#78](https://github.com/bharathganji/jackett-search-ui/issues/78)) ([cf7119e](https://github.com/bharathganji/jackett-search-ui/commit/cf7119e5284f1774ad89ec2ff63a54e482e5964e))
+
 ## [1.25.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.25.1...v1.25.2) (2026-12-22)
 
 ### Bug Fixes
