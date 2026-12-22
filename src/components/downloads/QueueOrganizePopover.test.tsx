@@ -100,4 +100,48 @@ describe("QueueOrganizePopover", () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Add tags")).toBeInTheDocument();
   });
+
+  it("associates per-field inline errors when submitting multiple invalid limits", () => {
+    const onUpdateMetadata = vi.fn().mockResolvedValue(true);
+
+    render(
+      <QueueOrganizePopover
+        id="org-err"
+        client={QBIT_CLIENT}
+        hashes={["h1"]}
+        onUpdateMetadata={onUpdateMetadata}
+        onClose={vi.fn()}
+      />
+    );
+
+    const ratioInput = screen.getByLabelText("Ratio Limit");
+    const seedInput = screen.getByLabelText("Seed Time (min)");
+
+    fireEvent.change(ratioInput, { target: { value: "-1" } });
+    fireEvent.change(seedInput, { target: { value: "1.5" } });
+    fireEvent.submit(
+      screen.getByRole("form", { name: "Organize torrent settings" })
+    );
+
+    expect(onUpdateMetadata).not.toHaveBeenCalled();
+    expect(ratioInput).toHaveAttribute("aria-invalid", "true");
+    expect(seedInput).toHaveAttribute("aria-invalid", "true");
+
+    const ratioErrId = ratioInput.getAttribute("aria-describedby");
+    const seedErrId = seedInput.getAttribute("aria-describedby");
+    expect(ratioErrId).toBeTruthy();
+    expect(seedErrId).toBeTruthy();
+    expect(ratioErrId).not.toBe(seedErrId);
+    expect(document.getElementById(ratioErrId!)).toHaveTextContent(
+      "Must be 0 or greater"
+    );
+    expect(document.getElementById(seedErrId!)).toHaveTextContent(
+      "Must be a whole number >= 0"
+    );
+
+    // Editing Ratio Limit clears only Ratio Limit error
+    fireEvent.change(ratioInput, { target: { value: "2" } });
+    expect(ratioInput).not.toHaveAttribute("aria-invalid");
+    expect(seedInput).toHaveAttribute("aria-invalid", "true");
+  });
 });

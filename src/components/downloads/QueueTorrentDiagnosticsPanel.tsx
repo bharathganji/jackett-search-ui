@@ -4,6 +4,7 @@ import { AlertTriangle, Loader2, Radio, RefreshCw } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ScrollableRegion } from "@/components/ui/scrollable-region";
 import {
   type DownloadTorrentDiagnosticsResponse,
   type DownloadTorrentTrackerStatus,
@@ -114,6 +115,7 @@ export function QueueTorrentDiagnosticsPanel({
   return (
     <div
       id={id}
+      role="region"
       aria-label="Trackers and swarm diagnostics"
       className="rounded-lg border border-border/70 bg-secondary/20 p-3 space-y-2.5 text-xs"
     >
@@ -201,7 +203,11 @@ export function QueueTorrentDiagnosticsPanel({
               No trackers reported for this torrent.
             </p>
           ) : (
-            <ul className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+            <ScrollableRegion
+              as="ul"
+              aria-label="Tracker list"
+              className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5"
+            >
               {data.trackers.map((tracker, idx) => (
                 <li
                   key={`${tracker.url}-${idx}`}
@@ -240,7 +246,7 @@ export function QueueTorrentDiagnosticsPanel({
                   </div>
                 </li>
               ))}
-            </ul>
+            </ScrollableRegion>
           )}
         </>
       )}

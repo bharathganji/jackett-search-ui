@@ -161,8 +161,9 @@ export function DownloadClientPopover({
         triggerRef={triggerRef}
         id={popoverId}
         placement="bottom"
+        align="right"
         ariaLabel="Download client configuration"
-        className="absolute right-0 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl z-40 p-4 space-y-3.5 animate-in fade-in duration-150"
+        className="w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl z-40 p-4 space-y-3.5 animate-in fade-in duration-150"
       >
         <div role="status" aria-live="polite" className="sr-only">
           {statusAnnouncement}

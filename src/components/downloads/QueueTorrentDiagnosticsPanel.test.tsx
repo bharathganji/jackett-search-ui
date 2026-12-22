@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import axe from "axe-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "@/lib/api";
@@ -46,7 +47,7 @@ describe("QueueTorrentDiagnosticsPanel", () => {
 
     const onReannounce = vi.fn().mockResolvedValue(true);
 
-    render(
+    const { container } = render(
       <QueueTorrentDiagnosticsPanel
         id="diag-1"
         infoHash="abc123"
@@ -60,9 +61,17 @@ describe("QueueTorrentDiagnosticsPanel", () => {
         screen.getByText("https://tracker.example.org/announce")
       ).toBeInTheDocument();
     });
+    expect(
+      screen.getByRole("region", { name: "Trackers and swarm diagnostics" })
+    ).toBeInTheDocument();
+    const trackerList = screen.getByRole("list", { name: "Tracker list" });
+    expect(trackerList).toHaveAttribute("tabindex", "0");
     expect(screen.getByText("Working")).toBeInTheDocument();
     expect(screen.getByText(/Seeds: 12/i)).toBeInTheDocument();
     expect(screen.getByText(/Seed 2h/i)).toBeInTheDocument();
+
+    const axeResults = await axe.run(container);
+    expect(axeResults.violations).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: /Reannounce/i }));
     await waitFor(() => {

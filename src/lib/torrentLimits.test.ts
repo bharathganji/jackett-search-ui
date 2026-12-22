@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BYTES_PER_MIB,
+  buildTorrentLimitUpdates,
   bytesPerSecToMbPerSecInput,
   convertMinSeedTimeSecondsToMinutes,
   formatRatioLimitBadge,
@@ -73,5 +74,24 @@ describe("torrentLimits", () => {
     expect(formatSpeedCapBadge("UL cap", 2 * BYTES_PER_MIB)).toContain(
       "UL cap"
     );
+  });
+
+  it("collects per-field errors for all invalid touched limit inputs", () => {
+    const result = buildTorrentLimitUpdates({
+      ratio: { touched: true, value: "-1" },
+      seedTime: { touched: true, value: "1.5" },
+      downloadLimit: { touched: true, value: "-5" },
+      uploadLimit: { touched: true, value: "2" },
+    });
+
+    expect(result.valid).toBe(false);
+    if (!result.valid) {
+      expect(result.error).toBe("Ratio limit: Must be 0 or greater");
+      expect(result.fieldErrors).toEqual({
+        ratio: "Must be 0 or greater",
+        seedTime: "Must be a whole number >= 0",
+        downloadLimit: "Must be 0 or greater",
+      });
+    }
   });
 });

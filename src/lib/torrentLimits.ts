@@ -118,6 +118,13 @@ export function formatRatioLimitBadge(ratio: number): string {
   return `Ratio ${formatted}x`;
 }
 
+export type TorrentLimitFieldKey =
+  "ratio" | "seedTime" | "downloadLimit" | "uploadLimit";
+
+export type TorrentLimitFieldErrors = Partial<
+  Record<TorrentLimitFieldKey, string>
+>;
+
 export interface TouchedLimitInputs {
   ratio?: { touched: boolean; value: string } | undefined;
   seedTime?: { touched: boolean; value: string } | undefined;
@@ -136,47 +143,63 @@ export function buildTorrentLimitUpdates(
   inputs: TouchedLimitInputs
 ):
   | { valid: true; patch: TorrentLimitPayloadPatch; hasChanges: boolean }
-  | { valid: false; error: string } {
+  | { valid: false; error: string; fieldErrors: TorrentLimitFieldErrors } {
   const patch: TorrentLimitPayloadPatch = {};
+  const fieldErrors: TorrentLimitFieldErrors = {};
+  let firstError: string | null = null;
   let hasChanges = false;
 
   if (inputs.ratio?.touched) {
     const parsed = parseNonNegativeFloatInput(inputs.ratio.value);
-    if (!parsed.valid)
-      return { valid: false, error: `Ratio limit: ${parsed.error}` };
-    patch.ratio_limit =
-      parsed.value === null ? SHARE_LIMIT_GLOBAL_DEFAULT : parsed.value;
-    hasChanges = true;
+    if (!parsed.valid) {
+      fieldErrors.ratio = parsed.error;
+      firstError ??= `Ratio limit: ${parsed.error}`;
+    } else {
+      patch.ratio_limit =
+        parsed.value === null ? SHARE_LIMIT_GLOBAL_DEFAULT : parsed.value;
+      hasChanges = true;
+    }
   }
   if (inputs.seedTime?.touched) {
     const parsed = parseNonNegativeIntInput(inputs.seedTime.value);
-    if (!parsed.valid)
-      return { valid: false, error: `Seed time: ${parsed.error}` };
-    patch.seeding_time_limit =
-      parsed.value === null ? SHARE_LIMIT_GLOBAL_DEFAULT : parsed.value;
-    hasChanges = true;
+    if (!parsed.valid) {
+      fieldErrors.seedTime = parsed.error;
+      firstError ??= `Seed time: ${parsed.error}`;
+    } else {
+      patch.seeding_time_limit =
+        parsed.value === null ? SHARE_LIMIT_GLOBAL_DEFAULT : parsed.value;
+      hasChanges = true;
+    }
   }
   if (inputs.downloadLimit?.touched) {
     const parsed = parseNonNegativeFloatInput(inputs.downloadLimit.value);
     if (!parsed.valid) {
-      return { valid: false, error: `Download limit: ${parsed.error}` };
+      fieldErrors.downloadLimit = parsed.error;
+      firstError ??= `Download limit: ${parsed.error}`;
+    } else {
+      patch.download_limit =
+        parsed.value === null
+          ? LIMIT_UNLIMITED
+          : mbPerSecToBytesPerSec(parsed.value);
+      hasChanges = true;
     }
-    patch.download_limit =
-      parsed.value === null
-        ? LIMIT_UNLIMITED
-        : mbPerSecToBytesPerSec(parsed.value);
-    hasChanges = true;
   }
   if (inputs.uploadLimit?.touched) {
     const parsed = parseNonNegativeFloatInput(inputs.uploadLimit.value);
     if (!parsed.valid) {
-      return { valid: false, error: `Upload limit: ${parsed.error}` };
+      fieldErrors.uploadLimit = parsed.error;
+      firstError ??= `Upload limit: ${parsed.error}`;
+    } else {
+      patch.upload_limit =
+        parsed.value === null
+          ? LIMIT_UNLIMITED
+          : mbPerSecToBytesPerSec(parsed.value);
+      hasChanges = true;
     }
-    patch.upload_limit =
-      parsed.value === null
-        ? LIMIT_UNLIMITED
-        : mbPerSecToBytesPerSec(parsed.value);
-    hasChanges = true;
+  }
+
+  if (firstError !== null) {
+    return { valid: false, error: firstError, fieldErrors };
   }
 
   return { valid: true, patch, hasChanges };

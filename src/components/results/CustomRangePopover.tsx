@@ -138,8 +138,9 @@ export function CustomRangePopover({
         onClose={() => setOpen(false)}
         triggerRef={triggerRef}
         id={popoverId}
+        placement="auto"
         ariaLabel="Custom size and seeder ranges"
-        className="absolute left-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background p-3.5 shadow-xl z-40"
+        className="w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-background p-3.5 shadow-xl z-40"
       >
         <form onSubmit={handleApply} className="space-y-3">
           <div className="text-xs font-bold text-foreground">

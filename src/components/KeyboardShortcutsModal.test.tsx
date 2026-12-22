@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LiveAnnouncerProvider } from "@/components/LiveAnnouncer";
@@ -48,5 +49,44 @@ describe("KeyboardShortcutsModal", () => {
         "Auto-dismiss notifications disabled"
       );
     });
+  });
+
+  it("exposes a keyboard-focusable shortcut list region and renders contrast-safe disabled rows with Disabled pills", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <LiveAnnouncerProvider>
+        <KeyboardShortcutsModal
+          open
+          onClose={vi.fn()}
+          singleKeyShortcutsEnabled={false}
+          onToggleSingleKeyShortcuts={vi.fn()}
+        />
+      </LiveAnnouncerProvider>
+    );
+
+    const listRegion = screen.getByRole("region", {
+      name: "Keyboard shortcuts list",
+    });
+    expect(listRegion).toHaveAttribute("tabindex", "0");
+    expect(listRegion.className).toContain("focus-visible:ring-inset");
+
+    // Tab through modal controls into the scrollable shortcut list region
+    await user.tab(); // single-key switch
+    await user.tab(); // auto-dismiss switch
+    await user.tab(); // shortcut list region
+    expect(document.activeElement).toBe(listRegion);
+
+    // Disabled rows must not use opacity-50 and must show strikethrough + Disabled pill
+    const disabledPills = screen.getAllByText("Disabled");
+    expect(disabledPills).toHaveLength(9);
+
+    const singleKeyDesc = screen.getByText("Focus fuzzy results filter");
+    expect(singleKeyDesc).toHaveClass("text-muted-foreground", "line-through");
+    expect(singleKeyDesc.closest("li")?.className).not.toContain("opacity-50");
+
+    const dialog = screen.getByRole("dialog", { name: "Keyboard Shortcuts" });
+    const axeResults = await axe.run(dialog);
+    expect(axeResults.violations).toHaveLength(0);
   });
 });

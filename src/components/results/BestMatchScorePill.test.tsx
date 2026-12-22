@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import axe from "axe-core";
 import { describe, expect, it } from "vitest";
 
 import { BUILT_IN_QUALITY_PROFILES } from "@/lib/qualityProfiles";
@@ -22,7 +23,7 @@ const sampleResult: JackettSearchResult = {
 };
 
 describe("BestMatchScorePill", () => {
-  it("renders score pill and opens factor breakdown popover on click", () => {
+  it("renders score pill and opens factor breakdown popover on click", async () => {
     const profile = BUILT_IN_QUALITY_PROFILES[0]!;
     render(<BestMatchScorePill result={sampleResult} profile={profile} />);
 
@@ -33,12 +34,20 @@ describe("BestMatchScorePill", () => {
 
     fireEvent.click(trigger);
 
-    expect(
-      screen.getByRole("dialog", { name: /Best Match score breakdown/i })
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", {
+      name: /Best Match score breakdown/i,
+    });
+    expect(dialog).toBeInTheDocument();
+    const factorList = screen.getByRole("list", {
+      name: "Score breakdown factors",
+    });
+    expect(factorList).toHaveAttribute("tabindex", "0");
     expect(screen.getByText(profile.label)).toBeInTheDocument();
     expect(screen.getByText("1080p")).toBeInTheDocument();
     expect(screen.getByText("Freeleech")).toBeInTheDocument();
+
+    const axeResults = await axe.run(dialog);
+    expect(axeResults.violations).toHaveLength(0);
 
     fireEvent.click(
       screen.getByRole("button", { name: /Close score breakdown/i })

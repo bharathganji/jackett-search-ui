@@ -78,7 +78,9 @@ describe("PopoverDialog", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Test popover" });
     expect(dialog).toHaveAttribute("data-placement", "bottom");
-    expect(dialog).toHaveClass("top-full", "mt-2", "overflow-y-auto");
+    expect(dialog).toHaveClass("overflow-y-auto");
+    expect(dialog.style.position).toBe("fixed");
+    expect(dialog.parentElement).toBe(document.body);
     expect(onResolved).toHaveBeenCalledWith("bottom");
   });
 
@@ -178,7 +180,9 @@ describe("PopoverDialog", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Test popover" });
     expect(dialog).toHaveAttribute("data-placement", "top");
-    expect(dialog).toHaveClass("bottom-full", "mb-2", "overflow-y-auto");
+    expect(dialog).toHaveClass("overflow-y-auto");
+    expect(dialog.style.position).toBe("fixed");
+    expect(dialog.style.bottom).toBe("68px");
     expect(onResolved).toHaveBeenCalledWith("top");
   });
 
@@ -227,11 +231,13 @@ describe("PopoverDialog", () => {
 
     const { unmount } = render(<Harness initialOpen placement="bottom" />);
     const dialog = screen.getByRole("dialog", { name: "Test popover" });
+    expect(dialog.style.position).toBe("fixed");
     expect(dialog.style.maxWidth).toContain("100vw");
-    expect(dialog.style.transform).toBe("translateX(52px)");
+    // 320px viewport - 12px margin - 296px clamped width = 12px left
+    expect(dialog.style.left).toBe("12px");
     unmount();
 
-    // Case 2: panel overflows past right edge (right = 360 > 308)
+    // Case 2: trigger near right edge in 320px viewport clamps left inside margins
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
       function (this: HTMLElement) {
         if (this.tagName === "BUTTON" && this.textContent === "Toggle") {
@@ -250,11 +256,11 @@ describe("PopoverDialog", () => {
         return {
           top: 80,
           bottom: 280,
-          left: 60,
-          right: 360,
-          width: 300,
+          left: 220,
+          right: 420,
+          width: 200,
           height: 200,
-          x: 60,
+          x: 220,
           y: 80,
           toJSON: () => {},
         } as DOMRect;
@@ -263,7 +269,9 @@ describe("PopoverDialog", () => {
 
     render(<Harness initialOpen placement="bottom" />);
     const dialogRight = screen.getByRole("dialog", { name: "Test popover" });
-    expect(dialogRight.style.transform).toBe("translateX(-48px)");
+    // 320 - 12 - 200 = 108px
+    expect(dialogRight.style.left).toBe("108px");
+    expect(dialogRight.style.top).toBe("80px");
 
     Object.defineProperty(window, "innerWidth", {
       writable: true,
@@ -348,9 +356,11 @@ describe("PopoverDialog", () => {
     render(<NestedModalPopover />);
     const openBtn = screen.getByRole("button", { name: "Open nested popover" });
     fireEvent.click(openBtn);
-    expect(
-      screen.getByRole("dialog", { name: "Nested popover" })
-    ).toBeInTheDocument();
+    const nestedDialog = screen.getByRole("dialog", { name: "Nested popover" });
+    expect(nestedDialog).toBeInTheDocument();
+    // Portals inside the parent modal's [data-modal-portal] container so it is not marked inert
+    expect(nestedDialog.closest("[data-modal-portal]")).not.toBeNull();
+    expect(nestedDialog.closest("[inert]")).toBeNull();
 
     // First Escape closes only the nested popover
     fireEvent.keyDown(document, { key: "Escape" });

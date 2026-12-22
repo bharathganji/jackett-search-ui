@@ -160,6 +160,30 @@ export function useFocusTrap({
       const currentContainer = containerRef.current;
       if (!currentContainer) return;
 
+      const activeEl = document.activeElement as HTMLElement | null;
+      const modalPortal = currentContainer.closest("[data-modal-portal]");
+      const activePopover = activeEl?.closest<HTMLElement>(
+        "[data-popover-dialog]"
+      );
+      if (modalPortal && activePopover && modalPortal.contains(activePopover)) {
+        const popoverFocusables = getFocusableElements(activePopover);
+        if (popoverFocusables.length > 0) {
+          const pFirst = popoverFocusables[0]!;
+          const pLast = popoverFocusables[popoverFocusables.length - 1]!;
+          if (event.shiftKey && activeEl === pFirst) {
+            event.preventDefault();
+            pLast.focus();
+            return;
+          }
+          if (!event.shiftKey && activeEl === pLast) {
+            event.preventDefault();
+            pFirst.focus();
+            return;
+          }
+          return;
+        }
+      }
+
       const focusables = getFocusableElements(currentContainer);
       if (focusables.length === 0) {
         event.preventDefault();
@@ -169,7 +193,6 @@ export function useFocusTrap({
 
       const first = focusables[0]!;
       const last = focusables[focusables.length - 1]!;
-      const activeEl = document.activeElement as HTMLElement | null;
 
       if (focusables.length === 1) {
         event.preventDefault();

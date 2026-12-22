@@ -72,6 +72,7 @@ module.exports = {
           },
           "destructive-soft": {
             DEFAULT: "hsl(var(--badge-destructive-soft))",
+            hover: "hsl(var(--badge-destructive-soft-hover))",
             foreground: "hsl(var(--badge-destructive-soft-foreground))",
             border: "hsl(var(--badge-destructive-soft-border))",
           },

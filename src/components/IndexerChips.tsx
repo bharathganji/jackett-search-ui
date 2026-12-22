@@ -241,7 +241,7 @@ export const IndexerChips = memo(function IndexerChips({
                 {isFailed && (
                   <>
                     <AlertTriangle
-                      className="h-3 w-3 text-destructive"
+                      className="h-3 w-3 text-badge-destructive-soft-foreground"
                       aria-hidden="true"
                     />
                     <span className="sr-only">Failed</span>
@@ -251,7 +251,7 @@ export const IndexerChips = memo(function IndexerChips({
                 <span
                   className={`text-xs font-bold tracking-tight ${
                     isFailed
-                      ? "text-destructive"
+                      ? "text-badge-destructive-soft-foreground"
                       : isFiltered
                         ? "text-primary-foreground"
                         : isCancelled
@@ -266,7 +266,7 @@ export const IndexerChips = memo(function IndexerChips({
                 <span
                   className={`text-[10px] font-black px-1.5 py-0.5 rounded-full min-w-[22px] text-center transition-colors ${
                     isFailed
-                      ? "bg-destructive/20 text-destructive"
+                      ? "bg-badge-destructive-soft-hover text-badge-destructive-soft-foreground"
                       : isFiltered
                         ? "bg-primary-foreground/20 text-primary-foreground"
                         : isCancelled || !isActive

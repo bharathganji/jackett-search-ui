@@ -226,8 +226,9 @@ export function SavedSearchesPopoverBody({
       triggerRef={triggerRef}
       id={popoverId}
       placement="bottom"
+      align="right"
       ariaLabel="Saved searches"
-      className="absolute right-0 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl z-40 overflow-x-hidden animate-in fade-in duration-150"
+      className="w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl z-40 overflow-x-hidden animate-in fade-in duration-150"
     >
       <div ref={panelContentRef} tabIndex={-1} className="focus:outline-none">
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/50 bg-secondary/20">

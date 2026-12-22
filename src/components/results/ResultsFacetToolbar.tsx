@@ -225,7 +225,7 @@ export function ResultsFacetToolbar({
           {exclusions.map((term, index) => (
             <span
               key={term}
-              className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 text-destructive pl-2.5 pr-1 py-0.5 text-[11px] font-semibold font-mono"
+              className="inline-flex items-center gap-1 rounded-full border border-badge-destructive-soft-border bg-badge-destructive-soft text-badge-destructive-soft-foreground pl-2.5 pr-1 py-0.5 text-[11px] font-semibold font-mono"
             >
               -{term}
               <Button
@@ -237,7 +237,7 @@ export function ResultsFacetToolbar({
                 size="minIcon"
                 onClick={() => handleRemoveExcludedTerm(term, index)}
                 aria-label={`Remove exclusion -${term}`}
-                className="rounded-full text-destructive hover:bg-destructive/20 hover:text-destructive"
+                className="rounded-full text-badge-destructive-soft-foreground hover:bg-badge-destructive-soft-hover hover:text-badge-destructive-soft-foreground"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
               </Button>
