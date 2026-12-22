@@ -134,4 +134,59 @@ describe("useDownloadQueueSelection", () => {
     expect(result.current.activeSelectedHashes).toEqual(["BBB222"]);
     expect(result.current.confirmRemoveHash).toBeNull();
   });
+
+  it("supports selectAllVisible, deselectAllVisible, and scopes activeSelectedHashes to visibleTorrents", () => {
+    const allTorrents = [
+      makeTorrent("AAA111", "Torrent A"),
+      makeTorrent("BBB222", "Torrent B"),
+      makeTorrent("CCC333", "Torrent C"),
+    ];
+    const { result, rerender } = renderHook(
+      (props) => useDownloadQueueSelection(props),
+      {
+        initialProps: {
+          open: true,
+          clientName: "qBittorrent",
+          clientId: "qb-1",
+          torrents: allTorrents,
+          visibleTorrents: [allTorrents[0]!, allTorrents[1]!],
+        },
+      }
+    );
+
+    act(() => {
+      result.current.selectAllVisible();
+    });
+    expect(result.current.activeSelectedHashes).toEqual(["AAA111", "BBB222"]);
+
+    // Narrow visibleTorrents to only BBB222; AAA111 must not be in activeSelectedHashes
+    rerender({
+      open: true,
+      clientName: "qBittorrent",
+      clientId: "qb-1",
+      torrents: allTorrents,
+      visibleTorrents: [allTorrents[1]!],
+    });
+    expect(result.current.activeSelectedHashes).toEqual(["BBB222"]);
+
+    act(() => {
+      result.current.deselectAllVisible();
+    });
+    expect(result.current.activeSelectedHashes).toEqual([]);
+
+    // Switching clientId resets selection even if clientName is unchanged
+    act(() => {
+      result.current.selectAllVisible();
+    });
+    expect(result.current.activeSelectedHashes).toEqual(["BBB222"]);
+
+    rerender({
+      open: true,
+      clientName: "qBittorrent",
+      clientId: "qb-2",
+      torrents: allTorrents,
+      visibleTorrents: [allTorrents[1]!],
+    });
+    expect(result.current.activeSelectedHashes).toEqual([]);
+  });
 });

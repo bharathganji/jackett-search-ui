@@ -1,8 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Indexer, IndexerSelectionState } from "@/types/indexer";
+import * as indexerApi from "@/lib/indexerApi";
+import { LiveAnnouncerContext } from "@/lib/liveAnnouncerContext";
+import type {
+  Indexer,
+  IndexerSelectionState,
+  IndexerTestResponse,
+} from "@/types/indexer";
 
 import { IndexerSelector } from "./IndexerSelector";
 
@@ -372,6 +378,258 @@ describe("IndexerSelector", () => {
         latency_ms: 88,
       })
     );
+    vi.restoreAllMocks();
+  });
+
+  it("filters by tracker type, language, and health with healthOverrides reactivity, updates Select Filtered, and clears filters", async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+
+    const richIndexers: Indexer[] = [
+      {
+        id: "tl",
+        name: "TorrentLeech",
+        type: "private",
+        language: "en-US",
+        site_link: "https://tl.example",
+        categories: ["Movies", "TV"],
+        circuit_state: "closed",
+      },
+      {
+        id: "nyaa",
+        name: "Nyaa",
+        type: "public",
+        language: "ja-JP",
+        site_link: "https://nyaa.example",
+        categories: ["TV"],
+        circuit_state: "open",
+        cooldown_remaining_s: 45,
+        last_error: "429",
+      },
+      {
+        id: "fl",
+        name: "FileList",
+        type: "private",
+        language: "en-US",
+        site_link: "https://fl.example",
+        categories: ["Movies"],
+        circuit_state: "closed",
+        consecutive_failures: 2,
+        last_error: "Timeout",
+      },
+    ];
+
+    const { rerender } = render(
+      <IndexerSelector
+        indexers={richIndexers}
+        healthOverrides={{}}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={onSelectionChange}
+        onRefetch={vi.fn()}
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /expand indexer selection/i })
+    );
+
+    const typeSelect = await screen.findByRole("combobox", {
+      name: /filter indexers by tracker type/i,
+    });
+    const langSelect = screen.getByRole("combobox", {
+      name: /filter indexers by language/i,
+    });
+    const healthSelect = screen.getByRole("combobox", {
+      name: /filter indexers by health status/i,
+    });
+
+    await user.selectOptions(typeSelect, "private");
+    await user.selectOptions(langSelect, "en-US");
+    await user.selectOptions(healthSelect, "healthy");
+
+    expect(screen.getByText("TorrentLeech")).toBeInTheDocument();
+    expect(screen.queryByText("Nyaa")).not.toBeInTheDocument();
+    expect(screen.queryByText("FileList")).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /select filtered \(1\)/i })
+    );
+    expect(onSelectionChange).toHaveBeenCalledWith({
+      searchMode: "all",
+      selectedIndexers: ["tl"],
+    });
+
+    // Live healthOverrides update makes FileList healthy -> now 2 match
+    rerender(
+      <IndexerSelector
+        indexers={richIndexers}
+        healthOverrides={{
+          fl: {
+            circuit_state: "closed",
+            cooldown_remaining_s: 0,
+            consecutive_failures: 0,
+            last_error: null,
+          },
+        }}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={onSelectionChange}
+        onRefetch={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("FileList")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /select filtered \(2\)/i })
+    ).toBeInTheDocument();
+
+    // Clear filters restores all 3
+    await user.click(screen.getByRole("button", { name: /clear filters/i }));
+    expect(screen.getByText("Nyaa")).toBeInTheDocument();
+  });
+
+  it("hides type and language filter controls when fewer than 2 distinct values exist", async () => {
+    const user = userEvent.setup();
+    const uniformIndexers: Indexer[] = [
+      {
+        id: "a",
+        name: "Alpha",
+        type: "public",
+        language: "en-US",
+        site_link: "https://a.example",
+      },
+      {
+        id: "b",
+        name: "Beta",
+        type: "public",
+        language: "en-US",
+        site_link: "https://b.example",
+      },
+    ];
+
+    render(
+      <IndexerSelector
+        indexers={uniformIndexers}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={vi.fn()}
+        onRefetch={vi.fn()}
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /expand indexer selection/i })
+    );
+
+    expect(await screen.findByText("Alpha")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", {
+        name: /filter indexers by tracker type/i,
+      })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: /filter indexers by language/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("runs Test Filtered with bounded concurrency, live progress, duplicate-click prevention, cancellation, and announcements", async () => {
+    const user = userEvent.setup();
+    const onIndexerTested = vi.fn();
+    const batchIndexers: Indexer[] = [
+      { id: "i1", name: "Idx 1", site_link: "https://1.example" },
+      { id: "i2", name: "Idx 2", site_link: "https://2.example" },
+      { id: "i3", name: "Idx 3", site_link: "https://3.example" },
+      { id: "i4", name: "Idx 4", site_link: "https://4.example" },
+    ];
+
+    const resolvers = new Map<string, (res: IndexerTestResponse) => void>();
+    const signals: AbortSignal[] = [];
+
+    const testSpy = vi
+      .spyOn(indexerApi, "testIndexer")
+      .mockImplementation((id, signal) => {
+        if (signal) signals.push(signal);
+        return new Promise<IndexerTestResponse>((resolve, reject) => {
+          resolvers.set(id, resolve);
+          signal?.addEventListener("abort", () => {
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+          });
+        });
+      });
+
+    const announcePolite = vi.fn();
+    render(
+      <LiveAnnouncerContext.Provider
+        value={{
+          announcePolite,
+          announceAssertive: vi.fn(),
+          clearPolite: vi.fn(),
+        }}
+      >
+        <IndexerSelector
+          indexers={batchIndexers}
+          loading={false}
+          error={null}
+          selectionState={{ searchMode: "all", selectedIndexers: [] }}
+          onSelectionChange={vi.fn()}
+          onRefetch={vi.fn()}
+          onIndexerTested={onIndexerTested}
+        />
+      </LiveAnnouncerContext.Provider>
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /expand indexer selection/i })
+    );
+
+    const testFilteredBtn = await screen.findByRole("button", {
+      name: /test filtered \(4\)/i,
+    });
+    await user.click(testFilteredBtn);
+
+    // At most 3 concurrent calls started
+    await waitFor(() => expect(testSpy).toHaveBeenCalledTimes(3));
+
+    // Queued 4th indexer card Test button must be disabled to prevent duplicates
+    const card4TestBtn = screen.getByRole("button", { name: /test idx 4/i });
+    expect(card4TestBtn).toBeDisabled();
+
+    // Complete first indexer as ok
+    resolvers.get("i1")?.({
+      id: "i1",
+      status: "ok",
+      latency_ms: 150,
+      error: null,
+      circuit_state: "closed",
+      cooldown_remaining_s: 0,
+      consecutive_failures: 0,
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText(/Passed · 150 ms/i)).toBeInTheDocument()
+    );
+    expect(onIndexerTested).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "i1", status: "ok" })
+    );
+
+    // Cancel remaining probes
+    await user.click(screen.getByRole("button", { name: /^cancel$/i }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Cancelled \(1 of 4 tested\) · 1 passed · 0 failed/i)
+      ).toBeInTheDocument()
+    );
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    // Completed result is preserved
+    expect(screen.getByText(/Passed · 150 ms/i)).toBeInTheDocument();
+
     vi.restoreAllMocks();
   });
 });

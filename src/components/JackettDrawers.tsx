@@ -105,6 +105,9 @@ interface DownloadsQueueDrawerBridgeProps {
   onClose: () => void;
   clientName: string;
   activeClient: DownloadClientsSnapshot["activeClient"] | undefined;
+  clients: DownloadClientsSnapshot["clients"] | undefined;
+  selectedClientId: DownloadClientsSnapshot["selectedClientId"] | undefined;
+  onSelectClient: DownloadClientsSnapshot["setSelectedClientId"] | undefined;
   restoreFocusTo: RefObject<HTMLButtonElement | null> | null;
 }
 
@@ -113,6 +116,9 @@ const DownloadsQueueDrawerBridge = memo(function DownloadsQueueDrawerBridge({
   onClose,
   clientName,
   activeClient,
+  clients,
+  selectedClientId,
+  onSelectClient,
   restoreFocusTo,
 }: DownloadsQueueDrawerBridgeProps) {
   const queueState: DownloadQueueSnapshot | null = useDownloadQueueState();
@@ -123,6 +129,9 @@ const DownloadsQueueDrawerBridge = memo(function DownloadsQueueDrawerBridge({
         onClose={onClose}
         clientName={clientName}
         activeClient={activeClient ?? undefined}
+        clients={clients}
+        selectedClientId={selectedClientId}
+        onSelectClient={onSelectClient}
         torrents={queueState?.torrents ?? []}
         telemetry={queueState?.telemetry}
         altSpeedPending={queueState?.altSpeedPending}
@@ -239,6 +248,9 @@ export const JackettDrawers = memo(function JackettDrawers({
             downloadClientsState?.activeClient?.name ?? "Download client"
           }
           activeClient={downloadClientsState?.activeClient ?? undefined}
+          clients={downloadClientsState?.clients}
+          selectedClientId={downloadClientsState?.selectedClientId}
+          onSelectClient={downloadClientsState?.setSelectedClientId}
           restoreFocusTo={downloadsUi?.downloadsButtonRef ?? null}
         />
       )}

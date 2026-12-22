@@ -29,6 +29,23 @@ export const getIndexerGroups = (indexer: Indexer): string[] => {
   return groups;
 };
 
+export type IndexerHealthFilter = "healthy" | "error" | "cooldown" | "probing";
+
+export const INDEXER_HEALTH_FILTER_LABELS: Record<IndexerHealthFilter, string> =
+  {
+    healthy: "Healthy",
+    error: "Error",
+    cooldown: "Cooldown",
+    probing: "Probing",
+  };
+
+export const INDEXER_HEALTH_FILTER_ORDER: readonly IndexerHealthFilter[] = [
+  "healthy",
+  "error",
+  "cooldown",
+  "probing",
+];
+
 export interface IndexerHealthBadge {
   label: string;
   variant: "warningSoft" | "destructive" | "successSoft";
@@ -91,5 +108,18 @@ export function getIndexerHealthBadge(
       variant: "successSoft",
     };
   }
+  return null;
+}
+
+export function getIndexerHealthBucket(
+  indexer: Indexer,
+  healthOverride?: IndexerHealthOverride
+): IndexerHealthFilter | null {
+  const badge = getIndexerHealthBadge(indexer, healthOverride);
+  if (!badge) return null;
+  if (badge.label === "Healthy") return "healthy";
+  if (badge.label === "Error") return "error";
+  if (badge.label === "Probing") return "probing";
+  if (badge.label.startsWith("Cooldown")) return "cooldown";
   return null;
 }

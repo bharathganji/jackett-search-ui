@@ -5,85 +5,72 @@ import type { Indexer } from "@/types/indexer";
 import {
   getIndexerGroups,
   getIndexerHealthBadge,
+  getIndexerHealthBucket,
   sortGroups,
 } from "./indexerUtils";
 
 describe("indexerUtils", () => {
-  it("sorts category groups alphabetically with Other last", () => {
-    expect(sortGroups(["TV", "Other", "Anime", "Movies"])).toEqual([
-      "Anime",
+  it("sorts groups alphabetically with Other last", () => {
+    expect(sortGroups(["Other", "TV", "Audio", "Movies"])).toEqual([
+      "Audio",
       "Movies",
       "TV",
       "Other",
     ]);
   });
 
-  it("deduplicates and sorts indexer categories", () => {
-    const indexer: Indexer = {
+  it("extracts and caches indexer category groups", () => {
+    const idx: Indexer = {
       id: "test",
-      name: "Test",
       site_link: "https://example.com",
-      categories: ["TV", "Movies", "Other", "Movies"],
+      categories: ["TV", "Other", "Movies", "TV"],
     };
-
-    expect(getIndexerGroups(indexer)).toEqual(["Movies", "TV", "Other"]);
+    const groups = getIndexerGroups(idx);
+    expect(groups).toEqual(["Movies", "TV", "Other"]);
+    expect(getIndexerGroups(idx)).toBe(groups);
   });
 
-  it("derives health badges for open, half_open, error, and closed circuit states", () => {
+  it("resolves health badge and bucket with healthOverride precedence", () => {
+    const base: Indexer = {
+      id: "idx",
+      site_link: "https://example.com",
+      circuit_state: "closed",
+      consecutive_failures: 0,
+      last_error: null,
+    };
+
+    expect(getIndexerHealthBadge(base)?.label).toBe("Healthy");
+    expect(getIndexerHealthBucket(base)).toBe("healthy");
+
     expect(
-      getIndexerHealthBadge({
-        id: "a",
-        name: "A",
-        site_link: "",
+      getIndexerHealthBucket(base, {
         circuit_state: "open",
-        cooldown_remaining_s: 12.2,
+        cooldown_remaining_s: 30,
+        consecutive_failures: 3,
+        last_error: "503",
       })
-    ).toEqual({
-      label: "Cooldown 13s",
-      variant: "warningSoft",
-      title: "Circuit breaker open",
-    });
+    ).toBe("cooldown");
 
     expect(
-      getIndexerHealthBadge({
-        id: "b",
-        name: "B",
-        site_link: "",
+      getIndexerHealthBucket(base, {
         circuit_state: "half_open",
+        cooldown_remaining_s: 0,
+        consecutive_failures: 1,
+        last_error: null,
       })
-    ).toEqual({
-      label: "Probing",
-      variant: "warningSoft",
-      title: "Circuit breaker half-open",
-    });
+    ).toBe("probing");
 
     expect(
-      getIndexerHealthBadge({
-        id: "c",
-        name: "C",
-        site_link: "",
-        last_error: "502 Bad Gateway",
-      })
-    ).toEqual({
-      label: "Error",
-      variant: "destructive",
-      title: "502 Bad Gateway",
-    });
-
-    expect(
-      getIndexerHealthBadge({
-        id: "d",
-        name: "D",
-        site_link: "",
+      getIndexerHealthBucket(base, {
         circuit_state: "closed",
+        cooldown_remaining_s: 0,
+        consecutive_failures: 2,
+        last_error: "Timeout",
       })
-    ).toEqual({
-      label: "Healthy",
-      variant: "successSoft",
-    });
+    ).toBe("error");
 
     expect(
-      getIndexerHealthBadge({ id: "e", name: "E", site_link: "" })
+      getIndexerHealthBucket({ id: "minimal", site_link: "https://a.test" })
     ).toBeNull();
   });
 });

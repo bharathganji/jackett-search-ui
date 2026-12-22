@@ -62,4 +62,78 @@ describe("DownloadQueueToolbar", () => {
     );
     expect(onSortKeyChange).toHaveBeenCalledWith("speed_desc");
   });
+
+  it("renders capability-aware Category and Tag dropdowns and shows Labels for Transmission", async () => {
+    const user = userEvent.setup();
+    const onCategoryChange = vi.fn();
+    const onTagChange = vi.fn();
+
+    const { rerender } = render(
+      <Tabs value="all" onValueChange={vi.fn()} idPrefix="q2" sharedPanel>
+        <DownloadQueueToolbar
+          tabs={tabs}
+          activeTab="all"
+          queueSearch=""
+          sortKey="added_desc"
+          onQueueSearchChange={vi.fn()}
+          onSortKeyChange={vi.fn()}
+          supportsCategories={true}
+          supportsTags={true}
+          tagLabel="Tags"
+          categories={["movies", "tv"]}
+          tags={["4k", "jackett"]}
+          selectedCategory=""
+          selectedTag=""
+          onCategoryChange={onCategoryChange}
+          onTagChange={onTagChange}
+        />
+      </Tabs>
+    );
+
+    const categorySelect = screen.getByRole("combobox", {
+      name: /Filter download queue by category/i,
+    });
+    const tagSelect = screen.getByRole("combobox", {
+      name: /Filter download queue by tag/i,
+    });
+
+    await user.selectOptions(categorySelect, "movies");
+    expect(onCategoryChange).toHaveBeenCalledWith("movies");
+
+    await user.selectOptions(tagSelect, "4k");
+    expect(onTagChange).toHaveBeenCalledWith("4k");
+
+    // Transmission: hides Category and shows Labels
+    rerender(
+      <Tabs value="all" onValueChange={vi.fn()} idPrefix="q2" sharedPanel>
+        <DownloadQueueToolbar
+          tabs={tabs}
+          activeTab="all"
+          queueSearch=""
+          sortKey="added_desc"
+          onQueueSearchChange={vi.fn()}
+          onSortKeyChange={vi.fn()}
+          supportsCategories={false}
+          supportsTags={true}
+          tagLabel="Labels"
+          categories={[]}
+          tags={["linux"]}
+          selectedCategory=""
+          selectedTag=""
+          onCategoryChange={onCategoryChange}
+          onTagChange={onTagChange}
+        />
+      </Tabs>
+    );
+
+    expect(
+      screen.queryByRole("combobox", {
+        name: /Filter download queue by category/i,
+      })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Labels")).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: /Filter download queue by label/i })
+    ).toBeInTheDocument();
+  });
 });

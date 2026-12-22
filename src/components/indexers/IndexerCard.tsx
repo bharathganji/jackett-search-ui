@@ -28,6 +28,7 @@ export interface IndexerCardProps {
   groups: readonly string[];
   healthOverride?: IndexerHealthOverride | undefined;
   testState?: InlineTestState | undefined;
+  testDisabled?: boolean | undefined;
   onToggleIndexer: (indexerId: string) => void;
   onTestIndexer: (indexer: Indexer) => void;
 }
@@ -38,6 +39,7 @@ export const IndexerCard = memo(function IndexerCard({
   groups,
   healthOverride,
   testState,
+  testDisabled = false,
   onToggleIndexer,
   onTestIndexer,
 }: IndexerCardProps) {
@@ -171,9 +173,9 @@ export const IndexerCard = memo(function IndexerCard({
       <div className="mt-1 pt-1.5 border-t border-border/30 flex items-center justify-between gap-2 pl-8">
         <button
           type="button"
-          disabled={isTesting}
+          disabled={isTesting || testDisabled}
           onClick={() => onTestIndexer(indexer)}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-full border border-border/60 bg-background/80 hover:border-primary/50 hover:bg-primary/5 text-xs font-semibold text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-full border border-border/60 bg-background/80 hover:border-primary/50 hover:bg-primary/5 text-xs font-semibold text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
         >
           {isTesting ? (
             <>
