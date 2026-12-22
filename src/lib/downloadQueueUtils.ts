@@ -1,4 +1,5 @@
 import type { DownloadTorrentItem } from "./downloadClientApi";
+import { type LiveStatusBadge, computeLiveStatusBadge } from "./downloadStatus";
 
 export interface DownloadQueueTelemetry {
   freeSpaceBytes: number | null;
@@ -132,6 +133,32 @@ export function stabilizeTorrentList(
     }
     return item;
   });
+}
+
+export function stabilizeLiveBadges(
+  prevBadges: Map<string, LiveStatusBadge>,
+  liveStatusByHash: Map<string, DownloadTorrentItem>
+): Map<string, LiveStatusBadge> {
+  const nextBadges = new Map<string, LiveStatusBadge>();
+  let allSame = prevBadges.size === liveStatusByHash.size;
+
+  for (const [hash, item] of liveStatusByHash.entries()) {
+    const computed = computeLiveStatusBadge(item);
+    const prev = prevBadges.get(hash);
+    if (
+      prev &&
+      prev.label === computed.label &&
+      prev.tone === computed.tone &&
+      prev.title === computed.title
+    ) {
+      nextBadges.set(hash, prev);
+    } else {
+      nextBadges.set(hash, computed);
+      allSame = false;
+    }
+  }
+
+  return allSame ? prevBadges : nextBadges;
 }
 
 export function isDownloadingQueueState(

@@ -21,6 +21,7 @@ import {
 
 export const MAX_SAVED_SEARCHES = 50;
 export const MAX_LAST_SEEN_KEYS = 200;
+export const MAX_LAST_CHECK_ERROR_LENGTH = 200;
 
 export type SavedSearchCheckStatus = "ok" | "error";
 
@@ -35,6 +36,7 @@ export interface SavedSearchRecipe {
   lastSeenKeys?: string[] | undefined;
   lastUnseenCount?: number | undefined;
   lastCheckStatus?: SavedSearchCheckStatus | undefined;
+  lastCheckError?: string | undefined;
 }
 
 const DEFAULT_SORT_FIELD: SortField = "Seeders";
@@ -91,6 +93,15 @@ export function normalizeLastCheckStatus(
 ): SavedSearchCheckStatus | undefined {
   if (raw === "ok" || raw === "error") return raw;
   return undefined;
+}
+
+export function normalizeLastCheckError(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const normalized = raw
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_LAST_CHECK_ERROR_LENGTH);
+  return normalized || undefined;
 }
 
 const VALID_SORT_FIELDS = new Set<SortField>([
@@ -323,6 +334,7 @@ export function normalizeSavedSearchRecipe(
   const lastSeenKeys = normalizeLastSeenKeys(record.lastSeenKeys);
   const lastUnseenCount = normalizeLastUnseenCount(record.lastUnseenCount);
   const lastCheckStatus = normalizeLastCheckStatus(record.lastCheckStatus);
+  const lastCheckError = normalizeLastCheckError(record.lastCheckError);
   const mode = s.mode === "browse" ? ("browse" as const) : undefined;
 
   return {
@@ -351,5 +363,6 @@ export function normalizeSavedSearchRecipe(
     ...(lastSeenKeys !== undefined ? { lastSeenKeys } : {}),
     ...(lastUnseenCount !== undefined ? { lastUnseenCount } : {}),
     ...(lastCheckStatus !== undefined ? { lastCheckStatus } : {}),
+    ...(lastCheckError !== undefined ? { lastCheckError } : {}),
   };
 }

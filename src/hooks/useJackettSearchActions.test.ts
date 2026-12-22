@@ -214,4 +214,103 @@ describe("useJackettSearchActions", () => {
     });
     expect(initialMountRanRef.current).toBe(true);
   });
+
+  it("sets explicit all-indexer transient override on handlePivotMediaSearch and keeps all scope on follow-up retry", () => {
+    const stateRef: { current: SearchSyncStateSnapshot } = {
+      current: {
+        activeSearchQuery: "dune",
+        searchMode: "search",
+        indexerSelection: {
+          searchMode: "selected",
+          selectedIndexers: ["1337x"],
+        },
+        selectedCategories: [2000],
+        selectedIndexerFilters: [],
+        filterInput: "",
+        sortField: "Seeders",
+        sortDirection: "desc",
+        qualityPreset: DEFAULT_QUALITY_PRESET,
+        structuredParams: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+        facetFilters: DEFAULT_FACET_FILTERS,
+      },
+    };
+    const setUrlIndexerOverride = vi.fn((next) => {
+      if (next) stateRef.current.indexerSelection = next;
+    });
+    const setPersistedIndexerSelection = vi.fn();
+    const fetchDataJackett = vi.fn();
+    const buildUrlState = vi.fn((overrides) => ({
+      q: overrides?.q ?? stateRef.current.activeSearchQuery,
+      indexers:
+        overrides?.indexers ??
+        (stateRef.current.indexerSelection.searchMode === "selected"
+          ? stateRef.current.indexerSelection.selectedIndexers
+          : []),
+      categories: overrides?.categories ?? stateRef.current.selectedCategories,
+      fi: overrides?.fi ?? [],
+      f: overrides?.f ?? "",
+      sort: "Seeders" as const,
+      dir: "desc" as const,
+      facets: overrides?.facets ?? DEFAULT_FACET_FILTERS,
+      structured: overrides?.structured ?? stateRef.current.structuredParams,
+    }));
+
+    const { result } = renderHook(() =>
+      useJackettSearchActions({
+        stateRef,
+        initialMountRanRef: { current: true },
+        searchFormRef: { current: null },
+        indexers: [],
+        addToRecentSearches: vi.fn(),
+        buildUrlState,
+        writeUrlState: vi.fn(),
+        fetchDataJackett,
+        retryFailedIndexers: vi.fn(),
+        resetSearch: vi.fn(),
+        announcePolite: vi.fn(),
+        setIndexerSelection: vi.fn(),
+        setPersistedIndexerSelection,
+        setUrlIndexerOverride,
+        setActiveSearchQuery: vi.fn(),
+        setSearchMode: vi.fn(),
+        setSelectedCategories: vi.fn(),
+        setSelectedIndexerFilters: vi.fn(),
+        setFilterInputState: vi.fn(),
+        setSortFieldState: vi.fn(),
+        setSortDirectionState: vi.fn(),
+        setQualityPresetState: vi.fn(),
+        setStructuredParamsState: vi.fn(),
+        setFacetFiltersState: vi.fn(),
+        setHasSearched: vi.fn(),
+        setResults: vi.fn(),
+        setError: vi.fn(),
+        setInfo: vi.fn(),
+      })
+    );
+
+    act(() => {
+      result.current.handlePivotMediaSearch({
+        searchType: "movie",
+        imdbId: "tt1160419",
+      });
+    });
+
+    expect(setUrlIndexerOverride).toHaveBeenCalledWith({
+      selectedIndexers: [],
+      searchMode: "all",
+    });
+    expect(setPersistedIndexerSelection).not.toHaveBeenCalled();
+
+    // Follow-up retry without explicit override queries all indexers
+    fetchDataJackett.mockClear();
+    act(() => {
+      result.current.fetchDataJackettWrapper("");
+    });
+    expect(fetchDataJackett).toHaveBeenCalledWith(
+      "",
+      expect.objectContaining({
+        indexerSelectionOverride: { selectedIndexers: [], searchMode: "all" },
+      })
+    );
+  });
 });

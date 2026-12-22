@@ -9,13 +9,11 @@ import {
   type DownloadQueueTelemetry,
   EMPTY_DOWNLOAD_TELEMETRY,
   isDownloadingQueueState,
+  stabilizeLiveBadges,
   stabilizeTelemetry,
   stabilizeTorrentList,
 } from "@/lib/downloadQueueUtils";
-import {
-  type LiveStatusBadge,
-  computeLiveStatusBadge,
-} from "@/lib/downloadStatus";
+import type { LiveStatusBadge } from "@/lib/downloadStatus";
 
 import type { DownloadClientsStatus } from "./useDownloadClients";
 import { useDownloadQueueActions } from "./useDownloadQueueActions";
@@ -55,6 +53,7 @@ export function useDownloadQueue({
   const consecutiveFailuresRef = useRef(0);
   const isDrawerOpenRef = useRef(isDrawerOpen);
   isDrawerOpenRef.current = isDrawerOpen;
+  const prevDrawerOpenRef = useRef(isDrawerOpen);
   const discoveryStatusRef = useRef<DownloadClientsStatus>(discoveryStatus);
   discoveryStatusRef.current = discoveryStatus;
   const authoritativeClientIdRef = useRef(clientId);
@@ -76,6 +75,14 @@ export function useDownloadQueue({
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+  }, []);
+
+  const abortInFlight = useCallback(() => {
+    if (!controllerRef.current) return;
+    controllerRef.current.abort();
+    controllerRef.current = null;
+    inFlightRef.current = false;
+    optimisticInFlightClientIdRef.current = null;
   }, []);
 
   // Mount-only lifecycle effect so polling restarts never flip mountedRef
@@ -322,12 +329,7 @@ export function useDownloadQueue({
 
     if (discoveryStatus === "unconfigured" || !hasRemoteClient || !clientId) {
       clearScheduledPoll();
-      if (controllerRef.current) {
-        controllerRef.current.abort();
-        controllerRef.current = null;
-        inFlightRef.current = false;
-        optimisticInFlightClientIdRef.current = null;
-      }
+      abortInFlight();
       return;
     }
 
@@ -342,13 +344,8 @@ export function useDownloadQueue({
       if (hasMatchingHydration) {
         scheduleNextPoll();
       } else if (!hasCompatibleOptimisticInFlight) {
-        if (inFlightRef.current && controllerRef.current) {
-          controllerRef.current.abort();
-          controllerRef.current = null;
-          inFlightRef.current = false;
-          optimisticInFlightClientIdRef.current = null;
-        }
-        void fetchQueue({ manual: isDrawerOpen });
+        if (inFlightRef.current) abortInFlight();
+        void fetchQueue({ manual: isDrawerOpenRef.current });
       }
     }
 
@@ -370,19 +367,36 @@ export function useDownloadQueue({
           handleVisibilityChange
         );
       }
-      if (controllerRef.current) {
-        controllerRef.current.abort();
-        controllerRef.current = null;
-        inFlightRef.current = false;
-        optimisticInFlightClientIdRef.current = null;
-      }
+      abortInFlight();
     };
   }, [
+    abortInFlight,
     clearScheduledPoll,
     clientId,
     discoveryStatus,
     fetchQueue,
     hasRemoteClient,
+    scheduleNextPoll,
+    shouldPoll,
+  ]);
+
+  // React to drawer open/close transitions without aborting in-flight requests
+  useEffect(() => {
+    const wasOpen = prevDrawerOpenRef.current;
+    prevDrawerOpenRef.current = isDrawerOpen;
+    if (wasOpen === isDrawerOpen) return;
+
+    if (isDrawerOpen) {
+      if (!inFlightRef.current && shouldPoll()) {
+        clearScheduledPoll();
+        void fetchQueue();
+      }
+    } else if (!inFlightRef.current) {
+      scheduleNextPoll();
+    }
+  }, [
+    clearScheduledPoll,
+    fetchQueue,
     isDrawerOpen,
     scheduleNextPoll,
     shouldPoll,
@@ -397,31 +411,12 @@ export function useDownloadQueue({
   }, [torrents]);
 
   const liveBadgeByHash = useMemo<ReadonlyMap<string, LiveStatusBadge>>(() => {
-    const prevBadges = prevLiveBadgesRef.current;
-    const nextBadges = new Map<string, LiveStatusBadge>();
-    let allSame = prevBadges.size === liveStatusByHash.size;
-
-    for (const [hash, item] of liveStatusByHash.entries()) {
-      const computed = computeLiveStatusBadge(item);
-      const prev = prevBadges.get(hash);
-      if (
-        prev &&
-        prev.label === computed.label &&
-        prev.tone === computed.tone &&
-        prev.title === computed.title
-      ) {
-        nextBadges.set(hash, prev);
-      } else {
-        nextBadges.set(hash, computed);
-        allSame = false;
-      }
-    }
-
-    if (allSame) {
-      return prevBadges;
-    }
-    prevLiveBadgesRef.current = nextBadges;
-    return nextBadges;
+    const next = stabilizeLiveBadges(
+      prevLiveBadgesRef.current,
+      liveStatusByHash
+    );
+    prevLiveBadgesRef.current = next;
+    return next;
   }, [liveStatusByHash]);
 
   const liveInfoHashes = useMemo(() => {

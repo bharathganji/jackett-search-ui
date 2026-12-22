@@ -280,4 +280,91 @@ describe("useSearchUrlSync", () => {
     });
     expect(fetchPersistedSelected).toHaveBeenCalledTimes(1);
   });
+
+  it("sets explicit all-indexer override on popstate for active search URLs without indexers and clears to null for empty homepage URL", () => {
+    vi.useRealTimers();
+    const stateRef = {
+      current: makeSnapshot({
+        indexerSelection: {
+          searchMode: "selected",
+          selectedIndexers: ["1337x"],
+        },
+      }),
+    };
+    const setUrlIndexerOverride = vi.fn();
+    const fetchDataJackett = vi.fn();
+
+    const { result } = renderHook(() =>
+      useSearchUrlSync({
+        initialUrlState: {
+          q: "",
+          indexers: [],
+          categories: [],
+          fi: [],
+          f: "",
+          sort: "Seeders",
+          dir: "desc",
+          facets: DEFAULT_FACET_FILTERS,
+        },
+        stateRef,
+        initialMountRanRef: { current: true },
+        searchFormRef: { current: null },
+        persistedIndexerSelection: {
+          searchMode: "selected",
+          selectedIndexers: ["1337x"],
+        },
+        addToRecentSearches: vi.fn(),
+        fetchDataJackett,
+        resetSearch: vi.fn(),
+        setActiveSearchQuery: vi.fn(),
+        setSearchMode: vi.fn(),
+        setSelectedCategories: vi.fn(),
+        setSelectedIndexerFilters: vi.fn(),
+        setFilterInputState: vi.fn(),
+        setSortFieldState: vi.fn(),
+        setSortDirectionState: vi.fn(),
+        setQualityPresetState: vi.fn(),
+        setStructuredParamsState: vi.fn(),
+        setFacetFiltersState: vi.fn(),
+        setUrlIndexerOverride,
+        setHasSearched: vi.fn(),
+        setResults: vi.fn(),
+        setError: vi.fn(),
+        setInfo: vi.fn(),
+      })
+    );
+
+    // Popstate to an active search URL with no `indexers` param
+    window.history.replaceState({}, "", "/?q=ubuntu");
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+
+    expect(setUrlIndexerOverride).toHaveBeenCalledWith({
+      selectedIndexers: [],
+      searchMode: "all",
+    });
+    expect(fetchDataJackett).toHaveBeenCalledWith(
+      "ubuntu",
+      expect.objectContaining({
+        indexerSelectionOverride: { selectedIndexers: [], searchMode: "all" },
+      })
+    );
+
+    // Subsequent URL refinements omit `indexers` when stateRef reflects the explicit all override
+    stateRef.current.indexerSelection = {
+      selectedIndexers: [],
+      searchMode: "all",
+    };
+    expect(result.current.buildUrlState({ sort: "Size" }).indexers).toEqual([]);
+
+    // Popstate to empty homepage URL clears override back to null
+    setUrlIndexerOverride.mockClear();
+    window.history.replaceState({}, "", "/");
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+
+    expect(setUrlIndexerOverride).toHaveBeenCalledWith(null);
+  });
 });

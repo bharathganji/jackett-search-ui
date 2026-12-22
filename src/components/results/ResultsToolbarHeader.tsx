@@ -40,6 +40,7 @@ interface ResultsToolbarHeaderProps {
   blockedByRulesCount?: number | undefined;
   onToggleBypassReleaseRules?: (() => void) | undefined;
   hasSavedSearchBaseline?: boolean | undefined;
+  canMarkSavedSearchSeen?: boolean | undefined;
   unseenCount?: number | undefined;
   newOnly?: boolean | undefined;
   onToggleNewOnly?: (() => void) | undefined;
@@ -77,6 +78,7 @@ export function ResultsToolbarHeader({
   blockedByRulesCount = 0,
   onToggleBypassReleaseRules,
   hasSavedSearchBaseline = false,
+  canMarkSavedSearchSeen = true,
   unseenCount = 0,
   newOnly = false,
   onToggleNewOnly,
@@ -259,6 +261,17 @@ export function ResultsToolbarHeader({
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={!canMarkSavedSearchSeen}
+                title={
+                  canMarkSavedSearchSeen
+                    ? "Mark current results as seen"
+                    : "All indexers must finish cleanly before updating the baseline"
+                }
+                aria-label={
+                  canMarkSavedSearchSeen
+                    ? "Mark seen"
+                    : "Mark seen — all indexers must finish cleanly before updating the baseline"
+                }
                 onClick={onMarkSavedSearchSeen}
                 className="h-7 px-2 text-[11px] font-semibold rounded-full gap-1 border-border/70"
               >

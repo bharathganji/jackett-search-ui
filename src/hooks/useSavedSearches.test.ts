@@ -218,4 +218,76 @@ describe("useSavedSearches", () => {
     expect(updated2?.lastCheckStatus).toBe("ok");
     setItemSpy.mockRestore();
   });
+
+  it("persists bounded lastCheckError across reloads, preserves it on metadata edits, and clears it on ok check or manual run", () => {
+    const { result, unmount } = renderHook(() => useSavedSearches());
+    let id = "";
+    act(() => {
+      id = result.current.saveSearch("Watchlist", makeState())!.id;
+    });
+
+    act(() => {
+      result.current.recordSavedSearchChecksBatch([
+        {
+          id,
+          outcome: {
+            status: "error",
+            error: "  Check failed for 2 indexers:\n yts, 1337x  ",
+          },
+        },
+      ]);
+    });
+
+    expect(result.current.savedSearches[0]?.lastCheckStatus).toBe("error");
+    expect(result.current.savedSearches[0]?.lastCheckError).toBe(
+      "Check failed for 2 indexers: yts, 1337x"
+    );
+
+    // Editing metadata preserves lastCheckError
+    act(() => {
+      result.current.updateSavedSearch(id, {
+        name: "Watchlist Renamed",
+        collection: "Sci-Fi",
+        tags: ["4k"],
+      });
+    });
+    expect(result.current.savedSearches[0]?.lastCheckError).toBe(
+      "Check failed for 2 indexers: yts, 1337x"
+    );
+
+    // Survives page reload (remount from localStorage)
+    unmount();
+    const { result: reloaded } = renderHook(() => useSavedSearches());
+    expect(reloaded.current.savedSearches[0]?.lastCheckStatus).toBe("error");
+    expect(reloaded.current.savedSearches[0]?.lastCheckError).toBe(
+      "Check failed for 2 indexers: yts, 1337x"
+    );
+
+    // Cleared on ok check
+    act(() => {
+      reloaded.current.recordSavedSearchCheck(id, {
+        status: "ok",
+        unseenCount: 0,
+      });
+    });
+    expect(reloaded.current.savedSearches[0]?.lastCheckStatus).toBe("ok");
+    expect(reloaded.current.savedSearches[0]?.lastCheckError).toBeUndefined();
+
+    // Re-record error via single check, then clear on manual run
+    act(() => {
+      reloaded.current.recordSavedSearchCheck(id, {
+        status: "error",
+        error: "Search stream ended before completion",
+      });
+    });
+    expect(reloaded.current.savedSearches[0]?.lastCheckError).toBe(
+      "Search stream ended before completion"
+    );
+
+    act(() => {
+      reloaded.current.recordSavedSearchRun(id, ["hash-1"]);
+    });
+    expect(reloaded.current.savedSearches[0]?.lastCheckStatus).toBe("ok");
+    expect(reloaded.current.savedSearches[0]?.lastCheckError).toBeUndefined();
+  });
 });

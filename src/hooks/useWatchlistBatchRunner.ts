@@ -105,7 +105,10 @@ export function useWatchlistBatchRunner(
             } else {
               pendingEntriesRef.current.push({
                 id: res.recipeId,
-                outcome: { status: "error" },
+                outcome: {
+                  status: "error",
+                  ...(res.error ? { error: res.error } : {}),
+                },
               });
               setErrorsById((prev) => ({
                 ...prev,

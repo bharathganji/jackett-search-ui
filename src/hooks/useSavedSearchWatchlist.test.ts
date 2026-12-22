@@ -109,4 +109,154 @@ describe("useSavedSearchWatchlist", () => {
     });
     expect(result.current.activeSavedSearch).toBeNull();
   });
+
+  it("blocks automatic first-run baseline on failed indexers, stream error, cancellation, and loading, then records automatically on healthy retry", () => {
+    const recordSavedSearchRun = vi.fn();
+    const notifyInfo = vi.fn();
+    const recipes = [makeRecipe()];
+    const partialResults = [makeResult("aaa")];
+    const fullResults = [makeResult("aaa"), makeResult("bbb")];
+
+    type Props = {
+      results: JackettSearchResult[];
+      loading: boolean;
+      error: string | null;
+      indexerStatuses: Record<
+        string,
+        {
+          indexerId: string;
+          status: "pending" | "complete" | "empty" | "failed" | "cancelled";
+          resultCount: number;
+          error?: string;
+        }
+      >;
+    };
+
+    const { result, rerender } = renderHook(
+      (props: Props) =>
+        useSavedSearchWatchlist({
+          savedSearches: recipes,
+          results: props.results,
+          loading: props.loading,
+          hasSearched: true,
+          error: props.error,
+          indexerStatuses: props.indexerStatuses,
+          recordSavedSearchRun,
+          notifyInfo,
+        }),
+      {
+        initialProps: {
+          results: partialResults,
+          loading: true,
+          error: null,
+          indexerStatuses: {
+            "1337x": { indexerId: "1337x", status: "complete", resultCount: 1 },
+            yts: { indexerId: "yts", status: "pending", resultCount: 0 },
+          },
+        } as Props,
+      }
+    );
+
+    act(() => {
+      result.current.activateSavedSearch("r1");
+    });
+    expect(result.current.canMarkSavedSearchSeen).toBe(false);
+    expect(recordSavedSearchRun).not.toHaveBeenCalled();
+
+    // First run finishes with a failed indexer -> no baseline recorded, info notice shown
+    rerender({
+      results: partialResults,
+      loading: false,
+      error: null,
+      indexerStatuses: {
+        "1337x": { indexerId: "1337x", status: "complete", resultCount: 1 },
+        yts: {
+          indexerId: "yts",
+          status: "failed",
+          resultCount: 0,
+          error: "Timeout",
+        },
+      },
+    });
+    expect(result.current.canMarkSavedSearchSeen).toBe(false);
+    expect(recordSavedSearchRun).not.toHaveBeenCalled();
+    expect(notifyInfo).toHaveBeenCalledWith(
+      expect.stringContaining('Baseline not recorded for "Dune Watch"')
+    );
+
+    // Stream error also blocks baseline
+    rerender({
+      results: partialResults,
+      loading: false,
+      error: "Stream disconnected",
+      indexerStatuses: {
+        "1337x": { indexerId: "1337x", status: "complete", resultCount: 1 },
+      },
+    });
+    expect(result.current.canMarkSavedSearchSeen).toBe(false);
+    expect(recordSavedSearchRun).not.toHaveBeenCalled();
+
+    // User cancellation also blocks baseline
+    rerender({
+      results: partialResults,
+      loading: false,
+      error: null,
+      indexerStatuses: {
+        "1337x": { indexerId: "1337x", status: "complete", resultCount: 1 },
+        yts: { indexerId: "yts", status: "cancelled", resultCount: 0 },
+      },
+    });
+    expect(result.current.canMarkSavedSearchSeen).toBe(false);
+    expect(recordSavedSearchRun).not.toHaveBeenCalled();
+
+    // Retry failed indexers succeeds cleanly -> baseline automatically recorded
+    rerender({
+      results: fullResults,
+      loading: false,
+      error: null,
+      indexerStatuses: {
+        "1337x": { indexerId: "1337x", status: "complete", resultCount: 1 },
+        yts: { indexerId: "yts", status: "complete", resultCount: 1 },
+      },
+    });
+    expect(result.current.canMarkSavedSearchSeen).toBe(true);
+    expect(recordSavedSearchRun).toHaveBeenCalledTimes(1);
+    expect(recordSavedSearchRun).toHaveBeenCalledWith("r1", ["aaa", "bbb"]);
+  });
+
+  it("blocks manual handleMarkSavedSearchSeen during unhealthy or loading runs", () => {
+    const recordSavedSearchRun = vi.fn();
+    const notifyInfo = vi.fn();
+    const recipes = [makeRecipe({ lastSeenKeys: ["aaa"] })];
+    const results = [makeResult("aaa"), makeResult("bbb")];
+
+    const { result } = renderHook(() =>
+      useSavedSearchWatchlist({
+        savedSearches: recipes,
+        results,
+        loading: false,
+        hasSearched: true,
+        error: null,
+        indexerStatuses: {
+          "1337x": { indexerId: "1337x", status: "complete", resultCount: 2 },
+          yts: { indexerId: "yts", status: "failed", resultCount: 0 },
+        },
+        recordSavedSearchRun,
+        notifyInfo,
+      })
+    );
+
+    act(() => {
+      result.current.activateSavedSearch("r1");
+    });
+
+    expect(result.current.canMarkSavedSearchSeen).toBe(false);
+
+    act(() => {
+      result.current.handleMarkSavedSearchSeen();
+    });
+
+    expect(recordSavedSearchRun).not.toHaveBeenCalled();
+    expect(notifyInfo).not.toHaveBeenCalled();
+  });
 });

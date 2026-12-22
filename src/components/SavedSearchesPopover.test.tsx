@@ -225,7 +225,116 @@ describe("SavedSearchesPopover", () => {
         unseenCount: 3,
       });
     });
-    expect(onRecordBatch).toHaveBeenCalledWith("r2", { status: "error" });
+    expect(onRecordBatch).toHaveBeenCalledWith("r2", {
+      status: "error",
+      error: "Indexer timeout",
+    });
     expect(await screen.findByText(/indexer timeout/i)).toBeInTheDocument();
+  });
+
+  it("retains per-indexer error diagnostics after background completion while closed and across close/reopen", async () => {
+    mockedRunBatch.mockReset();
+    let resolveRun:
+      | ((
+          val: Array<{
+            recipeId: string;
+            status: "ok" | "error";
+            unseenCount?: number;
+            totalCount?: number;
+            error?: string;
+          }>
+        ) => void)
+      | undefined;
+    let capturedOnRecipeResult:
+      | ((res: {
+          recipeId: string;
+          status: "ok" | "error";
+          unseenCount?: number;
+          totalCount?: number;
+          error?: string;
+        }) => void)
+      | undefined;
+
+    mockedRunBatch.mockImplementation(async (_recipes, options) => {
+      capturedOnRecipeResult = options.onRecipeResult;
+      options.onProgress?.({ completed: 0, total: 1 });
+      return new Promise((resolve) => {
+        resolveRun = resolve;
+      });
+    });
+
+    const user = userEvent.setup();
+    let currentRecipes: SavedSearchRecipe[] = [
+      makeRecipe("r1", "Dune 4K", "dune"),
+    ];
+
+    const onRecordChecksBatch = vi.fn((entries) => {
+      currentRecipes = currentRecipes.map((r) => {
+        const match = entries.find((e: { id: string }) => e.id === r.id);
+        if (!match) return r;
+        if (match.outcome.status === "error") {
+          return {
+            ...r,
+            lastCheckStatus: "error" as const,
+            lastCheckError: match.outcome.error,
+          };
+        }
+        const { lastCheckError: _cleared, ...rest } = r;
+        return { ...rest, lastCheckStatus: "ok" as const };
+      });
+    });
+
+    const { rerender } = render(
+      <SavedSearchesPopover
+        savedSearches={currentRecipes}
+        onApplySavedSearch={vi.fn()}
+        onDeleteSavedSearch={vi.fn()}
+        onRecordSavedSearchChecksBatch={onRecordChecksBatch}
+      />
+    );
+
+    const trigger = screen.getByRole("button", {
+      name: /searches\s*1\s*saved/i,
+    });
+    await user.click(trigger);
+    await user.click(await screen.findByRole("button", { name: /check all/i }));
+
+    // Close popover BEFORE batch resolves so SavedSearchesPopoverBody unmounts after completion
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const errorDetail = "Check failed for 2 indexers: 1337x, yts";
+    capturedOnRecipeResult?.({
+      recipeId: "r1",
+      status: "error",
+      error: errorDetail,
+    });
+    resolveRun?.([{ recipeId: "r1", status: "error", error: errorDetail }]);
+
+    await waitFor(() => {
+      expect(onRecordChecksBatch).toHaveBeenCalledWith([
+        { id: "r1", outcome: { status: "error", error: errorDetail } },
+      ]);
+    });
+
+    // Re-render with updated recipes (simulating parent state after batch completes & body unmounts)
+    rerender(
+      <SavedSearchesPopover
+        savedSearches={currentRecipes}
+        onApplySavedSearch={vi.fn()}
+        onDeleteSavedSearch={vi.fn()}
+        onRecordSavedSearchChecksBatch={onRecordChecksBatch}
+      />
+    );
+
+    // Reopen popover: persisted lastCheckError is shown instead of generic fallback
+    await user.click(trigger);
+    expect(await screen.findByText(errorDetail)).toBeInTheDocument();
+    expect(screen.queryByText("Last check failed")).not.toBeInTheDocument();
+
+    // Close and reopen again: still shown
+    await user.keyboard("{Escape}");
+    await user.click(trigger);
+    expect(await screen.findByText(errorDetail)).toBeInTheDocument();
   });
 });

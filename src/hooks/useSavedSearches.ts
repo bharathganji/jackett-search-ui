@@ -6,6 +6,7 @@ import {
   type SavedSearchRecipe,
   cloneUrlSearchState,
   normalizeCollection,
+  normalizeLastCheckError,
   normalizeLastSeenKeys,
   normalizeSavedSearchRecipe,
   normalizeTags,
@@ -64,7 +65,11 @@ function generateId(): string {
 
 export type SavedSearchCheckOutcome =
   | { status: "ok"; unseenCount: number; checkedAt?: number | undefined }
-  | { status: "error"; checkedAt?: number | undefined };
+  | {
+      status: "error";
+      error?: string | undefined;
+      checkedAt?: number | undefined;
+    };
 
 export interface SavedSearchCheckBatchEntry {
   id: string;
@@ -84,10 +89,13 @@ function applyCheckOutcomeToRecipe(
   outcome: SavedSearchCheckOutcome,
   fallbackNow: number
 ): SavedSearchRecipe {
+  const { lastCheckError: _prevError, ...base } = recipe;
   if (outcome.status === "error") {
+    const lastCheckError = normalizeLastCheckError(outcome.error);
     return {
-      ...recipe,
+      ...base,
       lastCheckStatus: "error",
+      ...(lastCheckError !== undefined ? { lastCheckError } : {}),
     };
   }
   const timestamp =
@@ -95,7 +103,7 @@ function applyCheckOutcomeToRecipe(
       ? resolveCheckTimestamp(outcome.checkedAt)
       : fallbackNow;
   return {
-    ...recipe,
+    ...base,
     lastRunAt: timestamp,
     lastUnseenCount: Math.max(0, Math.floor(outcome.unseenCount)),
     lastCheckStatus: "ok",
@@ -191,6 +199,9 @@ export function useSavedSearches() {
             ...(recipe.lastCheckStatus !== undefined
               ? { lastCheckStatus: recipe.lastCheckStatus }
               : {}),
+            ...(recipe.lastCheckError !== undefined
+              ? { lastCheckError: recipe.lastCheckError }
+              : {}),
           };
           updatedRecipe = next;
           return next;
@@ -212,8 +223,9 @@ export function useSavedSearches() {
         const current = sanitizeSavedSearchesList(prev);
         return current.map((recipe) => {
           if (recipe.id !== id) return recipe;
+          const { lastCheckError: _prevError, ...base } = recipe;
           return {
-            ...recipe,
+            ...base,
             lastRunAt: timestamp,
             lastSeenKeys: normalizedKeys,
             lastUnseenCount: 0,

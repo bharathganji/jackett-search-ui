@@ -277,4 +277,117 @@ describe("IndexerChips", () => {
       screen.queryByRole("button", { name: /^emptyA/i })
     ).not.toBeInTheDocument();
   });
+
+  it("keeps pending 0-result indexers visible with searching indicator, sorts after failed and before empty, and collapses once finished as empty or cancelled", async () => {
+    const user = userEvent.setup();
+    const onToggleFilter = vi.fn();
+    const activeStatuses: Record<string, IndexerSearchStatus> = {
+      "1337x": { indexerId: "1337x", status: "complete", resultCount: 1 },
+      yts: { indexerId: "yts", status: "pending", resultCount: 0 },
+      nyaa: { indexerId: "nyaa", status: "pending", resultCount: 0 },
+    };
+
+    const { rerender } = render(
+      <IndexerChips
+        results={sampleResults}
+        indexers={sampleIndexers}
+        selectedIndexerFilters={[]}
+        onToggleFilter={onToggleFilter}
+        onClearFilters={vi.fn()}
+        indexerStatuses={activeStatuses}
+        loading={true}
+      />
+    );
+
+    // Pending chips stay visible with searching tooltip and screen-reader label
+    const ytsChip = screen.getByTitle("yts: searching...");
+    expect(ytsChip).toBeInTheDocument();
+    const ytsBtn = screen.getByRole("button", { name: /searching\s*yts/i });
+    expect(ytsBtn).toHaveAttribute("aria-disabled", "true");
+    await user.click(ytsBtn);
+    expect(onToggleFilter).not.toHaveBeenCalled();
+
+    // Site link on pending chip remains active
+    expect(
+      screen.getByRole("link", { name: /visit yts site/i })
+    ).toHaveAttribute("href", "https://yts.mx");
+
+    // 0-results toggle stays hidden when all 0-match indexers are pending
+    expect(
+      screen.queryByRole("button", { name: /with 0 results/i })
+    ).not.toBeInTheDocument();
+
+    // When failed, pending, and empty coexist: order is count desc, failed, pending, empty
+    const mixedStatuses: Record<string, IndexerSearchStatus> = {
+      "1337x": { indexerId: "1337x", status: "complete", resultCount: 1 },
+      alphaEmpty: { indexerId: "alphaEmpty", status: "empty", resultCount: 0 },
+      betaPending: {
+        indexerId: "betaPending",
+        status: "pending",
+        resultCount: 0,
+      },
+      zetaFailed: {
+        indexerId: "zetaFailed",
+        status: "failed",
+        resultCount: 0,
+        error: "Timeout",
+      },
+    };
+    rerender(
+      <IndexerChips
+        results={sampleResults}
+        indexers={sampleIndexers}
+        selectedIndexerFilters={[]}
+        onToggleFilter={onToggleFilter}
+        onClearFilters={vi.fn()}
+        indexerStatuses={mixedStatuses}
+        loading={true}
+      />
+    );
+
+    // Only alphaEmpty counts toward 0-results toggle (not betaPending or zetaFailed)
+    const toggleBtn = screen.getByRole("button", {
+      name: /show 1 with 0 results/i,
+    });
+    await user.click(toggleBtn);
+
+    const group = screen.getByRole("group", { name: /filter by:/i });
+    const chipTitles = Array.from(group.querySelectorAll("button")).map((btn) =>
+      btn.parentElement?.getAttribute("title")
+    );
+    expect(chipTitles).toEqual([
+      "1337x: 1 results",
+      "zetaFailed: Timeout",
+      "betaPending: searching...",
+      "alphaEmpty: 0 results",
+    ]);
+
+    // Collapse 0-results again, then finish betaPending as cancelled -> it collapses behind toggle
+    await user.click(screen.getByRole("button", { name: /hide 0 results/i }));
+    rerender(
+      <IndexerChips
+        results={sampleResults}
+        indexers={sampleIndexers}
+        selectedIndexerFilters={[]}
+        onToggleFilter={onToggleFilter}
+        onClearFilters={vi.fn()}
+        indexerStatuses={{
+          ...mixedStatuses,
+          betaPending: {
+            indexerId: "betaPending",
+            status: "cancelled",
+            resultCount: 0,
+          },
+        }}
+        loading={false}
+      />
+    );
+
+    expect(
+      screen.queryByTitle("betaPending: cancelled")
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /show 2 with 0 results/i })
+    ).toBeInTheDocument();
+  });
 });

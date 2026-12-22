@@ -259,12 +259,14 @@ export const ResultsTable = memo(function ResultsTable(
               blockedByRulesCount={filtered.blockedByRulesCount}
               onToggleBypassReleaseRules={props.onToggleBypassReleaseRules}
               hasSavedSearchBaseline={Boolean(props.hasSavedSearchBaseline)}
+              canMarkSavedSearchSeen={props.canMarkSavedSearchSeen}
               unseenCount={props.unseenKeys?.size ?? 0}
               newOnly={activeNewOnly}
               onToggleNewOnly={() => setNewOnly((prev) => !prev)}
               onMarkSavedSearchSeen={
                 props.onMarkSavedSearchSeen
                   ? () => {
+                      if (props.canMarkSavedSearchSeen === false) return;
                       setNewOnly(false);
                       props.onMarkSavedSearchSeen?.();
                     }

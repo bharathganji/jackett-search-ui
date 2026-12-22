@@ -121,7 +121,7 @@ export const SavedSearchRecipeRow = memo(function SavedSearchRecipeRow({
             <p className="flex items-center gap-1 text-[10px] text-destructive mt-0.5">
               <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">
-                {errorText ?? "Last check failed"}
+                {errorText ?? recipe.lastCheckError ?? "Last check failed"}
               </span>
             </p>
           )}

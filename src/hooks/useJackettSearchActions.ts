@@ -177,7 +177,7 @@ export function useJackettSearchActions({
         selectedIndexers: [],
         searchMode: "all",
       };
-      setUrlIndexerOverride(null);
+      setUrlIndexerOverride(allSelection);
       setSelectedCategories([]);
       setSelectedIndexerFilters([]);
       setFilterInputState("");
