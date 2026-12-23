@@ -1,6 +1,6 @@
 import { createRef, useMemo } from "react";
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import type { TableVirtuosoHandle } from "react-virtuoso";
 import { describe, expect, it, vi } from "vitest";
 
@@ -83,7 +83,7 @@ function makeTorrent(
 }
 
 describe("ResultsVirtuosoView & ResultsTable liveBadgeByHash stability", () => {
-  it("keeps TableVirtuoso and Virtuoso itemContent refs identical on speed/ETA-only ticks when liveBadgeByHash is stable", () => {
+  it("keeps TableVirtuoso and Virtuoso itemContent refs identical on speed/ETA-only ticks when liveBadgeByHash is stable", async () => {
     capturedDesktopItemContents.length = 0;
     capturedMobileItemContents.length = 0;
 
@@ -267,7 +267,9 @@ describe("ResultsVirtuosoView & ResultsTable liveBadgeByHash stability", () => {
         tableVirtuosoRef={tableVirtuosoRef}
       />
     );
-    expect(capturedMobileItemContents).toHaveLength(1);
+    await waitFor(() => {
+      expect(capturedMobileItemContents).toHaveLength(1);
+    });
   });
 
   it("skips ResultsTable re-renders on speed/ETA-only poll ticks when liveBadgeByHash is unchanged", () => {

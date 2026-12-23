@@ -347,7 +347,7 @@ export const SearchForm = memo(
                   className="w-full"
                   inputClassName={`relative w-full h-14 pl-6 ${
                     showInFlightSubmit ? "pr-24" : "pr-14"
-                  } bg-background/80 shadow-sm border border-input rounded-full transition-all duration-300 focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring text-lg backdrop-blur-sm`}
+                  } bg-background/80 shadow-sm border border-control-border rounded-full transition-all duration-300 focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring text-lg backdrop-blur-sm`}
                   placeholder="Search for movies, TV shows, or anything..."
                   value={query}
                   onChange={(e) => {

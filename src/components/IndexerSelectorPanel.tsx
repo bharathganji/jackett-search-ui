@@ -5,6 +5,7 @@ import { Loader2, Play, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
 import { SearchInput } from "@/components/ui/search-input";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import { useIndexerBatchTest } from "@/hooks/useIndexerBatchTest";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { IndexerHealthOverride } from "@/hooks/useIndexers";
@@ -62,8 +63,10 @@ export function IndexerSelectorPanel({
     useState<IndexerHealthFilter | null>(null);
 
   const filterInputRef = useRef<HTMLInputElement | null>(null);
+  const testFilteredBtnRef = useRef<HTMLButtonElement | null>(null);
   const selectionStateRef = useRef(selectionState);
   selectionStateRef.current = selectionState;
+  const { scheduleFocus } = useFocusRestoration();
 
   const {
     testStates,
@@ -130,7 +133,7 @@ export function IndexerSelectorPanel({
       .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
   }, [indexers]);
 
-  const healthCounts = useMemo(() => {
+  const baselineHealth = useMemo(() => {
     const counts: Record<IndexerHealthFilter, number> = {
       healthy: 0,
       error: 0,
@@ -138,18 +141,55 @@ export function IndexerSelectorPanel({
       probing: 0,
     };
     let totalWithHealth = 0;
+    const byId = new Map<
+      string,
+      { indexer: Indexer; bucket: IndexerHealthFilter | null }
+    >();
     for (const indexer of indexers) {
-      const bucket = getIndexerHealthBucket(
-        indexer,
-        healthOverrides?.[indexer.id]
-      );
+      const bucket = getIndexerHealthBucket(indexer, undefined);
+      byId.set(indexer.id, { indexer, bucket });
       if (bucket) {
         counts[bucket] += 1;
         totalWithHealth += 1;
       }
     }
+    return { counts, totalWithHealth, byId };
+  }, [indexers]);
+
+  const healthCounts = useMemo(() => {
+    if (!healthOverrides) {
+      return {
+        counts: baselineHealth.counts,
+        totalWithHealth: baselineHealth.totalWithHealth,
+      };
+    }
+    const overrideEntries = Object.entries(healthOverrides);
+    if (overrideEntries.length === 0) {
+      return {
+        counts: baselineHealth.counts,
+        totalWithHealth: baselineHealth.totalWithHealth,
+      };
+    }
+    const counts: Record<IndexerHealthFilter, number> = {
+      ...baselineHealth.counts,
+    };
+    let totalWithHealth = baselineHealth.totalWithHealth;
+    for (const [id, override] of overrideEntries) {
+      const base = baselineHealth.byId.get(id);
+      if (!base) continue;
+      const nextBucket = getIndexerHealthBucket(base.indexer, override);
+      if (nextBucket === base.bucket) continue;
+      if (base.bucket) {
+        counts[base.bucket] -= 1;
+        totalWithHealth -= 1;
+      }
+      if (nextBucket) {
+        counts[nextBucket] += 1;
+        totalWithHealth += 1;
+      }
+    }
     return { counts, totalWithHealth };
-  }, [healthOverrides, indexers]);
+  }, [baselineHealth, healthOverrides]);
 
   const isFiltered =
     searchFilter.trim().length > 0 ||
@@ -159,7 +199,7 @@ export function IndexerSelectorPanel({
     selectedLanguage !== null ||
     selectedHealth !== null;
 
-  const filteredIndexers = useMemo(() => {
+  const baseFilteredIndexers = useMemo(() => {
     const query = searchFilter.trim().toLowerCase();
     return indexers.filter((indexer) => {
       const displayName = (indexer.name || "").toLowerCase();
@@ -182,29 +222,31 @@ export function IndexerSelectorPanel({
         indexer.type?.trim().toLowerCase() === selectedType.toLowerCase();
       const matchesLanguage =
         !selectedLanguage || indexer.language?.trim() === selectedLanguage;
-      const matchesHealth =
-        !selectedHealth ||
-        getIndexerHealthBucket(indexer, healthOverrides?.[indexer.id]) ===
-          selectedHealth;
       return (
         matchesText &&
         matchesCategory &&
         matchesTag &&
         matchesType &&
-        matchesLanguage &&
-        matchesHealth
+        matchesLanguage
       );
     });
   }, [
-    healthOverrides,
     indexers,
     searchFilter,
     selectedCategory,
-    selectedHealth,
     selectedLanguage,
     selectedTag,
     selectedType,
   ]);
+
+  const filteredIndexers = useMemo(() => {
+    if (!selectedHealth) return baseFilteredIndexers;
+    return baseFilteredIndexers.filter(
+      (indexer) =>
+        getIndexerHealthBucket(indexer, healthOverrides?.[indexer.id]) ===
+        selectedHealth
+    );
+  }, [baseFilteredIndexers, healthOverrides, selectedHealth]);
 
   const handleIndexerToggle = useCallback(
     (indexerId: string) => {
@@ -262,6 +304,7 @@ export function IndexerSelectorPanel({
     setSelectedType(null);
     setSelectedLanguage(null);
     setSelectedHealth(null);
+    scheduleFocus(filterInputRef);
   };
 
   const handleBatchTest = useCallback(() => {
@@ -296,7 +339,7 @@ export function IndexerSelectorPanel({
             clearLabel="Clear indexer filter"
             className="flex-1"
             leadingIcon={<Search className="h-4 w-4" />}
-            inputClassName="min-h-[44px] pl-10 pr-10 bg-secondary/30 border border-input focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent transition-all rounded-full shadow-sm"
+            inputClassName="min-h-[44px] pl-10 pr-10 bg-secondary/30 border border-control-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent transition-all rounded-full shadow-sm"
           />
           <div className="flex flex-wrap gap-2">
             <Button
@@ -320,10 +363,12 @@ export function IndexerSelectorPanel({
               {isFiltered ? "Deselect Filtered" : "None"}
             </Button>
             <Button
+              ref={testFilteredBtnRef}
               type="button"
               variant="outline"
               size="sm"
-              disabled={isBatchRunning || filteredIndexers.length === 0}
+              ariaDisabled={isBatchRunning || filteredIndexers.length === 0}
+              aria-busy={isBatchRunning}
               onClick={() => void handleBatchTest()}
               className="min-h-[44px] px-4 border-primary/50 bg-background hover:bg-primary/10 text-primary rounded-full transition-all font-semibold text-xs shadow-sm inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-primary"
             >
@@ -405,6 +450,8 @@ export function IndexerSelectorPanel({
           onClearFilters={handleClearFilters}
           batchState={batchState}
           onCancelBatchTest={cancelBatchTest}
+          testFilteredBtnRef={testFilteredBtnRef}
+          filterInputRef={filterInputRef}
         />
 
         <IndexerListGrid

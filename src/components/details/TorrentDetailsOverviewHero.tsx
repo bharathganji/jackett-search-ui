@@ -79,7 +79,7 @@ export function TorrentDetailsOverviewHero({
                   onClose();
                 }}
                 title={`Filter results by group ${parsed.releaseGroup}`}
-                className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-border/70 bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
+                className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-control-border bg-secondary/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer"
               >
                 -{parsed.releaseGroup}
               </button>

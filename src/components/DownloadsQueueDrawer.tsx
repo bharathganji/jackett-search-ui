@@ -1,9 +1,22 @@
-import { type RefObject, useCallback, useEffect, useId, useRef } from "react";
+import {
+  type RefObject,
+  Suspense,
+  createContext,
+  lazy,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+} from "react";
 
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { Tabs, TabsPanel } from "@/components/ui/tabs";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import { useDownloadQueueSelection } from "@/hooks/useDownloadQueueSelection";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
   type DownloadClientInfo,
   type DownloadTorrentActionType,
@@ -15,14 +28,58 @@ import {
   EMPTY_DOWNLOAD_TELEMETRY,
 } from "@/lib/downloadQueueUtils";
 
-import { DownloadQueueBulkBar } from "./downloads/DownloadQueueBulkBar";
-import { DownloadQueueCard } from "./downloads/DownloadQueueCard";
+import {
+  DownloadQueueCard,
+  type DownloadQueueCardProps,
+} from "./downloads/DownloadQueueCard";
 import { DownloadQueueHeader } from "./downloads/DownloadQueueHeader";
 import { DownloadQueueListBody } from "./downloads/DownloadQueueListBody";
 import { DownloadQueueTelemetryBar } from "./downloads/DownloadQueueTelemetryBar";
 import { DownloadQueueToolbar } from "./downloads/DownloadQueueToolbar";
 import { useDownloadsQueueActions } from "./downloads/useDownloadsQueueActions";
 import { useDownloadsQueueFilters } from "./downloads/useDownloadsQueueFilters";
+
+const DownloadQueueBulkBar = lazy(() =>
+  import("./downloads/DownloadQueueBulkBar").then((m) => ({
+    default: m.DownloadQueueBulkBar,
+  }))
+);
+
+interface QueueCardInteractionState {
+  actionPendingHashes: ReadonlySet<string>;
+  confirmRemoveHash: string | null;
+  selectedHashes: ReadonlySet<string>;
+}
+
+const EMPTY_HASH_SET: ReadonlySet<string> = new Set();
+
+const QueueCardInteractionContext = createContext<QueueCardInteractionState>({
+  actionPendingHashes: EMPTY_HASH_SET,
+  confirmRemoveHash: null,
+  selectedHashes: EMPTY_HASH_SET,
+});
+
+type QueueCardAdapterProps = Omit<
+  DownloadQueueCardProps,
+  "isPending" | "isConfirmingRemove" | "isSelected"
+>;
+
+const QueueCardAdapter = memo(function QueueCardAdapter(
+  props: QueueCardAdapterProps
+) {
+  const { actionPendingHashes, confirmRemoveHash, selectedHashes } = useContext(
+    QueueCardInteractionContext
+  );
+  const hashKey = props.item.info_hash.toLowerCase();
+  return (
+    <DownloadQueueCard
+      {...props}
+      isPending={actionPendingHashes.has(hashKey)}
+      isConfirmingRemove={confirmRemoveHash === hashKey}
+      isSelected={selectedHashes.has(hashKey)}
+    />
+  );
+});
 
 const computeTorrentItemKey = (_index: number, item: DownloadTorrentItem) =>
   item.info_hash;
@@ -140,9 +197,16 @@ export function DownloadsQueueDrawer({
 
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const queueSearchInputRef = useRef<HTMLInputElement>(null);
   const visibleTorrentsRef = useRef<DownloadTorrentItem[]>([]);
   const announcedTorrentErrorsRef = useRef<Map<string, string>>(new Map());
   const { announceAssertive } = useAnnouncer();
+  const { scheduleFocus } = useFocusRestoration();
+
+  const handleResetFiltersAndRestoreFocus = useCallback(() => {
+    resetAllFiltersAndTab();
+    scheduleFocus(() => [queueSearchInputRef.current, closeBtnRef.current]);
+  }, [resetAllFiltersAndTab, scheduleFocus]);
 
   visibleTorrentsRef.current = visibleTorrents;
 
@@ -233,37 +297,38 @@ export function DownloadsQueueDrawer({
     onBulkAction,
   });
 
-  const renderQueueItem = useCallback(
-    (index: number, item: DownloadTorrentItem) => {
-      const hashKey = item.info_hash.toLowerCase();
-      return (
-        <DownloadQueueCard
-          item={item}
-          index={index}
-          clientName={clientName}
-          client={activeClient}
-          isPending={actionPendingHashes.has(hashKey)}
-          isConfirmingRemove={confirmRemoveHash === hashKey}
-          isSelected={selectedHashes.has(hashKey)}
-          onToggleSelect={handleToggleSelect}
-          onTogglePauseResume={handleTogglePauseResume}
-          onRecheck={handleRecheck}
-          onReannounce={handleReannounce}
-          onPriorityAction={handlePriorityAction}
-          onUpdateMetadata={onUpdateMetadata}
-          onRefreshQueue={onRefresh}
-          onToggleConfirmRemove={handleToggleConfirmRemove}
-          onConfirmRemove={handleConfirmRemove}
-          onCancelRemove={handleCancelRemove}
-          onRegisterRemoveButton={handleRegisterRemoveButton}
-        />
-      );
-    },
-    [
+  const cardInteractionState = useMemo<QueueCardInteractionState>(
+    () => ({
       actionPendingHashes,
+      confirmRemoveHash,
+      selectedHashes,
+    }),
+    [actionPendingHashes, confirmRemoveHash, selectedHashes]
+  );
+
+  const renderQueueItem = useCallback(
+    (index: number, item: DownloadTorrentItem) => (
+      <QueueCardAdapter
+        item={item}
+        index={index}
+        clientName={clientName}
+        client={activeClient}
+        onToggleSelect={handleToggleSelect}
+        onTogglePauseResume={handleTogglePauseResume}
+        onRecheck={handleRecheck}
+        onReannounce={handleReannounce}
+        onPriorityAction={handlePriorityAction}
+        onUpdateMetadata={onUpdateMetadata}
+        onRefreshQueue={onRefresh}
+        onToggleConfirmRemove={handleToggleConfirmRemove}
+        onConfirmRemove={handleConfirmRemove}
+        onCancelRemove={handleCancelRemove}
+        onRegisterRemoveButton={handleRegisterRemoveButton}
+      />
+    ),
+    [
       activeClient,
       clientName,
-      confirmRemoveHash,
       handleCancelRemove,
       handleConfirmRemove,
       handlePriorityAction,
@@ -275,7 +340,6 @@ export function DownloadsQueueDrawer({
       handleToggleSelect,
       onRefresh,
       onUpdateMetadata,
-      selectedHashes,
     ]
   );
 
@@ -322,6 +386,7 @@ export function DownloadsQueueDrawer({
             activeTab={activeTab}
             queueSearch={queueSearch}
             sortKey={sortKey}
+            searchInputRef={queueSearchInputRef}
             onQueueSearchChange={setQueueSearch}
             onSortKeyChange={setSortKey}
             supportsCategories={supportsCategories}
@@ -339,37 +404,41 @@ export function DownloadsQueueDrawer({
             value={activeTab}
             className="flex-1 min-h-0 flex flex-col p-4 gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           >
-            <DownloadQueueListBody
-              torrents={torrents}
-              visibleTorrents={visibleTorrents}
-              loading={loading}
-              error={error}
-              hasActiveFilters={hasActiveFilters}
-              allVisibleSelected={allVisibleSelected}
-              someVisibleSelected={someVisibleSelected}
-              onToggleSelectAllVisible={handleToggleSelectAllVisible}
-              onResetFilters={resetAllFiltersAndTab}
-              computeItemKey={computeTorrentItemKey}
-              renderQueueItem={renderQueueItem}
-            />
+            <QueueCardInteractionContext.Provider value={cardInteractionState}>
+              <DownloadQueueListBody
+                torrents={torrents}
+                visibleTorrents={visibleTorrents}
+                loading={loading}
+                error={error}
+                hasActiveFilters={hasActiveFilters}
+                allVisibleSelected={allVisibleSelected}
+                someVisibleSelected={someVisibleSelected}
+                onToggleSelectAllVisible={handleToggleSelectAllVisible}
+                onResetFilters={handleResetFiltersAndRestoreFocus}
+                computeItemKey={computeTorrentItemKey}
+                renderQueueItem={renderQueueItem}
+              />
+            </QueueCardInteractionContext.Provider>
           </TabsPanel>
         </Tabs>
 
         {/* Sticky Bulk Actions Bar */}
         {activeSelectedHashes.length > 0 && (
-          <DownloadQueueBulkBar
-            selectedCount={activeSelectedHashes.length}
-            selectedHashes={activeSelectedHashes}
-            clientName={clientName}
-            client={activeClient}
-            disabled={actionPendingHashes.size > 0}
-            confirmingRemove={confirmingBulkRemove}
-            onToggleConfirmRemove={toggleBulkConfirmRemove}
-            onCancelConfirmRemove={cancelBulkConfirmRemove}
-            onBulkAction={handleBulkAction}
-            onUpdateMetadata={onUpdateMetadata}
-            onClearSelection={handleClearSelection}
-          />
+          <Suspense fallback={null}>
+            <DownloadQueueBulkBar
+              selectedCount={activeSelectedHashes.length}
+              selectedHashes={activeSelectedHashes}
+              clientName={clientName}
+              client={activeClient}
+              disabled={actionPendingHashes.size > 0}
+              confirmingRemove={confirmingBulkRemove}
+              onToggleConfirmRemove={toggleBulkConfirmRemove}
+              onCancelConfirmRemove={cancelBulkConfirmRemove}
+              onBulkAction={handleBulkAction}
+              onUpdateMetadata={onUpdateMetadata}
+              onClearSelection={handleClearSelection}
+            />
+          </Suspense>
         )}
       </div>
     </ModalDialog>

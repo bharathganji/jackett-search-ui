@@ -43,6 +43,7 @@ describe("ResultsTableHeaderSection", () => {
           sortedResults: [],
           baseForFacets: [],
           totalResults: 5,
+          isFuzzyLoading: false,
           blockedByRulesCount: 0,
           hiddenInResultsCount: 0,
           hasVideoFacets: false,

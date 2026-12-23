@@ -91,10 +91,10 @@ describe("DownloadQueueToolbar", () => {
     );
 
     const categorySelect = screen.getByRole("combobox", {
-      name: /Filter download queue by category/i,
+      name: /^Category$/i,
     });
     const tagSelect = screen.getByRole("combobox", {
-      name: /Filter download queue by tag/i,
+      name: /^Tags$/i,
     });
 
     await user.selectOptions(categorySelect, "movies");
@@ -128,12 +128,12 @@ describe("DownloadQueueToolbar", () => {
 
     expect(
       screen.queryByRole("combobox", {
-        name: /Filter download queue by category/i,
+        name: /^Category$/i,
       })
     ).not.toBeInTheDocument();
     expect(screen.getByText("Labels")).toBeInTheDocument();
     expect(
-      screen.getByRole("combobox", { name: /Filter download queue by label/i })
+      screen.getByRole("combobox", { name: /^Labels$/i })
     ).toBeInTheDocument();
   });
 });

@@ -302,7 +302,7 @@ describe("DownloadsQueueDrawer", () => {
     // checkboxes[0] is "Select all visible torrents"
     fireEvent.click(checkboxes[1]!);
     fireEvent.click(checkboxes[2]!);
-    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    expect(await screen.findByText("2 selected")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^Pause$/i }));
     await waitFor(() => {
@@ -399,11 +399,11 @@ describe("DownloadsQueueDrawer", () => {
     // Click select all visible -> all 3 selected
     fireEvent.click(selectAllCheckbox);
     expect(selectAllCheckbox.checked).toBe(true);
-    expect(screen.getByText("3 selected")).toBeInTheDocument();
+    expect(await screen.findByText("3 selected")).toBeInTheDocument();
 
     // Filter by category "movies" -> only 1 visible, bulk bar scoped to 1 selected
     const categorySelect = screen.getByRole("combobox", {
-      name: /Filter download queue by category/i,
+      name: /^Category$/i,
     });
     fireEvent.change(categorySelect, { target: { value: "movies" } });
     expect(screen.getByText(/Select all visible \(1\)/i)).toBeInTheDocument();
@@ -425,9 +425,9 @@ describe("DownloadsQueueDrawer", () => {
     expect(screen.getByText(/Ubuntu\.24\.04/)).toBeInTheDocument();
     expect(screen.queryByText(/Dune\.Part\.Two/)).not.toBeInTheDocument();
 
-    // Combine with tag "4k" -> zero matches -> Reset filters button
+    // Combine with tag "4k" -> zero matches -> Reset filters button restores focus to queue search input
     const tagSelect = screen.getByRole("combobox", {
-      name: /Filter download queue by tag/i,
+      name: /^Tags$/i,
     });
     fireEvent.change(tagSelect, { target: { value: "4k" } });
     expect(
@@ -435,6 +435,10 @@ describe("DownloadsQueueDrawer", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Reset filters/i }));
     expect(screen.getByText(/Select all visible \(3\)/i)).toBeInTheDocument();
+    const queueSearchInput = screen.getByRole("searchbox", {
+      name: /filter download queue by name/i,
+    });
+    await waitFor(() => expect(document.activeElement).toBe(queueSearchInput));
 
     // Switch client in header -> calls onSelectClient
     fireEvent.change(clientSelect, { target: { value: "tr-box" } });
@@ -462,12 +466,12 @@ describe("DownloadsQueueDrawer", () => {
 
     expect(
       screen.queryByRole("combobox", {
-        name: /Filter download queue by category/i,
+        name: /^Category$/i,
       })
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("combobox", {
-        name: /Filter download queue by label/i,
+        name: /^Labels$/i,
       })
     ).toBeInTheDocument();
   });

@@ -81,7 +81,7 @@ export function LanguageEditionFacetStrip({
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                   active
                     ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                    : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
                 }`}
               >
                 {flag} ({count})
@@ -103,7 +103,7 @@ export function LanguageEditionFacetStrip({
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                   active
                     ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                    : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
                 }`}
               >
                 {lang} ({count})
@@ -139,7 +139,7 @@ export function LanguageEditionFacetStrip({
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                   active
                     ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-background text-foreground/80 border-border/70 hover:bg-secondary/60"
+                    : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
                 }`}
               >
                 {edition} ({count})

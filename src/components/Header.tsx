@@ -278,9 +278,7 @@ export const Header = memo(function Header({
               variant={isIncognito ? "default" : "outline"}
               size="sm"
               aria-pressed={isIncognito}
-              aria-label={
-                isIncognito ? "Exit Incognito mode" : "Enable Incognito mode"
-              }
+              aria-label="Incognito mode"
               title={
                 isIncognito
                   ? "Exit Incognito mode (Alt+Shift+I)"

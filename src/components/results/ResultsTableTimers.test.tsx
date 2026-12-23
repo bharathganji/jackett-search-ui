@@ -24,12 +24,8 @@ describe("ResultsTable unmount timer safety", () => {
     vi.useRealTimers();
   });
 
-  it("cancels save-search feedback timer on unmount without leaving pending timers", () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
-    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+  it("cancels save-search feedback timer on unmount without leaving pending timers", async () => {
     const onSaveSearch = vi.fn();
-
     const { unmount } = render(
       <ResultsTable
         results={sampleResults}
@@ -44,11 +40,12 @@ describe("ResultsTable unmount timer safety", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /Save search/i }));
-    const nameInput = screen.getByLabelText("Saved search name");
+    const nameInput = await screen.findByLabelText("Saved search name");
     fireEvent.change(nameInput, { target: { value: "Ubuntu ISOs" } });
 
-    setTimeoutSpy.mockClear();
-    clearTimeoutSpy.mockClear();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
     fireEvent.click(screen.getByRole("button", { name: /Save recipe/i }));
 
     expect(onSaveSearch).toHaveBeenCalledWith("Ubuntu ISOs");

@@ -9,7 +9,7 @@ import type {
 } from "@/lib/downloadRouting";
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
 import type { QualityProfile } from "@/lib/qualityProfiles";
-import { getResultKey } from "@/lib/searchUtils";
+import { getResultKey } from "@/lib/resultNormalizer";
 import type {
   JackettSearchResult,
   StructuredSearchParams,

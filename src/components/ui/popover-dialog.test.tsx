@@ -563,4 +563,143 @@ describe("PopoverDialog", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     rafSpy.mockRestore();
   });
+
+  it("registers passive capture scroll listener, coalesces burst scrolls via rAF, cancels on close, and avoids inline style mutations", () => {
+    const addListenerSpy = vi.spyOn(window, "addEventListener");
+    const queuedFrames = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 1;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      const id = nextFrameId++;
+      queuedFrames.set(id, cb);
+      return id;
+    });
+    const cancelRafSpy = vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation((id) => {
+        queuedFrames.delete(id);
+      });
+
+    Object.defineProperty(window, "innerHeight", {
+      writable: true,
+      configurable: true,
+      value: 800,
+    });
+
+    let triggerTop = 100;
+    const getRectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.tagName === "BUTTON" && this.textContent === "Toggle") {
+          return {
+            top: triggerTop,
+            bottom: triggerTop + 32,
+            left: 16,
+            right: 200,
+            width: 184,
+            height: 32,
+            x: 16,
+            y: triggerTop,
+            toJSON: () => {},
+          } as DOMRect;
+        }
+        return {
+          top: 0,
+          bottom: 200,
+          left: 0,
+          right: 260,
+          width: 260,
+          height: 200,
+          x: 0,
+          y: 0,
+          toJSON: () => {},
+        } as DOMRect;
+      });
+
+    const onResolved = vi.fn();
+    render(
+      <Harness
+        initialOpen
+        placement="auto"
+        onResolvedPlacementChange={onResolved}
+      />
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Test popover" });
+
+    // Passive capture scroll listener registered
+    expect(addListenerSpy).toHaveBeenCalledWith(
+      "scroll",
+      expect.any(Function),
+      { capture: true, passive: true }
+    );
+
+    // Track inline style mutations on transform and animation
+    const styleWrites: string[] = [];
+    const origTransform = Object.getOwnPropertyDescriptor(
+      CSSStyleDeclaration.prototype,
+      "transform"
+    );
+    const origAnimation = Object.getOwnPropertyDescriptor(
+      CSSStyleDeclaration.prototype,
+      "animation"
+    );
+    Object.defineProperty(dialog.style, "transform", {
+      configurable: true,
+      get: () => origTransform?.get?.call(dialog.style) ?? "",
+      set: (val: string) => {
+        styleWrites.push(`transform=${val}`);
+        origTransform?.set?.call(dialog.style, val);
+      },
+    });
+    Object.defineProperty(dialog.style, "animation", {
+      configurable: true,
+      get: () => origAnimation?.get?.call(dialog.style) ?? "",
+      set: (val: string) => {
+        styleWrites.push(`animation=${val}`);
+        origAnimation?.set?.call(dialog.style, val);
+      },
+    });
+
+    // Initial open reported "bottom" once
+    expect(onResolved).toHaveBeenCalledTimes(1);
+    expect(onResolved).toHaveBeenCalledWith("bottom");
+    getRectSpy.mockClear();
+
+    // Burst of 5 scroll events queues only 1 rAF
+    for (let i = 0; i < 5; i++) {
+      fireEvent.scroll(window);
+    }
+    expect(queuedFrames.size).toBe(1);
+    expect(getRectSpy).not.toHaveBeenCalled();
+
+    // Flush frame -> recomputes once, stays "bottom" -> onResolved NOT called again
+    const firstEntry = Array.from(queuedFrames.entries())[0];
+    expect(firstEntry).toBeDefined();
+    const [frameId, cb] = firstEntry!;
+    queuedFrames.delete(frameId);
+    cb(16);
+
+    expect(styleWrites).toEqual([]);
+    expect(onResolved).toHaveBeenCalledTimes(1);
+
+    // Scroll trigger near bottom so resolved side flips to "top" -> callback fires
+    triggerTop = 740;
+    fireEvent.scroll(window);
+    expect(queuedFrames.size).toBe(1);
+    const flipEntry = Array.from(queuedFrames.entries())[0];
+    expect(flipEntry).toBeDefined();
+    const [flipId, flipCb] = flipEntry!;
+    queuedFrames.delete(flipId);
+    flipCb(32);
+    expect(onResolved).toHaveBeenCalledTimes(2);
+    expect(onResolved).toHaveBeenLastCalledWith("top");
+
+    // Queue another scroll and close before frame runs -> pending rAF cancelled
+    fireEvent.scroll(window);
+    expect(queuedFrames.size).toBe(1);
+    const [pendingId] = Array.from(queuedFrames.keys());
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(cancelRafSpy).toHaveBeenCalledWith(pendingId);
+    expect(queuedFrames.size).toBe(0);
+  });
 });

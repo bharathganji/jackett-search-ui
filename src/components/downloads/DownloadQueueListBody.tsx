@@ -1,9 +1,33 @@
+import { type ReactNode, memo } from "react";
+
 import { Activity, AlertTriangle, Loader2 } from "lucide-react";
 import { Virtuoso } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import type { DownloadTorrentItem } from "@/lib/api";
+
+interface MemoizedQueueVirtuosoListProps {
+  visibleTorrents: readonly DownloadTorrentItem[];
+  computeItemKey: (index: number, item: DownloadTorrentItem) => string;
+  renderQueueItem: (index: number, item: DownloadTorrentItem) => ReactNode;
+}
+
+const MemoizedQueueVirtuosoList = memo(function MemoizedQueueVirtuosoList({
+  visibleTorrents,
+  computeItemKey,
+  renderQueueItem,
+}: MemoizedQueueVirtuosoListProps) {
+  return (
+    <Virtuoso
+      className="flex-1 min-h-0"
+      data={visibleTorrents as DownloadTorrentItem[]}
+      overscan={200}
+      computeItemKey={computeItemKey}
+      itemContent={renderQueueItem}
+    />
+  );
+});
 
 export interface DownloadQueueListBodyProps {
   torrents: readonly DownloadTorrentItem[];
@@ -116,12 +140,10 @@ export function DownloadQueueListBody({
           )}
         </div>
       ) : (
-        <Virtuoso
-          className="flex-1 min-h-0"
-          data={visibleTorrents as DownloadTorrentItem[]}
-          overscan={200}
+        <MemoizedQueueVirtuosoList
+          visibleTorrents={visibleTorrents}
           computeItemKey={computeItemKey}
-          itemContent={renderQueueItem}
+          renderQueueItem={renderQueueItem}
         />
       )}
     </>

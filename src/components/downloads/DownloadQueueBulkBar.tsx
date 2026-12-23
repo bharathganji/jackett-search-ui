@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { Suspense, lazy, useId, useRef, useState } from "react";
 
 import {
   Pause,
@@ -20,7 +20,12 @@ import type {
 } from "@/lib/api";
 
 import { InlineRemoveConfirm } from "./InlineRemoveConfirm";
-import { QueueOrganizePopover } from "./QueueOrganizePopover";
+
+const QueueOrganizePopover = lazy(() =>
+  import("./QueueOrganizePopover").then((m) => ({
+    default: m.QueueOrganizePopover,
+  }))
+);
 
 export interface DownloadQueueBulkBarProps {
   selectedCount: number;
@@ -174,15 +179,23 @@ export function DownloadQueueBulkBar({
       </div>
 
       {showOrganize && onUpdateMetadata && selectedHashes.length > 0 && (
-        <QueueOrganizePopover
-          id={organizeId}
-          client={client}
-          hashes={selectedHashes}
-          disabled={disabled}
-          onUpdateMetadata={onUpdateMetadata}
-          onPriorityAction={(action) => onBulkAction(action)}
-          onClose={() => setShowOrganize(false)}
-        />
+        <Suspense
+          fallback={
+            <div className="rounded-lg border border-border/50 bg-secondary/20 px-3 py-2 text-[11px] text-muted-foreground">
+              Loading...
+            </div>
+          }
+        >
+          <QueueOrganizePopover
+            id={organizeId}
+            client={client}
+            hashes={selectedHashes}
+            disabled={disabled}
+            onUpdateMetadata={onUpdateMetadata}
+            onPriorityAction={(action) => onBulkAction(action)}
+            onClose={() => setShowOrganize(false)}
+          />
+        </Suspense>
       )}
 
       {confirmingRemove && (

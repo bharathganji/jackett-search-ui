@@ -1,6 +1,31 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { DownloadTorrentItem } from "@/lib/api";
+
+const EMPTY_HASHES: string[] = [];
+
+function stabilizeHashMap(
+  prev: Map<string, string>,
+  items: readonly DownloadTorrentItem[]
+): Map<string, string> {
+  let same = prev.size === items.length;
+  if (same) {
+    for (let i = 0; i < items.length; i++) {
+      const raw = items[i]!.info_hash;
+      const key = raw.toLowerCase();
+      if (prev.get(key) !== raw) {
+        same = false;
+        break;
+      }
+    }
+  }
+  if (same) return prev;
+  const map = new Map<string, string>();
+  for (const t of items) {
+    map.set(t.info_hash.toLowerCase(), t.info_hash);
+  }
+  return map;
+}
 
 export interface UseDownloadQueueSelectionOptions {
   open: boolean;
@@ -43,29 +68,33 @@ export function useDownloadQueueSelection({
 
   const scopedTorrents = visibleTorrents ?? torrents;
 
+  const prevLiveHashMapRef = useRef<Map<string, string>>(new Map());
   const liveHashMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const t of torrents) {
-      map.set(t.info_hash.toLowerCase(), t.info_hash);
-    }
-    return map;
+    const next = stabilizeHashMap(prevLiveHashMapRef.current, torrents);
+    prevLiveHashMapRef.current = next;
+    return next;
   }, [torrents]);
 
+  const prevVisibleHashMapRef = useRef<Map<string, string>>(new Map());
   const visibleHashMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const t of scopedTorrents) {
-      map.set(t.info_hash.toLowerCase(), t.info_hash);
-    }
-    return map;
+    const next = stabilizeHashMap(
+      prevVisibleHashMapRef.current,
+      scopedTorrents
+    );
+    prevVisibleHashMapRef.current = next;
+    return next;
   }, [scopedTorrents]);
 
   const activeSelectedHashes = useMemo(() => {
+    if (selectedHashes.size === 0 || visibleHashMap.size === 0) {
+      return EMPTY_HASHES;
+    }
     const list: string[] = [];
     for (const key of selectedHashes) {
       const raw = visibleHashMap.get(key);
       if (raw) list.push(raw);
     }
-    return list;
+    return list.length === 0 ? EMPTY_HASHES : list;
   }, [selectedHashes, visibleHashMap]);
 
   useEffect(() => {

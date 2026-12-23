@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-import { getResultKey, getRowId } from "@/lib/searchUtils";
+import { getResultKey, getRowId } from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
 
 interface UseResultsSelectionOptions {

@@ -84,6 +84,7 @@ export const SavedTorrentCard = memo(function SavedTorrentCard({
   const [collectionDraft, setCollectionDraft] = useState(item.collection ?? "");
   const [tagsDraft, setTagsDraft] = useState((item.tags ?? []).join(", "));
   const editMetaBtnRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
   const collectionId = useId();
   const tagsId = useId();
 
@@ -143,6 +144,7 @@ export const SavedTorrentCard = memo(function SavedTorrentCard({
     <div className="rounded-xl border border-border/60 bg-secondary/20 p-3 space-y-2">
       <div className="flex items-start justify-between gap-2">
         <p
+          id={titleId}
           className="text-xs font-semibold text-foreground leading-snug line-clamp-2 break-words flex-1"
           title={item.Title}
         >
@@ -228,7 +230,7 @@ export const SavedTorrentCard = memo(function SavedTorrentCard({
               id={collectionId}
               size="sm"
               placeholder="e.g. Weekend Watchlist"
-              aria-label={`Collection for ${item.Title}`}
+              aria-describedby={titleId}
               value={collectionDraft}
               onChange={(e) => setCollectionDraft(e.target.value)}
             />
@@ -244,7 +246,7 @@ export const SavedTorrentCard = memo(function SavedTorrentCard({
               id={tagsId}
               size="sm"
               placeholder="e.g. 4k, remux"
-              aria-label={`Tags for ${item.Title}`}
+              aria-describedby={titleId}
               value={tagsDraft}
               onChange={(e) => setTagsDraft(e.target.value)}
             />

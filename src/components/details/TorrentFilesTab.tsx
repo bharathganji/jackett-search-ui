@@ -214,7 +214,7 @@ export function TorrentFilesTab({
             className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
               selectedExt === null
                 ? "bg-primary text-primary-foreground border-primary"
-                : "bg-secondary/40 text-muted-foreground border-border/60 hover:text-foreground"
+                : "bg-secondary/40 text-muted-foreground border-control-border hover:text-foreground"
             }`}
           >
             All ({data.files.length})
@@ -231,7 +231,7 @@ export function TorrentFilesTab({
                 className={`px-2 py-0.5 rounded-full text-[11px] font-mono border transition-colors ${
                   active
                     ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-secondary/40 text-muted-foreground border-border/60 hover:text-foreground"
+                    : "bg-secondary/40 text-muted-foreground border-control-border hover:text-foreground"
                 }`}
               >
                 {ext.extension} ({ext.count})

@@ -219,7 +219,7 @@ describe("ResultsTable", () => {
     expect(titleHeader).toHaveAttribute("aria-sort", "ascending");
   });
 
-  it("renders ResultsMobileCard on mobile viewports with Source label in name", () => {
+  it("renders ResultsMobileCard on mobile viewports with Source label in name", async () => {
     Object.defineProperty(window, "innerWidth", {
       writable: true,
       configurable: true,
@@ -239,7 +239,7 @@ describe("ResultsTable", () => {
     );
 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    const mobileSourceLink = screen.getByRole("link", {
+    const mobileSourceLink = await screen.findByRole("link", {
       name: /^Source details for Ubuntu 24.04 LTS$/i,
     });
     expect(mobileSourceLink).toHaveAttribute("href", "https://example.com/1");
@@ -431,7 +431,7 @@ describe("ResultsTable", () => {
     await user.click(hideDeadBtn);
     expect(hideDeadBtn).toHaveAttribute("aria-pressed", "true");
     expect(
-      screen.getByText(/No results match your current filters/i)
+      await screen.findByText(/No results match your current filters/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/matching results are hidden by/i)

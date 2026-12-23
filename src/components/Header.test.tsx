@@ -89,7 +89,7 @@ describe("Header", () => {
     );
 
     const toggleBtn = screen.getByRole("button", {
-      name: /enable incognito mode/i,
+      name: /^incognito mode$/i,
     });
     expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
     expect(toggleBtn).toHaveAttribute(
@@ -105,7 +105,7 @@ describe("Header", () => {
     );
 
     const activeBtn = screen.getByRole("button", {
-      name: /exit incognito mode/i,
+      name: /^incognito mode$/i,
     });
     expect(activeBtn).toHaveAttribute("aria-pressed", "true");
     expect(activeBtn).toHaveAttribute(

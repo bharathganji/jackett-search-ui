@@ -7,7 +7,7 @@ import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
 import { ResultsTableContentSection } from "./ResultsTableContentSection";
 
 describe("ResultsTableContentSection", () => {
-  it("renders EmptyFilterState when sortedResults is empty", () => {
+  it("renders EmptyFilterState when sortedResults is empty", async () => {
     render(
       <ResultsTableContentSection
         resultsCount={3}
@@ -102,6 +102,6 @@ describe("ResultsTableContentSection", () => {
       />
     );
 
-    expect(screen.getByText(/No results match/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No results match/i)).toBeInTheDocument();
   });
 });

@@ -5,6 +5,7 @@ import { RotateCcw, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollableRegion } from "@/components/ui/scrollable-region";
 import { Select } from "@/components/ui/select";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { DownloadClientInfo } from "@/lib/api";
@@ -81,7 +82,10 @@ export function DownloadRoutingRulesEditor({
         )}
       </div>
 
-      <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+      <ScrollableRegion
+        aria-label="Torznab category routing rules"
+        className="space-y-2 max-h-72 overflow-y-auto pr-0.5"
+      >
         {TORZNAB_CATEGORY_GROUPS.map((group) => {
           const rule = routingRules[String(group.id)];
           const hasRule = Boolean(rule);
@@ -227,7 +231,7 @@ export function DownloadRoutingRulesEditor({
             </div>
           );
         })}
-      </div>
+      </ScrollableRegion>
     </div>
   );
 }

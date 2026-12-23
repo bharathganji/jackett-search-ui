@@ -1,6 +1,6 @@
 import { Fragment, memo, useMemo } from "react";
 
-import { tokenizeHighlight } from "@/lib/searchUtils";
+import { tokenizeHighlight } from "@/lib/searchDisplay";
 
 interface HighlightedTitleProps {
   title: string;

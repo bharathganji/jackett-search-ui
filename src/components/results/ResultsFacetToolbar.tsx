@@ -1,18 +1,38 @@
-import { type RefObject, memo, useCallback, useRef } from "react";
+import {
+  type RefObject,
+  Suspense,
+  lazy,
+  memo,
+  useCallback,
+  useRef,
+} from "react";
 
 import { EyeOff, Loader2, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import type { FacetMatchCounts } from "@/hooks/useFilteredResults";
+import {
+  type FacetMatchCounts,
+  prefetchFuzzySearch,
+} from "@/hooks/useFilteredResults";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import { toggleExclusionTerm } from "@/lib/badgeFilterActions";
+import { hasTvReleaseControls } from "@/lib/facetMatching";
 import type { SizePreset, StructuredFacetFilters } from "@/types/search";
 
 import { CustomRangePopover } from "./CustomRangePopover";
-import { TvReleaseFacetStrip } from "./TvReleaseFacetStrip";
 import { VideoFacetChips } from "./VideoFacetChips";
+
+const TvReleaseFacetStrip = lazy(() =>
+  import("./TvReleaseFacetStrip").then((m) => ({
+    default: m.TvReleaseFacetStrip,
+  }))
+);
+
+const FACET_DIVIDER = (
+  <span aria-hidden="true" className="mx-1 h-4 w-px bg-border/60 shrink-0" />
+);
 
 const MIN_SEEDER_PRESETS = [5, 20, 50] as const;
 const SIZE_PRESETS: Array<{ key: SizePreset; label: string }> = [
@@ -54,36 +74,40 @@ interface ResultsFacetToolbarProps {
   onBlockReleaseGroup?: ((group: string) => void) | undefined;
 }
 
-export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
-  filterInput,
-  onFilterInputChange,
-  filterInputRef,
-  isFiltering,
-  isAnyFilterActive,
-  onClearAllFilters,
-  exclusions,
-  facets,
-  onFacetsChange,
-  activeFacetCount,
-  facetCounts,
-  showVideoFacetGroups,
-  showTvFacets = false,
-  availableSeasons = [],
-  availableAudio = [],
-  availableLanguages = [],
-  availableAudioFlags = [],
-  availableEditions = [],
-  availableReleaseGroups = [],
-  hasTrackerTypes = false,
-  hasFreeleech,
-  availableYears,
-  hasClientData = false,
-  hiddenInResultsCount = 0,
-  onRestoreHidden,
-  onBlockReleaseGroup,
-}: ResultsFacetToolbarProps) {
+export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
+  props: ResultsFacetToolbarProps
+) {
+  const {
+    filterInput,
+    onFilterInputChange,
+    filterInputRef,
+    isFiltering,
+    isAnyFilterActive,
+    onClearAllFilters,
+    exclusions,
+    facets,
+    onFacetsChange,
+    activeFacetCount,
+    facetCounts,
+    showVideoFacetGroups,
+    showTvFacets = false,
+    availableSeasons = [],
+    availableAudio = [],
+    availableLanguages = [],
+    availableAudioFlags = [],
+    availableEditions = [],
+    availableReleaseGroups = [],
+    hasTrackerTypes = false,
+    hasFreeleech,
+    availableYears,
+    hasClientData = false,
+    hiddenInResultsCount = 0,
+    onRestoreHidden,
+    onBlockReleaseGroup,
+  } = props;
   const exclusionRemoveRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const { restoreFocus } = useFocusRestoration();
+  const showReleaseStrip = hasTvReleaseControls(props);
 
   const handleRemoveExcludedTerm = useCallback(
     (termToRemove: string, index: number) => {
@@ -161,9 +185,10 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
             ref={filterInputRef}
             placeholder="Fuzzy filter (e.g. '1080p', 'hevc', '-cam')..."
             value={filterInput}
+            onFocus={() => void prefetchFuzzySearch()}
             onChange={(e) => onFilterInputChange(e.target.value)}
             aria-label="Fuzzy filter search results"
-            className="h-10 pl-10 pr-12 text-sm bg-secondary/30 border-input rounded-full transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary shadow-sm"
+            className="h-10 pl-10 pr-12 text-sm bg-secondary/30 border-control-border rounded-full transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary shadow-sm"
           />
           <div
             aria-hidden="true"
@@ -319,10 +344,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
             </button>
           )}
 
-          <span
-            aria-hidden="true"
-            className="mx-1 h-4 w-px bg-border/60 shrink-0"
-          />
+          {FACET_DIVIDER}
 
           {/* Size presets */}
           {SIZE_PRESETS.map(({ key, label }) => {
@@ -366,10 +388,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
 
           {(hasFreeleech || facets.freeleechOnly) && (
             <>
-              <span
-                aria-hidden="true"
-                className="mx-1 h-4 w-px bg-border/60 shrink-0"
-              />
+              {FACET_DIVIDER}
               <button
                 type="button"
                 aria-pressed={facets.freeleechOnly}
@@ -393,10 +412,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
 
           {availableYears.length > 0 && (
             <>
-              <span
-                aria-hidden="true"
-                className="mx-1 h-4 w-px bg-border/60 shrink-0"
-              />
+              {FACET_DIVIDER}
               <Select
                 size="pill"
                 aria-label="Filter by year"
@@ -421,10 +437,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
           )}
           {hiddenInResultsCount > 0 && onRestoreHidden && (
             <>
-              <span
-                aria-hidden="true"
-                className="mx-1 h-4 w-px bg-border/60 shrink-0"
-              />
+              {FACET_DIVIDER}
               <button
                 type="button"
                 onClick={onRestoreHidden}
@@ -438,21 +451,25 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
         </div>
       </div>
 
-      <TvReleaseFacetStrip
-        facets={facets}
-        onFacetsChange={onFacetsChange}
-        facetCounts={facetCounts}
-        showTvFacets={showTvFacets}
-        availableSeasons={availableSeasons}
-        availableAudio={availableAudio}
-        availableLanguages={availableLanguages}
-        availableAudioFlags={availableAudioFlags}
-        availableEditions={availableEditions}
-        availableReleaseGroups={availableReleaseGroups}
-        hasTrackerTypes={hasTrackerTypes}
-        onAltExclude={handleAltExclude}
-        onBlockReleaseGroup={onBlockReleaseGroup}
-      />
+      {showReleaseStrip && (
+        <Suspense fallback={null}>
+          <TvReleaseFacetStrip
+            facets={facets}
+            onFacetsChange={onFacetsChange}
+            facetCounts={facetCounts}
+            showTvFacets={showTvFacets}
+            availableSeasons={availableSeasons}
+            availableAudio={availableAudio}
+            availableLanguages={availableLanguages}
+            availableAudioFlags={availableAudioFlags}
+            availableEditions={availableEditions}
+            availableReleaseGroups={availableReleaseGroups}
+            hasTrackerTypes={hasTrackerTypes}
+            onAltExclude={handleAltExclude}
+            onBlockReleaseGroup={onBlockReleaseGroup}
+          />
+        </Suspense>
+      )}
     </>
   );
 });

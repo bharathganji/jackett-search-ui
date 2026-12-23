@@ -1,4 +1,4 @@
-import { memo, useId, useRef, useState } from "react";
+import { Suspense, lazy, memo, useId, useRef, useState } from "react";
 
 import {
   Activity,
@@ -25,28 +25,33 @@ import type {
   DownloadTorrentItem,
   DownloadTorrentMetadataRequest,
 } from "@/lib/api";
-import { formatTransferSpeed } from "@/lib/downloadQueueUtils";
+import { formatEta, formatTransferSpeed } from "@/lib/downloadQueueUtils";
 import { convertSizeToGB } from "@/lib/formatSize";
 
 import { InlineRemoveConfirm } from "./InlineRemoveConfirm";
 import { QueueCardBadges } from "./QueueCardBadges";
-import { QueueOrganizePopover } from "./QueueOrganizePopover";
-import { QueueTorrentDiagnosticsPanel } from "./QueueTorrentDiagnosticsPanel";
-import { QueueTorrentFilesPanel } from "./QueueTorrentFilesPanel";
 
-function formatEta(etaSeconds: number | null): string | null {
-  if (etaSeconds === null || etaSeconds < 0 || etaSeconds >= 8640000) {
-    return null;
-  }
-  if (etaSeconds < 60) return `${etaSeconds}s`;
-  const mins = Math.floor(etaSeconds / 60);
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  const remMins = mins % 60;
-  if (hrs < 24) return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d`;
-}
+const QueueOrganizePopover = lazy(() =>
+  import("./QueueOrganizePopover").then((m) => ({
+    default: m.QueueOrganizePopover,
+  }))
+);
+const QueueTorrentDiagnosticsPanel = lazy(() =>
+  import("./QueueTorrentDiagnosticsPanel").then((m) => ({
+    default: m.QueueTorrentDiagnosticsPanel,
+  }))
+);
+const QueueTorrentFilesPanel = lazy(() =>
+  import("./QueueTorrentFilesPanel").then((m) => ({
+    default: m.QueueTorrentFilesPanel,
+  }))
+);
+
+const SUBPANEL_LOADING_FALLBACK = (
+  <div className="rounded-lg border border-border/50 bg-secondary/20 px-3 py-2 text-[11px] text-muted-foreground">
+    Loading...
+  </div>
+);
 
 export interface DownloadQueueCardProps {
   item: DownloadTorrentItem;
@@ -387,48 +392,54 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
 
         {/* Per-torrent files & priorities panel */}
         {showFiles && (
-          <QueueTorrentFilesPanel
-            id={filesPanelId}
-            infoHash={item.info_hash}
-            clientId={client?.id}
-            onAfterUpdate={onRefreshQueue}
-          />
+          <Suspense fallback={SUBPANEL_LOADING_FALLBACK}>
+            <QueueTorrentFilesPanel
+              id={filesPanelId}
+              infoHash={item.info_hash}
+              clientId={client?.id}
+              onAfterUpdate={onRefreshQueue}
+            />
+          </Suspense>
         )}
 
         {/* Per-torrent trackers & swarm diagnostics panel */}
         {showDiagnostics && (
-          <QueueTorrentDiagnosticsPanel
-            id={diagnosticsPanelId}
-            infoHash={item.info_hash}
-            clientId={client?.id}
-            onReannounce={onReannounce}
-          />
+          <Suspense fallback={SUBPANEL_LOADING_FALLBACK}>
+            <QueueTorrentDiagnosticsPanel
+              id={diagnosticsPanelId}
+              infoHash={item.info_hash}
+              clientId={client?.id}
+              onReannounce={onReannounce}
+            />
+          </Suspense>
         )}
 
         {/* Inline organize & priority panel */}
         {showOrganize && onUpdateMetadata && (
-          <QueueOrganizePopover
-            id={organizePanelId}
-            client={client}
-            hashes={[item.info_hash]}
-            initialCategory={item.category}
-            initialTags={item.tags}
-            initialSavePath={item.save_path}
-            initialSequential={item.sequential_download}
-            initialFirstLastPiecePrio={item.first_last_piece_prio}
-            initialRatioLimit={item.ratio_limit}
-            initialSeedingTimeLimit={item.seeding_time_limit}
-            initialDownloadLimit={item.download_limit}
-            initialUploadLimit={item.upload_limit}
-            disabled={isPending}
-            onUpdateMetadata={onUpdateMetadata}
-            onPriorityAction={
-              onPriorityAction
-                ? (action) => onPriorityAction(item.info_hash, action)
-                : undefined
-            }
-            onClose={() => setShowOrganize(false)}
-          />
+          <Suspense fallback={SUBPANEL_LOADING_FALLBACK}>
+            <QueueOrganizePopover
+              id={organizePanelId}
+              client={client}
+              hashes={[item.info_hash]}
+              initialCategory={item.category}
+              initialTags={item.tags}
+              initialSavePath={item.save_path}
+              initialSequential={item.sequential_download}
+              initialFirstLastPiecePrio={item.first_last_piece_prio}
+              initialRatioLimit={item.ratio_limit}
+              initialSeedingTimeLimit={item.seeding_time_limit}
+              initialDownloadLimit={item.download_limit}
+              initialUploadLimit={item.upload_limit}
+              disabled={isPending}
+              onUpdateMetadata={onUpdateMetadata}
+              onPriorityAction={
+                onPriorityAction
+                  ? (action) => onPriorityAction(item.info_hash, action)
+                  : undefined
+              }
+              onClose={() => setShowOrganize(false)}
+            />
+          </Suspense>
         )}
 
         {/* Explicit remove confirmation */}

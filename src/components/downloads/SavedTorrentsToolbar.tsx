@@ -261,7 +261,7 @@ export function SavedTorrentsToolbar({
             className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border transition-colors ${
               selectedCollection === null
                 ? "bg-primary text-primary-foreground border-primary"
-                : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
+                : "bg-background text-muted-foreground border-control-border hover:text-foreground"
             }`}
           >
             All ({totalCount})
@@ -277,7 +277,7 @@ export function SavedTorrentsToolbar({
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold border transition-colors ${
                 selectedCollection === col
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
+                  : "bg-background text-muted-foreground border-control-border hover:text-foreground"
               }`}
             >
               {col}

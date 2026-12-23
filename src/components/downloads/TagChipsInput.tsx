@@ -119,7 +119,7 @@ export function TagChipsInput({
           onClick={() => addTag(draft)}
           disabled={!draft.trim()}
           aria-label={`Add ${label.toLowerCase()}`}
-          className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-input bg-background text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-40"
+          className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-control-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-40"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

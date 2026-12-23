@@ -65,6 +65,7 @@ export function PopoverDialog({
   onCloseRef.current = onClose;
   const onResolvedPlacementChangeRef = useRef(onResolvedPlacementChange);
   onResolvedPlacementChangeRef.current = onResolvedPlacementChange;
+  const lastReportedSideRef = useRef<ResolvedPopoverSide | null>(null);
   const dismissedExternallyRef = useRef(false);
 
   const defaultSide: ResolvedPopoverSide =
@@ -82,13 +83,14 @@ export function PopoverDialog({
     if (!trigger || !panel || typeof window === "undefined") return;
 
     const triggerRect = trigger.getBoundingClientRect();
-    const prevTransform = panel.style.transform;
-    const prevAnimation = panel.style.animation;
-    panel.style.transform = "none";
-    panel.style.animation = "none";
-    const panelRect = panel.getBoundingClientRect();
-    panel.style.transform = prevTransform;
-    panel.style.animation = prevAnimation;
+    let panelWidth = panel.offsetWidth;
+    let panelHeight = panel.offsetHeight;
+    const panelScrollHeight = panel.scrollHeight;
+    if (panelWidth === 0 && panelHeight === 0) {
+      const fallbackRect = panel.getBoundingClientRect();
+      panelWidth = fallbackRect.width;
+      panelHeight = fallbackRect.height;
+    }
 
     const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
     const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
@@ -105,7 +107,10 @@ export function PopoverDialog({
       setFixedCoords(null);
       setResolvedSide(fallback);
       setClampedMaxHeight(undefined);
-      onResolvedPlacementChangeRef.current?.(fallback);
+      if (lastReportedSideRef.current !== fallback) {
+        lastReportedSideRef.current = fallback;
+        onResolvedPlacementChangeRef.current?.(fallback);
+      }
       return;
     }
 
@@ -117,7 +122,7 @@ export function PopoverDialog({
       0,
       viewportHeight - triggerRect.bottom - VIEWPORT_MARGIN_PX - POPOVER_GAP_PX
     );
-    const desiredHeight = Math.max(panel.scrollHeight, panelRect.height);
+    const desiredHeight = Math.max(panelScrollHeight, panelHeight);
 
     let nextSide: ResolvedPopoverSide;
     if (placement === "auto") {
@@ -154,7 +159,7 @@ export function PopoverDialog({
         : undefined;
     const effectiveWidth =
       stretchedWidth ??
-      (panelRect.width > 0 ? Math.min(panelRect.width, maxAllowedWidth) : 0);
+      (panelWidth > 0 ? Math.min(panelWidth, maxAllowedWidth) : 0);
 
     let desiredLeft =
       align === "right" && effectiveWidth > 0
@@ -204,17 +209,29 @@ export function PopoverDialog({
     setClampedMaxHeight((prev) =>
       prev === nextMaxHeight ? prev : nextMaxHeight
     );
-    onResolvedPlacementChangeRef.current?.(nextSide);
+    if (lastReportedSideRef.current !== nextSide) {
+      lastReportedSideRef.current = nextSide;
+      onResolvedPlacementChangeRef.current?.(nextSide);
+    }
   }, [align, placement, triggerRef]);
 
   useLayoutEffect(() => {
     if (!open) {
+      lastReportedSideRef.current = null;
       setFixedCoords(null);
       return;
     }
     recomputePlacement();
 
-    const handleReposition = () => recomputePlacement();
+    let rafId: number | null = null;
+    const scheduleReposition = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        recomputePlacement();
+      });
+    };
+
     const handleScroll = (event: Event) => {
       if (
         panelRef.current &&
@@ -223,26 +240,35 @@ export function PopoverDialog({
       ) {
         return;
       }
-      recomputePlacement();
+      scheduleReposition();
     };
-    window.addEventListener("resize", handleReposition);
-    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", scheduleReposition);
+    window.addEventListener("scroll", handleScroll, {
+      capture: true,
+      passive: true,
+    });
     const visualViewport = window.visualViewport;
-    visualViewport?.addEventListener("resize", handleReposition);
-    visualViewport?.addEventListener("scroll", handleReposition);
+    visualViewport?.addEventListener("resize", scheduleReposition);
+    visualViewport?.addEventListener("scroll", scheduleReposition, {
+      passive: true,
+    });
 
     let observer: ResizeObserver | null = null;
     const panel = panelRef.current;
     if (panel && typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(handleReposition);
+      observer = new ResizeObserver(scheduleReposition);
       observer.observe(panel);
     }
 
     return () => {
-      window.removeEventListener("resize", handleReposition);
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      window.removeEventListener("resize", scheduleReposition);
       window.removeEventListener("scroll", handleScroll, true);
-      visualViewport?.removeEventListener("resize", handleReposition);
-      visualViewport?.removeEventListener("scroll", handleReposition);
+      visualViewport?.removeEventListener("resize", scheduleReposition);
+      visualViewport?.removeEventListener("scroll", scheduleReposition);
       observer?.disconnect();
     };
   }, [open, recomputePlacement]);

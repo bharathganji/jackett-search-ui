@@ -204,7 +204,7 @@ export function QualityProfileAdvancedWeights({
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
                       active
                         ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
+                        : "bg-background text-muted-foreground border-control-border hover:text-foreground"
                     }`}
                   >
                     {lang}

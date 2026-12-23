@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
@@ -8,6 +8,7 @@ import type {
   StructuredFacetFilters,
 } from "@/types/search";
 
+import { scoreWithoutPositiveFilter } from "../lib/emptyFilterScoring";
 import {
   AUDIO_FACET_OPTIONS,
   AUDIO_FLAG_FACET_OPTIONS,
@@ -23,33 +24,62 @@ import {
   TV_PACK_MODE_OPTIONS,
   computeFacetCounts,
 } from "../lib/facetCounts";
-import type { FacetMatchContext } from "../lib/facetMatching";
-import { normalizeMirrorTrackerType } from "../lib/mirrorGrouping";
+import {
+  type FacetMatchContext,
+  getEffectiveResultYear,
+  getResultFacetMetadata,
+  hasActiveFacetFilters,
+  matchesStructuredFacets,
+} from "../lib/facetMatching";
+import type { FuzzySearchOptions } from "../lib/fuzzySearch";
+import {
+  getResultMirrors,
+  normalizeMirrorTrackerType,
+  promoteMatchingMirror,
+} from "../lib/mirrorGrouping";
 import {
   type QualityProfile,
   resolveQualityProfile,
   sortByQualityPreset,
 } from "../lib/qualityProfiles";
+import { isTvResult, isVideoLikeResult } from "../lib/releaseParser";
+import { registerRelevanceClone } from "../lib/resultAliasRegistry";
 import { getResultKey } from "../lib/resultNormalizer";
-import {
-  advancedFuzzySearch,
-  compareSearchResults,
-  getEffectiveResultYear,
-  getResultFacetMetadata,
-  getResultMirrors,
-  hasActiveFacetFilters,
-  isTvResult,
-  isVideoLikeResult,
-  matchesStructuredFacets,
-  promoteMatchingMirror,
-  registerRelevanceClone,
-} from "../lib/searchUtils";
+import { compareSearchResults } from "../lib/searchDisplay";
+import { parseFilterQuery } from "../lib/searchScoring";
 import {
   type ReleaseRules,
   isResultBlockedByRules,
   prepareReleaseRules,
 } from "./useReleaseRules";
 import type { SortField } from "./useUrlSearchState";
+
+type FuzzySearchFn = (
+  results: JackettSearchResult[],
+  filter: string,
+  scoringQuery?: string,
+  options?: FuzzySearchOptions
+) => JackettSearchResult[];
+
+let cachedFuzzySearchFn: FuzzySearchFn | null = null;
+let fuzzySearchLoadPromise: Promise<FuzzySearchFn> | null = null;
+
+/**
+ * Prefetches the Fuse.js fuzzy search module before the user types a positive
+ * in-table filter query (e.g. on filter input focus).
+ */
+export function prefetchFuzzySearch(): Promise<FuzzySearchFn> {
+  if (cachedFuzzySearchFn) {
+    return Promise.resolve(cachedFuzzySearchFn);
+  }
+  if (!fuzzySearchLoadPromise) {
+    fuzzySearchLoadPromise = import("../lib/fuzzySearch").then((mod) => {
+      cachedFuzzySearchFn = mod.advancedFuzzySearch;
+      return mod.advancedFuzzySearch;
+    });
+  }
+  return fuzzySearchLoadPromise;
+}
 
 export {
   CODEC_FACET_OPTIONS,
@@ -246,9 +276,34 @@ export function useFilteredResults({
     return { liveInfoHashes, sentKeys };
   }, [liveInfoHashes, sentKeys]);
 
+  const parsedFilter = useMemo(
+    () => parseFilterQuery((filter || "").trim()),
+    [filter]
+  );
+  const hasPositiveFilter = parsedFilter.positiveQuery.length > 0;
+
+  const [fuzzySearchFn, setFuzzySearchFn] = useState<FuzzySearchFn | null>(
+    () => cachedFuzzySearchFn
+  );
+
+  useEffect(() => {
+    if (!hasPositiveFilter || fuzzySearchFn) return;
+    let cancelled = false;
+    void prefetchFuzzySearch().then((fn) => {
+      if (!cancelled) {
+        setFuzzySearchFn(() => fn);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasPositiveFilter, fuzzySearchFn]);
+
+  const isFuzzyLoading = hasPositiveFilter && !fuzzySearchFn;
+
   // Base set after indexer mirror promotion & text/fuzzy filter (before structured facets).
-  // Runs advancedFuzzySearch once for both empty and non-empty filters so Relevance scores
-  // are computed once and Fuse.js singleton cache is never thrashed by facet filtering.
+  // Uses the Fuse-free scoring path when no positive filter is active so Fuse.js is never
+  // loaded on initial results render, and runs Fuse.js once loaded when a positive filter is typed.
   const baseForFacets = useMemo(() => {
     let processed = visibleResults;
 
@@ -264,10 +319,26 @@ export function useFilteredResults({
       processed = promoted;
     }
 
-    return advancedFuzzySearch(processed, filter, searchQuery, {
+    if (!hasPositiveFilter || !fuzzySearchFn) {
+      return scoreWithoutPositiveFilter(
+        processed,
+        parsedFilter.exclusions,
+        searchQuery
+      );
+    }
+
+    return fuzzySearchFn(processed, filter, searchQuery, {
       skipSort: true,
     });
-  }, [visibleResults, selectedIndexerFilters, filter, searchQuery]);
+  }, [
+    visibleResults,
+    selectedIndexerFilters,
+    hasPositiveFilter,
+    fuzzySearchFn,
+    parsedFilter.exclusions,
+    filter,
+    searchQuery,
+  ]);
 
   // Single-pass cross-filtered live counts for all facet groups
   const facetCounts = useMemo<FacetMatchCounts>(
@@ -399,6 +470,7 @@ export function useFilteredResults({
     baseForFacets,
     sortedResults,
     totalResults: sortedResults.length,
+    isFuzzyLoading,
     activeQualityProfile,
     hiddenInResultsCount,
     blockedByRulesCount,

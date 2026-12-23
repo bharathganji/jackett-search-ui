@@ -8,12 +8,17 @@ import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
 import { ResultsFacetToolbar } from "./ResultsFacetToolbar";
 import { ResultsToolbarHeader } from "./ResultsToolbarHeader";
-import { SaveSearchForm } from "./SaveSearchForm";
 import type {
   ResultsDownloadsGroup,
   ResultsQualityAndRulesGroup,
   ResultsSavedAndExportGroup,
 } from "./types";
+
+const SaveSearchForm = lazy(() =>
+  import("./SaveSearchForm").then((m) => ({
+    default: m.SaveSearchForm,
+  }))
+);
 
 const TvEpisodeCoverageSection = lazy(() =>
   import("./TvEpisodeCoverageSection").then((m) => ({
@@ -120,24 +125,26 @@ export function ResultsTableHeaderSection({
         />
 
         {badgeActions.savingSearch && savedAndExport?.onSaveSearch && (
-          <SaveSearchForm
-            saveSearchName={badgeActions.saveSearchName}
-            onChangeName={badgeActions.setSaveSearchName}
-            saveSearchCollection={badgeActions.saveSearchCollection}
-            onChangeCollection={badgeActions.setSaveSearchCollection}
-            saveSearchTags={badgeActions.saveSearchTags}
-            onChangeTags={badgeActions.setSaveSearchTags}
-            existingCollections={savedAndExport.existingSavedCollections}
-            onSubmit={badgeActions.handleSaveSearchSubmit}
-            onCancel={badgeActions.handleCancelSaveSearch}
-          />
+          <Suspense fallback={null}>
+            <SaveSearchForm
+              saveSearchName={badgeActions.saveSearchName}
+              onChangeName={badgeActions.setSaveSearchName}
+              saveSearchCollection={badgeActions.saveSearchCollection}
+              onChangeCollection={badgeActions.setSaveSearchCollection}
+              saveSearchTags={badgeActions.saveSearchTags}
+              onChangeTags={badgeActions.setSaveSearchTags}
+              existingCollections={savedAndExport.existingSavedCollections}
+              onSubmit={badgeActions.handleSaveSearchSubmit}
+              onCancel={badgeActions.handleCancelSaveSearch}
+            />
+          </Suspense>
         )}
 
         <ResultsFacetToolbar
           filterInput={filters.filterInput}
           onFilterInputChange={filters.setFilterInput}
           filterInputRef={filterInputRef}
-          isFiltering={filters.isFiltering}
+          isFiltering={filters.isFiltering || filtered.isFuzzyLoading}
           isAnyFilterActive={isAnyFilterActive}
           onClearAllFilters={badgeActions.handleClearAllFilters}
           exclusions={exclusions}

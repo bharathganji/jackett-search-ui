@@ -39,7 +39,7 @@ export const IncognitoBanner = memo(function IncognitoBanner({
         variant="outline"
         size="sm"
         onClick={onExit}
-        className="h-8 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 text-xs font-semibold shrink-0"
+        className="h-8 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 text-xs font-semibold shrink-0"
       >
         <X className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Exit Incognito</span>

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type RefObject, useId } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -21,6 +21,7 @@ interface DownloadQueueToolbarProps {
   activeTab: QueueFilterTab;
   queueSearch: string;
   sortKey: QueueSortKey;
+  searchInputRef?: RefObject<HTMLInputElement | null> | undefined;
   onQueueSearchChange: (value: string) => void;
   onSortKeyChange: (value: QueueSortKey) => void;
   supportsCategories?: boolean | undefined;
@@ -39,6 +40,7 @@ export function DownloadQueueToolbar({
   activeTab,
   queueSearch,
   sortKey,
+  searchInputRef,
   onQueueSearchChange,
   onSortKeyChange,
   supportsCategories = false,
@@ -87,20 +89,21 @@ export function DownloadQueueToolbar({
 
       <div className="flex items-center gap-2 px-5 py-2 border-b border-border/50 bg-background">
         <Input
+          ref={searchInputRef}
           type="search"
           size="sm"
           value={queueSearch}
           onChange={(e) => onQueueSearchChange(e.target.value)}
           placeholder="Filter queue by name, category, tag..."
           aria-label="Filter download queue by name"
-          className="flex-1 min-w-0 bg-secondary/20 border-border/70"
+          className="flex-1 min-w-0 bg-secondary/20 border-control-border"
         />
         <Select
           size="sm"
           aria-label="Sort download queue"
           value={sortKey}
           onChange={(e) => onSortKeyChange(e.target.value as QueueSortKey)}
-          className="border-border/70 bg-secondary/20"
+          className="border-control-border bg-secondary/20"
         >
           <option value="added_desc">Added (Newest)</option>
           <option value="progress_desc">Progress</option>
@@ -113,6 +116,8 @@ export function DownloadQueueToolbar({
 
       {showStructuredFilters && (
         <div
+          role="group"
+          aria-label="Filter download queue by category and tags"
           className={`grid gap-2 px-5 py-2 border-b border-border/50 bg-secondary/10 ${
             supportsCategories && supportsTags ? "grid-cols-2" : "grid-cols-1"
           }`}
@@ -128,10 +133,9 @@ export function DownloadQueueToolbar({
               <Select
                 id={categorySelectId}
                 size="sm"
-                aria-label="Filter download queue by category"
                 value={selectedCategory}
                 onChange={(e) => onCategoryChange(e.target.value)}
-                className="w-full min-w-0 border-border/70 bg-background"
+                className="w-full min-w-0 border-control-border bg-background"
               >
                 <option value="">All categories</option>
                 <option value={QUEUE_CATEGORY_UNCATEGORIZED}>
@@ -157,14 +161,9 @@ export function DownloadQueueToolbar({
               <Select
                 id={tagSelectId}
                 size="sm"
-                aria-label={
-                  isLabels
-                    ? "Filter download queue by label"
-                    : "Filter download queue by tag"
-                }
                 value={selectedTag}
                 onChange={(e) => onTagChange(e.target.value)}
-                className="w-full min-w-0 border-border/70 bg-background"
+                className="w-full min-w-0 border-control-border bg-background"
               >
                 <option value="">{isLabels ? "All labels" : "All tags"}</option>
                 <option value={QUEUE_TAG_UNTAGGED}>Untagged</option>

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import axe from "axe-core";
 import { describe, expect, it, vi } from "vitest";
 
 import type { DownloadClientInfo } from "@/lib/api";
@@ -67,5 +68,32 @@ describe("DownloadRoutingRulesEditor", () => {
 
     expect(screen.queryByLabelText("Movies category")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Movies save path")).toBeInTheDocument();
+  });
+
+  it("renders a keyboard-focusable ScrollableRegion with zero axe violations for minimal-capability clients", async () => {
+    const minimalClient: DownloadClientInfo = {
+      ...qbClient,
+      categories: [],
+      supports_categories: false,
+      supports_save_path: false,
+      supports_paused: false,
+      supports_tags: false,
+    };
+
+    const { container } = render(
+      <DownloadRoutingRulesEditor
+        activeClient={minimalClient}
+        routingRules={{}}
+        onSetRoutingRule={vi.fn()}
+      />
+    );
+
+    const region = screen.getByRole("region", {
+      name: "Torznab category routing rules",
+    });
+    expect(region).toHaveAttribute("tabindex", "0");
+
+    const axeResults = await axe.run(container);
+    expect(axeResults.violations).toEqual([]);
   });
 });

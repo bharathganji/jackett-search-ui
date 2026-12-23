@@ -10,6 +10,20 @@ import {
 export const QUEUE_CATEGORY_UNCATEGORIZED = "__uncategorized__";
 export const QUEUE_TAG_UNTAGGED = "__untagged__";
 
+export function formatEta(etaSeconds: number | null): string | null {
+  if (etaSeconds === null || etaSeconds < 0 || etaSeconds >= 8640000) {
+    return null;
+  }
+  if (etaSeconds < 60) return `${etaSeconds}s`;
+  const mins = Math.floor(etaSeconds / 60);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hrs < 24) return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d`;
+}
+
 export interface QueueFilterOptions {
   category?: string | undefined;
   tag?: string | undefined;
@@ -267,6 +281,75 @@ export function collectQueueTags(
   return Array.from(seen).sort((a, b) => a.localeCompare(b));
 }
 
+const searchHaystackCache = new WeakMap<DownloadTorrentItem, string>();
+
+function getSearchHaystack(item: DownloadTorrentItem): string {
+  let cached = searchHaystackCache.get(item);
+  if (cached === undefined) {
+    cached =
+      `${item.name} ${item.category ?? ""} ${item.tags.join(" ")}`.toLowerCase();
+    searchHaystackCache.set(item, cached);
+  }
+  return cached;
+}
+
+function hasAnyNonEmptyTag(tags: readonly string[] | undefined): boolean {
+  if (!tags || tags.length === 0) return false;
+  for (let i = 0; i < tags.length; i++) {
+    if (tags[i]!.trim().length > 0) return true;
+  }
+  return false;
+}
+
+function hasMatchingTag(
+  tags: readonly string[] | undefined,
+  targetTag: string
+): boolean {
+  if (!tags || tags.length === 0) return false;
+  for (let i = 0; i < tags.length; i++) {
+    if (tags[i]!.trim() === targetTag) return true;
+  }
+  return false;
+}
+
+export function isStaticQueueSortKey(sortKey: QueueSortKey): boolean {
+  return (
+    sortKey === "added_desc" ||
+    sortKey === "size_desc" ||
+    sortKey === "name_asc"
+  );
+}
+
+function areStringArraysEqual(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined
+): boolean {
+  const lenA = a?.length ?? 0;
+  const lenB = b?.length ?? 0;
+  if (lenA !== lenB) return false;
+  for (let i = 0; i < lenA; i++) {
+    if (a![i] !== b![i]) return false;
+  }
+  return true;
+}
+
+export function hasSameStaticQueueMetadata(
+  prev: DownloadTorrentItem,
+  next: DownloadTorrentItem
+): boolean {
+  if (prev === next) return true;
+  return (
+    prev.info_hash === next.info_hash &&
+    prev.name === next.name &&
+    prev.state === next.state &&
+    prev.error_message === next.error_message &&
+    prev.category === next.category &&
+    prev.added_on === next.added_on &&
+    prev.size === next.size &&
+    areStringArraysEqual(prev.tags, next.tags)
+  );
+}
+
 export function filterAndSortQueueTorrents(
   torrents: readonly DownloadTorrentItem[],
   tab: QueueFilterTab,
@@ -300,19 +383,14 @@ export function filterAndSortQueueTorrents(
       }
     }
     if (tagFilter) {
-      const itemTags = (item.tags ?? [])
-        .map((t) => t.trim())
-        .filter((t) => t.length > 0);
       if (tagFilter === QUEUE_TAG_UNTAGGED) {
-        if (itemTags.length > 0) return false;
-      } else if (!itemTags.includes(tagFilter)) {
+        if (hasAnyNonEmptyTag(item.tags)) return false;
+      } else if (!hasMatchingTag(item.tags, tagFilter)) {
         return false;
       }
     }
     if (normalizedQuery) {
-      const hay =
-        `${item.name} ${item.category ?? ""} ${item.tags.join(" ")}`.toLowerCase();
-      if (!hay.includes(normalizedQuery)) return false;
+      if (!getSearchHaystack(item).includes(normalizedQuery)) return false;
     }
     return true;
   });

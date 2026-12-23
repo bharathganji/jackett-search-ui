@@ -20,7 +20,7 @@
   }
 
   .ui-btn-outline {
-    @apply border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground;
+    @apply border border-control-border bg-background shadow-sm hover:bg-accent hover:text-accent-foreground;
   }
 
   .ui-btn-secondary {
@@ -106,7 +106,7 @@
 
   /* Input primitive */
   .ui-input {
-    @apply flex w-full border border-input text-foreground shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground placeholder:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+    @apply flex w-full border border-control-border text-foreground shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground placeholder:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .ui-input[aria-invalid="true"] {
@@ -123,7 +123,7 @@
 
   /* Select primitive */
   .ui-select {
-    @apply border border-input bg-background text-foreground shadow-sm transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+    @apply border border-control-border bg-background text-foreground shadow-sm transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .ui-select-size-default {
@@ -169,7 +169,7 @@
   }
 
   .ui-chip-suggestion {
-    @apply bg-muted/50 hover:bg-muted border-border;
+    @apply bg-muted/50 hover:bg-muted border-control-border;
   }
 
   .ui-chip-filter {
@@ -286,6 +286,6 @@
   }
 
   .ui-selection-checkbox-input {
-    @apply h-4 w-4 rounded border-border accent-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1;
+    @apply h-4 w-4 rounded border-control-border accent-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1;
   }
 }

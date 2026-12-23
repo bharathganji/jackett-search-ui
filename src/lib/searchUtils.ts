@@ -13,17 +13,10 @@ export {
 export {
   createIncrementalMirrorGrouper,
   getResultMirrors,
-  promoteMatchingMirror,
   type MirrorFilterCriteria,
 } from "./mirrorGrouping";
-export {
-  getParsedRelease,
-  isTvResult,
-  isVideoLikeResult,
-  type ParsedReleaseInfo,
-} from "./releaseParser";
-export { registerRelevanceClone } from "./resultAliasRegistry";
-export { parseFilterQuery, type ParsedFilterQuery } from "./searchScoring";
+export { getParsedRelease, type ParsedReleaseInfo } from "./releaseParser";
+export type { ParsedFilterQuery } from "./searchScoring";
 export {
   advancedFuzzySearch,
   getFuseBuildCount,
@@ -31,10 +24,7 @@ export {
   type FuzzySearchOptions,
 } from "./fuzzySearch";
 export {
-  countActiveFacetFilters,
-  getEffectiveResultYear,
   getResultFacetMetadata,
-  hasActiveFacetFilters,
   matchesStructuredFacets,
   parseSizeBytes,
   type CachedFacetMetadata,

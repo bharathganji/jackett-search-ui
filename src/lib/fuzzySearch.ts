@@ -1,6 +1,11 @@
 import Fuse from "fuse.js";
 
 import type { JackettSearchResult } from "../types/search";
+import {
+  analyzeArrayDelta,
+  resetEmptyFilterCache,
+  scoreWithoutPositiveFilter,
+} from "./emptyFilterScoring";
 import { registerRelevanceClone } from "./resultAliasRegistry";
 import {
   type ProcessedTerm,
@@ -25,57 +30,12 @@ let lastScoredSourceMap = new WeakMap<
 >();
 let lastUsedFallback = false;
 
-let lastEmptyFilterSnapshot: JackettSearchResult[] = [];
-let lastEmptyFilterScoring: string | null = null;
-let lastEmptyFilterTerms: ProcessedTerm[] = [];
-let lastEmptyFilterScored: JackettSearchResult[] = [];
-
 const FUSE_OPTIONS = {
   keys: ["Title", "Year", "Details", "IndexerId"],
   threshold: 0.4,
   includeScore: true,
   useExtendedSearch: true,
 };
-
-interface ArrayDelta {
-  replacedIndices: number[];
-  appendStart: number;
-}
-
-/**
- * Analyzes the difference between a previous snapshot and the next array.
- * Returns a delta descriptor if `next` is an append-only extension or has sparse
- * in-place replacements (e.g., incremental mirror grouping updating a subset of groups),
- * or `null` when a full rebuild is required (empty previous, shrunk array, or non-sparse replacement).
- */
-function analyzeArrayDelta(
-  prev: JackettSearchResult[],
-  next: JackettSearchResult[]
-): ArrayDelta | null {
-  if (prev.length === 0 || next.length < prev.length) {
-    return null;
-  }
-
-  const maxSparseReplacements = Math.floor(prev.length * 0.5);
-  const replacedIndices: number[] = [];
-
-  for (let i = 0; i < prev.length; i++) {
-    if (prev[i] !== next[i]) {
-      replacedIndices.push(i);
-      if (
-        replacedIndices.length >= prev.length ||
-        replacedIndices.length > maxSparseReplacements
-      ) {
-        return null;
-      }
-    }
-  }
-
-  return {
-    replacedIndices,
-    appendStart: prev.length,
-  };
-}
 
 /**
  * Resets the internal Fuse cache (useful for deterministic testing).
@@ -89,10 +49,7 @@ export function resetFuseCache(): void {
   lastScoredMatches = [];
   lastScoredSourceMap = new WeakMap<JackettSearchResult, JackettSearchResult>();
   lastUsedFallback = false;
-  lastEmptyFilterSnapshot = [];
-  lastEmptyFilterScoring = null;
-  lastEmptyFilterTerms = [];
-  lastEmptyFilterScored = [];
+  resetEmptyFilterCache();
 }
 
 /**
@@ -119,7 +76,6 @@ export function advancedFuzzySearch(
   options?: FuzzySearchOptions
 ): JackettSearchResult[] {
   const cleanFilter = (filter || "").trim();
-  const cleanScoring = (scoringQuery || "").trim();
   const skipSort = options?.skipSort === true;
   const { positiveQuery, exclusions } = parseFilterQuery(cleanFilter);
   const exclusionsLower = exclusions.map((e) => e.toLowerCase());
@@ -133,70 +89,7 @@ export function advancedFuzzySearch(
 
   // 1. If no positive in-table filter is active, do NOT fuzzy-prune; only apply `-term` exclusions if any!
   if (!positiveQuery) {
-    const emptyDelta =
-      lastEmptyFilterScoring === cleanScoring
-        ? analyzeArrayDelta(lastEmptyFilterSnapshot, results)
-        : null;
-
-    if (emptyDelta) {
-      const terms = lastEmptyFilterTerms;
-      const { replacedIndices, appendStart } = emptyDelta;
-
-      for (let i = 0; i < replacedIndices.length; i++) {
-        const idx = replacedIndices[i]!;
-        const r = results[idx];
-        if (!r) continue;
-        lastEmptyFilterSnapshot[idx] = r;
-        lastEmptyFilterScored[idx] = registerRelevanceClone(
-          {
-            ...r,
-            Relevance: cleanScoring
-              ? calculateRelevance(r, terms, 1)
-              : Math.min(1, (Number(r.Seeders) || 0) / 1000),
-          },
-          r
-        );
-      }
-
-      if (appendStart < results.length) {
-        for (let i = appendStart; i < results.length; i++) {
-          const r = results[i];
-          if (!r) continue;
-          lastEmptyFilterSnapshot.push(r);
-          lastEmptyFilterScored.push(
-            registerRelevanceClone(
-              {
-                ...r,
-                Relevance: cleanScoring
-                  ? calculateRelevance(r, terms, 1)
-                  : Math.min(1, (Number(r.Seeders) || 0) / 1000),
-              },
-              r
-            )
-          );
-        }
-      }
-      return applyExclusions([...lastEmptyFilterScored]);
-    }
-
-    const terms = cleanScoring ? compileTerms(cleanScoring) : [];
-    const scored = results.map((r) =>
-      registerRelevanceClone(
-        {
-          ...r,
-          Relevance: cleanScoring
-            ? calculateRelevance(r, terms, 1)
-            : Math.min(1, (Number(r.Seeders) || 0) / 1000),
-        },
-        r
-      )
-    );
-
-    lastEmptyFilterSnapshot = [...results];
-    lastEmptyFilterScoring = cleanScoring;
-    lastEmptyFilterTerms = terms;
-    lastEmptyFilterScored = scored;
-    return applyExclusions([...scored]);
+    return scoreWithoutPositiveFilter(results, exclusions, scoringQuery);
   }
 
   // 2. An explicit positive filter IS active -> filter results using Fuse.js

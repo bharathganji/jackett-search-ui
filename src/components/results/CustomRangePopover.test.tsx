@@ -30,7 +30,7 @@ describe("CustomRangePopover", () => {
 
     await user.click(screen.getByRole("button", { name: /custom range/i }));
 
-    const minGb = screen.getByLabelText(/min size \(gb\)/i);
+    const minGb = await screen.findByLabelText(/min size \(gb\)/i);
     const maxGb = screen.getByLabelText(/max size \(gb\)/i);
     const minSeeds = screen.getByLabelText(/min seeders/i);
 

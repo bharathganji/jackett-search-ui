@@ -2,7 +2,6 @@ import { type RefObject, Suspense, lazy } from "react";
 
 import type { TableVirtuosoHandle } from "react-virtuoso";
 
-import { EmptyFilterState } from "@/components/EmptyFilterState";
 import { CardContent } from "@/components/ui/card";
 import type { useControlledResultsFilters } from "@/hooks/useControlledResultsFilters";
 import type { useResultsBadgeActions } from "@/hooks/useResultsBadgeActions";
@@ -13,7 +12,6 @@ import type { BatchSendOverride } from "@/lib/downloadRouting";
 import type { QualityProfile } from "@/lib/qualityProfiles";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
-import { MobileSortBar } from "./MobileSortBar";
 import { ResultsVirtuosoView } from "./ResultsVirtuosoView";
 import type {
   ResultsDownloadsGroup,
@@ -24,6 +22,18 @@ import type {
 const BulkActionBar = lazy(() =>
   import("./BulkActionBar").then((m) => ({
     default: m.BulkActionBar,
+  }))
+);
+
+const MobileSortBar = lazy(() =>
+  import("./MobileSortBar").then((m) => ({
+    default: m.MobileSortBar,
+  }))
+);
+
+const EmptyFilterState = lazy(() =>
+  import("@/components/EmptyFilterState").then((m) => ({
+    default: m.EmptyFilterState,
   }))
 );
 
@@ -80,31 +90,35 @@ export function ResultsTableContentSection({
   return (
     <CardContent className="p-0 sm:p-2 sm:pt-0">
       {badgeActions.isMobile && sortedResults.length > 0 && (
-        <MobileSortBar
-          allVisibleSelected={selection.allVisibleSelected}
-          someVisibleSelected={selection.someVisibleSelected}
-          onToggleSelectAll={selection.handleToggleSelectAll}
-          sortField={filters.sortField}
-          sortDirection={filters.sortDirection}
-          onSortSelect={filters.handleSortSelect}
-          qualityPreset={qualityPreset}
-          onQualityPresetChange={qualityAndRules?.onQualityPresetChange}
-          rowDensity={badgeActions.rowDensity}
-          onToggleRowDensity={badgeActions.toggleRowDensity}
-        />
+        <Suspense fallback={null}>
+          <MobileSortBar
+            allVisibleSelected={selection.allVisibleSelected}
+            someVisibleSelected={selection.someVisibleSelected}
+            onToggleSelectAll={selection.handleToggleSelectAll}
+            sortField={filters.sortField}
+            sortDirection={filters.sortDirection}
+            onSortSelect={filters.handleSortSelect}
+            qualityPreset={qualityPreset}
+            onQualityPresetChange={qualityAndRules?.onQualityPresetChange}
+            rowDensity={badgeActions.rowDensity}
+            onToggleRowDensity={badgeActions.toggleRowDensity}
+          />
+        </Suspense>
       )}
 
       {sortedResults.length === 0 ? (
-        <EmptyFilterState
-          totalUnfilteredCount={resultsCount}
-          filterText={filters.filterInput}
-          selectedIndexerCount={selectedIndexerFilterCount}
-          hasFacetFilters={activeFacetCount > 0}
-          onClearTextFilter={badgeActions.handleClearTextFilter}
-          onClearFacetFilters={badgeActions.handleClearFacetFilters}
-          onClearIndexerFilters={badgeActions.handleClearIndexerFilters}
-          onClearAllFilters={badgeActions.handleClearAllFilters}
-        />
+        <Suspense fallback={null}>
+          <EmptyFilterState
+            totalUnfilteredCount={resultsCount}
+            filterText={filters.filterInput}
+            selectedIndexerCount={selectedIndexerFilterCount}
+            hasFacetFilters={activeFacetCount > 0}
+            onClearTextFilter={badgeActions.handleClearTextFilter}
+            onClearFacetFilters={badgeActions.handleClearFacetFilters}
+            onClearIndexerFilters={badgeActions.handleClearIndexerFilters}
+            onClearAllFilters={badgeActions.handleClearAllFilters}
+          />
+        </Suspense>
       ) : (
         <ResultsVirtuosoView
           isMobile={badgeActions.isMobile}

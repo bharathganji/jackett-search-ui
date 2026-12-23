@@ -458,3 +458,31 @@ export function countActiveFacetFilters(
 export function hasActiveFacetFilters(facets: StructuredFacetFilters): boolean {
   return countActiveFacetFilters(facets) > 0;
 }
+
+export function hasTvReleaseControls(opts: {
+  facets: StructuredFacetFilters;
+  showTvFacets?: boolean | undefined;
+  hasTrackerTypes?: boolean | undefined;
+  availableAudio?: readonly string[] | undefined;
+  availableReleaseGroups?: readonly string[] | undefined;
+  availableLanguages?: readonly string[] | undefined;
+  availableAudioFlags?: readonly string[] | undefined;
+  availableEditions?: readonly string[] | undefined;
+}): boolean {
+  const { facets } = opts;
+  return Boolean(
+    opts.showTvFacets ||
+    opts.hasTrackerTypes ||
+    facets.publishAge ||
+    facets.trackerType ||
+    opts.availableAudio?.length ||
+    opts.availableReleaseGroups?.length ||
+    facets.releaseGroups.length ||
+    opts.availableLanguages?.length ||
+    opts.availableAudioFlags?.length ||
+    opts.availableEditions?.length ||
+    facets.languages?.length ||
+    facets.audioFlags?.length ||
+    facets.editions?.length
+  );
+}
