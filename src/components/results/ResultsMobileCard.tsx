@@ -10,19 +10,18 @@ import {
   type LiveStatusBadge,
   getLiveDownloadStatus,
 } from "@/lib/downloadStatus";
+import { getResultMirrors } from "@/lib/mirrorGrouping";
 import type {
   PreparedQualityProfileTerms,
   QualityProfile,
 } from "@/lib/qualityProfiles";
+import { getParsedRelease } from "@/lib/releaseParser";
 import {
-  convertSizeToGB,
-  formatRelativeAge,
-  getParsedRelease,
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
-  getResultMirrors,
   getRowId,
-} from "@/lib/searchUtils";
+} from "@/lib/resultNormalizer";
+import { convertSizeToGB, formatRelativeAge } from "@/lib/searchDisplay";
 import { getSafeUrl } from "@/lib/utils";
 import type { JackettSearchResult } from "@/types/search";
 

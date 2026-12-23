@@ -194,7 +194,7 @@ export function SearchSuggestions({
                     key={item.label}
                     type="button"
                     onClick={() => onBrowseLatest(item.categoryId ?? undefined)}
-                    className="flex flex-col items-start gap-0.5 rounded-xl border border-border/70 bg-secondary/20 hover:bg-primary/5 hover:border-primary/40 transition-all px-3.5 py-2.5 text-left min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="flex flex-col items-start gap-0.5 rounded-xl border border-control-border bg-secondary/20 hover:bg-primary/5 hover:border-primary/40 transition-all px-3.5 py-2.5 text-left min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <span className="text-sm font-semibold text-foreground">
                       {item.label}

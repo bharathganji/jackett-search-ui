@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,8 @@ import type {
 } from "@/types/indexer";
 
 import { IndexerSelector } from "./IndexerSelector";
+import { IndexerSelectorPanel } from "./IndexerSelectorPanel";
+import * as indexerUtils from "./indexers/indexerUtils";
 
 const sampleIndexers: Indexer[] = [
   { id: "1337x", site_link: "https://1337x.to", categories: ["Movies", "TV"] },
@@ -596,9 +598,16 @@ describe("IndexerSelector", () => {
     // At most 3 concurrent calls started
     await waitFor(() => expect(testSpy).toHaveBeenCalledTimes(3));
 
-    // Queued 4th indexer card Test button must be disabled to prevent duplicates
+    // Queued 4th indexer card Test button must be aria-disabled to prevent duplicates while staying focusable
     const card4TestBtn = screen.getByRole("button", { name: /test idx 4/i });
-    expect(card4TestBtn).toBeDisabled();
+    expect(card4TestBtn).toHaveAttribute("aria-disabled", "true");
+    expect(testFilteredBtn).toHaveAttribute("aria-disabled", "true");
+    expect(testFilteredBtn).toHaveAttribute("aria-busy", "true");
+
+    // Cancel button must NOT be inside a role="status" live region
+    const cancelBtn = screen.getByRole("button", { name: /^cancel$/i });
+    expect(cancelBtn.closest('[role="status"]')).toBeNull();
+    expect(cancelBtn.closest("[aria-live]")).toBeNull();
 
     // Complete first indexer as ok
     resolvers.get("i1")?.({
@@ -618,17 +627,136 @@ describe("IndexerSelector", () => {
       expect.objectContaining({ id: "i1", status: "ok" })
     );
 
-    // Cancel remaining probes
-    await user.click(screen.getByRole("button", { name: /^cancel$/i }));
+    // Cancel remaining probes and verify focus restores to Test Filtered
+    await user.click(cancelBtn);
 
     await waitFor(() =>
       expect(
         screen.getByText(/Cancelled \(1 of 4 tested\) · 1 passed · 0 failed/i)
       ).toBeInTheDocument()
     );
+    await waitFor(() => expect(document.activeElement).toBe(testFilteredBtn));
     expect(signals.every((s) => s.aborted)).toBe(true);
     // Completed result is preserved
     expect(screen.getByText(/Passed · 150 ms/i)).toBeInTheDocument();
+
+    vi.restoreAllMocks();
+  });
+
+  it("restores focus to filter input on Clear filters and opens StatusDisclosurePopover for failed IndexerCard errors", async () => {
+    const user = userEvent.setup();
+    const fullErrorMessage =
+      "Cloudflare 403 challenge blocked automated probe from tracker gateway";
+    vi.spyOn(indexerApi, "testIndexer").mockResolvedValueOnce({
+      id: "1337x",
+      status: "error",
+      latency_ms: 120,
+      error: fullErrorMessage,
+      circuit_state: "open",
+      cooldown_remaining_s: 30,
+      consecutive_failures: 1,
+    });
+
+    render(
+      <IndexerSelectorPanel
+        indexers={sampleIndexers}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={vi.fn()}
+        profiles={[]}
+        onApplyProfile={vi.fn()}
+      />
+    );
+
+    // Filter then activate Clear filters -> focus moves to filter input
+    const filterInput = screen.getByLabelText(/filter indexers/i);
+    await user.type(filterInput, "1337");
+    const clearFiltersBtn = screen.getByRole("button", {
+      name: /clear filters/i,
+    });
+    await user.click(clearFiltersBtn);
+    await waitFor(() => expect(document.activeElement).toBe(filterInput));
+
+    // Fail a single card test -> focusable error disclosure trigger opens StatusDisclosurePopover
+    const testBtn = screen.getByRole("button", { name: /test 1337x/i });
+    await user.click(testBtn);
+
+    const errorTrigger = await screen.findByRole("button", {
+      name: /view test error for 1337x/i,
+    });
+    expect(errorTrigger).toHaveAttribute("aria-expanded", "false");
+    expect(errorTrigger).not.toHaveAttribute("title");
+
+    await user.click(errorTrigger);
+    expect(errorTrigger).toHaveAttribute("aria-expanded", "true");
+    const dialog = screen.getByRole("dialog", { name: /1337x test failed/i });
+    expect(dialog).toHaveTextContent(fullErrorMessage);
+    expect(
+      screen.getByRole("button", { name: /^retest$/i })
+    ).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: /1337x test failed/i })
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(errorTrigger);
+
+    vi.restoreAllMocks();
+  });
+
+  it("does not re-render untouched IndexerCard instances during batch completions across 50 indexers", async () => {
+    const user = userEvent.setup();
+    const fiftyIndexers: Indexer[] = Array.from({ length: 50 }, (_, i) => ({
+      id: `idx-${i + 1}`,
+      name: `Tracker ${i + 1}`,
+      site_link: `https://tracker-${i + 1}.example`,
+      categories: ["Movies"],
+    }));
+
+    const resolvers = new Map<string, (res: IndexerTestResponse) => void>();
+    vi.spyOn(indexerApi, "testIndexer").mockImplementation(
+      (id) =>
+        new Promise<IndexerTestResponse>((resolve) => {
+          resolvers.set(id, resolve);
+        })
+    );
+
+    const badgeSpy = vi.spyOn(indexerUtils, "getIndexerHealthBadge");
+
+    render(
+      <IndexerSelectorPanel
+        indexers={fiftyIndexers}
+        selectionState={{ searchMode: "all", selectedIndexers: [] }}
+        onSelectionChange={vi.fn()}
+        profiles={[]}
+        onApplyProfile={vi.fn()}
+      />
+    );
+
+    const testFilteredBtn = screen.getByRole("button", {
+      name: /test filtered \(50\)/i,
+    });
+    await user.click(testFilteredBtn);
+    await waitFor(() => expect(resolvers.size).toBe(3));
+
+    // Reset spy after initial render + batch start
+    badgeSpy.mockClear();
+
+    // Complete 1 indexer -> only the completed card and next queued card should re-render
+    await act(async () => {
+      resolvers.get("idx-1")?.({
+        id: "idx-1",
+        status: "ok",
+        latency_ms: 42,
+        error: null,
+        circuit_state: "closed",
+        cooldown_remaining_s: 0,
+        consecutive_failures: 0,
+      });
+    });
+
+    await waitFor(() => expect(resolvers.size).toBe(4));
+    // With stable onTestIndexer, untouched cards bail out via React.memo (<= 4 renders vs 50)
+    expect(badgeSpy.mock.calls.length).toBeLessThanOrEqual(4);
 
     vi.restoreAllMocks();
   });

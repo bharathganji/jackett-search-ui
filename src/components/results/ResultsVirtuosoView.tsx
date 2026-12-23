@@ -1,5 +1,7 @@
 import {
   type RefObject,
+  Suspense,
+  lazy,
   memo,
   useCallback,
   useMemo,
@@ -22,19 +24,24 @@ import {
   type QualityProfile,
   prepareQualityProfileTerms,
 } from "@/lib/qualityProfiles";
-import { getResultKey, getRowId } from "@/lib/searchUtils";
+import { getResultKey, getRowId } from "@/lib/resultNormalizer";
 import type { JackettSearchResult, RowDensity } from "@/types/search";
 
 import type { CopiedAction } from "./ResultsTableRow";
 import {
   DesktopRowAdapter,
-  MemoizedVirtuosoList,
-  MobileCardAdapter,
+  MemoizedDesktopVirtuosoTable,
   ResultsTableHeaderAdapter,
   RowInteractionProvider,
-  type RowInteractionState,
   type TableContext,
 } from "./ResultsVirtuosoAdapters";
+import type { RowInteractionState } from "./rowInteractionContext";
+
+const ResultsMobileVirtuosoList = lazy(() =>
+  import("./ResultsMobileVirtuosoList").then((m) => ({
+    default: m.ResultsMobileVirtuosoList,
+  }))
+);
 
 interface ResultsVirtuosoViewProps {
   isMobile: boolean;
@@ -259,78 +266,49 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
     ]
   );
 
-  const renderMobileItemContent = useCallback(
-    (index: number, result: JackettSearchResult) => {
-      if (!result) return null;
-      const rowId = rowKeys[index] ?? getRowId(result);
-      const resultKey = getResultKey(result);
-      const liveStatus = resolveLiveStatus(result);
-      return (
-        <MobileCardAdapter
-          result={result}
-          rowIndex={index}
-          rowId={rowId}
-          onCopy={onRowCopy}
-          searchQuery={searchQuery}
-          filterQuery={deferredFilter}
-          onToggleSelect={onToggleRowSelect}
-          isSaved={savedKeys?.has(resultKey) ?? false}
-          onToggleSave={onToggleSave}
-          onInspectDetails={onInspectDetails}
-          onSendToClient={onSendToClient}
-          activeClientName={activeClientName}
-          isSendingToClient={sendingKeys?.has(resultKey) ?? false}
-          isSentToClient={sentKeys?.has(resultKey) ?? false}
-          liveStatus={liveStatus}
-          onBadgeClick={onBadgeClick}
-          onReleaseGroupClick={onReleaseGroupClick}
-          onIndexerClick={onIndexerClick}
-          onHideResult={onHideResult}
-          isNew={unseenKeys?.has(resultKey) ?? false}
-          bestMatchProfile={bestMatchProfile}
-          preparedProfileTerms={preparedProfileTerms}
-        />
-      );
-    },
-    [
-      activeClientName,
-      bestMatchProfile,
-      deferredFilter,
-      onBadgeClick,
-      onHideResult,
-      onIndexerClick,
-      onInspectDetails,
-      onReleaseGroupClick,
-      onRowCopy,
-      onSendToClient,
-      onToggleRowSelect,
-      onToggleSave,
-      preparedProfileTerms,
-      resolveLiveStatus,
-      rowKeys,
-      savedKeys,
-      searchQuery,
-      sendingKeys,
-      sentKeys,
-      unseenKeys,
-    ]
-  );
-
   return (
     <RowInteractionProvider value={rowInteractionValue}>
       <div className="h-[calc(100dvh-260px)] min-h-[460px] relative">
-        <MemoizedVirtuosoList
-          isMobile={isMobile}
-          tableVirtuosoRef={tableVirtuosoRef}
-          mobileVirtuosoRef={mobileVirtuosoRef}
-          sortedResults={sortedResults}
-          tableContext={tableContext}
-          handleAtTopStateChange={handleAtTopStateChange}
-          computeItemKey={computeItemKey}
-          renderTableHeader={renderTableHeader}
-          renderDesktopRowContent={renderDesktopRowContent}
-          renderMobileItemContent={renderMobileItemContent}
-        />
+        {!isMobile ? (
+          <MemoizedDesktopVirtuosoTable
+            tableVirtuosoRef={tableVirtuosoRef}
+            sortedResults={sortedResults}
+            tableContext={tableContext}
+            handleAtTopStateChange={handleAtTopStateChange}
+            computeItemKey={computeItemKey}
+            renderTableHeader={renderTableHeader}
+            renderDesktopRowContent={renderDesktopRowContent}
+          />
+        ) : (
+          <Suspense fallback={null}>
+            <ResultsMobileVirtuosoList
+              mobileVirtuosoRef={mobileVirtuosoRef}
+              sortedResults={sortedResults}
+              rowKeys={rowKeys}
+              handleAtTopStateChange={handleAtTopStateChange}
+              computeItemKey={computeItemKey}
+              onRowCopy={onRowCopy}
+              searchQuery={searchQuery}
+              deferredFilter={deferredFilter}
+              onToggleRowSelect={onToggleRowSelect}
+              savedKeys={savedKeys}
+              onToggleSave={onToggleSave}
+              onInspectDetails={onInspectDetails}
+              onSendToClient={onSendToClient}
+              activeClientName={activeClientName}
+              sendingKeys={sendingKeys}
+              sentKeys={sentKeys}
+              resolveLiveStatus={resolveLiveStatus}
+              onBadgeClick={onBadgeClick}
+              onReleaseGroupClick={onReleaseGroupClick}
+              onIndexerClick={onIndexerClick}
+              onHideResult={onHideResult}
+              unseenKeys={unseenKeys}
+              bestMatchProfile={bestMatchProfile}
+              preparedProfileTerms={preparedProfileTerms}
+            />
+          </Suspense>
+        )}
 
         {showScrollTop && (
           <Button

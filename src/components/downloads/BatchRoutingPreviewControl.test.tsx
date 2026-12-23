@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import axe from "axe-core";
 import { describe, expect, it, vi } from "vitest";
 
 import type { DownloadClientInfo } from "@/lib/api";
@@ -61,5 +62,36 @@ describe("BatchRoutingPreviewControl", () => {
     expect(onChange).toHaveBeenCalledWith({
       groupOverrides: { "2000": { category: "tv" } },
     });
+  });
+
+  it("renders a keyboard-focusable ScrollableRegion with zero axe violations for minimal-capability clients", async () => {
+    const minimalClient: DownloadClientInfo = {
+      ...qbClient,
+      categories: [],
+      supports_categories: false,
+      supports_save_path: false,
+      supports_paused: false,
+      supports_tags: false,
+    };
+
+    const { container } = render(
+      <BatchRoutingPreviewControl
+        results={[result]}
+        activeClient={minimalClient}
+        prefs={{ category: "", tags: null, paused: null, savePath: "" }}
+        routingRules={{}}
+        batchOverride={undefined}
+        onBatchOverrideChange={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Movies/i }));
+    const region = screen.getByRole("region", {
+      name: "Batch routing groups",
+    });
+    expect(region).toHaveAttribute("tabindex", "0");
+
+    const axeResults = await axe.run(container);
+    expect(axeResults.violations).toEqual([]);
   });
 });

@@ -324,7 +324,7 @@ export const IndexerSelector = memo(function IndexerSelector({
                 className={`flex-1 min-w-[120px] flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
                   selectionState.searchMode === "all"
                     ? "bg-primary border-none text-primary-foreground font-semibold"
-                    : "border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                    : "border-control-border hover:border-primary/50 hover:bg-primary/5"
                 }`}
               >
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />
@@ -343,7 +343,7 @@ export const IndexerSelector = memo(function IndexerSelector({
                 className={`flex-1 min-w-[120px] flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
                   selectionState.searchMode === "selected"
                     ? "bg-primary border-none text-primary-foreground font-semibold"
-                    : "border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                    : "border-control-border hover:border-primary/50 hover:bg-primary/5"
                 }`}
                 disabled={selectionState.selectedIndexers.length === 0}
               >

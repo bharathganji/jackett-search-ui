@@ -1,15 +1,67 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { describe, expect, it, vi } from "vitest";
 
 import { Header } from "@/components/Header";
 import { SavedSearchesPopover } from "@/components/SavedSearchesPopover";
+import { DownloadQueueToolbar } from "@/components/downloads/DownloadQueueToolbar";
+import { SavedTorrentCard } from "@/components/downloads/SavedTorrentCard";
 import { ResultsMobileCard } from "@/components/results/ResultsMobileCard";
 import { ResultsToolbarHeader } from "@/components/results/ResultsToolbarHeader";
 import { SearchSuggestionsGrid } from "@/components/search/SearchSuggestionsGrid";
+import { Tabs } from "@/components/ui/tabs";
 import type { DownloadClientInfo } from "@/lib/api";
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import type { JackettSearchResult } from "@/types/search";
+
+function normalizeLabelText(value: string): string {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function getComputedControlName(control: HTMLElement): string {
+  const ariaLabel = control.getAttribute("aria-label");
+  if (ariaLabel && ariaLabel.trim()) {
+    return normalizeLabelText(ariaLabel);
+  }
+  const labelledBy = control.getAttribute("aria-labelledby");
+  if (labelledBy) {
+    const parts = labelledBy
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    if (parts.trim()) return normalizeLabelText(parts);
+  }
+  const id = control.getAttribute("id");
+  if (id) {
+    const labels = Array.from(
+      document.querySelectorAll<HTMLLabelElement>(`label[for="${id}"]`)
+    );
+    const joined = labels.map((l) => l.textContent ?? "").join(" ");
+    if (joined.trim()) return normalizeLabelText(joined);
+  }
+  return normalizeLabelText(control.textContent ?? "");
+}
+
+function assertVisibleLabelsMatchAccessibleNames(container: HTMLElement) {
+  const labels = Array.from(
+    container.querySelectorAll<HTMLLabelElement>("label[for]")
+  );
+  expect(labels.length).toBeGreaterThan(0);
+  for (const label of labels) {
+    if (label.classList.contains("sr-only")) continue;
+    const forId = label.getAttribute("for");
+    if (!forId) continue;
+    const control = document.getElementById(forId);
+    if (!control) continue;
+    const visibleText = normalizeLabelText(label.textContent ?? "");
+    if (!visibleText) continue;
+    const accessibleName = getComputedControlName(control);
+    expect(
+      accessibleName,
+      `Control #${forId} accessible name "${accessibleName}" must contain visible label "${visibleText}"`
+    ).toContain(visibleText);
+  }
+}
 
 const sampleClient: DownloadClientInfo = {
   id: "qbit",
@@ -173,6 +225,96 @@ describe("axe-core WCAG regression suite", () => {
       runOnly: {
         type: "rule",
         values: ["aria-required-children", "aria-required-parent"],
+      },
+    });
+    expect(results.violations).toEqual([]);
+  });
+
+  it("ensures every visible <label htmlFor> control in DownloadQueueToolbar (Tags & Labels) and SavedTorrentCard (edit mode) preserves WCAG 2.2 SC 2.5.3 label parity", async () => {
+    const queueTabs = [
+      { id: "all" as const, label: "All", count: 2 },
+      { id: "downloading" as const, label: "Downloading", count: 1 },
+      { id: "seeding" as const, label: "Seeding", count: 1 },
+      { id: "paused" as const, label: "Paused", count: 0 },
+      { id: "error" as const, label: "Error", count: 0 },
+    ];
+
+    const { container } = render(
+      <div>
+        <Tabs
+          value="all"
+          onValueChange={vi.fn()}
+          idPrefix="qb-tags"
+          sharedPanel
+        >
+          <DownloadQueueToolbar
+            tabs={queueTabs}
+            activeTab="all"
+            queueSearch=""
+            sortKey="added_desc"
+            onQueueSearchChange={vi.fn()}
+            onSortKeyChange={vi.fn()}
+            supportsCategories={true}
+            supportsTags={true}
+            tagLabel="Tags"
+            categories={["movies"]}
+            tags={["4k"]}
+            selectedCategory=""
+            selectedTag=""
+            onCategoryChange={vi.fn()}
+            onTagChange={vi.fn()}
+          />
+        </Tabs>
+        <Tabs
+          value="all"
+          onValueChange={vi.fn()}
+          idPrefix="tr-labels"
+          sharedPanel
+        >
+          <DownloadQueueToolbar
+            tabs={queueTabs}
+            activeTab="all"
+            queueSearch=""
+            sortKey="added_desc"
+            onQueueSearchChange={vi.fn()}
+            onSortKeyChange={vi.fn()}
+            supportsCategories={false}
+            supportsTags={true}
+            tagLabel="Labels"
+            categories={[]}
+            tags={["linux"]}
+            selectedCategory=""
+            selectedTag=""
+            onCategoryChange={vi.fn()}
+            onTagChange={vi.fn()}
+          />
+        </Tabs>
+        <SavedTorrentCard
+          item={{
+            ...sampleResult,
+            savedKey: "hash-1",
+            savedAt: "2026-01-01T00:00:00.000Z",
+            collection: "Sci-Fi",
+            tags: ["4k"],
+          }}
+          index={0}
+          onCopySingle={vi.fn()}
+          onRemove={vi.fn()}
+          onUpdateMeta={vi.fn()}
+        />
+      </div>
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /organize collection and tags/i })
+    );
+
+    assertVisibleLabelsMatchAccessibleNames(container);
+
+    const results = await axe.run(container, {
+      runOnly: {
+        type: "rule",
+        values: ["label-content-name-mismatch"],
       },
     });
     expect(results.violations).toEqual([]);

@@ -55,7 +55,7 @@ export function DownloadQueueHeader({
                 aria-label="Select download client"
                 value={resolvedClientId ?? clients[0]?.id ?? ""}
                 onChange={(e) => onSelectClient?.(e.target.value)}
-                className="h-7 max-w-[200px] text-xs bg-secondary/20 border-border/70"
+                className="h-7 max-w-[200px] text-xs bg-secondary/20 border-control-border"
               >
                 {clients.map((client) => (
                   <option key={client.id} value={client.id}>

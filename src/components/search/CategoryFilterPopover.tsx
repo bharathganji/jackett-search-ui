@@ -63,7 +63,7 @@ export function CategoryFilterPopover({
         className={`flex items-center justify-between gap-2 w-full sm:w-auto h-14 pl-4 pr-3.5 rounded-full border bg-background/80 text-sm font-semibold text-foreground shadow-sm transition-all cursor-pointer ${
           selectedCategories.length > 0
             ? "border-primary/60 bg-primary/5"
-            : "border-input"
+            : "border-control-border"
         }`}
       >
         <span className="relative flex items-center gap-2 truncate">

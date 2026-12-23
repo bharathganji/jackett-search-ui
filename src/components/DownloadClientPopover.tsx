@@ -370,7 +370,7 @@ export function DownloadClientPopover({
                     type="checkbox"
                     checked={paused}
                     onChange={(e) => onPausedChange(e.target.checked)}
-                    className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                    className="h-4 w-4 rounded border-control-border accent-primary cursor-pointer"
                   />
                 </label>
               )}

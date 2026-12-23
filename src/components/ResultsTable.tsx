@@ -17,8 +17,9 @@ import {
   extractSucceededResultKeys,
   stabilizeLiveInfoHashesFromSources,
 } from "@/lib/downloadStatus";
+import { countActiveFacetFilters } from "@/lib/facetMatching";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityProfiles";
-import { countActiveFacetFilters, parseFilterQuery } from "@/lib/searchUtils";
+import { parseFilterQuery } from "@/lib/searchScoring";
 import type { JackettSearchResult } from "@/types/search";
 
 import { useFilteredResults } from "../hooks/useFilteredResults";

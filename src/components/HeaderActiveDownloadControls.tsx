@@ -74,7 +74,7 @@ const HeaderQueueButton = memo(function HeaderQueueButton({
       variant="outline"
       size="sm"
       onClick={onOpen}
-      className="relative h-9 px-3 rounded-full border-border/80 bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+      className="relative h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
     >
       <Activity
         className={`h-4 w-4 ${activeCount > 0 ? "text-primary" : "text-muted-foreground"}`}

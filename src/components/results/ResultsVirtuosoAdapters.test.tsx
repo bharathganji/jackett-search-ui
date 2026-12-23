@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { JackettSearchResult } from "@/types/search";
 
+import { MobileCardAdapter } from "./ResultsMobileVirtuosoList";
 import {
   DesktopRowAdapter,
-  MobileCardAdapter,
   ResultsTableHeaderAdapter,
   RowInteractionProvider,
 } from "./ResultsVirtuosoAdapters";

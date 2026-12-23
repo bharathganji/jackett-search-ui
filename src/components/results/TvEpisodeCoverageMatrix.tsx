@@ -205,7 +205,7 @@ export function TvEpisodeCoverageMatrix({
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
                   isPackFilterActive
                     ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background/80 text-foreground/85 border-border/70 hover:bg-secondary/60"
+                    : "bg-background/80 text-foreground/85 border-control-border hover:bg-secondary/60"
                 }`}
               >
                 <Package className="h-3 w-3" aria-hidden="true" />

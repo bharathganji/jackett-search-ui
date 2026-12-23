@@ -124,16 +124,19 @@ export function IndexerListGrid({
     [announceAssertive, announcePolite, onIndexerTested]
   );
 
+  const batchActiveIdsRef = useRef(batchActiveIds);
+  batchActiveIdsRef.current = batchActiveIds;
+
   const handleTestIndexerClick = useCallback(
     (indexer: Indexer) => {
-      if (batchActiveIds?.has(indexer.id)) return;
+      if (batchActiveIdsRef.current?.has(indexer.id)) return;
       if (controlledOnTestIndexer) {
         controlledOnTestIndexer(indexer);
         return;
       }
       void handleTestIndexer(indexer);
     },
-    [batchActiveIds, controlledOnTestIndexer, handleTestIndexer]
+    [controlledOnTestIndexer, handleTestIndexer]
   );
 
   return (

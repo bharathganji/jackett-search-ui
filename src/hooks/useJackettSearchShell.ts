@@ -98,13 +98,14 @@ export function useJackettSearchShell() {
   const indexerProfilesState = useIndexerProfiles();
   const savedSearchesState = useSavedSearches();
   const indexersState = useIndexers();
+  const { refetch: refetchIndexersRaw } = indexersState;
 
   const refetchIndexers = useCallback(
     (refresh?: boolean) => {
       pipelineActionsRef.current?.clearCache();
-      return indexersState.refetch(refresh);
+      return refetchIndexersRaw(refresh);
     },
-    [indexersState]
+    [refetchIndexersRaw]
   );
 
   const [persistedIndexerSelection, setPersistedIndexerSelection] =

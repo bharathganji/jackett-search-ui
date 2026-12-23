@@ -40,7 +40,7 @@ export function IndexerCategoryPills({
           className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
             selectedCategory === null
               ? "bg-primary text-primary-foreground border-primary"
-              : "bg-secondary/40 text-foreground/80 border-border/60 hover:border-primary/50 hover:bg-primary/5"
+              : "bg-secondary/40 text-foreground/80 border-control-border hover:border-primary/50 hover:bg-primary/5"
           }`}
         >
           All Categories
@@ -56,7 +56,7 @@ export function IndexerCategoryPills({
               className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
                 isActive
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-secondary/40 text-foreground/80 border-border/60 hover:border-primary/50 hover:bg-primary/5"
+                  : "bg-secondary/40 text-foreground/80 border-control-border hover:border-primary/50 hover:bg-primary/5"
               }`}
             >
               {group} ({count})

@@ -53,8 +53,10 @@ describe("SavedTorrentCard", () => {
     await user.click(
       screen.getByRole("button", { name: /organize collection and tags/i })
     );
-    const colInput = screen.getByLabelText(/^collection for dune/i);
-    const tagsInput = screen.getByLabelText(/^tags for dune/i);
+    const colInput = screen.getByLabelText(/^collection$/i);
+    const tagsInput = screen.getByLabelText(/^tags \(comma-separated\)$/i);
+    expect(colInput).toHaveAccessibleDescription(sampleSaved.Title);
+    expect(tagsInput).toHaveAccessibleDescription(sampleSaved.Title);
     await user.clear(colInput);
     await user.type(colInput, "Movies");
     await user.clear(tagsInput);

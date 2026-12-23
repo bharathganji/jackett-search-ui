@@ -189,4 +189,50 @@ describe("useDownloadQueueSelection", () => {
     });
     expect(result.current.activeSelectedHashes).toEqual([]);
   });
+
+  it("preserves activeSelectedHashes reference across stat-only polls with identical hash sets", () => {
+    const initialTorrents = [
+      makeTorrent("AAA111", "Torrent A"),
+      makeTorrent("BBB222", "Torrent B"),
+    ];
+    const { result, rerender } = renderHook(
+      (props) => useDownloadQueueSelection(props),
+      {
+        initialProps: {
+          open: true,
+          clientName: "qBittorrent",
+          clientId: "qb-1",
+          torrents: initialTorrents,
+          visibleTorrents: initialTorrents,
+        },
+      }
+    );
+
+    const emptyRef = result.current.activeSelectedHashes;
+    act(() => {
+      result.current.toggleSelect("AAA111");
+    });
+    const selectedRef = result.current.activeSelectedHashes;
+    expect(selectedRef).toEqual(["AAA111"]);
+
+    // Simulate a poll where torrent objects are replaced with updated speeds/progress, same hashes
+    const polledTorrents = [
+      { ...initialTorrents[0]!, download_speed: 999, progress: 0.75 },
+      { ...initialTorrents[1]!, download_speed: 420, progress: 0.6 },
+    ];
+    rerender({
+      open: true,
+      clientName: "qBittorrent",
+      clientId: "qb-1",
+      torrents: polledTorrents,
+      visibleTorrents: polledTorrents,
+    });
+
+    expect(result.current.activeSelectedHashes).toBe(selectedRef);
+
+    act(() => {
+      result.current.clearSelection();
+    });
+    expect(result.current.activeSelectedHashes).toBe(emptyRef);
+  });
 });

@@ -54,6 +54,13 @@ export const DOWNLOADS_QUEUE_DRAWER_FORBIDDEN_CHUNKS = [
   "mirrorGrouping",
   "releaseParser",
   "qualityProfiles",
+  "torrentInspectApi",
+  "TorrentLimitFieldGroup",
+  "downloadQueueApi",
+  "QueueTorrentFilesPanel",
+  "QueueTorrentDiagnosticsPanel",
+  "QueueOrganizePopover",
+  "DownloadQueueBulkBar",
 ];
 
 export const RESULTS_TABLE_FORBIDDEN_CHUNKS = [
@@ -62,6 +69,14 @@ export const RESULTS_TABLE_FORBIDDEN_CHUNKS = [
   "TvEpisodeCoverageMatrix",
   "diskCapacity",
   "downloadRouting",
+  "search-vendor",
+  "fuzzySearch",
+  "MobileSortBar",
+  "ResultsMobileVirtuosoList",
+  "EmptyFilterState",
+  "SaveSearchForm",
+  "TvReleaseFacetStrip",
+  "CustomRangePopoverForm",
 ];
 
 export const RESULTS_TABLE_FORBIDDEN_MARKERS = [
@@ -92,13 +107,13 @@ export const LAZY_CLOSURE_RULES = [
     chunkPrefix: "DownloadsQueueDrawer",
     forbiddenChunks: DOWNLOADS_QUEUE_DRAWER_FORBIDDEN_CHUNKS,
     forbiddenMarkers: [],
-    maxClosureGzipKiB: 55,
+    maxClosureGzipKiB: 44,
   },
   {
     chunkPrefix: "ResultsTable",
     forbiddenChunks: RESULTS_TABLE_FORBIDDEN_CHUNKS,
     forbiddenMarkers: RESULTS_TABLE_FORBIDDEN_MARKERS,
-    maxClosureGzipKiB: 95,
+    maxClosureGzipKiB: 75,
   },
 ];
 

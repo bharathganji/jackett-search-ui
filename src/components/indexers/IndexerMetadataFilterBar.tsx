@@ -1,7 +1,10 @@
+import { type RefObject, useLayoutEffect, useRef } from "react";
+
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { IndexerBatchRunState } from "@/hooks/useIndexerBatchTest";
 
 import {
@@ -36,6 +39,8 @@ export interface IndexerMetadataFilterBarProps {
   onClearFilters: () => void;
   batchState: IndexerBatchRunState;
   onCancelBatchTest: () => void;
+  testFilteredBtnRef?: RefObject<HTMLButtonElement | null> | undefined;
+  filterInputRef?: RefObject<HTMLInputElement | null> | undefined;
 }
 
 export function IndexerMetadataFilterBar({
@@ -53,6 +58,8 @@ export function IndexerMetadataFilterBar({
   onClearFilters,
   batchState,
   onCancelBatchTest,
+  testFilteredBtnRef,
+  filterInputRef,
 }: IndexerMetadataFilterBarProps) {
   const showTypeFilter = typeOptions.length >= 2 || selectedType !== null;
   const showLanguageFilter =
@@ -60,6 +67,27 @@ export function IndexerMetadataFilterBar({
   const showHealthFilter = totalWithHealth > 0 || selectedHealth !== null;
 
   const isBatchRunning = batchState.status === "running";
+  const wasBatchRunningRef = useRef(isBatchRunning);
+  const cancelFocusedRef = useRef(false);
+  const { scheduleFocus } = useFocusRestoration();
+
+  useLayoutEffect(() => {
+    const wasRunning = wasBatchRunningRef.current;
+    wasBatchRunningRef.current = isBatchRunning;
+    if (wasRunning && !isBatchRunning && cancelFocusedRef.current) {
+      cancelFocusedRef.current = false;
+      scheduleFocus(() => [
+        testFilteredBtnRef?.current,
+        filterInputRef?.current,
+      ]);
+    }
+  }, [filterInputRef, isBatchRunning, scheduleFocus, testFilteredBtnRef]);
+
+  const handleCancelClick = () => {
+    cancelFocusedRef.current = false;
+    onCancelBatchTest();
+    scheduleFocus(() => [testFilteredBtnRef?.current, filterInputRef?.current]);
+  };
   const progressPct =
     batchState.progress.total > 0
       ? Math.round(
@@ -86,7 +114,7 @@ export function IndexerMetadataFilterBar({
                 className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   selectedType
                     ? "bg-primary/10 border-primary/40 text-primary"
-                    : "bg-secondary/40 border-border/60 text-foreground/80"
+                    : "bg-secondary/40 border-control-border text-foreground/80"
                 }`}
               >
                 <option value="">Type: All Types</option>
@@ -109,7 +137,7 @@ export function IndexerMetadataFilterBar({
                 className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   selectedLanguage
                     ? "bg-primary/10 border-primary/40 text-primary"
-                    : "bg-secondary/40 border-border/60 text-foreground/80"
+                    : "bg-secondary/40 border-control-border text-foreground/80"
                 }`}
               >
                 <option value="">Language: All Languages</option>
@@ -136,7 +164,7 @@ export function IndexerMetadataFilterBar({
                 className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   selectedHealth
                     ? "bg-primary/10 border-primary/40 text-primary"
-                    : "bg-secondary/40 border-border/60 text-foreground/80"
+                    : "bg-secondary/40 border-control-border text-foreground/80"
                 }`}
               >
                 <option value="">Health: All Health</option>
@@ -165,11 +193,7 @@ export function IndexerMetadataFilterBar({
       )}
 
       {batchState.status !== "idle" && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
-        >
+        <div className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 flex-1 min-w-0">
             {isBatchRunning ? (
               <Loader2
@@ -213,7 +237,13 @@ export function IndexerMetadataFilterBar({
               type="button"
               variant="outline"
               size="sm"
-              onClick={onCancelBatchTest}
+              onFocus={() => {
+                cancelFocusedRef.current = true;
+              }}
+              onBlur={() => {
+                cancelFocusedRef.current = false;
+              }}
+              onClick={handleCancelClick}
               className="min-h-[44px] px-3.5 rounded-full text-xs font-semibold shrink-0 focus-visible:ring-2 focus-visible:ring-primary"
             >
               Cancel

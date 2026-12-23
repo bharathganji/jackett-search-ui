@@ -552,13 +552,13 @@ describe("JackettSearch integration", () => {
 
     // Enable Incognito mode via header toggle
     const incognitoBtn = screen.getByRole("button", {
-      name: /enable incognito mode/i,
+      name: /^incognito mode$/i,
     });
     expect(incognitoBtn).toHaveAttribute("aria-pressed", "false");
     await user.click(incognitoBtn);
 
     expect(
-      screen.getByRole("button", { name: /exit incognito mode/i })
+      screen.getByRole("button", { name: /^incognito mode$/i })
     ).toHaveAttribute("aria-pressed", "true");
     expect(
       screen.getByRole("region", { name: /incognito mode active/i })

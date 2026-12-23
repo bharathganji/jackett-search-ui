@@ -20,8 +20,8 @@ import {
   isAbortError,
   updateDownloadTorrentFilesPriority,
 } from "@/lib/api";
+import { formatBytesCompact } from "@/lib/formatSize";
 import { toast } from "@/lib/toast";
-import { formatBytesCompact } from "@/lib/torrentInspectApi";
 
 const PRIORITY_OPTIONS: Array<{
   value: DownloadTorrentFilePriority;

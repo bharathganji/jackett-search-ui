@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
@@ -127,23 +127,133 @@ describe("Destructive soft badge WCAG 2.2 AA contrast tokens", () => {
     }
   });
 
-  it("does not use translucent border-border/* or border-destructive/* on interactive .ui-* primitives", () => {
+  it("uses opaque --control-border and avoids translucent borders on interactive .ui-* primitives", () => {
     const primitivesCss = readFileSync(
       resolve(rootDir, "src/styles/ui-primitives.css"),
       "utf8"
     );
-    const interactiveSelectors = [
+    const controlBorderSelectors = [
+      /\.ui-btn-outline\s*\{[\s\S]*?\}/g,
+      /\.ui-input\s*\{[\s\S]*?\}/g,
+      /\.ui-select\s*\{[\s\S]*?\}/g,
       /\.ui-select-size-pill\s*\{[\s\S]*?\}/g,
-      /\.ui-chip-filter(?:-[a-z-]+)?\s*\{[\s\S]*?\}/g,
+      /\.ui-chip-suggestion\s*\{[\s\S]*?\}/g,
+      /\.ui-selection-checkbox-input\s*\{[\s\S]*?\}/g,
     ];
 
-    for (const pattern of interactiveSelectors) {
+    for (const pattern of controlBorderSelectors) {
       const matches = primitivesCss.match(pattern) ?? [];
       expect(matches.length).toBeGreaterThan(0);
       for (const rule of matches) {
+        expect(rule).toContain("border-control-border");
         expect(rule).not.toMatch(/border-border\/\d+/);
-        expect(rule).not.toMatch(/border-destructive\/\d+/);
+        expect(rule).not.toMatch(/border-input(?:\/\d+)?\b/);
       }
     }
+
+    const filterChipMatches =
+      primitivesCss.match(/\.ui-chip-filter(?:-[a-z-]+)?\s*\{[\s\S]*?\}/g) ??
+      [];
+    expect(filterChipMatches.length).toBeGreaterThan(0);
+    for (const rule of filterChipMatches) {
+      expect(rule).not.toMatch(/border-border\/\d+/);
+      expect(rule).not.toMatch(/border-destructive\/\d+/);
+    }
+  });
+
+  it("rejects translucent border-border/* or border-input/* on interactive JSX elements across src/components", () => {
+    const componentsDir = resolve(rootDir, "src/components");
+    const tsxFiles: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (
+          entry.name.endsWith(".tsx") &&
+          !entry.name.endsWith(".test.tsx")
+        )
+          tsxFiles.push(full);
+      }
+    };
+    walk(componentsDir);
+
+    const interactiveTags = new Set([
+      "button",
+      "input",
+      "select",
+      "textarea",
+      "Button",
+      "Input",
+      "Select",
+      "PopoverTriggerButton",
+      "Chip",
+    ]);
+    const interactiveRoleRe =
+      /role\s*=\s*["'](button|tab|switch|checkbox|radio|combobox|menuitem)["']/;
+    const translucentBorderRe = /\bborder-(?:border|input)\/\d+\b/g;
+
+    const violations: string[] = [];
+
+    for (const file of tsxFiles) {
+      const src = readFileSync(file, "utf8");
+      let i = 0;
+      while (i < src.length) {
+        if (src[i] === "<" && /[A-Za-z]/.test(src[i + 1] ?? "")) {
+          const start = i;
+          let j = i + 1;
+          while (j < src.length && /[A-Za-z0-9_.]/.test(src[j] ?? "")) j++;
+          const tag = src.slice(i + 1, j);
+          let depth = 0;
+          let quote: string | null = null;
+          while (j < src.length) {
+            const ch = src[j]!;
+            if (quote) {
+              if (ch === "\\" && quote !== "`") {
+                j += 2;
+                continue;
+              }
+              if (ch === quote) quote = null;
+              j++;
+              continue;
+            }
+            if (ch === '"' || ch === "'" || ch === "`") {
+              quote = ch;
+              j++;
+              continue;
+            }
+            if (ch === "{") {
+              depth++;
+              j++;
+              continue;
+            }
+            if (ch === "}") {
+              depth = Math.max(0, depth - 1);
+              j++;
+              continue;
+            }
+            if (ch === ">" && depth === 0) {
+              j++;
+              break;
+            }
+            j++;
+          }
+          const openTag = src.slice(start, j);
+          if (interactiveTags.has(tag) || interactiveRoleRe.test(openTag)) {
+            const matches = openTag.match(translucentBorderRe);
+            if (matches) {
+              const line = src.slice(0, start).split("\n").length;
+              violations.push(
+                `${relative(rootDir, file)}:${line} <${tag}> ${matches.join(", ")}`
+              );
+            }
+          }
+          i = j;
+        } else {
+          i++;
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 });

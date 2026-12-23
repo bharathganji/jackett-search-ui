@@ -11,6 +11,7 @@ import {
   type ResolvedPopoverPlacement,
 } from "@/components/ui/popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
+import { ScrollableRegion } from "@/components/ui/scrollable-region";
 import { Select } from "@/components/ui/select";
 import { type DownloadClientInfo, MAX_DOWNLOAD_SEND_ITEMS } from "@/lib/api";
 import {
@@ -209,7 +210,10 @@ export function BatchRoutingPreviewControl({
           </Badge>
         </div>
 
-        <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+        <ScrollableRegion
+          aria-label="Batch routing groups"
+          className="space-y-2 max-h-64 overflow-y-auto pr-0.5"
+        >
           {summaries.map((group) => {
             const groupOv = batchOverride?.groupOverrides?.[group.groupKey];
             const categoryValue =
@@ -281,7 +285,7 @@ export function BatchRoutingPreviewControl({
               </div>
             );
           })}
-        </div>
+        </ScrollableRegion>
 
         <div className="space-y-2 border-t border-border/60 pt-2.5">
           {supportsPieceControls && (
