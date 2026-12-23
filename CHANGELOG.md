@@ -1,3 +1,9 @@
+## [1.27.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.27.1...v1.27.2) (2026-12-23)
+
+### Performance Improvements
+
+* **ui:** optimize bundle/rendering performance and fix WCAG 2.2 a11y gaps ([#86](https://github.com/bharathganji/jackett-search-ui/issues/86)) ([e0fd267](https://github.com/bharathganji/jackett-search-ui/commit/e0fd267f68ab1a4c1da69be9d4ba50c4493b4733))
+
 ## [1.27.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.27.0...v1.27.1) (2026-12-22)
 
 ### Bug Fixes
