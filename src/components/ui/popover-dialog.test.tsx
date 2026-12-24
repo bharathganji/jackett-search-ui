@@ -835,4 +835,49 @@ describe("PopoverDialog", () => {
     expect(lateInput).toBeInTheDocument();
     expect(document.activeElement).toBe(trigger);
   });
+
+  it('focuses the dialog panel instead of inner inputs when initialFocus="panel" and restores focus on Shift+Tab', () => {
+    function PanelFocusHarness() {
+      const [open, setOpen] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+      const inputRef = useRef<HTMLInputElement>(null);
+      return (
+        <div>
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+          >
+            Open panel focus
+          </button>
+          <PopoverDialog
+            open={open}
+            onClose={() => setOpen(false)}
+            triggerRef={triggerRef}
+            initialFocus="panel"
+            initialFocusRef={inputRef}
+            ariaLabel="Panel focus popover"
+          >
+            <input ref={inputRef} type="text" aria-label="Filter text" />
+            <button type="button">Action</button>
+          </PopoverDialog>
+        </div>
+      );
+    }
+
+    render(<PanelFocusHarness />);
+    const trigger = screen.getByRole("button", { name: "Open panel focus" });
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Panel focus popover" });
+    const input = screen.getByRole("textbox", { name: "Filter text" });
+    expect(document.activeElement).toBe(dialog);
+    expect(document.activeElement).not.toBe(input);
+
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(
+      screen.queryByRole("dialog", { name: "Panel focus popover" })
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+  });
 });

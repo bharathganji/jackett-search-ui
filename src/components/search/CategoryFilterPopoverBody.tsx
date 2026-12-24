@@ -1,4 +1,4 @@
-import { type RefObject, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { PopoverDialog } from "@/components/ui/popover-dialog";
@@ -8,6 +8,33 @@ import {
 } from "@/lib/indexerApi";
 import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategories";
 import type { Indexer } from "@/types/indexer";
+
+const DESKTOP_BREAKPOINT_PX = 640;
+const DESKTOP_BREAKPOINT_QUERY = `(min-width: ${DESKTOP_BREAKPOINT_PX}px)`;
+const COARSE_POINTER_QUERY = "(pointer: coarse)";
+
+function getIsDesktopViewport(): boolean {
+  if (typeof window === "undefined") return true;
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia(DESKTOP_BREAKPOINT_QUERY).matches;
+  }
+  return window.innerWidth >= DESKTOP_BREAKPOINT_PX;
+}
+
+function getIsTouchLikeDevice(isDesktopViewport: boolean): boolean {
+  if (typeof window === "undefined") return false;
+  if (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(COARSE_POINTER_QUERY).matches
+  ) {
+    return true;
+  }
+  return (
+    !isDesktopViewport &&
+    typeof navigator !== "undefined" &&
+    navigator.maxTouchPoints > 0
+  );
+}
 
 export interface CategoryFilterPopoverBodyProps {
   open: boolean;
@@ -34,6 +61,47 @@ export function CategoryFilterPopoverBody({
 }: CategoryFilterPopoverBodyProps) {
   const [catFilter, setCatFilter] = useState("");
   const catFilterInputRef = useRef<HTMLInputElement | null>(null);
+  const [isDesktopViewport, setIsDesktopViewport] =
+    useState<boolean>(getIsDesktopViewport);
+  const [isTouchLikeDevice, setIsTouchLikeDevice] = useState<boolean>(() =>
+    getIsTouchLikeDevice(getIsDesktopViewport())
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const updateViewportAndPointer = () => {
+      const desktop = getIsDesktopViewport();
+      setIsDesktopViewport(desktop);
+      setIsTouchLikeDevice(getIsTouchLikeDevice(desktop));
+    };
+
+    updateViewportAndPointer();
+
+    if (typeof window.matchMedia === "function") {
+      const desktopMq = window.matchMedia(DESKTOP_BREAKPOINT_QUERY);
+      const pointerMq = window.matchMedia(COARSE_POINTER_QUERY);
+      const addListener = (mq: MediaQueryList) => {
+        if (typeof mq.addEventListener === "function") {
+          mq.addEventListener("change", updateViewportAndPointer);
+          return () =>
+            mq.removeEventListener("change", updateViewportAndPointer);
+        }
+        return () => {};
+      };
+      const removeDesktop = addListener(desktopMq);
+      const removePointer = addListener(pointerMq);
+      return () => {
+        removeDesktop();
+        removePointer();
+      };
+    }
+
+    window.addEventListener("resize", updateViewportAndPointer);
+    return () => {
+      window.removeEventListener("resize", updateViewportAndPointer);
+    };
+  }, []);
 
   const dynamicGroups = useMemo(
     () => buildDynamicCategoryGroups(indexers),
@@ -67,12 +135,13 @@ export function CategoryFilterPopoverBody({
       open={open}
       onClose={() => onOpenChange(false)}
       triggerRef={triggerRef}
-      initialFocusRef={catFilterInputRef}
+      initialFocus={isTouchLikeDevice ? "panel" : "auto"}
+      initialFocusRef={isTouchLikeDevice ? undefined : catFilterInputRef}
       id={popoverId}
       placement="auto"
-      align="right"
+      align={isDesktopViewport ? "right" : "stretch"}
       ariaLabel="Select Torznab categories"
-      className="flex flex-col overflow-hidden w-80 rounded-2xl border border-border bg-background shadow-2xl z-40 p-3 space-y-2.5 animate-in fade-in zoom-in-95 duration-150"
+      className="flex flex-col overflow-hidden w-full sm:w-80 rounded-2xl border border-border bg-background shadow-2xl z-40 p-3 space-y-2.5 animate-in fade-in zoom-in-95 duration-150"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
