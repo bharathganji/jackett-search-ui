@@ -13,23 +13,18 @@ import { createPortal } from "react-dom";
 
 import { useDismissibleLayer } from "@/hooks/useDismissibleLayer";
 import { getFocusableElements } from "@/hooks/useFocusTrap";
+import {
+  type FixedCoordinates,
+  type PopoverAlign,
+  type PopoverPlacement,
+  type ResolvedPopoverSide,
+  VIEWPORT_MARGIN_PX,
+  computePopoverPlacement,
+} from "@/lib/popoverPlacement";
 import { cn } from "@/lib/utils";
 
-export type PopoverPlacement = "top" | "bottom" | "auto";
-export type PopoverAlign = "left" | "right" | "stretch";
-export type ResolvedPopoverSide = "top" | "bottom";
+export type { PopoverAlign, PopoverPlacement, ResolvedPopoverSide };
 export type ResolvedPopoverPlacement = ResolvedPopoverSide;
-
-const VIEWPORT_MARGIN_PX = 12;
-const POPOVER_GAP_PX = 8;
-
-interface FixedCoordinates {
-  side: ResolvedPopoverSide;
-  left: number;
-  top?: number | undefined;
-  bottom?: number | undefined;
-  width?: number | undefined;
-}
 
 export interface PopoverDialogProps {
   open: boolean;
@@ -95,105 +90,31 @@ export function PopoverDialog({
     const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
     const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
 
-    // Safe fallback for jsdom / SSR where layout rects are all zeros
-    const hasZeroTriggerRect =
-      triggerRect.top === 0 &&
-      triggerRect.bottom === 0 &&
-      triggerRect.width === 0 &&
-      triggerRect.height === 0;
-    if (hasZeroTriggerRect || viewportHeight <= 0) {
-      const fallback: ResolvedPopoverSide =
-        placement === "top" ? "top" : "bottom";
+    const {
+      fixedCoords: nextCoords,
+      resolvedSide: nextSide,
+      clampedMaxHeight: nextMaxHeight,
+    } = computePopoverPlacement({
+      triggerRect,
+      panelWidth,
+      panelHeight,
+      panelScrollHeight,
+      viewportWidth,
+      viewportHeight,
+      placement,
+      align,
+    });
+
+    if (nextCoords === null) {
       setFixedCoords(null);
-      setResolvedSide(fallback);
+      setResolvedSide(nextSide);
       setClampedMaxHeight(undefined);
-      if (lastReportedSideRef.current !== fallback) {
-        lastReportedSideRef.current = fallback;
-        onResolvedPlacementChangeRef.current?.(fallback);
+      if (lastReportedSideRef.current !== nextSide) {
+        lastReportedSideRef.current = nextSide;
+        onResolvedPlacementChangeRef.current?.(nextSide);
       }
       return;
     }
-
-    const spaceAbove = Math.max(
-      0,
-      triggerRect.top - VIEWPORT_MARGIN_PX - POPOVER_GAP_PX
-    );
-    const spaceBelow = Math.max(
-      0,
-      viewportHeight - triggerRect.bottom - VIEWPORT_MARGIN_PX - POPOVER_GAP_PX
-    );
-    const desiredHeight = Math.max(panelScrollHeight, panelHeight);
-
-    let nextSide: ResolvedPopoverSide;
-    if (placement === "auto") {
-      if (desiredHeight > 0 && spaceBelow >= desiredHeight) {
-        nextSide = "bottom";
-      } else if (desiredHeight > 0 && spaceAbove >= desiredHeight) {
-        nextSide = "top";
-      } else {
-        nextSide = spaceBelow >= spaceAbove ? "bottom" : "top";
-      }
-    } else if (placement === "top") {
-      nextSide =
-        desiredHeight > 0 &&
-        spaceAbove < desiredHeight &&
-        spaceBelow > spaceAbove
-          ? "bottom"
-          : "top";
-    } else {
-      nextSide =
-        desiredHeight > 0 &&
-        spaceBelow < desiredHeight &&
-        spaceAbove > spaceBelow
-          ? "top"
-          : "bottom";
-    }
-
-    const available = nextSide === "bottom" ? spaceBelow : spaceAbove;
-    const nextMaxHeight = available > 0 ? Math.floor(available) : undefined;
-
-    const maxAllowedWidth = Math.max(0, viewportWidth - VIEWPORT_MARGIN_PX * 2);
-    const stretchedWidth =
-      align === "stretch" && triggerRect.width > 0
-        ? Math.min(Math.round(triggerRect.width), maxAllowedWidth)
-        : undefined;
-    const effectiveWidth =
-      stretchedWidth ??
-      (panelWidth > 0 ? Math.min(panelWidth, maxAllowedWidth) : 0);
-
-    let desiredLeft =
-      align === "right" && effectiveWidth > 0
-        ? triggerRect.right - effectiveWidth
-        : triggerRect.left;
-
-    if (viewportWidth > 0) {
-      if (effectiveWidth > 0) {
-        desiredLeft = Math.min(
-          desiredLeft,
-          viewportWidth - VIEWPORT_MARGIN_PX - effectiveWidth
-        );
-      }
-      desiredLeft = Math.max(VIEWPORT_MARGIN_PX, desiredLeft);
-    }
-
-    const nextCoords: FixedCoordinates = {
-      side: nextSide,
-      left: Math.round(desiredLeft),
-      ...(nextSide === "top"
-        ? {
-            bottom: Math.max(
-              VIEWPORT_MARGIN_PX,
-              Math.round(viewportHeight - triggerRect.top + POPOVER_GAP_PX)
-            ),
-          }
-        : {
-            top: Math.max(
-              VIEWPORT_MARGIN_PX,
-              Math.round(triggerRect.bottom + POPOVER_GAP_PX)
-            ),
-          }),
-      ...(stretchedWidth !== undefined ? { width: stretchedWidth } : {}),
-    };
 
     setFixedCoords((prev) =>
       prev &&
@@ -300,6 +221,7 @@ export function PopoverDialog({
     const panel = panelRef.current;
     if (!panel) return;
 
+    let focusObserver: MutationObserver | null = null;
     const focusTarget = initialFocusRef?.current;
     if (focusTarget && focusTarget.isConnected) {
       focusTarget.focus();
@@ -309,6 +231,25 @@ export function PopoverDialog({
         focusables[0]!.focus();
       } else {
         panel.focus();
+        if (typeof MutationObserver !== "undefined") {
+          focusObserver = new MutationObserver(() => {
+            if (document.activeElement !== panel) {
+              focusObserver?.disconnect();
+              focusObserver = null;
+              return;
+            }
+            const nextTarget =
+              initialFocusRef?.current && initialFocusRef.current.isConnected
+                ? initialFocusRef.current
+                : getFocusableElements(panel)[0];
+            if (nextTarget) {
+              nextTarget.focus();
+              focusObserver?.disconnect();
+              focusObserver = null;
+            }
+          });
+          focusObserver.observe(panel, { childList: true, subtree: true });
+        }
       }
     }
 
@@ -343,6 +284,10 @@ export function PopoverDialog({
       }
 
       if (!event.shiftKey && isLast) {
+        if (isEmpty && panel.querySelector('[aria-busy="true"]') !== null) {
+          event.preventDefault();
+          return;
+        }
         const trigger = triggerRef.current;
         const modalScope =
           trigger?.closest<HTMLElement>("[data-modal-portal]") ?? null;
@@ -427,6 +372,7 @@ export function PopoverDialog({
     panel.addEventListener("focusout", handleFocusOut);
 
     return () => {
+      focusObserver?.disconnect();
       if (focusOutFrame !== null) {
         cancelAnimationFrame(focusOutFrame);
       }

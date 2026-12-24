@@ -4,8 +4,12 @@ import type { SearchFormHandle } from "@/components/SearchForm";
 import { preloadResultsChunks } from "@/components/jackettLazyChunks";
 import type { SearchPipelineHandle } from "@/components/lazy/SearchPipelineController";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
+import { useColdStartSavedAndProfiles } from "@/hooks/useColdStartSavedAndProfiles";
+import {
+  useHydrateUrlSearchState,
+  useShellFallbackActions,
+} from "@/hooks/useHydrateUrlSearchState";
 import { useIncognitoMode } from "@/hooks/useIncognitoMode";
-import { useIndexerProfiles } from "@/hooks/useIndexerProfiles";
 import { useIndexerReconciliation } from "@/hooks/useIndexerReconciliation";
 import { useIndexers } from "@/hooks/useIndexers";
 import { useLocalStorage } from "@/hooks/usePersistentState";
@@ -13,19 +17,8 @@ import {
   type RecentSearchEntry,
   useRecentSearches,
 } from "@/hooks/useRecentSearches";
-import {
-  type SavedSearchRecipe,
-  useSavedSearches,
-} from "@/hooks/useSavedSearches";
+import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { SearchSyncStateSnapshot } from "@/hooks/useSearchUrlSync";
-import {
-  DEFAULT_SORT_DIR,
-  DEFAULT_SORT_FIELD,
-  type SortDirection,
-  type SortField,
-  type UrlSearchState,
-  parseUrlSearchState,
-} from "@/hooks/useUrlSearchState";
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import {
   DEFAULT_INDEXER_SELECTION,
@@ -33,6 +26,10 @@ import {
 } from "@/lib/indexerSelectionSanitizer";
 import type { IndexerStatusSummary } from "@/lib/indexerStatusSummary";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
+import {
+  formatRecentEntryLabel,
+  recentEntryToUrlSearchState,
+} from "@/lib/recentSearchHelpers";
 import {
   type PendingSearchAction,
   buildUrlStateFromSnapshot,
@@ -46,9 +43,13 @@ import {
   normalizeStructuredSearchParams,
 } from "@/lib/structuredSearch";
 import {
-  formatRecentEntryLabel,
-  recentEntryToUrlSearchState,
-} from "@/lib/structuredSearchDisplay";
+  DEFAULT_SORT_DIR,
+  DEFAULT_SORT_FIELD,
+  type SortDirection,
+  type SortField,
+  type UrlSearchState,
+  readBootstrapUrlSearchState,
+} from "@/lib/urlSearchStateDefaults";
 import type { IndexerSelectionState } from "@/types/indexer";
 import type {
   JackettSearchResult,
@@ -59,11 +60,11 @@ import type {
 } from "@/types/search";
 
 export function useJackettSearchShell() {
-  const initialUrlState = useMemo<UrlSearchState>(
+  const { state: initialUrlState, hasQueryParams } = useMemo(
     () =>
-      typeof window !== "undefined"
-        ? parseUrlSearchState(window.location.search)
-        : parseUrlSearchState(""),
+      readBootstrapUrlSearchState(
+        typeof window !== "undefined" ? window.location.search : ""
+      ),
     []
   );
   const hasInitialUrlSearch = useMemo(
@@ -95,8 +96,13 @@ export function useJackettSearchShell() {
 
   const { addToRecentSearches: rawAddToRecentSearches } = useRecentSearches();
   const { announcePolite } = useAnnouncer();
-  const indexerProfilesState = useIndexerProfiles();
-  const savedSearchesState = useSavedSearches();
+  const {
+    savedAndProfilesMounted,
+    mountSavedAndProfiles,
+    publishSavedAndProfiles,
+    indexerProfilesState,
+    savedSearchesState,
+  } = useColdStartSavedAndProfiles(hasInitialUrlSearch);
   const indexersState = useIndexers();
   const { refetch: refetchIndexersRaw } = indexersState;
 
@@ -189,6 +195,19 @@ export function useJackettSearchShell() {
     announcePolite,
   });
 
+  useHydrateUrlSearchState({
+    hasQueryParams,
+    setUrlIndexerOverride,
+    setSelectedCategories,
+    setSelectedIndexerFilters,
+    setFilterInputState,
+    setSortFieldState,
+    setSortDirectionState,
+    setQualityPresetState,
+    setFacetFiltersState,
+    setStructuredParamsState,
+  });
+
   useEffect(() => {
     if (loading || hasInitialUrlSearch) preloadResultsChunks();
   }, [hasInitialUrlSearch, loading]);
@@ -269,17 +288,21 @@ export function useJackettSearchShell() {
     [announcePolite]
   );
 
-  const enqueueOrRun = useCallback((action: PendingSearchAction) => {
-    const h = pipelineActionsRef.current;
-    if (h) {
-      dispatchPipelineAction(h, action);
-      return;
-    }
-    preloadResultsChunks();
-    setSearchPipelineMounted(true);
-    if (action.type !== "clear") setLoading(true);
-    pendingActionsRef.current.push(action);
-  }, []);
+  const enqueueOrRun = useCallback(
+    (action: PendingSearchAction) => {
+      const h = pipelineActionsRef.current;
+      if (h) {
+        dispatchPipelineAction(h, action);
+        return;
+      }
+      preloadResultsChunks();
+      setSearchPipelineMounted(true);
+      mountSavedAndProfiles();
+      if (action.type !== "clear") setLoading(true);
+      pendingActionsRef.current.push(action);
+    },
+    [mountSavedAndProfiles]
+  );
 
   const handlePipelineReady = useCallback(() => {
     const queued = pendingActionsRef.current.splice(0);
@@ -345,27 +368,29 @@ export function useJackettSearchShell() {
     else setSelectedCategories(categories);
   }, []);
 
-  const handleRetryFailedIndexers = useCallback((failedIds: string[]) => {
-    pipelineActionsRef.current?.handleRetryFailedIndexers(failedIds);
-  }, []);
+  const handleRetryFailedIndexers = useCallback(
+    (failedIds: string[]) =>
+      pipelineActionsRef.current?.handleRetryFailedIndexers(failedIds),
+    []
+  );
+  const handleSelectQualityPreset = useCallback(
+    (preset: QualityPresetId) =>
+      pipelineActionsRef.current
+        ? pipelineActionsRef.current.handleQualityPresetChange(preset)
+        : setQualityPresetState(preset),
+    []
+  );
 
-  const handleSelectQualityPreset = useCallback((preset: QualityPresetId) => {
-    if (pipelineActionsRef.current) {
-      pipelineActionsRef.current.handleQualityPresetChange(preset);
-    } else {
-      setQualityPresetState(preset);
-    }
-  }, []);
-
+  const { saveSearch: saveSavedSearch } = savedSearchesState;
   const handleSaveRecentSearch = useCallback(
     (entry: RecentSearchEntry) => {
-      const saved = savedSearchesState.saveSearch(
+      const saved = saveSavedSearch(
         formatRecentEntryLabel(entry),
         recentEntryToUrlSearchState(entry)
       );
       if (saved) notifyInfo(`Saved search "${saved.name}"`);
     },
-    [notifyInfo, savedSearchesState]
+    [notifyInfo, saveSavedSearch]
   );
 
   const buildCurrentUrlState = useCallback(
@@ -376,38 +401,11 @@ export function useJackettSearchShell() {
     []
   );
 
-  const handleCopyFallback = useCallback(
-    (type: "magnet" | "source" | "infohash", content: string) => {
-      if (pipelineActionsRef.current)
-        pipelineActionsRef.current.handleCopy(type, content);
-      else
-        void import("@/lib/shellFallbackActions").then((m) =>
-          m.copySingleFallback(type, content)
-        );
-    },
-    []
-  );
-
-  const handleBulkCopyFallback = useCallback((items: JackettSearchResult[]) => {
-    if (pipelineActionsRef.current)
-      pipelineActionsRef.current.handleBulkCopyMagnets(items);
-    else
-      void import("@/lib/shellFallbackActions").then((m) =>
-        m.bulkCopyMagnetsFallback(items)
-      );
-  }, []);
-
-  const handleExportTxtFallback = useCallback(
-    (items: JackettSearchResult[], filename = "jackett-magnets.txt") => {
-      if (pipelineActionsRef.current)
-        pipelineActionsRef.current.handleExportMagnetsTxt(items, filename);
-      else
-        void import("@/lib/shellFallbackActions").then((m) =>
-          m.exportMagnetsTxtFallback(items, filename)
-        );
-    },
-    []
-  );
+  const {
+    handleCopyFallback,
+    handleBulkCopyFallback,
+    handleExportTxtFallback,
+  } = useShellFallbackActions(pipelineActionsRef);
 
   return {
     ...stateSnapshot,
@@ -424,6 +422,9 @@ export function useJackettSearchShell() {
     hasSearched,
     setHasSearched,
     searchPipelineMounted,
+    savedAndProfilesMounted,
+    mountSavedAndProfiles,
+    publishSavedAndProfiles,
     statusBarState,
     isIncognito,
     incognitoButtonRef,

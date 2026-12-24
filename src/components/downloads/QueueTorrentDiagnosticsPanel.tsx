@@ -15,7 +15,7 @@ import {
 import { formatSeedingDuration } from "@/lib/torrentLimits";
 
 export interface QueueTorrentDiagnosticsPanelProps {
-  id: string;
+  id?: string | undefined;
   infoHash: string;
   clientId?: string | null | undefined;
   onReannounce?: ((infoHash: string) => Promise<boolean> | void) | undefined;
@@ -128,7 +128,7 @@ export function QueueTorrentDiagnosticsPanel({
             type="button"
             variant="ghost"
             size="sm"
-            disabled={loading || reannouncing}
+            pending={loading || reannouncing}
             onClick={() => void loadDiagnostics()}
             className="h-6 px-2 text-[11px]"
           >
@@ -143,7 +143,7 @@ export function QueueTorrentDiagnosticsPanel({
               type="button"
               variant="outline"
               size="sm"
-              disabled={loading || reannouncing}
+              pending={loading || reannouncing}
               onClick={() => void handleReannounce()}
               className="h-6 px-2 text-[11px]"
             >

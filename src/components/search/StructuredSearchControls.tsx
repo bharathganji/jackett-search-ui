@@ -63,7 +63,7 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
         <div
           role="group"
           aria-label="Media type"
-          className="inline-flex items-center rounded-full border border-border/80 bg-secondary/30 p-0.5"
+          className="inline-flex items-center rounded-full border border-control-border bg-secondary/30 p-0.5"
         >
           {MODE_OPTIONS.map((opt) => {
             const Icon = opt.icon;

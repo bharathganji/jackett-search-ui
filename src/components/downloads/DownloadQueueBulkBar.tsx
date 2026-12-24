@@ -1,4 +1,4 @@
-import { Suspense, lazy, useId, useRef, useState } from "react";
+import { lazy, useId, useRef, useState } from "react";
 
 import {
   Pause,
@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { LazyDisclosurePanel } from "@/components/ui/lazy-disclosure-panel";
 import { LiveStatusRegion } from "@/components/ui/live-status-region";
 import { useRestoreFocusOnClose } from "@/hooks/useFocusRestoration";
 import type {
@@ -95,7 +96,7 @@ export function DownloadQueueBulkBar({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled}
+            pending={disabled}
             onClick={() => void onBulkAction("pause")}
             className="h-7 px-2.5 text-[11px]"
           >
@@ -106,7 +107,7 @@ export function DownloadQueueBulkBar({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled}
+            pending={disabled}
             onClick={() => void onBulkAction("resume")}
             className="h-7 px-2.5 text-[11px]"
           >
@@ -117,7 +118,7 @@ export function DownloadQueueBulkBar({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled}
+            pending={disabled}
             onClick={() => void onBulkAction("recheck")}
             className="h-7 px-2.5 text-[11px]"
           >
@@ -128,7 +129,7 @@ export function DownloadQueueBulkBar({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled}
+            pending={disabled}
             onClick={() => void onBulkAction("reannounce")}
             className="h-7 px-2.5 text-[11px]"
           >
@@ -141,7 +142,7 @@ export function DownloadQueueBulkBar({
               type="button"
               variant={showOrganize ? "secondary" : "outline"}
               size="sm"
-              disabled={disabled}
+              pending={disabled}
               aria-expanded={showOrganize}
               aria-controls={showOrganize ? organizeId : undefined}
               onClick={() => setShowOrganize((v) => !v)}
@@ -156,7 +157,7 @@ export function DownloadQueueBulkBar({
             type="button"
             variant="outline"
             size="sm"
-            disabled={disabled}
+            pending={disabled}
             aria-expanded={confirmingRemove}
             aria-controls={confirmingRemove ? confirmId : undefined}
             onClick={onToggleConfirmRemove}
@@ -179,15 +180,8 @@ export function DownloadQueueBulkBar({
       </div>
 
       {showOrganize && onUpdateMetadata && selectedHashes.length > 0 && (
-        <Suspense
-          fallback={
-            <div className="rounded-lg border border-border/50 bg-secondary/20 px-3 py-2 text-[11px] text-muted-foreground">
-              Loading...
-            </div>
-          }
-        >
+        <LazyDisclosurePanel panelId={organizeId}>
           <QueueOrganizePopover
-            id={organizeId}
             client={client}
             hashes={selectedHashes}
             disabled={disabled}
@@ -195,7 +189,7 @@ export function DownloadQueueBulkBar({
             onPriorityAction={(action) => onBulkAction(action)}
             onClose={() => setShowOrganize(false)}
           />
-        </Suspense>
+        </LazyDisclosurePanel>
       )}
 
       {confirmingRemove && (

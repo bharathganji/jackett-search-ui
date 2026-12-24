@@ -94,7 +94,7 @@ export function CompareActionsRow({
                   type="button"
                   variant={isSent ? "success" : "default"}
                   size="sm"
-                  disabled={isSending}
+                  pending={isSending}
                   aria-label={`${isSent ? "Queued" : sendLabel}: ${item.Title}`}
                   className="h-8 px-3 rounded-full text-xs font-semibold justify-start"
                   onClick={() => onSendToClient(item)}

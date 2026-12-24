@@ -1,0 +1,1 @@
+export const MAX_TORZNAB_CATEGORIES = 50;

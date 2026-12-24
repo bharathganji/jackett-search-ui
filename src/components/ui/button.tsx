@@ -12,6 +12,7 @@ export interface ButtonProps
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   ariaDisabled?: boolean | undefined;
+  pending?: boolean | undefined;
   description?: string | undefined;
   onDisabledClick?: React.MouseEventHandler<HTMLButtonElement> | undefined;
 }
@@ -24,10 +25,13 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       size,
       asChild = false,
       ariaDisabled = false,
+      pending = false,
+      disabled,
       description,
       onDisabledClick,
       onClick,
       "aria-disabled": ariaDisabledProp,
+      "aria-busy": ariaBusyProp,
       "aria-describedby": ariaDescribedByProp,
       children,
       ...props
@@ -36,7 +40,10 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ) => {
     const descriptionId = React.useId();
     const isAriaDisabled =
-      ariaDisabled || ariaDisabledProp === true || ariaDisabledProp === "true";
+      pending ||
+      ariaDisabled ||
+      ariaDisabledProp === true ||
+      ariaDisabledProp === "true";
     const mergedClassName = cn(buttonVariants({ variant, size, className }));
     const describedBy = description
       ? ariaDescribedByProp
@@ -45,20 +52,26 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       : ariaDescribedByProp;
 
     const handleClick: React.MouseEventHandler<HTMLButtonElement> | undefined =
-      isAriaDisabled
+      pending
         ? (event) => {
-            if (onDisabledClick) {
-              onDisabledClick(event);
-            } else {
-              event.preventDefault();
-            }
+            event.preventDefault();
           }
-        : onClick;
+        : isAriaDisabled
+          ? (event) => {
+              if (onDisabledClick) {
+                onDisabledClick(event);
+              } else {
+                event.preventDefault();
+              }
+            }
+          : onClick;
 
     const sharedProps = {
       ...props,
       ref,
+      disabled: pending ? undefined : disabled,
       "aria-disabled": isAriaDisabled ? true : ariaDisabledProp,
+      "aria-busy": pending ? true : ariaBusyProp,
       "aria-describedby": describedBy,
       onClick: handleClick,
     };

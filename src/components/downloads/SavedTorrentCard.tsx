@@ -274,7 +274,7 @@ export const SavedTorrentCard = memo(function SavedTorrentCard({
             type="button"
             variant={isSent ? "success" : "default"}
             size="sm"
-            disabled={isSending}
+            pending={isSending}
             aria-label={`${isSent ? "Queued" : "Send"} ${item.Title} to ${activeClientName ?? "download client"}`}
             className="h-8 px-3 text-xs font-semibold rounded-full"
             onClick={() => onSendToClient(item)}

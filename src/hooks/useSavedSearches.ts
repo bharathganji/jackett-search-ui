@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 import {
   MAX_SAVED_SEARCHES,
@@ -7,23 +7,19 @@ import {
   normalizeCollection,
   normalizeLastCheckError,
   normalizeLastSeenKeys,
-  normalizeSavedSearchRecipe,
   normalizeTags,
-} from "@/lib/savedSearchNormalizer";
+  sanitizeSavedSearchesLight,
+} from "@/lib/savedSearchCore";
 import {
   hasStructuredMediaId,
   normalizeStructuredSearchParams,
 } from "@/lib/structuredSearch";
+import type { UrlSearchState } from "@/lib/urlSearchStateDefaults";
 
 import { useLocalStorage } from "./usePersistentState";
-import type { UrlSearchState } from "./useUrlSearchState";
 
 export const SAVED_SEARCHES_STORAGE_KEY = "jackett-saved-searches";
-export {
-  MAX_SAVED_SEARCHES,
-  normalizeSavedSearchRecipe,
-  type SavedSearchRecipe,
-};
+export { MAX_SAVED_SEARCHES, type SavedSearchRecipe };
 
 export interface SavedSearchMetaInput {
   collection?: string | undefined;
@@ -37,19 +33,7 @@ export interface UpdateSavedSearchPatch {
   state?: UrlSearchState | undefined;
 }
 
-function sanitizeSavedSearchesList(raw: unknown): SavedSearchRecipe[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const valid: SavedSearchRecipe[] = [];
-  for (const item of raw) {
-    const normalized = normalizeSavedSearchRecipe(item);
-    if (!normalized || seen.has(normalized.id)) continue;
-    seen.add(normalized.id);
-    valid.push(normalized);
-    if (valid.length >= MAX_SAVED_SEARCHES) break;
-  }
-  return valid;
-}
+const sanitizeSavedSearchesList = sanitizeSavedSearchesLight;
 
 function generateId(): string {
   if (
@@ -312,14 +296,26 @@ export function useSavedSearches() {
     [setRawSaved]
   );
 
-  return {
-    savedSearches,
-    saveSearch,
-    updateSavedSearch,
-    recordSavedSearchRun,
-    recordSavedSearchCheck,
-    recordSavedSearchChecksBatch,
-    deleteSavedSearch,
-    importSavedSearches,
-  };
+  return useMemo(
+    () => ({
+      savedSearches,
+      saveSearch,
+      updateSavedSearch,
+      recordSavedSearchRun,
+      recordSavedSearchCheck,
+      recordSavedSearchChecksBatch,
+      deleteSavedSearch,
+      importSavedSearches,
+    }),
+    [
+      savedSearches,
+      saveSearch,
+      updateSavedSearch,
+      recordSavedSearchRun,
+      recordSavedSearchCheck,
+      recordSavedSearchChecksBatch,
+      deleteSavedSearch,
+      importSavedSearches,
+    ]
+  );
 }

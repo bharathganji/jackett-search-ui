@@ -82,7 +82,7 @@ export function DownloadQueueHeader({
           variant="ghost"
           size="icon"
           onClick={onRefresh}
-          disabled={loading}
+          pending={loading}
           aria-label="Refresh download queue"
           className="h-8 w-8 rounded-full"
         >

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ModalDialog } from "./modal-dialog";
@@ -701,5 +701,138 @@ describe("PopoverDialog", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(cancelRafSpy).toHaveBeenCalledWith(pendingId);
     expect(queuedFrames.size).toBe(0);
+  });
+
+  it("moves focus to lazily mounted focusable child and blocks Tab dismissal while aria-busy", async () => {
+    function LazyHarness({ loaded }: { loaded: boolean }) {
+      const [open, setOpen] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+
+      return (
+        <div>
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+          >
+            Open lazy
+          </button>
+          <PopoverDialog
+            open={open}
+            onClose={() => setOpen(false)}
+            triggerRef={triggerRef}
+            ariaLabel="Lazy popover"
+          >
+            {loaded ? (
+              <input aria-label="Min size (GB)" />
+            ) : (
+              <div role="status" aria-live="polite" aria-busy="true">
+                Loading custom range...
+              </div>
+            )}
+          </PopoverDialog>
+        </div>
+      );
+    }
+
+    const { rerender } = render(<LazyHarness loaded={false} />);
+    const trigger = screen.getByRole("button", { name: "Open lazy" });
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Lazy popover" });
+    expect(document.activeElement).toBe(dialog);
+
+    // Forward Tab while aria-busy="true" keeps dialog open
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(
+      screen.getByRole("dialog", { name: "Lazy popover" })
+    ).toBeInTheDocument();
+
+    // Finish loading while focus is still on dialog -> MutationObserver moves focus to input
+    rerender(<LazyHarness loaded={true} />);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("textbox", { name: "Min size (GB)" })
+      );
+    });
+  });
+
+  it("closes on Shift+Tab while aria-busy and restores focus to trigger", () => {
+    function BusyHarness() {
+      const [open, setOpen] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+      return (
+        <div>
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+          >
+            Open busy
+          </button>
+          <PopoverDialog
+            open={open}
+            onClose={() => setOpen(false)}
+            triggerRef={triggerRef}
+            ariaLabel="Busy popover"
+          >
+            <div role="status" aria-busy="true">
+              Loading...
+            </div>
+          </PopoverDialog>
+        </div>
+      );
+    }
+
+    render(<BusyHarness />);
+    const trigger = screen.getByRole("button", { name: "Open busy" });
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Busy popover" });
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(
+      screen.queryByRole("dialog", { name: "Busy popover" })
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("does not steal focus when user moves focus away before lazy child mounts", async () => {
+    function ExternalFocusHarness({ loaded }: { loaded: boolean }) {
+      const [open, setOpen] = useState(true);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+      return (
+        <div>
+          <button ref={triggerRef} type="button">
+            Trigger
+          </button>
+          <PopoverDialog
+            open={open}
+            onClose={() => setOpen(false)}
+            triggerRef={triggerRef}
+            ariaLabel="No-steal popover"
+          >
+            {loaded ? (
+              <input aria-label="Late input" />
+            ) : (
+              <div role="status" aria-busy="true">
+                Loading...
+              </div>
+            )}
+          </PopoverDialog>
+        </div>
+      );
+    }
+
+    const { rerender } = render(<ExternalFocusHarness loaded={false} />);
+    const trigger = screen.getByRole("button", { name: "Trigger" });
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+
+    rerender(<ExternalFocusHarness loaded={true} />);
+    const lateInput = await screen.findByRole("textbox", {
+      name: "Late input",
+    });
+    expect(lateInput).toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
   });
 });

@@ -52,7 +52,7 @@ export function ResultsMobileCardActions({
           type="button"
           variant={isSentToClient ? "success" : "default"}
           size="sm"
-          disabled={isSendingToClient}
+          pending={isSendingToClient}
           aria-label={
             isSentToClient
               ? `Queued ${result.Title} in ${activeClientName ?? "download client"}`

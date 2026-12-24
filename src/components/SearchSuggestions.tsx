@@ -232,7 +232,7 @@ export function SearchSuggestions({
                   return (
                     <div
                       key={recipe.id}
-                      className="group relative flex items-start justify-between gap-2 rounded-xl border border-border/70 bg-secondary/20 hover:bg-primary/5 hover:border-primary/40 transition-all p-3"
+                      className="group relative flex items-start justify-between gap-2 rounded-xl border border-control-border bg-secondary/20 hover:bg-primary/5 hover:border-control-border-primary transition-all p-3"
                     >
                       <button
                         ref={(el) => {
@@ -365,7 +365,7 @@ export function SearchSuggestions({
                   return (
                     <div
                       key={entryKey}
-                      className="group relative flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-secondary/20 hover:bg-primary/5 hover:border-primary/40 transition-all px-3 py-2"
+                      className="group relative flex items-center justify-between gap-2 rounded-xl border border-control-border bg-secondary/20 hover:bg-primary/5 hover:border-control-border-primary transition-all px-3 py-2"
                     >
                       <button
                         ref={(el) => {

@@ -1,14 +1,14 @@
 import { useCallback, useMemo } from "react";
 
 import {
-  hasStructuredMediaId,
-  normalizeStructuredSearchParams,
-} from "@/lib/structuredSearch";
-import {
   buildRecentEntryKey,
   formatRecentEntryLabel,
   hasActiveStructuredParams,
-} from "@/lib/structuredSearchDisplay";
+} from "@/lib/recentSearchHelpers";
+import {
+  hasStructuredMediaId,
+  normalizeStructuredSearchParams,
+} from "@/lib/structuredSearch";
 import type { StructuredSearchParams } from "@/types/search";
 
 import { usePersistentState } from "./usePersistentState";

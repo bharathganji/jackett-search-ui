@@ -1,17 +1,20 @@
-export type ToastType = "success" | "error" | "info";
+import {
+  type ToastAction,
+  type ToastItem,
+  type ToastType,
+  getToastsSnapshot,
+  notifyToastCreated,
+  setToastsSnapshot,
+  subscribeToasts,
+} from "./toastBridge";
 
-export interface ToastAction {
-  label: string;
-  onClick: () => void;
-}
-
-export interface ToastItem {
-  id: number;
-  type: ToastType;
-  message: string;
-  durationMs: number;
-  action?: ToastAction | undefined;
-}
+export {
+  type ToastAction,
+  type ToastItem,
+  type ToastType,
+  getToastsSnapshot,
+  subscribeToasts,
+};
 
 interface ToastTimerState {
   timer: ReturnType<typeof setTimeout> | null;
@@ -27,9 +30,6 @@ const DEFAULT_DURATION_MS = 3500;
 const MAX_TOASTS = 4;
 
 let nextToastId = 1;
-let toasts: ToastItem[] = [];
-const listeners = new Set<() => void>();
-const createdListeners = new Set<(item: ToastItem) => void>();
 const prefListeners = new Set<() => void>();
 const timerStates = new Map<number, ToastTimerState>();
 
@@ -49,12 +49,6 @@ function readAutoDismissDisabledFromStorage(): boolean {
 }
 
 let autoDismissDisabled = readAutoDismissDisabledFromStorage();
-
-function emit() {
-  for (const listener of listeners) {
-    listener();
-  }
-}
 
 function emitPref() {
   for (const listener of prefListeners) {
@@ -127,10 +121,10 @@ export function subscribeToastAutoDismissDisabled(
 
 export function dismissToast(id: number): void {
   clearTimerState(id);
-  const next = toasts.filter((item) => item.id !== id);
-  if (next.length !== toasts.length) {
-    toasts = next;
-    emit();
+  const current = getToastsSnapshot();
+  const next = current.filter((item) => item.id !== id);
+  if (next.length !== current.length) {
+    setToastsSnapshot(next);
   }
 }
 
@@ -166,9 +160,8 @@ export function resumeToast(id: number): void {
 
 export function clearToasts(): void {
   cancelAllActiveTimers();
-  if (toasts.length > 0) {
-    toasts = [];
-    emit();
+  if (getToastsSnapshot().length > 0) {
+    setToastsSnapshot([]);
   }
 }
 
@@ -204,7 +197,7 @@ function addToast(
     ...(action ? { action } : {}),
   };
 
-  const next = [...toasts, createdItem];
+  const next = [...getToastsSnapshot(), createdItem];
   while (next.length > MAX_TOASTS) {
     const evictIdx = selectEvictionIndex(next.slice(0, -1));
     const [evicted] = next.splice(evictIdx, 1);
@@ -212,11 +205,8 @@ function addToast(
       clearTimerState(evicted.id);
     }
   }
-  toasts = next;
-  emit();
-  for (const listener of createdListeners) {
-    listener(createdItem);
-  }
+  setToastsSnapshot(next);
+  notifyToastCreated(createdItem);
 
   if (effectiveDuration > 0) {
     const timer = setTimeout(() => {
@@ -231,26 +221,6 @@ function addToast(
   }
 
   return id;
-}
-
-export function subscribeToasts(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function subscribeToastCreated(
-  listener: (item: ToastItem) => void
-): () => void {
-  createdListeners.add(listener);
-  return () => {
-    createdListeners.delete(listener);
-  };
-}
-
-export function getToastsSnapshot(): ToastItem[] {
-  return toasts;
 }
 
 export const toast = {

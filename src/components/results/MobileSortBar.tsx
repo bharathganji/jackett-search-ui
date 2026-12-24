@@ -6,8 +6,8 @@ import {
   MobileSortModal,
   type SortOption,
 } from "@/components/ui/MobileSortModal";
-import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import { QUALITY_PRESETS } from "@/lib/qualityProfiles";
 import type { QualityPresetId } from "@/types/search";
@@ -93,17 +93,17 @@ export function MobileSortBar({
             </Select>
           )}
         {onToggleRowDensity && (
-          <Button
-            type="button"
+          <ToggleButton
             variant="outline"
             size="sm"
             onClick={onToggleRowDensity}
-            aria-label={
+            label="Compact row density"
+            title={
               rowDensity === "compact"
                 ? "Switch to comfortable row density"
                 : "Switch to compact row density"
             }
-            aria-pressed={rowDensity === "compact"}
+            pressed={rowDensity === "compact"}
             className="h-8 rounded-full px-2.5 text-[11px] font-semibold"
           >
             {rowDensity === "compact" ? (
@@ -111,7 +111,7 @@ export function MobileSortBar({
             ) : (
               <Rows4 className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-          </Button>
+          </ToggleButton>
         )}
         <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           Sort: <strong className="text-foreground">{mobileSortLabel}</strong> (

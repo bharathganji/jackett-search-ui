@@ -8,34 +8,32 @@ import {
 } from "@/lib/qualityPresets";
 import { normalizeStructuredSearchParams } from "@/lib/structuredSearch";
 import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategories";
+import {
+  DEFAULT_SORT_DIR,
+  DEFAULT_SORT_FIELD,
+  type SortDirection,
+  type SortField,
+  type UrlSearchState,
+  stripUrlQueryParams,
+} from "@/lib/urlSearchStateDefaults";
 import type {
-  JackettSearchResult,
   PublishAgePreset,
   QualityPresetId,
   SearchMode,
   SizePreset,
-  StructuredFacetFilters,
   StructuredSearchParams,
   TrackerTypeFilter,
   TvPackMode,
 } from "@/types/search";
 
-export type SortField = keyof JackettSearchResult | "BestMatch";
-export type SortDirection = "asc" | "desc";
-
-export interface UrlSearchState {
-  q: string;
-  mode?: SearchMode | undefined;
-  indexers: string[];
-  categories: number[];
-  fi: string[];
-  f: string;
-  sort: SortField;
-  dir: SortDirection;
-  facets: StructuredFacetFilters;
-  qualityPreset?: QualityPresetId | undefined;
-  structured?: StructuredSearchParams | undefined;
-}
+export {
+  DEFAULT_SORT_DIR,
+  DEFAULT_SORT_FIELD,
+  type SortDirection,
+  type SortField,
+  type UrlSearchState,
+  stripUrlQueryParams,
+};
 
 const VALID_SORT_FIELDS = new Set<SortField>([
   "Title",
@@ -80,9 +78,6 @@ const VALID_PUBLISH_AGES = new Set<PublishAgePreset>([
   "1y",
 ]);
 const VALID_TRACKER_TYPES = new Set<TrackerTypeFilter>(["public", "private"]);
-
-export const DEFAULT_SORT_FIELD: SortField = "Seeders";
-export const DEFAULT_SORT_DIR: SortDirection = "desc";
 
 function splitCsv(raw: string | null): string[] {
   if (!raw) return [];
@@ -390,12 +385,6 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
 
   const qs = params.toString();
   return qs ? `?${qs}` : "";
-}
-
-export function stripUrlQueryParams(): void {
-  if (typeof window === "undefined" || !window.location.search) return;
-  const cleanUrl = `${window.location.pathname}${window.location.hash}`;
-  window.history.replaceState(null, "", cleanUrl);
 }
 
 interface UseUrlSearchStateOptions {

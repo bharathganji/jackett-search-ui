@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useId, useRef, useState } from "react";
+import { lazy, memo, useId, useRef, useState } from "react";
 
 import {
   Activity,
@@ -17,6 +17,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { LazyDisclosurePanel } from "@/components/ui/lazy-disclosure-panel";
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import { useRestoreFocusOnClose } from "@/hooks/useFocusRestoration";
 import type {
@@ -45,12 +46,6 @@ const QueueTorrentFilesPanel = lazy(() =>
   import("./QueueTorrentFilesPanel").then((m) => ({
     default: m.QueueTorrentFilesPanel,
   }))
-);
-
-const SUBPANEL_LOADING_FALLBACK = (
-  <div className="rounded-lg border border-border/50 bg-secondary/20 px-3 py-2 text-[11px] text-muted-foreground">
-    Loading...
-  </div>
 );
 
 export interface DownloadQueueCardProps {
@@ -225,7 +220,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
               type="button"
               variant="ghost"
               size="minIcon"
-              disabled={isPending}
+              pending={isPending}
               aria-label={
                 isPaused ? `Resume ${item.name}` : `Pause ${item.name}`
               }
@@ -248,7 +243,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
                 type="button"
                 variant="ghost"
                 size="minIcon"
-                disabled={isPending}
+                pending={isPending}
                 aria-label={`Recheck ${item.name}`}
                 title="Force recheck"
                 onClick={() => onRecheck(item.info_hash)}
@@ -262,7 +257,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
                 type="button"
                 variant="ghost"
                 size="minIcon"
-                disabled={isPending}
+                pending={isPending}
                 aria-label={`Reannounce ${item.name}`}
                 title="Force reannounce to trackers"
                 onClick={() => onReannounce(item.info_hash)}
@@ -311,7 +306,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
                 type="button"
                 variant={showOrganize ? "secondary" : "ghost"}
                 size="minIcon"
-                disabled={isPending}
+                pending={isPending}
                 aria-label={`Organize ${item.name}`}
                 aria-expanded={showOrganize}
                 aria-controls={showOrganize ? organizePanelId : undefined}
@@ -331,7 +326,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
               type="button"
               variant="ghost"
               size="minIcon"
-              disabled={isPending}
+              pending={isPending}
               aria-label={`Remove ${item.name}`}
               aria-expanded={isConfirmingRemove}
               aria-controls={isConfirmingRemove ? confirmId : undefined}
@@ -392,33 +387,30 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
 
         {/* Per-torrent files & priorities panel */}
         {showFiles && (
-          <Suspense fallback={SUBPANEL_LOADING_FALLBACK}>
+          <LazyDisclosurePanel panelId={filesPanelId}>
             <QueueTorrentFilesPanel
-              id={filesPanelId}
               infoHash={item.info_hash}
               clientId={client?.id}
               onAfterUpdate={onRefreshQueue}
             />
-          </Suspense>
+          </LazyDisclosurePanel>
         )}
 
         {/* Per-torrent trackers & swarm diagnostics panel */}
         {showDiagnostics && (
-          <Suspense fallback={SUBPANEL_LOADING_FALLBACK}>
+          <LazyDisclosurePanel panelId={diagnosticsPanelId}>
             <QueueTorrentDiagnosticsPanel
-              id={diagnosticsPanelId}
               infoHash={item.info_hash}
               clientId={client?.id}
               onReannounce={onReannounce}
             />
-          </Suspense>
+          </LazyDisclosurePanel>
         )}
 
         {/* Inline organize & priority panel */}
         {showOrganize && onUpdateMetadata && (
-          <Suspense fallback={SUBPANEL_LOADING_FALLBACK}>
+          <LazyDisclosurePanel panelId={organizePanelId}>
             <QueueOrganizePopover
-              id={organizePanelId}
               client={client}
               hashes={[item.info_hash]}
               initialCategory={item.category}
@@ -439,7 +431,7 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
               }
               onClose={() => setShowOrganize(false)}
             />
-          </Suspense>
+          </LazyDisclosurePanel>
         )}
 
         {/* Explicit remove confirmation */}

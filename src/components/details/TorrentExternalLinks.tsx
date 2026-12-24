@@ -27,7 +27,7 @@ export function TorrentExternalLinks({
   onPivotMediaSearch,
 }: TorrentExternalLinksProps) {
   const linkCls =
-    "inline-flex items-center gap-1 rounded-full border border-border/70 bg-secondary/30 hover:bg-secondary/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors";
+    "inline-flex items-center gap-1 rounded-full border border-control-border bg-secondary/30 hover:bg-secondary/70 px-2.5 py-1 text-xs font-semibold text-foreground transition-colors";
 
   return (
     <>
@@ -84,7 +84,7 @@ export function TorrentExternalLinks({
                 variant="outline"
                 size="sm"
                 onClick={onPivotMediaSearch}
-                className="h-7 rounded-full px-2.5 text-xs font-semibold border-primary/40 text-primary hover:bg-primary/10"
+                className="h-7 rounded-full px-2.5 text-xs font-semibold border-control-border-primary text-primary hover:bg-primary/10"
               >
                 <Search className="h-3 w-3 mr-1" aria-hidden="true" />
                 Find all releases

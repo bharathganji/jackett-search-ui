@@ -57,7 +57,7 @@ export function DownloadQueueTelemetryBar({
           type="button"
           variant={telemetry.altSpeedEnabled ? "default" : "outline"}
           size="sm"
-          disabled={altSpeedPending}
+          pending={altSpeedPending}
           aria-pressed={Boolean(telemetry.altSpeedEnabled)}
           onClick={onToggleAltSpeed}
           className="h-7 px-2.5 text-[11px] rounded-full gap-1.5"

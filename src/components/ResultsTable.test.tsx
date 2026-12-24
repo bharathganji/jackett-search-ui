@@ -809,7 +809,8 @@ describe("ResultsTable", () => {
       />
     );
     const sendingBtn = screen.getByRole("button", { name: /sending/i });
-    expect(sendingBtn).toBeDisabled();
+    expect(sendingBtn).not.toBeDisabled();
+    expect(sendingBtn).toHaveAttribute("aria-disabled", "true");
     expect(sendingBtn).toHaveAttribute("aria-busy", "true");
 
     openSpy.mockRestore();

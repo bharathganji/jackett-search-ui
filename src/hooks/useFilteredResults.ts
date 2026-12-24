@@ -8,15 +8,12 @@ import type {
   StructuredFacetFilters,
 } from "@/types/search";
 
+import { collectAvailableFacets } from "../lib/availableFacets";
 import { scoreWithoutPositiveFilter } from "../lib/emptyFilterScoring";
 import {
-  AUDIO_FACET_OPTIONS,
-  AUDIO_FLAG_FACET_OPTIONS,
   CODEC_FACET_OPTIONS,
-  EDITION_FACET_OPTIONS,
   type FacetMatchCounts,
   HDR_FACET_OPTIONS,
-  LANGUAGE_FACET_OPTIONS,
   PUBLISH_AGE_FACET_OPTIONS,
   QUALITY_FACET_OPTIONS,
   SOURCE_FACET_OPTIONS,
@@ -26,23 +23,17 @@ import {
 } from "../lib/facetCounts";
 import {
   type FacetMatchContext,
-  getEffectiveResultYear,
-  getResultFacetMetadata,
   hasActiveFacetFilters,
   matchesStructuredFacets,
+  prepareFacetFilters,
 } from "../lib/facetMatching";
 import type { FuzzySearchOptions } from "../lib/fuzzySearch";
-import {
-  getResultMirrors,
-  normalizeMirrorTrackerType,
-  promoteMatchingMirror,
-} from "../lib/mirrorGrouping";
+import { promoteMatchingMirror } from "../lib/mirrorGrouping";
 import {
   type QualityProfile,
   resolveQualityProfile,
   sortByQualityPreset,
 } from "../lib/qualityProfiles";
-import { isTvResult, isVideoLikeResult } from "../lib/releaseParser";
 import { registerRelevanceClone } from "../lib/resultAliasRegistry";
 import { getResultKey } from "../lib/resultNormalizer";
 import { compareSearchResults } from "../lib/searchDisplay";
@@ -52,6 +43,7 @@ import {
   isResultBlockedByRules,
   prepareReleaseRules,
 } from "./useReleaseRules";
+import { useStreamingThrottledValue } from "./useStreamingThrottledValue";
 import type { SortField } from "./useUrlSearchState";
 
 type FuzzySearchFn = (
@@ -92,6 +84,8 @@ export {
   type FacetMatchCounts,
 };
 
+const STREAMING_FACET_COUNT_THROTTLE_MS = 250;
+
 interface UseFilteredResultsProps {
   results: JackettSearchResult[];
   filter: string;
@@ -99,6 +93,7 @@ interface UseFilteredResultsProps {
   selectedIndexerFilters: string[];
   sortField: SortField;
   sortDirection: "asc" | "desc";
+  isStreaming?: boolean | undefined;
   facets?: StructuredFacetFilters;
   qualityPreset?: QualityPresetId;
   customQualityProfiles?: readonly QualityProfile[] | undefined;
@@ -118,6 +113,7 @@ export function useFilteredResults({
   selectedIndexerFilters,
   sortField,
   sortDirection,
+  isStreaming = false,
   facets = DEFAULT_FACET_FILTERS,
   qualityPreset = DEFAULT_QUALITY_PRESET,
   customQualityProfiles,
@@ -184,92 +180,7 @@ export function useFilteredResults({
     availableEditions,
     availableReleaseGroups,
     hasTrackerTypes,
-  } = useMemo(() => {
-    const years = new Set<number>();
-    const seasons = new Set<number>();
-    const audioSet = new Set<string>();
-    const languageSet = new Set<string>();
-    const audioFlagSet = new Set<string>();
-    const editionSet = new Set<string>();
-    const groupCounts = new Map<string, { label: string; count: number }>();
-    let freeleech = false;
-    let videoLike = false;
-    let tvLike = false;
-    let trackerTypes = false;
-
-    for (const r of visibleResults) {
-      const y = getEffectiveResultYear(r);
-      if (y !== null) years.add(y);
-      const mirrors = getResultMirrors(r);
-      if (!freeleech && mirrors.some((m) => m.DownloadVolumeFactor === 0)) {
-        freeleech = true;
-      }
-      if (
-        !trackerTypes &&
-        mirrors.some((m) => normalizeMirrorTrackerType(m.TrackerType) !== null)
-      ) {
-        trackerTypes = true;
-      }
-      if (!videoLike && isVideoLikeResult(r)) {
-        videoLike = true;
-      }
-      if (!tvLike && isTvResult(r)) {
-        tvLike = true;
-      }
-      const meta = getResultFacetMetadata(r);
-      if (meta.seasonNumber !== null) {
-        seasons.add(meta.seasonNumber);
-      }
-      if (meta.audio) {
-        audioSet.add(meta.audio);
-      }
-      for (const lang of meta.languages) {
-        languageSet.add(lang);
-      }
-      for (const flag of meta.audioFlags) {
-        audioFlagSet.add(flag);
-      }
-      for (const ed of meta.editions) {
-        editionSet.add(ed);
-      }
-      if (meta.releaseGroup && meta.releaseGroupLower) {
-        const existing = groupCounts.get(meta.releaseGroupLower);
-        if (existing) {
-          existing.count += 1;
-        } else {
-          groupCounts.set(meta.releaseGroupLower, {
-            label: meta.releaseGroup,
-            count: 1,
-          });
-        }
-      }
-    }
-
-    const sortedGroups = Array.from(groupCounts.values())
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-      .slice(0, 30)
-      .map((entry) => entry.label);
-
-    return {
-      availableYears: Array.from(years).sort((a, b) => b - a),
-      hasFreeleech: freeleech,
-      hasVideoFacets: videoLike,
-      hasTvResults: tvLike,
-      availableSeasons: Array.from(seasons).sort((a, b) => a - b),
-      availableAudio: AUDIO_FACET_OPTIONS.filter((opt) => audioSet.has(opt)),
-      availableLanguages: LANGUAGE_FACET_OPTIONS.filter((opt) =>
-        languageSet.has(opt)
-      ),
-      availableAudioFlags: AUDIO_FLAG_FACET_OPTIONS.filter((opt) =>
-        audioFlagSet.has(opt)
-      ),
-      availableEditions: EDITION_FACET_OPTIONS.filter((opt) =>
-        editionSet.has(opt)
-      ),
-      availableReleaseGroups: sortedGroups,
-      hasTrackerTypes: trackerTypes,
-    };
-  }, [visibleResults]);
+  } = useMemo(() => collectAvailableFacets(visibleResults), [visibleResults]);
 
   const facetContext = useMemo<FacetMatchContext | undefined>(() => {
     if (!liveInfoHashes && !sentKeys) return undefined;
@@ -340,17 +251,23 @@ export function useFilteredResults({
     searchQuery,
   ]);
 
+  const effectiveBaseForFacetCounts = useStreamingThrottledValue(
+    baseForFacets,
+    isStreaming,
+    STREAMING_FACET_COUNT_THROTTLE_MS
+  );
+
   // Single-pass cross-filtered live counts for all facet groups
   const facetCounts = useMemo<FacetMatchCounts>(
     () =>
       computeFacetCounts(
-        baseForFacets,
+        effectiveBaseForFacetCounts,
         facets,
         selectedIndexerFilters,
         Date.now(),
         facetContext
       ),
-    [baseForFacets, facets, selectedIndexerFilters, facetContext]
+    [effectiveBaseForFacetCounts, facets, selectedIndexerFilters, facetContext]
   );
 
   // Derive filtered results directly from baseForFacets (zero redundant fuzzy search calls)
@@ -376,14 +293,7 @@ export function useFilteredResults({
         }
       : undefined;
     const nowMs = Date.now();
-    const releaseGroupsLower =
-      facets.releaseGroups && facets.releaseGroups.length > 0
-        ? new Set(facets.releaseGroups.map((g) => g.trim().toLowerCase()))
-        : undefined;
-    const effectiveFacetContext: FacetMatchContext | undefined =
-      releaseGroupsLower
-        ? { ...facetContext, releaseGroupsLower }
-        : facetContext;
+    const prepared = prepareFacetFilters(facets, facetContext);
     const filtered: JackettSearchResult[] = [];
 
     for (let i = 0; i < baseForFacets.length; i++) {
@@ -413,7 +323,13 @@ export function useFilteredResults({
       }
 
       if (
-        matchesStructuredFacets(candidate, facets, nowMs, effectiveFacetContext)
+        matchesStructuredFacets(
+          candidate,
+          facets,
+          nowMs,
+          facetContext,
+          prepared
+        )
       ) {
         filtered.push(candidate);
       }

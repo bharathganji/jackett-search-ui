@@ -248,7 +248,7 @@ export const IndexerSelector = memo(function IndexerSelector({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={loading}
+                pending={loading}
                 onClick={() => onRefetch(true)}
                 aria-label="Refresh indexers"
                 title="Refresh indexers from Jackett"

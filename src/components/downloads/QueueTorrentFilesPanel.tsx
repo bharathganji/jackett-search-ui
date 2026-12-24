@@ -105,7 +105,7 @@ const VirtualizedFileList = forwardRef<
 });
 
 export interface QueueTorrentFilesPanelProps {
-  id: string;
+  id?: string | undefined;
   infoHash: string;
   clientId?: string | null | undefined;
   onAfterUpdate?: (() => void) | undefined;
@@ -250,7 +250,7 @@ export const QueueTorrentFilesPanel = memo(function QueueTorrentFilesPanel({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={loading || isBusy}
+                pending={loading || isBusy}
                 onClick={() =>
                   void applyPriority(
                     files.map((f) => f.index),
@@ -265,7 +265,7 @@ export const QueueTorrentFilesPanel = memo(function QueueTorrentFilesPanel({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={loading || isBusy}
+                pending={loading || isBusy}
                 onClick={() =>
                   void applyPriority(
                     files.map((f) => f.index),
@@ -282,7 +282,7 @@ export const QueueTorrentFilesPanel = memo(function QueueTorrentFilesPanel({
             type="button"
             variant="ghost"
             size="icon"
-            disabled={loading}
+            pending={loading}
             aria-label="Refresh torrent files"
             onClick={() => setReloadNonce((n) => n + 1)}
             className="h-6 w-6 rounded-full"

@@ -223,12 +223,22 @@ export function useIndexerProfiles() {
     [setRawProfiles]
   );
 
-  return {
-    profiles,
-    createProfile,
-    renameProfile,
-    updateProfile,
-    deleteProfile,
-    importProfiles,
-  };
+  return useMemo(
+    () => ({
+      profiles,
+      createProfile,
+      renameProfile,
+      updateProfile,
+      deleteProfile,
+      importProfiles,
+    }),
+    [
+      profiles,
+      createProfile,
+      renameProfile,
+      updateProfile,
+      deleteProfile,
+      importProfiles,
+    ]
+  );
 }

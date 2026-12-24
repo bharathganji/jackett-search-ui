@@ -375,12 +375,15 @@ export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
 
 /**
  * Evaluates structured facet filters against a single result.
+ * Callers iterating over many results may pass a precomputed `preparedOverride`
+ * from `prepareFacetFilters` to avoid repeating per-row filter preparation.
  */
 export function matchesStructuredFacets(
   result: JackettSearchResult,
   facets: StructuredFacetFilters,
   nowMs: number = Date.now(),
-  context?: FacetMatchContext
+  context?: FacetMatchContext,
+  preparedOverride?: PreparedFacetFilters
 ): boolean {
   const meta = getResultFacetMetadata(result);
 
@@ -404,7 +407,7 @@ export function matchesStructuredFacets(
     return false;
   }
 
-  const prepared = prepareFacetFilters(facets, context);
+  const prepared = preparedOverride ?? prepareFacetFilters(facets, context);
   if (!matchesHardReleaseConstraints(meta, prepared)) {
     return false;
   }

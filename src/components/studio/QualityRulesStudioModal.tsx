@@ -154,7 +154,7 @@ export function QualityRulesStudioModal({
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors ${
                 activeTab === "profiles"
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
+                  : "bg-background text-muted-foreground border-control-border hover:text-foreground"
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -165,7 +165,7 @@ export function QualityRulesStudioModal({
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors ${
                 activeTab === "rules"
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
+                  : "bg-background text-muted-foreground border-control-border hover:text-foreground"
               }`}
             >
               <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
@@ -181,7 +181,7 @@ export function QualityRulesStudioModal({
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors ${
                 activeTab === "hidden"
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-border/70 hover:text-foreground"
+                  : "bg-background text-muted-foreground border-control-border hover:text-foreground"
               }`}
             >
               <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />

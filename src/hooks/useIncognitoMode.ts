@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import type { RecentSearchMeta } from "@/hooks/useRecentSearches";
-import { stripUrlQueryParams } from "@/hooks/useUrlSearchState";
+import { stripUrlQueryParams } from "@/lib/urlSearchStateDefaults";
 
 interface UseIncognitoModeOptions {
   addToRecentSearches: (query: string, meta?: RecentSearchMeta) => void;

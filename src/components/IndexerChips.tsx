@@ -224,7 +224,7 @@ export const IndexerChips = memo(function IndexerChips({
                 }}
                 variant={variant}
                 pressed={isFailed ? undefined : isFiltered}
-                ariaDisabled={count === 0 && !isFiltered}
+                ariaDisabled={!isFailed && count === 0 && !isFiltered}
                 title={isFailed ? undefined : titleText}
                 description={failedDescription}
                 ariaExpanded={isFailed ? isFailedOpen : undefined}

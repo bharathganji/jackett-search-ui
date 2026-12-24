@@ -3,8 +3,8 @@ import { memo } from "react";
 import { Bookmark } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import { type DownloadTorrentItem, buildProxiedTorrentUrl } from "@/lib/api";
 import {
   type LiveStatusBadge,
@@ -148,16 +148,12 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
         </button>
 
         {onToggleSave && (
-          <Button
-            type="button"
+          <ToggleButton
             variant="ghost"
             size="icon"
-            aria-pressed={isSaved}
-            aria-label={
-              isSaved
-                ? `Remove ${result.Title} from saved`
-                : `Save ${result.Title}`
-            }
+            pressed={isSaved}
+            label={`Save ${result.Title}`}
+            title={isSaved ? "Remove from saved" : "Save torrent"}
             onClick={() => onToggleSave(result)}
             className={`min-h-[44px] min-w-[44px] h-11 w-11 -my-2 -mr-1 rounded-full shrink-0 ${
               isSaved ? "text-primary" : "text-muted-foreground"
@@ -167,7 +163,7 @@ export const ResultsMobileCard = memo(function ResultsMobileCard({
               className={`h-4 w-4 ${isSaved ? "fill-current" : ""}`}
               aria-hidden="true"
             />
-          </Button>
+          </ToggleButton>
         )}
       </div>
 

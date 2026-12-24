@@ -62,7 +62,9 @@ describe("DownloadQueueTelemetryBar", () => {
     );
 
     const btn = screen.getByRole("button", { name: /Alt Speed: Off/i });
-    expect(btn).toBeDisabled();
+    expect(btn).not.toBeDisabled();
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).toHaveAttribute("aria-busy", "true");
     expect(btn).toHaveAttribute("aria-pressed", "false");
   });
 });

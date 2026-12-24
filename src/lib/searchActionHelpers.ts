@@ -13,7 +13,7 @@ import type {
   SortField,
   UrlSearchState,
 } from "@/hooks/useUrlSearchState";
-import { hasActiveStructuredParams } from "@/lib/structuredSearchDisplay";
+import { hasActiveStructuredParams } from "@/lib/recentSearchHelpers";
 import type { Indexer, IndexerSelectionState } from "@/types/indexer";
 import type {
   JackettSearchResult,

@@ -46,7 +46,6 @@ describe("ResultsMobileVirtuosoList", () => {
     render(
       <RowInteractionContext.Provider
         value={{
-          activeRowIndex: 0,
           selectedKeys: new Set(["row-1"]),
           copiedAction: null,
           allVisibleSelected: true,

@@ -50,4 +50,42 @@ describe("Button", () => {
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it("omits native disabled, sets aria-disabled and aria-busy, keeps focus, and blocks click/submit when pending is true", () => {
+    const onClick = vi.fn();
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+
+    render(
+      <form onSubmit={onSubmit}>
+        <Button type="submit" pending disabled onClick={onClick}>
+          Apply
+        </Button>
+      </form>
+    );
+
+    const button = screen.getByRole("button", { name: "Apply" });
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAttribute("aria-busy", "true");
+
+    button.focus();
+    expect(document.activeElement).toBe(button);
+
+    fireEvent.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("omits aria-busy when pending is false and preserves ariaDisabled", () => {
+    render(
+      <Button type="button" pending={false} ariaDisabled={true}>
+        Send
+      </Button>
+    );
+
+    const button = screen.getByRole("button", { name: "Send" });
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toHaveAttribute("aria-busy");
+  });
 });

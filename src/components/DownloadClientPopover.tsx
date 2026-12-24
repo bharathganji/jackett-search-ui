@@ -185,7 +185,7 @@ export function DownloadClientPopover({
                 type="button"
                 variant="ghost"
                 size="minIcon"
-                disabled={refreshing}
+                pending={refreshing}
                 onClick={() => void handleRefresh()}
                 aria-label="Refresh download clients"
                 title="Refresh client categories, tags, and status"
@@ -221,7 +221,7 @@ export function DownloadClientPopover({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={refreshing}
+                  pending={refreshing}
                   onClick={() => void handleRefresh()}
                   className="h-6 px-2 text-[11px] shrink-0 border-control-border-destructive text-destructive hover:bg-destructive/10"
                 >

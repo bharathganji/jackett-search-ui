@@ -31,7 +31,7 @@ export function QueueOrganizePriorityActions({
         type="button"
         variant="outline"
         size="sm"
-        disabled={disabled}
+        pending={disabled}
         onClick={() => void onPriorityAction("top_prio")}
         className="h-7 px-2 text-[11px]"
       >
@@ -48,7 +48,7 @@ export function QueueOrganizePriorityActions({
                 : "outline"
             }
             size="sm"
-            disabled={disabled}
+            pending={disabled}
             aria-pressed={
               isSingleTorrent && typeof initialSequential === "boolean"
                 ? initialSequential
@@ -70,7 +70,7 @@ export function QueueOrganizePriorityActions({
                 : "outline"
             }
             size="sm"
-            disabled={disabled}
+            pending={disabled}
             aria-pressed={
               isSingleTorrent && typeof initialFirstLastPiecePrio === "boolean"
                 ? initialFirstLastPiecePrio

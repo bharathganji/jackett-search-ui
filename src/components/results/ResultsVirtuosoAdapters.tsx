@@ -18,6 +18,7 @@ import type { JackettSearchResult, RowDensity } from "@/types/search";
 import { ResultsTableHeader } from "./ResultsTableHeader";
 import { ResultsTableRow } from "./ResultsTableRow";
 import {
+  ActiveRowIndexContext,
   RowInteractionContext,
   type RowInteractionState,
 } from "./rowInteractionContext";
@@ -131,7 +132,8 @@ const TABLE_COMPONENTS: TableComponents<JackettSearchResult, TableContext> = {
     <thead {...props} style={style} className="bg-secondary z-10" />
   ),
   TableRow: ({ item, context, ...props }) => {
-    const { activeRowIndex, selectedKeys } = useContext(RowInteractionContext);
+    const activeRowIndex = useContext(ActiveRowIndexContext);
+    const { selectedKeys } = useContext(RowInteractionContext);
     const dataIndex = (props as Record<string, unknown>)["data-index"];
     const rowIdx = typeof dataIndex === "number" ? dataIndex : -1;
     const isActive =

@@ -145,7 +145,7 @@ export const SavedSearchRecipeRow = memo(function SavedSearchRecipeRow({
             type="button"
             variant="ghost"
             size="minIcon"
-            disabled={runnerRunning}
+            pending={runnerRunning}
             aria-label={`Retry check for ${recipe.name}`}
             title="Retry watchlist check"
             onClick={() => onRetry(recipe)}
