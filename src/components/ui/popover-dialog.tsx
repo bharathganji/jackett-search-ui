@@ -31,6 +31,7 @@ export interface PopoverDialogProps {
   onClose: () => void;
   triggerRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null> | undefined;
+  initialFocus?: "auto" | "panel" | undefined;
   id?: string | undefined;
   ariaLabel?: string | undefined;
   labelledBy?: string | undefined;
@@ -46,6 +47,7 @@ export function PopoverDialog({
   onClose,
   triggerRef,
   initialFocusRef,
+  initialFocus = "auto",
   id,
   ariaLabel,
   labelledBy,
@@ -58,6 +60,8 @@ export function PopoverDialog({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const initialFocusModeRef = useRef(initialFocus);
+  initialFocusModeRef.current = initialFocus;
   const onResolvedPlacementChangeRef = useRef(onResolvedPlacementChange);
   onResolvedPlacementChangeRef.current = onResolvedPlacementChange;
   const lastReportedSideRef = useRef<ResolvedPopoverSide | null>(null);
@@ -222,33 +226,37 @@ export function PopoverDialog({
     if (!panel) return;
 
     let focusObserver: MutationObserver | null = null;
-    const focusTarget = initialFocusRef?.current;
-    if (focusTarget && focusTarget.isConnected) {
-      focusTarget.focus();
+    if (initialFocusModeRef.current === "panel") {
+      panel.focus({ preventScroll: true });
     } else {
-      const focusables = getFocusableElements(panel);
-      if (focusables.length > 0) {
-        focusables[0]!.focus();
+      const focusTarget = initialFocusRef?.current;
+      if (focusTarget && focusTarget.isConnected) {
+        focusTarget.focus();
       } else {
-        panel.focus();
-        if (typeof MutationObserver !== "undefined") {
-          focusObserver = new MutationObserver(() => {
-            if (document.activeElement !== panel) {
-              focusObserver?.disconnect();
-              focusObserver = null;
-              return;
-            }
-            const nextTarget =
-              initialFocusRef?.current && initialFocusRef.current.isConnected
-                ? initialFocusRef.current
-                : getFocusableElements(panel)[0];
-            if (nextTarget) {
-              nextTarget.focus();
-              focusObserver?.disconnect();
-              focusObserver = null;
-            }
-          });
-          focusObserver.observe(panel, { childList: true, subtree: true });
+        const focusables = getFocusableElements(panel);
+        if (focusables.length > 0) {
+          focusables[0]!.focus();
+        } else {
+          panel.focus();
+          if (typeof MutationObserver !== "undefined") {
+            focusObserver = new MutationObserver(() => {
+              if (document.activeElement !== panel) {
+                focusObserver?.disconnect();
+                focusObserver = null;
+                return;
+              }
+              const nextTarget =
+                initialFocusRef?.current && initialFocusRef.current.isConnected
+                  ? initialFocusRef.current
+                  : getFocusableElements(panel)[0];
+              if (nextTarget) {
+                nextTarget.focus();
+                focusObserver?.disconnect();
+                focusObserver = null;
+              }
+            });
+            focusObserver.observe(panel, { childList: true, subtree: true });
+          }
         }
       }
     }
