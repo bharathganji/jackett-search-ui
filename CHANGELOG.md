@@ -1,3 +1,9 @@
+## [1.28.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.27.2...v1.28.0) (2026-12-24)
+
+### Features
+
+* implement WCAG 2.2 accessibility and performance improvements ([#87](https://github.com/bharathganji/jackett-search-ui/issues/87)) ([cc32bc1](https://github.com/bharathganji/jackett-search-ui/commit/cc32bc1e275a2be195ddd37383d242f7e55ca9f4))
+
 ## [1.27.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.27.1...v1.27.2) (2026-12-23)
 
 ### Performance Improvements
