@@ -1,3 +1,9 @@
+## [1.28.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.28.0...v1.28.1) (2026-12-24)
+
+### Bug Fixes
+
+* **search:** align category dropdown and avoid auto-keyboard on mobile ([#88](https://github.com/bharathganji/jackett-search-ui/issues/88)) ([45972aa](https://github.com/bharathganji/jackett-search-ui/commit/45972aa00f83e55daf0271f7117cbb1d6af780c9))
+
 ## [1.28.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.27.2...v1.28.0) (2026-12-24)
 
 ### Features
