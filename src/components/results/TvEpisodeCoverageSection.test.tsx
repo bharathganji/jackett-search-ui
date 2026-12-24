@@ -161,4 +161,111 @@ describe("TvEpisodeCoverageSection", () => {
     expect(buildSpy).toHaveBeenCalledTimes(3);
     buildSpy.mockRestore();
   });
+
+  it("skips buildTvSeasonCoverage while isStreaming is true and computes once streaming finishes", () => {
+    const results = [
+      makeTvResult("Severance.S01E01.1080p.WEB-DL-NTb", "h1"),
+      makeTvResult("Severance.S01E02.1080p.WEB-DL-NTb", "h2"),
+    ];
+    const onFacetsChange = vi.fn();
+    const buildSpy = vi.spyOn(tvEpisodeCoverageModule, "buildTvSeasonCoverage");
+
+    const { rerender } = render(
+      <TvEpisodeCoverageSection
+        results={results}
+        activeQualityProfile={profile}
+        facets={DEFAULT_FACET_FILTERS}
+        onFacetsChange={onFacetsChange}
+        isStreaming={true}
+      />
+    );
+
+    expect(buildSpy).not.toHaveBeenCalled();
+
+    rerender(
+      <TvEpisodeCoverageSection
+        results={[
+          ...results,
+          makeTvResult("Severance.S01E03.1080p.WEB-DL-NTb", "h3"),
+        ]}
+        activeQualityProfile={profile}
+        facets={DEFAULT_FACET_FILTERS}
+        onFacetsChange={onFacetsChange}
+        isStreaming={true}
+      />
+    );
+
+    expect(buildSpy).not.toHaveBeenCalled();
+
+    rerender(
+      <TvEpisodeCoverageSection
+        results={[
+          ...results,
+          makeTvResult("Severance.S01E03.1080p.WEB-DL-NTb", "h3"),
+        ]}
+        activeQualityProfile={profile}
+        facets={DEFAULT_FACET_FILTERS}
+        onFacetsChange={onFacetsChange}
+        isStreaming={false}
+      />
+    );
+
+    expect(buildSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Season Coverage")).toBeInTheDocument();
+    buildSpy.mockRestore();
+  });
+
+  it("skips buildTvSeasonCoverage recomputation while collapsed and recomputes when re-expanded", async () => {
+    const results = [
+      makeTvResult("Severance.S01E01.1080p.WEB-DL-NTb", "h1"),
+      makeTvResult("Severance.S01E02.1080p.WEB-DL-NTb", "h2"),
+    ];
+    const onFacetsChange = vi.fn();
+    const buildSpy = vi.spyOn(tvEpisodeCoverageModule, "buildTvSeasonCoverage");
+
+    const { rerender } = render(
+      <TvEpisodeCoverageSection
+        results={results}
+        activeQualityProfile={profile}
+        facets={DEFAULT_FACET_FILTERS}
+        onFacetsChange={onFacetsChange}
+      />
+    );
+
+    expect(buildSpy).toHaveBeenCalledTimes(1);
+
+    // Collapse the coverage matrix
+    const toggleBtn = screen.getByRole("button", { name: /Season Coverage/i });
+    toggleBtn.click();
+
+    // Update results while collapsed — buildTvSeasonCoverage should not re-run
+    const expandedResults = [
+      ...results,
+      makeTvResult("Severance.S01E03.1080p.WEB-DL-NTb", "h3"),
+    ];
+    rerender(
+      <TvEpisodeCoverageSection
+        results={expandedResults}
+        activeQualityProfile={profile}
+        facets={DEFAULT_FACET_FILTERS}
+        onFacetsChange={onFacetsChange}
+      />
+    );
+
+    expect(buildSpy).toHaveBeenCalledTimes(1);
+
+    // Re-expand — buildTvSeasonCoverage should recompute with the updated results
+    screen.getByRole("button", { name: /Season Coverage/i }).click();
+    rerender(
+      <TvEpisodeCoverageSection
+        results={expandedResults}
+        activeQualityProfile={profile}
+        facets={DEFAULT_FACET_FILTERS}
+        onFacetsChange={onFacetsChange}
+      />
+    );
+
+    expect(buildSpy).toHaveBeenCalledTimes(2);
+    buildSpy.mockRestore();
+  });
 });

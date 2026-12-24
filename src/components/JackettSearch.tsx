@@ -1,145 +1,41 @@
-import { Suspense, memo, useCallback, useEffect, useMemo } from "react";
+import { Suspense, lazy, memo, useCallback, useMemo, useRef } from "react";
 
 import {
   DownloadsProvider,
-  useDownloadClientsState,
   useDownloadsActions,
-  useDownloadsUi,
 } from "@/contexts/DownloadsContext";
-import {
-  StudioProvider,
-  useStudioActions,
-  useStudioSnapshot,
-  useStudioUi,
-} from "@/contexts/StudioContext";
+import { StudioProvider, useStudioActions } from "@/contexts/StudioContext";
 import { useJackettSearchShell } from "@/hooks/useJackettSearchShell";
-import type { JackettBackupPayload } from "@/lib/backupUtils";
+import type { JackettSearchResult } from "@/types/search";
 
 import { Header } from "./Header";
 import { IncognitoBanner } from "./IncognitoBanner";
 import { IndexerSelector } from "./IndexerSelector";
+import { JackettSubsystemsAndDrawers } from "./JackettSubsystemsAndDrawers";
 import { SearchForm } from "./SearchForm";
 import {
-  DownloadsSubsystemController,
   ErrorDisplay,
   InfoDisplay,
-  JackettDrawers,
   SearchPipelineController,
   SearchStatusBar,
   SearchSuggestions,
   SkeletonLoader,
-  StudioAndListsController,
   preloadResultsChunks,
 } from "./jackettLazyChunks";
 
+const SavedAndProfilesController = lazy(() =>
+  import("@/components/lazy/SavedAndProfilesController").then((m) => ({
+    default: m.SavedAndProfilesController,
+  }))
+);
+
 type ShellState = ReturnType<typeof useJackettSearchShell>;
 
-const JackettSubsystemsAndDrawers = memo(function JackettSubsystemsAndDrawers({
-  s,
-}: {
-  s: ShellState;
-}) {
-  const downloadsUi = useDownloadsUi();
-  const downloadsActions = useDownloadsActions();
-  const clientsSlice = useDownloadClientsState();
-  const studioUi = useStudioUi();
-  const studioSnapshot = useStudioSnapshot();
-
-  useEffect(() => {
-    if (s.searchPipelineMounted) {
-      downloadsActions?.mountDownloads();
-    }
-  }, [downloadsActions, s.searchPipelineMounted]);
-
-  const shouldMountStudio =
-    s.searchPipelineMounted ||
-    Boolean(studioUi?.savedDrawerOpen) ||
-    Boolean(studioUi?.backupModalOpen) ||
-    Boolean(studioUi?.pendingStudioTab);
-
-  const shouldMountDrawers =
-    Boolean(studioUi?.savedDrawerOpen) ||
-    Boolean(downloadsUi?.isDownloadsDrawerOpen) ||
-    Boolean(studioUi?.backupModalOpen) ||
-    Boolean(studioUi?.studioModalOpen);
-
-  const handleImportBackup = useCallback(
-    (payload: JackettBackupPayload, mode: "merge" | "replace") => {
-      void import("@/lib/shellFallbackActions").then((m) =>
-        m.applyShellBackupImport(payload, mode, {
-          importProfiles: s.indexerProfilesState.importProfiles,
-          importSavedSearches: s.savedSearchesState.importSavedSearches,
-          importSavedTorrents:
-            studioSnapshot?.savedTorrentsState.importSavedTorrents,
-          importHiddenReleases:
-            studioSnapshot?.hiddenReleasesState.importHiddenReleases,
-          importCustomProfiles:
-            studioSnapshot?.studio.qualityProfilesState.importCustomProfiles,
-          importReleaseRules:
-            studioSnapshot?.studio.releaseRulesState.importReleaseRules,
-          importDownloadClientPrefs:
-            clientsSlice?.downloadClientsState.importDownloadClientPrefs,
-          setQualityPreset: s.handleSelectQualityPreset,
-          notifyInfo: s.notifyInfo,
-        })
-      );
-    },
-    [
-      clientsSlice?.downloadClientsState.importDownloadClientPrefs,
-      s.handleSelectQualityPreset,
-      s.indexerProfilesState.importProfiles,
-      s.notifyInfo,
-      s.savedSearchesState.importSavedSearches,
-      studioSnapshot?.hiddenReleasesState.importHiddenReleases,
-      studioSnapshot?.savedTorrentsState.importSavedTorrents,
-      studioSnapshot?.studio.qualityProfilesState.importCustomProfiles,
-      studioSnapshot?.studio.releaseRulesState.importReleaseRules,
-    ]
-  );
-
-  return (
-    <>
-      {downloadsUi?.downloadsMounted && (
-        <Suspense fallback={null}>
-          <DownloadsSubsystemController
-            isDownloadsDrawerOpen={downloadsUi.isDownloadsDrawerOpen}
-          />
-        </Suspense>
-      )}
-
-      {shouldMountStudio && (
-        <Suspense fallback={null}>
-          <StudioAndListsController />
-        </Suspense>
-      )}
-
-      {shouldMountDrawers && (
-        <Suspense fallback={null}>
-          <JackettDrawers
-            onCopy={s.handleCopyFallback}
-            onBulkCopyMagnets={s.handleBulkCopyFallback}
-            onExportMagnetsTxt={s.handleExportTxtFallback}
-            indexerProfiles={s.indexerProfilesState.profiles}
-            savedSearches={s.savedSearchesState.savedSearches}
-            qualityPreset={s.qualityPreset}
-            onSelectQualityPreset={s.handleSelectQualityPreset}
-            studioResults={s.results}
-            onImportBackup={handleImportBackup}
-            onNotifyInfo={s.notifyInfo}
-          />
-        </Suspense>
-      )}
-    </>
-  );
-});
-
-const JackettSearchShellView = memo(function JackettSearchShellView({
-  s,
-}: {
-  s: ShellState;
-}) {
+function JackettSearchShellView({ s }: { s: ShellState }) {
   const downloadsActions = useDownloadsActions();
   const studioActions = useStudioActions();
+  const resultsRef = useRef<JackettSearchResult[]>(s.results);
+  resultsRef.current = s.results;
 
   const isSearchActive =
     s.hasSearched || s.loading || s.results.length > 0 || Boolean(s.error);
@@ -158,14 +54,17 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
     !(isStatusBarShowingCancelled && s.info === "Search cancelled by user")
   );
 
+  const { exitIncognito, mountSavedAndProfiles } = s;
+
   const handleOpenBackup = useCallback(() => {
+    mountSavedAndProfiles();
     downloadsActions?.mountDownloads();
     studioActions?.openBackupModal();
-  }, [downloadsActions, studioActions]);
+  }, [downloadsActions, mountSavedAndProfiles, studioActions]);
 
   const handleExitIncognitoFromBanner = useCallback(() => {
-    s.exitIncognito({ restoreToggleFocus: true });
-  }, [s]);
+    exitIncognito({ restoreToggleFocus: true });
+  }, [exitIncognito]);
 
   const pipelineLifecycle = useMemo(
     () => ({
@@ -449,10 +348,29 @@ const JackettSearchShellView = memo(function JackettSearchShellView({
         </main>
       </div>
 
-      <JackettSubsystemsAndDrawers s={s} />
+      {s.savedAndProfilesMounted && (
+        <Suspense fallback={null}>
+          <SavedAndProfilesController onPublish={s.publishSavedAndProfiles} />
+        </Suspense>
+      )}
+
+      <JackettSubsystemsAndDrawers
+        searchPipelineMounted={s.searchPipelineMounted}
+        onCopy={s.handleCopyFallback}
+        onBulkCopyMagnets={s.handleBulkCopyFallback}
+        onExportMagnetsTxt={s.handleExportTxtFallback}
+        indexerProfiles={s.indexerProfilesState.profiles}
+        importProfiles={s.indexerProfilesState.importProfiles}
+        savedSearches={s.savedSearchesState.savedSearches}
+        importSavedSearches={s.savedSearchesState.importSavedSearches}
+        qualityPreset={s.qualityPreset}
+        onSelectQualityPreset={s.handleSelectQualityPreset}
+        resultsRef={resultsRef}
+        onNotifyInfo={s.notifyInfo}
+      />
     </div>
   );
-});
+}
 
 const JackettSearch = memo(() => {
   const s = useJackettSearchShell();

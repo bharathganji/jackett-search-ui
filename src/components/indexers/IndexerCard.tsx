@@ -65,8 +65,8 @@ export const IndexerCard = memo(function IndexerCard({
       title={description || undefined}
       className={`flex flex-col gap-1.5 p-3 min-h-[44px] rounded-xl border transition-all duration-300 ${
         isSelected
-          ? "bg-primary/15 border-primary/50 shadow-sm"
-          : "bg-secondary/30 border-border/40 hover:border-primary/40 hover:bg-primary/5"
+          ? "bg-primary/15 border-control-border-primary shadow-sm"
+          : "bg-secondary/30 border-control-border hover:border-control-border-primary hover:bg-primary/5"
       }`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -183,10 +183,10 @@ export const IndexerCard = memo(function IndexerCard({
           type="button"
           variant="outline"
           size="sm"
-          ariaDisabled={isTesting || testDisabled}
-          aria-busy={isTesting}
+          pending={isTesting}
+          ariaDisabled={testDisabled}
           onClick={() => onTestIndexer(indexer)}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-full border-control-border bg-background/80 hover:border-primary/50 hover:bg-primary/5 text-xs font-semibold text-foreground transition-colors focus-visible:ring-2 focus-visible:ring-primary"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-full border-control-border bg-background/80 hover:border-control-border-primary hover:bg-primary/5 text-xs font-semibold text-foreground transition-colors focus-visible:ring-2 focus-visible:ring-primary"
         >
           {isTesting ? (
             <>

@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import type { SortField } from "@/hooks/useUrlSearchState";
 
@@ -10,7 +12,7 @@ interface ResultsTableHeaderProps {
   onToggleSelectAll?: () => void;
 }
 
-export function ResultsTableHeader({
+export const ResultsTableHeader = memo(function ResultsTableHeader({
   sortField,
   sortDirection,
   onSort,
@@ -125,4 +127,4 @@ export function ResultsTableHeader({
       </th>
     </tr>
   );
-}
+});

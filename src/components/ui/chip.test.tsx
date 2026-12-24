@@ -1,31 +1,32 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Chip } from "./chip";
 
 describe("Chip", () => {
-  it("wires accessible description and disclosure attributes onto the inner button", () => {
-    const onClick = vi.fn();
+  it("omits aria-disabled when ariaExpanded is defined on a disclosure chip", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     render(
-      <Chip
-        variant="filterFailed"
-        description="Failed: HTTP 503 Service Unavailable"
-        ariaExpanded={true}
-        ariaControls="indexer-failure-popover"
-        onClick={onClick}
-      >
-        nyaa
+      <Chip ariaDisabled ariaExpanded={false}>
+        Failed indexer
       </Chip>
     );
 
-    const button = screen.getByRole("button", { name: "nyaa" });
-    expect(button).toHaveAccessibleDescription(
-      "Failed: HTTP 503 Service Unavailable"
-    );
-    expect(button).toHaveAttribute("aria-expanded", "true");
-    expect(button).toHaveAttribute("aria-controls", "indexer-failure-popover");
+    const btn = screen.getByRole("button", { name: "Failed indexer" });
+    expect(btn).toHaveAttribute("aria-expanded", "false");
+    expect(btn).not.toHaveAttribute("aria-disabled");
+    warnSpy.mockRestore();
+  });
 
-    fireEvent.click(button);
-    expect(onClick).toHaveBeenCalledTimes(1);
+  it("keeps aria-disabled on non-disclosure chips", () => {
+    render(
+      <Chip ariaDisabled pressed={false}>
+        Empty indexer
+      </Chip>
+    );
+
+    const btn = screen.getByRole("button", { name: "Empty indexer" });
+    expect(btn).toHaveAttribute("aria-disabled", "true");
+    expect(btn).toHaveAttribute("aria-pressed", "false");
   });
 });

@@ -96,7 +96,7 @@ export function CompareFilesCell({ item }: CompareFilesCellProps) {
             type="button"
             variant="outline"
             size="sm"
-            disabled={loading}
+            pending={loading}
             onClick={() => void handleInspect()}
             className="h-6 px-2 text-[10px] rounded-full gap-1 shrink-0"
           >

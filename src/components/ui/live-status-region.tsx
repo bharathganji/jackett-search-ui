@@ -10,6 +10,7 @@ export interface LiveStatusRegionProps {
   srOnly?: boolean | undefined;
   className?: string | undefined;
   id?: string | undefined;
+  ariaBusy?: boolean | undefined;
 }
 
 export function LiveStatusRegion({
@@ -20,6 +21,7 @@ export function LiveStatusRegion({
   srOnly = false,
   className,
   id,
+  ariaBusy,
 }: LiveStatusRegionProps) {
   const Tag = as;
   return (
@@ -28,6 +30,7 @@ export function LiveStatusRegion({
       role={politeness === "assertive" ? "alert" : "status"}
       aria-live={politeness}
       aria-atomic="true"
+      aria-busy={ariaBusy ? "true" : undefined}
       className={cn(srOnly && "sr-only", className)}
     >
       {children ?? message}

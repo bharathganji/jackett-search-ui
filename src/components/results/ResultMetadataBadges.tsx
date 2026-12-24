@@ -45,7 +45,7 @@ export function ResultMetadataBadges({
               onBadgeClick(badge, e.altKey);
             }}
             title={`Filter by ${badge} · Alt+click to exclude`}
-            className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-badge-info-border bg-badge-info px-1.5 py-0 font-mono text-[10px] font-semibold text-badge-info-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer"
+            className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-md border border-control-border-info bg-badge-info px-1.5 py-0 font-mono text-[10px] font-semibold text-badge-info-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors cursor-pointer"
           >
             {badge}
           </button>

@@ -148,7 +148,7 @@ describe("SearchForm", () => {
     );
 
     // Selected subcategory chip is shown with remove button
-    const removeBtn = screen.getByRole("button", {
+    const removeBtn = await screen.findByRole("button", {
       name: /remove category movies uhd/i,
     });
     expect(removeBtn).toBeInTheDocument();

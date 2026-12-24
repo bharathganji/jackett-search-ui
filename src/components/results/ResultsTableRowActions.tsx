@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import type { JackettSearchResult } from "@/types/search";
 
 import { DownloadLinkIcon } from "./DownloadLinkIcon";
@@ -56,7 +57,7 @@ export const ResultsTableRowActions = memo(function ResultsTableRowActions({
             type="button"
             variant="secondary"
             size="icon"
-            disabled={isSendingToClient}
+            pending={isSendingToClient}
             aria-label={
               isSentToClient
                 ? `Sent ${result.Title} to ${activeClientName ?? "download client"}`
@@ -69,8 +70,8 @@ export const ResultsTableRowActions = memo(function ResultsTableRowActions({
             }
             className={`h-8 w-8 rounded-full transition-all duration-200 shadow-sm border ${
               isSentToClient
-                ? "bg-badge-success-soft border-badge-success-soft-border text-badge-success-soft-foreground"
-                : "bg-primary/10 border-primary/30 text-primary hover:scale-110 hover:bg-primary hover:text-primary-foreground"
+                ? "bg-badge-success-soft border-control-border-success text-badge-success-soft-foreground"
+                : "bg-primary/10 border-control-border-primary text-primary hover:scale-110 hover:bg-primary hover:text-primary-foreground"
             }`}
             onClick={() => onSendToClient(result)}
           >
@@ -101,8 +102,8 @@ export const ResultsTableRowActions = memo(function ResultsTableRowActions({
               title="Copy magnet link"
               className={`h-8 w-8 rounded-full transition-all duration-200 shadow-sm border ${
                 isMagnetCopied
-                  ? "bg-badge-success-soft border-badge-success-soft-border text-badge-success-soft-foreground scale-105"
-                  : "bg-background border-border hover:scale-110 hover:bg-primary hover:text-primary-foreground"
+                  ? "bg-badge-success-soft border-control-border-success text-badge-success-soft-foreground scale-105"
+                  : "bg-background border-control-border hover:scale-110 hover:bg-primary hover:text-primary-foreground"
               }`}
               onClick={() => onCopy("magnet", magnetUri, rowId)}
             >
@@ -160,20 +161,16 @@ export const ResultsTableRowActions = memo(function ResultsTableRowActions({
         )}
 
         {onToggleSave && (
-          <Button
-            type="button"
+          <ToggleButton
             variant="ghost"
             size="icon"
-            aria-pressed={isSaved}
-            aria-label={
-              isSaved
-                ? `Remove ${result.Title} from saved`
-                : `Save ${result.Title}`
-            }
+            pressed={isSaved}
+            label={`Save ${result.Title}`}
+            title={isSaved ? "Remove from saved" : "Save torrent"}
             onClick={() => onToggleSave(result)}
             className={`h-8 w-8 rounded-full transition-all border ${
               isSaved
-                ? "bg-primary/15 border-primary/40 text-primary"
+                ? "bg-primary/15 border-control-border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-primary hover:bg-primary/10"
             }`}
           >
@@ -181,7 +178,7 @@ export const ResultsTableRowActions = memo(function ResultsTableRowActions({
               className={`h-3.5 w-3.5 ${isSaved ? "fill-current" : ""}`}
               aria-hidden="true"
             />
-          </Button>
+          </ToggleButton>
         )}
       </div>
     </td>

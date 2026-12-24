@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { BUILT_IN_QUALITY_PROFILES } from "@/lib/qualityProfiles";
@@ -186,5 +186,64 @@ describe("useFilteredResults", () => {
       sortField: "Seeders",
     });
     expect(result.current.sortedResults).toBe(seedersSorted);
+  });
+
+  it("hoists prepareFacetFilters to once per filter pass and defers computeFacetCounts while streaming", async () => {
+    const facetMatching = await import("@/lib/facetMatching");
+    const facetCountsMod = await import("@/lib/facetCounts");
+    const prepSpy = vi.spyOn(facetMatching, "prepareFacetFilters");
+    const countsSpy = vi.spyOn(facetCountsMod, "computeFacetCounts");
+
+    const activeFacets = {
+      ...DEFAULT_FACET_FILTERS,
+      qualities: ["2160p"],
+    };
+    const emptyFilters: string[] = [];
+
+    const { result, rerender } = renderHook(
+      ({
+        results,
+        isStreaming,
+      }: {
+        results: JackettSearchResult[];
+        isStreaming: boolean;
+      }) =>
+        useFilteredResults({
+          results,
+          filter: "",
+          searchQuery: "dune",
+          selectedIndexerFilters: emptyFilters,
+          sortField: "Seeders",
+          sortDirection: "desc",
+          facets: activeFacets,
+          isStreaming,
+        }),
+      {
+        initialProps: {
+          results: [] as JackettSearchResult[],
+          isStreaming: true,
+        },
+      }
+    );
+
+    prepSpy.mockClear();
+    countsSpy.mockClear();
+
+    // Two streaming batches arrive rapidly while isStreaming=true:
+    // computeFacetCounts is throttled (0 extra calls), while filteredResults
+    // calls prepareFacetFilters only once per pass (not once per row).
+    rerender({ results: [sampleResults[0]!], isStreaming: true });
+    rerender({ results: sampleResults, isStreaming: true });
+
+    expect(countsSpy).toHaveBeenCalledTimes(0);
+    expect(prepSpy).toHaveBeenCalledTimes(2);
+    expect(result.current.sortedResults).toHaveLength(1);
+
+    // When streaming ends, computeFacetCounts recomputes immediately
+    rerender({ results: sampleResults, isStreaming: false });
+    expect(countsSpy).toHaveBeenCalledTimes(1);
+
+    prepSpy.mockRestore();
+    countsSpy.mockRestore();
   });
 });

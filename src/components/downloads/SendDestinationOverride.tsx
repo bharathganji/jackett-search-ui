@@ -242,7 +242,7 @@ export function SingleSendDestinationControl({
               onChange={(e) =>
                 onOverrideChange({ ...override, paused: e.target.checked })
               }
-              className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+              className="h-4 w-4 rounded border-control-border accent-primary cursor-pointer"
             />
           </label>
         )}
@@ -264,7 +264,7 @@ export function SingleSendDestinationControl({
                     sequentialDownload: e.target.checked ? true : undefined,
                   })
                 }
-                className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                className="h-4 w-4 rounded border-control-border accent-primary cursor-pointer"
               />
             </label>
             <label
@@ -282,7 +282,7 @@ export function SingleSendDestinationControl({
                     firstLastPiecePrio: e.target.checked ? true : undefined,
                   })
                 }
-                className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                className="h-4 w-4 rounded border-control-border accent-primary cursor-pointer"
               />
             </label>
           </div>

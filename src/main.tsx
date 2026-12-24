@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import { ThemeProvider } from "./components/ThemeProvider.tsx";
 import "./index.css";
-import { getToastsSnapshot, subscribeToasts } from "./lib/toast";
+import { getToastsSnapshot, subscribeToasts } from "./lib/toastBridge";
 
 const LazyToaster = lazy(() =>
   import("./components/ui/toaster").then((m) => ({ default: m.Toaster }))

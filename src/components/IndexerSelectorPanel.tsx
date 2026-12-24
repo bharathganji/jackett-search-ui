@@ -358,7 +358,7 @@ export function IndexerSelectorPanel({
               variant="outline"
               size="sm"
               onClick={handleSelectNone}
-              className="min-h-[44px] px-4 bg-secondary/50 border border-control-border hover:border-primary/50 hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm focus-visible:ring-2 focus-visible:ring-primary"
+              className="min-h-[44px] px-4 bg-secondary/50 border border-control-border hover:border-control-border-primary hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm focus-visible:ring-2 focus-visible:ring-primary"
             >
               {isFiltered ? "Deselect Filtered" : "None"}
             </Button>
@@ -367,10 +367,10 @@ export function IndexerSelectorPanel({
               type="button"
               variant="outline"
               size="sm"
-              ariaDisabled={isBatchRunning || filteredIndexers.length === 0}
-              aria-busy={isBatchRunning}
+              pending={isBatchRunning}
+              ariaDisabled={filteredIndexers.length === 0}
               onClick={() => void handleBatchTest()}
-              className="min-h-[44px] px-4 border-primary/50 bg-background hover:bg-primary/10 text-primary rounded-full transition-all font-semibold text-xs shadow-sm inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-primary"
+              className="min-h-[44px] px-4 border-control-border-primary bg-background hover:bg-primary/10 text-primary rounded-full transition-all font-semibold text-xs shadow-sm inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-primary"
             >
               {isBatchRunning ? (
                 <Loader2

@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Download, Upload, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
+import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { HiddenReleaseEntry } from "@/hooks/useHiddenReleases";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { ReleaseRules } from "@/hooks/useReleaseRules";
@@ -51,6 +52,8 @@ export function BackupModal({
 }: BackupModalProps) {
   const titleId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const chooseFileButtonRef = useRef<HTMLButtonElement | null>(null);
+  const { scheduleFocus, cancelPendingFocus } = useFocusRestoration();
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [parsedPayload, setParsedPayload] =
     useState<JackettBackupPayload | null>(null);
@@ -58,6 +61,7 @@ export function BackupModal({
   const [error, setError] = useState<string | null>(null);
 
   const handleClose = () => {
+    cancelPendingFocus();
     setParsedPayload(null);
     setWarnings([]);
     setError(null);
@@ -194,6 +198,7 @@ export function BackupModal({
                 className="sr-only"
               />
               <Button
+                ref={chooseFileButtonRef}
                 type="button"
                 variant="outline"
                 size="sm"
@@ -245,49 +250,60 @@ export function BackupModal({
             </div>
           )}
 
-          <div role="status" aria-live="polite" aria-atomic="true">
+          <div
+            className={
+              parsedPayload
+                ? "rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2"
+                : undefined
+            }
+          >
+            <div role="status" aria-live="polite" aria-atomic="true">
+              {parsedPayload && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                    <CheckCircle2
+                      className="h-4 w-4 text-primary shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Ready to {importMode}:{" "}
+                      {parsedPayload.indexerProfiles.length} profiles,{" "}
+                      {parsedPayload.savedSearches.length} searches,{" "}
+                      {parsedPayload.savedTorrents.length} torrents
+                    </span>
+                  </div>
+                  {warnings.length > 0 && (
+                    <ul className="list-disc pl-5 text-[11px] text-muted-foreground space-y-0.5">
+                      {warnings.map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
             {parsedPayload && (
-              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                  <CheckCircle2
-                    className="h-4 w-4 text-primary shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    Ready to {importMode}:{" "}
-                    {parsedPayload.indexerProfiles.length} profiles,{" "}
-                    {parsedPayload.savedSearches.length} searches,{" "}
-                    {parsedPayload.savedTorrents.length} torrents
-                  </span>
-                </div>
-                {warnings.length > 0 && (
-                  <ul className="list-disc pl-5 text-[11px] text-muted-foreground space-y-0.5">
-                    {warnings.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
-                )}
-                <div className="flex justify-end gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setParsedPayload(null);
-                      setWarnings([]);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    onClick={handleConfirmImport}
-                  >
-                    Apply Import
-                  </Button>
-                </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setParsedPayload(null);
+                    setWarnings([]);
+                    scheduleFocus(chooseFileButtonRef);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  onClick={handleConfirmImport}
+                >
+                  Apply Import
+                </Button>
               </div>
             )}
           </div>

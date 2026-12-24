@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo } from "react";
 
 import { JackettResultsPanel } from "@/components/JackettResultsPanel";
 import { preloadResultsChunks } from "@/components/jackettLazyChunks";
@@ -34,7 +34,7 @@ import { useResultsPanelProps } from "./useResultsPanelProps";
 
 export type { SearchPipelineControllerProps, SearchPipelineHandle };
 
-export function SearchPipelineController({
+export const SearchPipelineController = memo(function SearchPipelineController({
   lifecycle,
   searchState,
   indexerState,
@@ -409,4 +409,4 @@ export function SearchPipelineController({
   });
 
   return <JackettResultsPanel {...panelProps} />;
-}
+});

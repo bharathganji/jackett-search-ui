@@ -57,6 +57,15 @@ export function Chip({
     [ariaDescribedBy, description ? descriptionId : undefined]
       .filter(Boolean)
       .join(" ") || undefined;
+  const isDisclosure = ariaExpanded !== undefined;
+  if (import.meta.env.DEV && isDisclosure && ariaDisabled) {
+    console.warn(
+      "Chip: ariaDisabled cannot be paired with ariaExpanded on a disclosure trigger."
+    );
+  }
+  const effectiveAriaDisabled = isDisclosure
+    ? undefined
+    : ariaDisabled || undefined;
 
   return (
     <div
@@ -68,7 +77,7 @@ export function Chip({
         type="button"
         onClick={onClick}
         disabled={disabled}
-        aria-disabled={ariaDisabled || undefined}
+        aria-disabled={effectiveAriaDisabled}
         aria-pressed={pressed}
         aria-label={ariaLabel}
         aria-describedby={describedBy}

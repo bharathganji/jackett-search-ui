@@ -153,7 +153,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                 sortField === "BestMatch"
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-primary/40"
+                  : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-control-border-primary"
               }`}
             >
               <Trophy className="h-3 w-3" aria-hidden="true" />
@@ -173,7 +173,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
                   onChange={(e) =>
                     onQualityPresetChange(e.target.value as QualityPresetId)
                   }
-                  className="h-6 border-primary/40 bg-primary/5 py-0"
+                  className="h-6 border-control-border-primary bg-primary/5 py-0"
                 >
                   {(qualityProfiles ?? QUALITY_PRESETS).map((preset) => (
                     <option key={preset.id} value={preset.id}>
@@ -186,7 +186,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
                     type="button"
                     onClick={() => onOpenStudio("profiles")}
                     title="Customize quality profiles and release rules"
-                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold border border-control-border bg-background text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors"
+                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold border border-control-border bg-background text-muted-foreground hover:text-foreground hover:border-control-border-primary transition-colors"
                   >
                     <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
                     <span>Customize</span>
@@ -201,7 +201,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                 sortField === "Relevance"
                   ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-primary/40"
+                  : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-control-border-primary"
               }`}
             >
               <Sparkles className="h-3 w-3" aria-hidden="true" />
@@ -220,7 +220,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                   sortField === "PublishDate"
                     ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-primary/40"
+                    : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-control-border-primary"
                 }`}
               >
                 Age
@@ -248,7 +248,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
             onClick={onToggleRowDensity}
             className={`relative hidden sm:inline-flex h-7 px-2 text-[11px] font-semibold rounded-full border gap-1 ${
               rowDensity === "compact"
-                ? "border-primary/50 bg-primary/10 text-primary"
+                ? "border-control-border-primary bg-primary/10 text-primary"
                 : "border-control-border text-muted-foreground hover:text-foreground"
             }`}
           >

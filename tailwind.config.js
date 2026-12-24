@@ -17,6 +17,10 @@ module.exports = {
         "control-border": {
           DEFAULT: "hsl(var(--control-border))",
           destructive: "hsl(var(--control-border-destructive))",
+          primary: "hsl(var(--control-border-primary))",
+          success: "hsl(var(--control-border-success))",
+          info: "hsl(var(--control-border-info))",
+          warning: "hsl(var(--control-border-warning))",
         },
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

@@ -35,7 +35,10 @@ import {
   RowInteractionProvider,
   type TableContext,
 } from "./ResultsVirtuosoAdapters";
-import type { RowInteractionState } from "./rowInteractionContext";
+import {
+  ActiveRowIndexContext,
+  type RowInteractionState,
+} from "./rowInteractionContext";
 
 const ResultsMobileVirtuosoList = lazy(() =>
   import("./ResultsMobileVirtuosoList").then((m) => ({
@@ -161,19 +164,12 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
 
   const rowInteractionValue = useMemo<RowInteractionState>(
     () => ({
-      activeRowIndex,
       selectedKeys,
       copiedAction,
       allVisibleSelected,
       someVisibleSelected,
     }),
-    [
-      activeRowIndex,
-      allVisibleSelected,
-      copiedAction,
-      selectedKeys,
-      someVisibleSelected,
-    ]
+    [allVisibleSelected, copiedAction, selectedKeys, someVisibleSelected]
   );
 
   const renderTableHeader = useCallback(
@@ -268,62 +264,64 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
 
   return (
     <RowInteractionProvider value={rowInteractionValue}>
-      <div className="h-[calc(100dvh-260px)] min-h-[460px] relative">
-        {!isMobile ? (
-          <MemoizedDesktopVirtuosoTable
-            tableVirtuosoRef={tableVirtuosoRef}
-            sortedResults={sortedResults}
-            tableContext={tableContext}
-            handleAtTopStateChange={handleAtTopStateChange}
-            computeItemKey={computeItemKey}
-            renderTableHeader={renderTableHeader}
-            renderDesktopRowContent={renderDesktopRowContent}
-          />
-        ) : (
-          <Suspense fallback={null}>
-            <ResultsMobileVirtuosoList
-              mobileVirtuosoRef={mobileVirtuosoRef}
+      <ActiveRowIndexContext.Provider value={activeRowIndex}>
+        <div className="h-[calc(100dvh-260px)] min-h-[460px] relative">
+          {!isMobile ? (
+            <MemoizedDesktopVirtuosoTable
+              tableVirtuosoRef={tableVirtuosoRef}
               sortedResults={sortedResults}
-              rowKeys={rowKeys}
+              tableContext={tableContext}
               handleAtTopStateChange={handleAtTopStateChange}
               computeItemKey={computeItemKey}
-              onRowCopy={onRowCopy}
-              searchQuery={searchQuery}
-              deferredFilter={deferredFilter}
-              onToggleRowSelect={onToggleRowSelect}
-              savedKeys={savedKeys}
-              onToggleSave={onToggleSave}
-              onInspectDetails={onInspectDetails}
-              onSendToClient={onSendToClient}
-              activeClientName={activeClientName}
-              sendingKeys={sendingKeys}
-              sentKeys={sentKeys}
-              resolveLiveStatus={resolveLiveStatus}
-              onBadgeClick={onBadgeClick}
-              onReleaseGroupClick={onReleaseGroupClick}
-              onIndexerClick={onIndexerClick}
-              onHideResult={onHideResult}
-              unseenKeys={unseenKeys}
-              bestMatchProfile={bestMatchProfile}
-              preparedProfileTerms={preparedProfileTerms}
+              renderTableHeader={renderTableHeader}
+              renderDesktopRowContent={renderDesktopRowContent}
             />
-          </Suspense>
-        )}
+          ) : (
+            <Suspense fallback={null}>
+              <ResultsMobileVirtuosoList
+                mobileVirtuosoRef={mobileVirtuosoRef}
+                sortedResults={sortedResults}
+                rowKeys={rowKeys}
+                handleAtTopStateChange={handleAtTopStateChange}
+                computeItemKey={computeItemKey}
+                onRowCopy={onRowCopy}
+                searchQuery={searchQuery}
+                deferredFilter={deferredFilter}
+                onToggleRowSelect={onToggleRowSelect}
+                savedKeys={savedKeys}
+                onToggleSave={onToggleSave}
+                onInspectDetails={onInspectDetails}
+                onSendToClient={onSendToClient}
+                activeClientName={activeClientName}
+                sendingKeys={sendingKeys}
+                sentKeys={sentKeys}
+                resolveLiveStatus={resolveLiveStatus}
+                onBadgeClick={onBadgeClick}
+                onReleaseGroupClick={onReleaseGroupClick}
+                onIndexerClick={onIndexerClick}
+                onHideResult={onHideResult}
+                unseenKeys={unseenKeys}
+                bestMatchProfile={bestMatchProfile}
+                preparedProfileTerms={preparedProfileTerms}
+              />
+            </Suspense>
+          )}
 
-        {showScrollTop && (
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            onClick={scrollToTop}
-            aria-label="Scroll back to top"
-            className="absolute bottom-4 right-4 z-20 shadow-lg rounded-full flex items-center gap-1.5 px-3.5 py-2 bg-primary/95 hover:bg-primary text-primary-foreground backdrop-blur-sm animate-in fade-in slide-in-from-bottom-2 duration-200"
-          >
-            <ArrowUp className="h-4 w-4" aria-hidden="true" />
-            <span className="text-xs font-semibold">Top</span>
-          </Button>
-        )}
-      </div>
+          {showScrollTop && (
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={scrollToTop}
+              aria-label="Scroll back to top"
+              className="absolute bottom-4 right-4 z-20 shadow-lg rounded-full flex items-center gap-1.5 px-3.5 py-2 bg-primary/95 hover:bg-primary text-primary-foreground backdrop-blur-sm animate-in fade-in slide-in-from-bottom-2 duration-200"
+            >
+              <ArrowUp className="h-4 w-4" aria-hidden="true" />
+              <span className="text-xs font-semibold">Top</span>
+            </Button>
+          )}
+        </div>
+      </ActiveRowIndexContext.Provider>
     </RowInteractionProvider>
   );
 });

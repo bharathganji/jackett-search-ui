@@ -200,7 +200,8 @@ export function DetailsFooterActions({
                     : "default"
               }
               size="sm"
-              disabled={isSending || noFilesSelected}
+              pending={isSending}
+              ariaDisabled={noFilesSelected}
               className="flex-1 rounded-full h-10 font-semibold"
               onClick={handleSendClick}
             >

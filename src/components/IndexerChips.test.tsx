@@ -419,7 +419,7 @@ describe("IndexerChips", () => {
     );
 
     const failedChipBtn = screen.getByRole("button", { name: /yts/i });
-    expect(failedChipBtn).toHaveAttribute("aria-disabled", "true");
+    expect(failedChipBtn).not.toHaveAttribute("aria-disabled");
     expect(failedChipBtn).not.toBeDisabled();
     expect(failedChipBtn).toHaveAttribute("aria-expanded", "false");
     expect(failedChipBtn.parentElement).not.toHaveAttribute("title");

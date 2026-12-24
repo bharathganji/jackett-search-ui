@@ -8,7 +8,7 @@ import {
 } from "react";
 
 import { LiveAnnouncerContext } from "@/lib/liveAnnouncerContext";
-import { subscribeToastCreated } from "@/lib/toast";
+import { subscribeToastCreated } from "@/lib/toastBridge";
 
 interface LiveAnnouncerProviderProps {
   children: ReactNode;

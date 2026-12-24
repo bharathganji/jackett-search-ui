@@ -139,6 +139,13 @@ export const FORBIDDEN_ENTRY_MARKERS = [
   "Close saved torrents drawer",
   "Close torrent details drawer",
   "Close comparison modal",
+  // Cold-start deferred post-interaction modules (B9)
+  "jackett-toast-position",
+  "jackett-toast-duration",
+  "Search stream ended before completion",
+  "Extracted media identifier",
+  "Switch to movie",
+  "tvPackMode",
 ];
 
 /**

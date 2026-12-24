@@ -210,7 +210,7 @@ export function CompareTorrentsModal({
         </div>
 
         <div className="flex items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground/85 cursor-pointer select-none rounded-full border border-border/70 bg-secondary/40 px-2.5 py-1">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground/85 cursor-pointer select-none rounded-full border border-control-border bg-secondary/40 px-2.5 py-1">
             <input
               type="checkbox"
               checked={showDifferencesOnly}

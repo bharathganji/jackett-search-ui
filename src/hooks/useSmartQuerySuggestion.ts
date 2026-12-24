@@ -83,6 +83,32 @@ export function useSmartQuerySuggestion({
     [onStructuredParamsChange, setQuery, structuredParams]
   );
 
+  const processPastedText = useCallback(
+    (pasted: string) => {
+      if (!onStructuredParamsChange || !pasted) return;
+      if (cachedParser) {
+        const parsed = cachedParser.parseMediaUrl(pasted);
+        if (parsed && parsed.isUrl) {
+          applyPastedMedia(cachedParser, parsed, pasted);
+        } else {
+          setQuery(pasted);
+        }
+        return;
+      }
+
+      void loadSmartQueryParser().then((mod) => {
+        setParserReady(true);
+        const parsed = mod.parseMediaUrl(pasted);
+        if (parsed && parsed.isUrl) {
+          applyPastedMedia(mod, parsed, pasted);
+        } else {
+          setQuery(pasted);
+        }
+      });
+    },
+    [applyPastedMedia, onStructuredParamsChange, setQuery]
+  );
+
   const handlePaste = useCallback(
     (e: React.ClipboardEvent<HTMLInputElement>) => {
       if (!onStructuredParamsChange) return;
@@ -98,17 +124,9 @@ export function useSmartQuerySuggestion({
       }
 
       e.preventDefault();
-      void loadSmartQueryParser().then((mod) => {
-        setParserReady(true);
-        const parsed = mod.parseMediaUrl(pasted);
-        if (parsed && parsed.isUrl) {
-          applyPastedMedia(mod, parsed, pasted);
-        } else {
-          setQuery(pasted);
-        }
-      });
+      processPastedText(pasted);
     },
-    [applyPastedMedia, onStructuredParamsChange, setQuery]
+    [applyPastedMedia, onStructuredParamsChange, processPastedText]
   );
 
   const handleChangePastedMediaType = useCallback(
@@ -171,6 +189,7 @@ export function useSmartQuerySuggestion({
     pastedNotice,
     suggestion,
     handlePaste,
+    processPastedText,
     handleChangePastedMediaType,
     handleUndoPaste,
     handleDismissPasteNotice,

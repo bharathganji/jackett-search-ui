@@ -160,7 +160,8 @@ describe("SavedTorrentsDrawer", () => {
     const busySendBtn = screen.getByRole("button", {
       name: /sending to qBittorrent\.\.\./i,
     });
-    expect(busySendBtn).toBeDisabled();
+    expect(busySendBtn).not.toBeDisabled();
+    expect(busySendBtn).toHaveAttribute("aria-disabled", "true");
     expect(busySendBtn).toHaveAttribute("aria-busy", "true");
 
     // Clear all invokes onClearAll

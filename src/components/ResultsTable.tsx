@@ -118,6 +118,7 @@ export const ResultsTable = memo(function ResultsTable({
     selectedIndexerFilters,
     sortField,
     sortDirection,
+    isStreaming,
     qualityPreset,
     customQualityProfiles: qualityAndRules?.customQualityProfiles,
     facets,
@@ -166,7 +167,8 @@ export const ResultsTable = memo(function ResultsTable({
     restoreFocus,
     filterInputRef,
   });
-  const { rowKeys, selectedVisibleResults, deselectResults } = selection;
+  const { rowKeys, selectedVisibleResults, deselectResults, selectResults } =
+    selection;
 
   const handleStageMissingEpisodes = useCallback(
     (items: JackettSearchResult[]) => {
@@ -175,9 +177,9 @@ export const ResultsTable = memo(function ResultsTable({
           ? { ...prev, episodes: [] }
           : prev
       );
-      selection.selectResults(items);
+      selectResults(items);
     },
-    [setFacets, selection]
+    [setFacets, selectResults]
   );
 
   const handleBulkSendToClient = useCallback(
@@ -242,6 +244,7 @@ export const ResultsTable = memo(function ResultsTable({
         <ResultsTableHeaderSection
           headingId={headingId}
           resultsCount={results.length}
+          isStreaming={isStreaming}
           selectedIndexerFilterCount={selectedIndexerFilters.length}
           hasPublishDates={hasPublishDates}
           isAnyFilterActive={isAnyFilterActive}

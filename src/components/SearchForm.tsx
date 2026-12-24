@@ -7,7 +7,6 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,22 +17,20 @@ import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
+  useLazySearchSuggestions,
+  useSmartQueryTrigger,
+} from "@/hooks/useLazySearchSuggestions";
+import {
   type RecentSearchEntry,
   useRecentSearches,
 } from "@/hooks/useRecentSearches";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
-import { useSmartQuerySuggestion } from "@/hooks/useSmartQuerySuggestion";
-import {
-  clampSuggestionsGridPosition,
-  resolveSuggestionsKeyDown,
-} from "@/lib/menuNavigation";
 import { toggleTorznabCategoryId } from "@/lib/searchActionHelpers";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
   hasStructuredMediaId,
 } from "@/lib/structuredSearch";
-import { buildSearchSuggestions } from "@/lib/structuredSearchDisplay";
-import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategories";
+import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategoryConstants";
 import type { Indexer } from "@/types/indexer";
 import type { StructuredSearchParams } from "@/types/search";
 
@@ -45,9 +42,9 @@ import { SearchSubmitButton } from "./search/SearchSubmitButton";
 import type { SuggestionItem } from "./search/SearchSuggestionsGrid";
 import { StructuredSearchControls } from "./search/StructuredSearchControls";
 
-const SmartQueryBanner = lazy(() =>
-  import("./search/SmartQueryBanner").then((m) => ({
-    default: m.SmartQueryBanner,
+const SmartQueryController = lazy(() =>
+  import("./search/SmartQueryController").then((m) => ({
+    default: m.SmartQueryController,
   }))
 );
 
@@ -116,15 +113,18 @@ export const SearchForm = memo(
       const suppressNextFocusPreloadRef = useRef(false);
       const gridId = useId();
       const catPopoverId = useId();
+      const smartTrigger = useSmartQueryTrigger(
+        query,
+        initialValue,
+        Boolean(onStructuredParamsChange)
+      );
       const { recentEntries, removeFromRecentSearches, clearRecentSearches } =
         useRecentSearches();
       const { restoreFocus } = useFocusRestoration();
-      const smartQuery = useSmartQuerySuggestion({
-        query,
-        setQuery,
-        structuredParams,
-        onStructuredParamsChange,
-      });
+      const handleRestoreInputFocus = useCallback(
+        () => restoreFocus(inputRef),
+        [restoreFocus]
+      );
 
       useImperativeHandle(ref, () => ({
         focus: (options?: { programmatic?: boolean }) => {
@@ -133,22 +133,6 @@ export const SearchForm = memo(
         },
         setQuery: (value: string) => setQuery(value),
       }));
-
-      const suggestions = useMemo<SuggestionItem[]>(
-        () =>
-          buildSearchSuggestions(
-            query,
-            recentEntries,
-            savedSearches,
-            Boolean(onApplySavedSearch),
-            10
-          ),
-        [onApplySavedSearch, query, recentEntries, savedSearches]
-      );
-
-      const preloadSuggestionsGrid = () => {
-        if (suggestions.length > 0) void loadSearchSuggestionsGrid();
-      };
 
       const rowHasSaveAction = useCallback(
         (item: SuggestionItem | undefined) =>
@@ -161,16 +145,29 @@ export const SearchForm = memo(
         [onSaveRecentSearch]
       );
 
-      useEffect(() => {
-        const clamped = clampSuggestionsGridPosition(
+      const { suggestions, ensureLoaded, resolveKeyDown } =
+        useLazySearchSuggestions({
+          query,
+          recentEntries,
+          savedSearches,
+          includeSavedSearches: Boolean(onApplySavedSearch),
           activeRow,
           activeCol,
-          suggestions.length,
-          (r) => (rowHasSaveAction(suggestions[r]) ? 2 : 1)
-        );
-        if (clamped.row !== activeRow) setActiveRow(clamped.row);
-        if (clamped.col !== activeCol) setActiveCol(clamped.col);
-      }, [activeCol, activeRow, rowHasSaveAction, suggestions]);
+          setActiveRow,
+          setActiveCol,
+          rowHasSaveAction,
+        });
+
+      const preloadSuggestionsGrid = () => {
+        ensureLoaded();
+        if (
+          suggestions.length > 0 ||
+          recentEntries.length > 0 ||
+          savedSearches.length > 0
+        ) {
+          void loadSearchSuggestionsGrid();
+        }
+      };
 
       const closeDropdown = useCallback(() => {
         setDropdownOpen(false);
@@ -237,7 +234,7 @@ export const SearchForm = memo(
       const gridVisible = dropdownOpen && suggestions.length > 0;
 
       const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        const outcome = resolveSuggestionsKeyDown({
+        const outcome = resolveKeyDown({
           key: e.key,
           dropdownOpen,
           gridVisible,
@@ -363,7 +360,7 @@ export const SearchForm = memo(
                   onFocus={handleInputFocus}
                   onMouseEnter={preloadSuggestionsGrid}
                   onKeyDown={handleInputKeyDown}
-                  onPaste={smartQuery.handlePaste}
+                  onPaste={smartTrigger.handlePaste}
                   onClear={handleClear}
                   clearLabel="Clear search"
                   clearButtonClassName={
@@ -432,23 +429,19 @@ export const SearchForm = memo(
             </div>
           </form>
 
-          {onStructuredParamsChange &&
-            (smartQuery.pastedNotice || smartQuery.suggestion) && (
-              <Suspense fallback={null}>
-                <SmartQueryBanner
-                  pastedNotice={smartQuery.pastedNotice}
-                  onChangePastedMediaType={
-                    smartQuery.handleChangePastedMediaType
-                  }
-                  onUndoPaste={smartQuery.handleUndoPaste}
-                  onDismissPasteNotice={smartQuery.handleDismissPasteNotice}
-                  suggestion={smartQuery.suggestion}
-                  onAcceptSuggestion={smartQuery.handleAcceptSuggestion}
-                  onDismissSuggestion={smartQuery.handleDismissSuggestion}
-                  onRestoreFocus={() => restoreFocus(inputRef)}
-                />
-              </Suspense>
-            )}
+          {onStructuredParamsChange && smartTrigger.mounted && (
+            <Suspense fallback={null}>
+              <SmartQueryController
+                query={query}
+                setQuery={setQuery}
+                structuredParams={structuredParams}
+                onStructuredParamsChange={onStructuredParamsChange}
+                pendingPaste={smartTrigger.pendingPaste}
+                onConsumePendingPaste={smartTrigger.consumePendingPaste}
+                onRestoreFocus={handleRestoreInputFocus}
+              />
+            </Suspense>
+          )}
 
           {onStructuredParamsChange && (
             <StructuredSearchControls

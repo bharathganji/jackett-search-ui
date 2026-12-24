@@ -32,7 +32,7 @@ export function InlineRemoveConfirm({
           type="button"
           variant="outline"
           size="sm"
-          disabled={disabled}
+          pending={disabled}
           onClick={onRemoveOnly}
           className="h-7 text-[11px] px-2.5"
         >
@@ -42,7 +42,7 @@ export function InlineRemoveConfirm({
           type="button"
           variant="destructive"
           size="sm"
-          disabled={disabled}
+          pending={disabled}
           onClick={onDeleteFiles}
           className="h-7 text-[11px] px-2.5"
         >

@@ -402,7 +402,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                   facets.freeleechOnly
                     ? "bg-badge-success text-badge-success-foreground border-badge-success shadow-xs"
-                    : "bg-background text-badge-success-soft-foreground border-badge-success-soft-border hover:bg-badge-success-soft/50"
+                    : "bg-background text-badge-success-soft-foreground border-control-border-success hover:bg-badge-success-soft/50"
                 }`}
               >
                 Freeleech ({facetCounts.freeleech})

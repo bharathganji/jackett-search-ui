@@ -25,6 +25,10 @@
     --border: 220 15% 54%;
     --control-border: 220 15% 48%;
     --control-border-destructive: 0 72% 52%;
+    --control-border-primary: 250 62% 52%;
+    --control-border-success: 161 78% 30%;
+    --control-border-info: 217 78% 44%;
+    --control-border-warning: 32 85% 34%;
     --input: 220 15% 54%;
     --ring: 250 65% 42%;
     --radius: 1rem;
@@ -69,6 +73,10 @@
     --border: 224 15% 48%;
     --control-border: 224 15% 54%;
     --control-border-destructive: 0 78% 60%;
+    --control-border-primary: 250 80% 68%;
+    --control-border-success: 158 64% 48%;
+    --control-border-info: 213 82% 62%;
+    --control-border-warning: 40 88% 52%;
     --input: 224 15% 48%;
     --ring: 250 85% 72%;
     --badge-info: 221 55% 22%;

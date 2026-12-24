@@ -56,12 +56,18 @@ describe("InlineRemoveConfirm", () => {
       />
     );
 
-    expect(
-      screen.getByRole("button", { name: "Remove torrents only" })
-    ).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Delete torrents & files" })
-    ).toBeDisabled();
+    const removeBtn = screen.getByRole("button", {
+      name: "Remove torrents only",
+    });
+    const deleteBtn = screen.getByRole("button", {
+      name: "Delete torrents & files",
+    });
+    expect(removeBtn).not.toBeDisabled();
+    expect(removeBtn).toHaveAttribute("aria-disabled", "true");
+    expect(removeBtn).toHaveAttribute("aria-busy", "true");
+    expect(deleteBtn).not.toBeDisabled();
+    expect(deleteBtn).toHaveAttribute("aria-disabled", "true");
+    expect(deleteBtn).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
   });
 });

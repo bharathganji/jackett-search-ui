@@ -186,7 +186,7 @@ describe("QualityRulesStudioModal", () => {
     // Switch to Release Rules tab and toggle bypass + remove chips
     await user.click(screen.getByRole("tab", { name: /release rules/i }));
     await user.click(
-      screen.getByRole("button", { name: /bypass temporarily/i })
+      screen.getByRole("button", { name: /bypass release rules/i })
     );
     expect(onToggleBypassRules).toHaveBeenCalled();
 

@@ -5,6 +5,7 @@ import { ShieldAlert, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RemovableChipList } from "@/components/ui/removable-chip-list";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import { MAX_RELEASE_RULE_ENTRIES } from "@/hooks/useReleaseRules";
 
 interface ReleaseRulesTabProps {
@@ -67,16 +68,15 @@ export function ReleaseRulesTab({
               : "Global rules automatically hide matching groups and keywords across all searches."}
           </span>
         </div>
-        <Button
-          type="button"
+        <ToggleButton
           variant={bypassRules ? "default" : "outline"}
           size="sm"
-          aria-pressed={bypassRules}
+          pressed={bypassRules}
           onClick={onToggleBypassRules}
           className="h-7 px-3 text-xs rounded-full shrink-0"
         >
-          {bypassRules ? "Resume rules" : "Bypass temporarily"}
-        </Button>
+          Bypass release rules
+        </ToggleButton>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -29,6 +29,7 @@ const TvEpisodeCoverageSection = lazy(() =>
 export interface ResultsTableHeaderSectionProps {
   headingId: string;
   resultsCount: number;
+  isStreaming?: boolean | undefined;
   selectedIndexerFilterCount: number;
   hasPublishDates: boolean;
   isAnyFilterActive: boolean;
@@ -56,6 +57,7 @@ export interface ResultsTableHeaderSectionProps {
 export function ResultsTableHeaderSection({
   headingId,
   resultsCount,
+  isStreaming = false,
   selectedIndexerFilterCount,
   hasPublishDates,
   isAnyFilterActive,
@@ -182,6 +184,7 @@ export function ResultsTableHeaderSection({
               facets={filters.facets}
               onFacetsChange={filters.setFacets}
               onStageMissingEpisodes={onStageMissingEpisodes}
+              isStreaming={isStreaming}
             />
           </Suspense>
         )}

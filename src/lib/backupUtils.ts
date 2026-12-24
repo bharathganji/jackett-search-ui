@@ -13,11 +13,6 @@ import {
   normalizeReleaseRules,
 } from "@/hooks/useReleaseRules";
 import {
-  MAX_SAVED_SEARCHES,
-  type SavedSearchRecipe,
-  normalizeSavedSearchRecipe,
-} from "@/hooks/useSavedSearches";
-import {
   MAX_SAVED_TORRENTS,
   type SavedTorrent,
   normalizeSavedTorrent,
@@ -31,6 +26,11 @@ import {
   type QualityProfile,
   normalizeCustomQualityProfile,
 } from "@/lib/qualityProfiles";
+import {
+  MAX_SAVED_SEARCHES,
+  type SavedSearchRecipe,
+  normalizeSavedSearchRecipe,
+} from "@/lib/savedSearchNormalizer";
 import {
   type DownloadClientPrefs,
   isPlainObject,

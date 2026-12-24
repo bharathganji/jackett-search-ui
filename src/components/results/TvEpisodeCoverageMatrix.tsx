@@ -31,6 +31,8 @@ interface TvEpisodeCoverageMatrixProps {
   ) => void;
   onStageMissingEpisodes?:
     ((results: JackettSearchResult[]) => void) | undefined;
+  expanded?: boolean | undefined;
+  onToggleExpanded?: (() => void) | undefined;
 }
 
 function formatSeasonTabLabel(season: SeasonCoverageSummary): string {
@@ -48,8 +50,18 @@ export function TvEpisodeCoverageMatrix({
   facets,
   onFacetsChange,
   onStageMissingEpisodes,
+  expanded: controlledExpanded,
+  onToggleExpanded,
 }: TvEpisodeCoverageMatrixProps) {
-  const [expanded, setExpanded] = useState(true);
+  const [uncontrolledExpanded, setUncontrolledExpanded] = useState(true);
+  const expanded = controlledExpanded ?? uncontrolledExpanded;
+  const handleToggleExpanded = () => {
+    if (onToggleExpanded) {
+      onToggleExpanded();
+    } else {
+      setUncontrolledExpanded((prev) => !prev);
+    }
+  };
   const [selectedSeasonNum, setSelectedSeasonNum] = useState<number | null>(
     null
   );
@@ -135,7 +147,7 @@ export function TvEpisodeCoverageMatrix({
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <button
               type="button"
-              onClick={() => setExpanded((prev) => !prev)}
+              onClick={handleToggleExpanded}
               aria-expanded={expanded}
               className="inline-flex items-center gap-1 text-xs font-bold text-foreground hover:text-primary transition-colors"
             >
@@ -261,10 +273,10 @@ export function TvEpisodeCoverageMatrix({
               const cardClass = isSelected
                 ? "border-primary bg-primary/15 text-foreground shadow-xs"
                 : isInClient
-                  ? "border-badge-success-soft-border bg-badge-success-soft/70 text-foreground hover:bg-badge-success-soft"
+                  ? "border-control-border-success bg-badge-success-soft/70 text-foreground hover:bg-badge-success-soft"
                   : isMissing
                     ? "border-dashed border-badge-warning-soft-border bg-badge-warning-soft/50 text-muted-foreground cursor-not-allowed opacity-85"
-                    : "border-border/70 bg-background/80 text-foreground hover:border-primary/50 hover:bg-secondary/40";
+                    : "border-control-border bg-background/80 text-foreground hover:border-control-border-primary hover:bg-secondary/40";
 
               return (
                 <button

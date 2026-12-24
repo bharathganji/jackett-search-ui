@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 
 import type { DownloadTorrentItem } from "@/lib/api";
 import type { QualityProfile } from "@/lib/qualityProfiles";
@@ -26,6 +26,7 @@ export interface TvEpisodeCoverageSectionProps {
   ) => void;
   onStageMissingEpisodes?:
     ((results: JackettSearchResult[]) => void) | undefined;
+  isStreaming?: boolean | undefined;
 }
 
 function hasSameQueueMembership(
@@ -53,7 +54,13 @@ export const TvEpisodeCoverageSection = memo(function TvEpisodeCoverageSection({
   facets,
   onFacetsChange,
   onStageMissingEpisodes,
+  isStreaming = false,
 }: TvEpisodeCoverageSectionProps) {
+  const [expanded, setExpanded] = useState(true);
+  const handleToggleExpanded = useCallback(() => {
+    setExpanded((prev) => !prev);
+  }, []);
+
   const prevQueueMembershipRef = useRef<
     readonly DownloadTorrentItem[] | undefined
   >(liveQueueTorrents);
@@ -67,16 +74,31 @@ export const TvEpisodeCoverageSection = memo(function TvEpisodeCoverageSection({
     return liveQueueTorrents;
   }, [liveQueueTorrents]);
 
-  const coverage = useMemo<TvCoverageMatrixData | null>(
-    () =>
-      buildTvSeasonCoverage(
-        results,
-        activeQualityProfile,
-        stabilizedQueueTorrents,
-        liveInfoHashes
-      ),
-    [results, activeQualityProfile, stabilizedQueueTorrents, liveInfoHashes]
-  );
+  const lastCoverageRef = useRef<TvCoverageMatrixData | null>(null);
+
+  const coverage = useMemo<TvCoverageMatrixData | null>(() => {
+    if (isStreaming) {
+      return null;
+    }
+    if (!expanded) {
+      return lastCoverageRef.current;
+    }
+    const next = buildTvSeasonCoverage(
+      results,
+      activeQualityProfile,
+      stabilizedQueueTorrents,
+      liveInfoHashes
+    );
+    lastCoverageRef.current = next;
+    return next;
+  }, [
+    isStreaming,
+    expanded,
+    results,
+    activeQualityProfile,
+    stabilizedQueueTorrents,
+    liveInfoHashes,
+  ]);
 
   if (!coverage) return null;
 
@@ -86,6 +108,8 @@ export const TvEpisodeCoverageSection = memo(function TvEpisodeCoverageSection({
       facets={facets}
       onFacetsChange={onFacetsChange}
       onStageMissingEpisodes={onStageMissingEpisodes}
+      expanded={expanded}
+      onToggleExpanded={handleToggleExpanded}
     />
   );
 });

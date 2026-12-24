@@ -114,8 +114,8 @@ export function SavedTorrentsToolbar({
               type="button"
               variant={confirmingLowSpace ? "destructive" : "default"}
               size="sm"
-              disabled={batchSending || visibleTorrents.length === 0}
-              aria-busy={batchSending || undefined}
+              pending={batchSending}
+              ariaDisabled={visibleTorrents.length === 0}
               className="rounded-full h-8 px-3 text-xs font-semibold"
               onClick={() => {
                 if (

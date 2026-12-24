@@ -141,8 +141,7 @@ export function BulkActionBar({
               type="button"
               variant={confirmingLowSpace ? "destructive" : "default"}
               size="sm"
-              disabled={batchSending}
-              aria-busy={batchSending || undefined}
+              pending={batchSending}
               className="rounded-full h-8 px-3.5 text-xs font-semibold"
               onClick={() => {
                 if (

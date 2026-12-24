@@ -16,7 +16,7 @@ import {
 import { useQueueOrganizeForm } from "./useQueueOrganizeForm";
 
 export interface QueueOrganizePopoverProps {
-  id: string;
+  id?: string | undefined;
   client?: DownloadClientInfo | undefined;
   hashes: string[];
   initialCategory?: string | null | undefined;
@@ -263,7 +263,7 @@ export function QueueOrganizePopover({
       )}
 
       <QueueOrganizeLimitsGrid
-        id={id}
+        id={id ?? `organize-${hashes[0] ?? "bulk"}`}
         ratioLimit={limits.ratio}
         seedTimeLimit={limits.seedTime}
         downloadLimit={limits.dl}
@@ -292,7 +292,7 @@ export function QueueOrganizePopover({
           type="button"
           variant="ghost"
           size="sm"
-          disabled={isBusy}
+          pending={isBusy}
           onClick={onClose}
           className="h-7 px-2.5 text-[11px]"
         >
@@ -301,7 +301,7 @@ export function QueueOrganizePopover({
         <Button
           type="submit"
           size="sm"
-          disabled={isBusy}
+          pending={isBusy}
           className="h-7 px-3 text-[11px]"
         >
           Apply changes

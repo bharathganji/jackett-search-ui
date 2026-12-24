@@ -1,14 +1,21 @@
-import type {
-  SortDirection,
-  SortField,
-  UrlSearchState,
-} from "@/hooks/useUrlSearchState";
+import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import {
   DEFAULT_QUALITY_PRESET,
   isCustomQualityProfileId,
   isValidQualityPreset,
 } from "@/lib/qualityPresets";
+import {
+  MAX_LAST_CHECK_ERROR_LENGTH,
+  MAX_LAST_SEEN_KEYS,
+  MAX_SAVED_SEARCHES,
+  type SavedSearchCheckStatus,
+  type SavedSearchRecipe,
+  normalizeCollection,
+  normalizeLastCheckError,
+  normalizeLastSeenKeys,
+  normalizeTags,
+} from "@/lib/savedSearchCore";
 import {
   hasStructuredMediaId,
   normalizeStructuredSearchParams,
@@ -23,66 +30,26 @@ import type {
   TvPackMode,
 } from "@/types/search";
 
-export const MAX_SAVED_SEARCHES = 50;
-export const MAX_LAST_SEEN_KEYS = 200;
-export const MAX_LAST_CHECK_ERROR_LENGTH = 200;
-
-export type SavedSearchCheckStatus = "ok" | "error";
-
-export interface SavedSearchRecipe {
-  id: string;
-  name: string;
-  state: UrlSearchState;
-  createdAt: number;
-  collection?: string | undefined;
-  tags?: string[] | undefined;
-  lastRunAt?: number | undefined;
-  lastSeenKeys?: string[] | undefined;
-  lastUnseenCount?: number | undefined;
-  lastCheckStatus?: SavedSearchCheckStatus | undefined;
-  lastCheckError?: string | undefined;
-}
+export {
+  MAX_LAST_CHECK_ERROR_LENGTH,
+  MAX_LAST_SEEN_KEYS,
+  MAX_SAVED_SEARCHES,
+  normalizeCollection,
+  normalizeLastCheckError,
+  normalizeLastSeenKeys,
+  normalizeTags,
+  type SavedSearchCheckStatus,
+  type SavedSearchRecipe,
+};
 
 const DEFAULT_SORT_FIELD: SortField = "Seeders";
 const DEFAULT_SORT_DIR: SortDirection = "desc";
-
-export function normalizeCollection(raw: unknown): string | undefined {
-  if (typeof raw !== "string") return undefined;
-  const trimmed = raw.trim().slice(0, 40);
-  return trimmed || undefined;
-}
-
-export function normalizeTags(raw: unknown): string[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const deduped = Array.from(
-    new Set(
-      raw
-        .filter((t): t is string => typeof t === "string")
-        .map((t) => t.trim().slice(0, 24))
-        .filter(Boolean)
-    )
-  ).slice(0, 10);
-  return deduped.length > 0 ? deduped : undefined;
-}
 
 export function normalizeLastRunAt(raw: unknown): number | undefined {
   if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0) {
     return undefined;
   }
   return Math.floor(raw);
-}
-
-export function normalizeLastSeenKeys(raw: unknown): string[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const deduped = Array.from(
-    new Set(
-      raw
-        .filter((k): k is string => typeof k === "string")
-        .map((k) => k.trim())
-        .filter(Boolean)
-    )
-  ).slice(0, MAX_LAST_SEEN_KEYS);
-  return deduped;
 }
 
 function normalizeLastUnseenCount(raw: unknown): number | undefined {
@@ -97,15 +64,6 @@ function normalizeLastCheckStatus(
 ): SavedSearchCheckStatus | undefined {
   if (raw === "ok" || raw === "error") return raw;
   return undefined;
-}
-
-export function normalizeLastCheckError(raw: unknown): string | undefined {
-  if (typeof raw !== "string") return undefined;
-  const normalized = raw
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_LAST_CHECK_ERROR_LENGTH);
-  return normalized || undefined;
 }
 
 const VALID_SORT_FIELDS = new Set<SortField>([
@@ -232,36 +190,6 @@ export function sanitizeFacets(raw: unknown): StructuredFacetFilters {
       VALID_TRACKER_TYPES.has(record.trackerType as TrackerTypeFilter)
         ? (record.trackerType as TrackerTypeFilter)
         : null,
-  };
-}
-
-export function cloneUrlSearchState(state: UrlSearchState): UrlSearchState {
-  const trimmedQ = state.q.trim();
-  const structured = normalizeStructuredSearchParams(state.structured);
-  return {
-    ...state,
-    q: trimmedQ,
-    indexers: [...state.indexers],
-    categories: [...state.categories].slice(0, MAX_TORZNAB_CATEGORIES),
-    fi: [...state.fi],
-    qualityPreset:
-      state.qualityPreset &&
-      (isValidQualityPreset(state.qualityPreset) ||
-        isCustomQualityProfileId(state.qualityPreset))
-        ? state.qualityPreset
-        : DEFAULT_QUALITY_PRESET,
-    structured,
-    facets: {
-      ...DEFAULT_FACET_FILTERS,
-      ...state.facets,
-      qualities: [...state.facets.qualities],
-      codecs: [...state.facets.codecs],
-      sources: [...(state.facets.sources ?? [])],
-      hdr: [...(state.facets.hdr ?? [])],
-      seasons: [...(state.facets.seasons ?? [])],
-      audio: [...(state.facets.audio ?? [])],
-      releaseGroups: [...(state.facets.releaseGroups ?? [])],
-    },
   };
 }
 

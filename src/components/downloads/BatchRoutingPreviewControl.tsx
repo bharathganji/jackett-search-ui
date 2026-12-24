@@ -304,7 +304,7 @@ export function BatchRoutingPreviewControl({
                       sequentialDownload: e.target.checked ? true : null,
                     })
                   }
-                  className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                  className="h-4 w-4 rounded border-control-border accent-primary cursor-pointer"
                 />
                 Sequential
               </label>
@@ -322,7 +322,7 @@ export function BatchRoutingPreviewControl({
                       firstLastPiecePrio: e.target.checked ? true : null,
                     })
                   }
-                  className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                  className="h-4 w-4 rounded border-control-border accent-primary cursor-pointer"
                 />
                 First/Last pieces
               </label>
@@ -344,7 +344,7 @@ export function BatchRoutingPreviewControl({
                       paused: e.target.checked ? true : null,
                     })
                   }
-                  className="h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                  className="h-4 w-4 rounded border-control-border accent-primary cursor-pointer"
                 />
                 Start all paused for this send
               </label>

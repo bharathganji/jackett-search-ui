@@ -1,15 +1,67 @@
-import { type RefObject, Suspense, lazy, useMemo, useRef } from "react";
+import {
+  type RefObject,
+  Suspense,
+  lazy,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { ChevronDown, Tag, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
-import { buildCategoryLabelMap } from "@/lib/indexerApi";
-import { getTorznabCategoryLabel } from "@/lib/torznabCategories";
+import type { buildCategoryLabelMap } from "@/lib/indexerApi";
+import type { getTorznabCategoryLabel } from "@/lib/torznabCategories";
 import type { Indexer } from "@/types/indexer";
 
+interface CategoryLabelHelpers {
+  buildCategoryLabelMap: typeof buildCategoryLabelMap;
+  getTorznabCategoryLabel: typeof getTorznabCategoryLabel;
+}
+let cachedCategoryHelpers: CategoryLabelHelpers | null = null;
+let pendingCategoryHelpers: Promise<CategoryLabelHelpers> | null = null;
+
+function loadCategoryLabelHelpers(): Promise<CategoryLabelHelpers> {
+  if (cachedCategoryHelpers) return Promise.resolve(cachedCategoryHelpers);
+  if (!pendingCategoryHelpers) {
+    pendingCategoryHelpers = Promise.all([
+      import("@/lib/indexerApi"),
+      import("@/lib/torznabCategories"),
+    ]).then(([apiMod, catMod]) => {
+      cachedCategoryHelpers = {
+        buildCategoryLabelMap: apiMod.buildCategoryLabelMap,
+        getTorznabCategoryLabel: catMod.getTorznabCategoryLabel,
+      };
+      return cachedCategoryHelpers;
+    });
+  }
+  return pendingCategoryHelpers;
+}
+
+function useLazyCategoryHelpers(active: boolean): CategoryLabelHelpers | null {
+  const [helpers, setHelpers] = useState<CategoryLabelHelpers | null>(
+    () => cachedCategoryHelpers
+  );
+  useEffect(() => {
+    if (!active || helpers) return;
+    let cancelled = false;
+    void loadCategoryLabelHelpers().then((loaded) => {
+      if (!cancelled) setHelpers(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, helpers]);
+  return helpers ?? cachedCategoryHelpers;
+}
+
 const loadCategoryFilterPopoverBody = () =>
-  import("./CategoryFilterPopoverBody").then((m) => ({
+  Promise.all([
+    import("./CategoryFilterPopoverBody"),
+    loadCategoryLabelHelpers(),
+  ]).then(([m]) => ({
     default: m.CategoryFilterPopoverBody,
   }));
 const CategoryFilterPopoverBody = lazy(loadCategoryFilterPopoverBody);
@@ -37,18 +89,22 @@ export function CategoryFilterPopover({
   onClearFromPopover,
   indexers,
 }: CategoryFilterPopoverProps) {
+  const helpers = useLazyCategoryHelpers(selectedCategories.length > 0);
   const categoryLabelMap = useMemo(
-    () => buildCategoryLabelMap(indexers),
-    [indexers]
+    () => (helpers ? helpers.buildCategoryLabelMap(indexers) : undefined),
+    [helpers, indexers]
   );
 
   const categoryButtonLabel = useMemo(() => {
     if (selectedCategories.length === 0) return "All Categories";
     if (selectedCategories.length === 1) {
-      return getTorznabCategoryLabel(selectedCategories[0]!, categoryLabelMap);
+      const id = selectedCategories[0]!;
+      return helpers
+        ? helpers.getTorznabCategoryLabel(id, categoryLabelMap)
+        : `Category ${id}`;
     }
     return `${selectedCategories.length} Categories`;
-  }, [categoryLabelMap, selectedCategories]);
+  }, [categoryLabelMap, helpers, selectedCategories]);
 
   return (
     <div className="relative sm:w-auto w-full">
@@ -120,9 +176,11 @@ export function ActiveCategoryChips({
   const activeCatChipRefs = useRef<Array<HTMLButtonElement | null>>([]);
   activeCatChipRefs.current.length = selectedCategories.length;
 
+  const helpers = useLazyCategoryHelpers(selectedCategories.length > 0);
+
   const categoryLabelMap = useMemo(
-    () => buildCategoryLabelMap(indexers),
-    [indexers]
+    () => (helpers ? helpers.buildCategoryLabelMap(indexers) : undefined),
+    [helpers, indexers]
   );
 
   if (selectedCategories.length === 0) return null;
@@ -134,7 +192,9 @@ export function ActiveCategoryChips({
       className="flex flex-wrap items-center gap-1.5 px-1"
     >
       {selectedCategories.map((catId, index) => {
-        const label = getTorznabCategoryLabel(catId, categoryLabelMap);
+        const label = helpers
+          ? helpers.getTorznabCategoryLabel(catId, categoryLabelMap)
+          : `Category ${catId}`;
         return (
           <span
             key={catId}
