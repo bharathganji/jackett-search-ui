@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { type McpProxyEnv, onRequest } from "../../functions/mcp";
+import {
+  MCP_PROXY_TIMEOUT_MS,
+  type McpProxyEnv,
+  onRequest,
+} from "../../functions/mcp";
 
 function createFetchMock(
   upstreamHandler: (
@@ -16,6 +20,7 @@ function createFetchMock(
 
 describe("Cloudflare Pages Function MCP proxy (functions/mcp.ts)", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -239,5 +244,286 @@ describe("Cloudflare Pages Function MCP proxy (functions/mcp.ts)", () => {
       env,
     });
     expect(abortRes.status).toBe(499);
+  });
+
+  it("forwards CF-Connecting-IP and Content-Length when non-empty and omits them when absent or empty", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(JSON.stringify({ jsonrpc: "2.0", result: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const env = {
+      JACKETT_API_URL: "https://backend.example.com",
+      APP_AUTH_TOKEN: "must-never-be-injected",
+    } as McpProxyEnv;
+
+    const payload = JSON.stringify({ jsonrpc: "2.0", method: "tools/list" });
+    const postWithHeaders = await onRequest({
+      request: new Request("https://ui.example.com/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": String(payload.length),
+          "CF-Connecting-IP": "203.0.113.42",
+          Authorization: "Bearer caller-secret",
+          Cookie: "sid=secret",
+        },
+        body: payload,
+      }),
+      env,
+    });
+    expect(postWithHeaders.status).toBe(200);
+
+    const firstInit = fetchMock.mock.calls[0]![1] as RequestInit;
+    const firstHeaders = firstInit.headers as Headers;
+    expect(firstHeaders.get("CF-Connecting-IP")).toBe("203.0.113.42");
+    expect(firstHeaders.get("Content-Length")).toBe(String(payload.length));
+    expect(firstHeaders.get("Authorization")).toBeNull();
+    expect(firstHeaders.get("Cookie")).toBeNull();
+
+    // Empty / absent CF-Connecting-IP and Content-Length are not forwarded
+    const postWithoutHeaders = await onRequest({
+      request: new Request("https://ui.example.com/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": "",
+          "CF-Connecting-IP": "   ",
+        },
+        body: payload,
+      }),
+      env,
+    });
+    expect(postWithoutHeaders.status).toBe(200);
+
+    const secondInit = fetchMock.mock.calls[1]![1] as RequestInit;
+    const secondHeaders = secondInit.headers as Headers;
+    expect(secondHeaders.get("CF-Connecting-IP")).toBeNull();
+    expect(secondHeaders.get("Content-Length")).toBeNull();
+  });
+
+  it("serves trailing-slash /mcp/ requests and forwards them to ${JACKETT_API_URL}/mcp with query string preserved", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(JSON.stringify({ jsonrpc: "2.0", result: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const env: McpProxyEnv = {
+      JACKETT_API_URL: "https://backend.example.com/",
+    };
+
+    const resWithQuery = await onRequest({
+      request: new Request("https://ui.example.com/mcp/?session=abc", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", method: "initialize" }),
+      }),
+      env,
+    });
+    expect(resWithQuery.status).toBe(200);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      "https://backend.example.com/mcp?session=abc"
+    );
+
+    const resNoQuery = await onRequest({
+      request: new Request("https://ui.example.com/mcp/", {
+        method: "GET",
+        headers: { Accept: "text/event-stream" },
+      }),
+      env,
+    });
+    expect(resNoQuery.status).toBe(200);
+    expect(fetchMock.mock.calls[1]![0]).toBe("https://backend.example.com/mcp");
+  });
+
+  it("times out stalled POST, DELETE, and OPTIONS requests after 35s with HTTP 504 JSON", async () => {
+    vi.useFakeTimers();
+    expect(MCP_PROXY_TIMEOUT_MS).toBe(35_000);
+
+    const env: McpProxyEnv = { JACKETT_API_URL: "https://backend.example.com" };
+
+    for (const method of ["POST", "DELETE", "OPTIONS"] as const) {
+      const fetchMock = createFetchMock(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              "abort",
+              () => reject(new DOMException("Aborted", "AbortError")),
+              { once: true }
+            );
+          })
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const responsePromise = onRequest({
+        request: new Request("https://ui.example.com/mcp", {
+          method,
+          ...(method === "POST"
+            ? {
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ jsonrpc: "2.0", method: "tools/call" }),
+              }
+            : {}),
+        }),
+        env,
+      });
+
+      await vi.advanceTimersByTimeAsync(MCP_PROXY_TIMEOUT_MS);
+      const res = await responsePromise;
+
+      expect(res.status).toBe(504);
+      expect(res.headers.get("Content-Type")).toBe(
+        "application/json; charset=utf-8"
+      );
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      await expect(res.json()).resolves.toEqual({
+        detail: "Gateway timeout: Upstream MCP server took too long to respond",
+      });
+    }
+  });
+
+  it("returns HTTP 499 JSON when the client aborts before or during a non-GET request", async () => {
+    vi.useFakeTimers();
+    const env: McpProxyEnv = { JACKETT_API_URL: "https://backend.example.com" };
+
+    // 1. Pre-aborted client signal skips fetch entirely and returns 499
+    const preAbortedFetch = vi.fn();
+    vi.stubGlobal("fetch", preAbortedFetch);
+    const preAbortedController = new AbortController();
+    preAbortedController.abort();
+
+    const preAbortedRes = await onRequest({
+      request: new Request("https://ui.example.com/mcp", {
+        method: "POST",
+        signal: preAbortedController.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", method: "tools/list" }),
+      }),
+      env,
+    });
+    expect(preAbortedRes.status).toBe(499);
+    expect(preAbortedRes.headers.get("Content-Type")).toBe(
+      "application/json; charset=utf-8"
+    );
+    expect(preAbortedRes.headers.get("Cache-Control")).toBe("no-store");
+    await expect(preAbortedRes.json()).resolves.toEqual({
+      detail: "Request cancelled",
+    });
+    expect(preAbortedFetch).not.toHaveBeenCalled();
+
+    // 2. Client aborts mid-flight before the 35s timeout -> 499 (not 504)
+    const inFlightController = new AbortController();
+    const inFlightFetch = createFetchMock(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("Aborted", "AbortError")),
+            { once: true }
+          );
+        })
+    );
+    vi.stubGlobal("fetch", inFlightFetch);
+
+    const inFlightPromise = onRequest({
+      request: new Request("https://ui.example.com/mcp", {
+        method: "POST",
+        signal: inFlightController.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", method: "tools/call" }),
+      }),
+      env,
+    });
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    inFlightController.abort();
+    const inFlightRes = await inFlightPromise;
+
+    expect(inFlightRes.status).toBe(499);
+    expect(inFlightRes.headers.get("Content-Type")).toBe(
+      "application/json; charset=utf-8"
+    );
+    expect(inFlightRes.headers.get("Cache-Control")).toBe("no-store");
+    await expect(inFlightRes.json()).resolves.toEqual({
+      detail: "Request cancelled",
+    });
+  });
+
+  it("does not apply the 35s timeout to GET SSE requests", async () => {
+    vi.useFakeTimers();
+    const env: McpProxyEnv = { JACKETT_API_URL: "https://backend.example.com" };
+
+    let resolveUpstream!: (res: Response) => void;
+    let capturedSignal: AbortSignal | null | undefined;
+    const fetchMock = createFetchMock((_url, init) => {
+      capturedSignal = init?.signal;
+      return new Promise<Response>((resolve) => {
+        resolveUpstream = resolve;
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const clientController = new AbortController();
+    const request = new Request("https://ui.example.com/mcp", {
+      method: "GET",
+      headers: { Accept: "text/event-stream" },
+      signal: clientController.signal,
+    });
+    const responsePromise = onRequest({ request, env });
+
+    await vi.advanceTimersByTimeAsync(MCP_PROXY_TIMEOUT_MS * 3);
+    expect(capturedSignal).toBe(request.signal);
+    expect(capturedSignal?.aborted).toBe(false);
+
+    resolveUpstream(
+      new Response("event: ping\ndata: {}\n\n", {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    );
+    const res = await responsePromise;
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-cache, no-transform");
+  });
+
+  it("cancels upstreamResponse.body before returning HTTP 502 on unexpected 3xx redirects", async () => {
+    const cancelSpy = vi.fn().mockResolvedValue(undefined);
+    const fakeBody = new ReadableStream<Uint8Array>({
+      cancel: cancelSpy,
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      createFetchMock(
+        () =>
+          new Response(fakeBody, {
+            status: 307,
+            headers: { Location: "https://internal.local/mcp" },
+          })
+      )
+    );
+
+    const res = await onRequest({
+      request: new Request("https://ui.example.com/mcp", { method: "POST" }),
+      env: { JACKETT_API_URL: "https://backend.example.com" },
+    });
+
+    expect(res.status).toBe(502);
+    expect(res.headers.get("Content-Type")).toBe(
+      "application/json; charset=utf-8"
+    );
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    await expect(res.json()).resolves.toEqual({
+      detail: "Upstream MCP server returned an unexpected redirect",
+    });
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
   });
 });
