@@ -12,10 +12,13 @@ if (typeof HTMLCanvasElement !== "undefined") {
   });
 }
 
+const realSetTimeout = globalThis.setTimeout.bind(globalThis);
+const realClearTimeout = globalThis.clearTimeout.bind(globalThis);
+
 const rafShim = (cb: FrameRequestCallback): number =>
-  window.setTimeout(() => cb(Date.now()), 16);
+  Number(realSetTimeout(() => cb(Date.now()), 16));
 const cancelRafShim = (id: number): void => {
-  window.clearTimeout(id);
+  realClearTimeout(id);
 };
 
 function installRafShim(): void {
@@ -40,6 +43,7 @@ afterEach(() => {
   setToastAutoDismissDisabled(false);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   installRafShim();
   try {

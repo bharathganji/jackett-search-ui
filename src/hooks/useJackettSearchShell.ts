@@ -26,6 +26,11 @@ import { hasStructuredMediaId } from "@/lib/structuredSearch";
 import { readBootstrapUrlSearchState } from "@/lib/urlSearchStateDefaults";
 import type { JackettSearchResult } from "@/types/search";
 
+const EMPTY_STATUS_BAR: {
+  summary: IndexerStatusSummary | null;
+  browseLabel: string | undefined;
+} = { summary: null, browseLabel: undefined };
+
 export function useJackettSearchShell() {
   const { state: initialUrlState, hasQueryParams } = useMemo(
     () =>
@@ -34,14 +39,10 @@ export function useJackettSearchShell() {
       ),
     []
   );
-  const hasInitialUrlSearch = useMemo(
-    () =>
-      Boolean(
-        initialUrlState.mode === "browse" ||
-        initialUrlState.q.trim() ||
-        hasStructuredMediaId(initialUrlState.structured)
-      ),
-    [initialUrlState]
+  const hasInitialUrlSearch = Boolean(
+    initialUrlState.mode === "browse" ||
+    initialUrlState.q.trim() ||
+    hasStructuredMediaId(initialUrlState.structured)
   );
 
   const [results, setResults] = useState<JackettSearchResult[]>([]);
@@ -49,49 +50,20 @@ export function useJackettSearchShell() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(hasInitialUrlSearch);
-  const [statusBarState, setStatusBarState] = useState<{
-    summary: IndexerStatusSummary | null;
-    browseLabel: string | undefined;
-  }>({ summary: null, browseLabel: undefined });
+  const [statusBarState, setStatusBarState] = useState(EMPTY_STATUS_BAR);
 
   const searchFormRef = useRef<SearchFormHandle | null>(null);
   const initialMountRanRef = useRef(false);
 
   const { addToRecentSearches: rawAddToRecentSearches } = useRecentSearches();
   const { announcePolite } = useAnnouncer();
-  const {
-    savedAndProfilesMounted,
-    mountSavedAndProfiles,
-    publishSavedAndProfiles,
-    indexerProfilesState,
-    savedSearchesState,
-    watchlistState,
-  } = useColdStartSavedAndProfiles(hasInitialUrlSearch);
+  const savedAndProfiles = useColdStartSavedAndProfiles(hasInitialUrlSearch);
+  const { mountSavedAndProfiles, savedSearchesState } = savedAndProfiles;
   const indexersState = useIndexers();
   const { refetch: refetchIndexersRaw } = indexersState;
 
   const filterState = useSearchFilterState(initialUrlState, hasQueryParams);
-  const {
-    stateSnapshot,
-    stateRef,
-    persistedIndexerSelection,
-    setPersistedIndexerSelection,
-    urlIndexerOverride,
-    setUrlIndexerOverride,
-    setIndexerSelection,
-    selectedIndexerFilters,
-    setSelectedIndexerFilters,
-    setSelectedCategories,
-    setFilterInputState,
-    setSortFieldState,
-    setSortDirectionState,
-    setQualityPresetState,
-    setStructuredParamsState,
-    setFacetFiltersState,
-    setActiveSearchQuery,
-    setSearchMode,
-    resetFilterState,
-  } = filterState;
+  const { resetFilterState } = filterState;
 
   const notifyInfo = useCallback(
     (msg: string) => {
@@ -102,32 +74,30 @@ export function useJackettSearchShell() {
   );
 
   const pipelineQueue = useSearchPipelineQueue({
+    ...filterState,
     hasInitialUrlSearch,
-    stateRef,
     mountSavedAndProfiles,
     setLoading,
-    setSelectedCategories,
-    setQualityPresetState,
     notifyInfo,
   });
   const { pipelineActionsRef, clearPendingActions } = pipelineQueue;
 
+  const clearPipelineCache = useCallback(
+    () => pipelineActionsRef.current?.clearCache(),
+    [pipelineActionsRef]
+  );
+
   const refetchIndexers = useCallback(
     (refresh?: boolean) => {
-      pipelineActionsRef.current?.clearCache();
+      clearPipelineCache();
       return refetchIndexersRaw(refresh);
     },
-    [pipelineActionsRef, refetchIndexersRaw]
+    [clearPipelineCache, refetchIndexersRaw]
   );
 
   useIndexerReconciliation({
+    ...filterState,
     indexers: indexersState.indexers,
-    selectedIndexerFilters,
-    setSelectedIndexerFilters,
-    urlIndexerOverride,
-    setUrlIndexerOverride,
-    persistedIndexerSelection,
-    setPersistedIndexerSelection,
     setInfo,
     announcePolite,
   });
@@ -140,7 +110,7 @@ export function useJackettSearchShell() {
     if (!initialUrlState.q.trim() && initialUrlState.mode !== "browse") {
       searchFormRef.current?.focus({ programmatic: true });
     }
-  }, [initialUrlState.mode, initialUrlState.q]);
+  }, [initialUrlState]);
 
   const resetForIncognitoExit = useCallback(() => {
     clearPendingActions();
@@ -159,26 +129,17 @@ export function useJackettSearchShell() {
     setError(null);
     setInfo(null);
     resetFilterState();
-    setStatusBarState({ summary: null, browseLabel: undefined });
+    setStatusBarState(EMPTY_STATUS_BAR);
   }, [clearPendingActions, pipelineActionsRef, resetFilterState]);
 
   const incognito = useIncognitoMode({
     addToRecentSearches: rawAddToRecentSearches,
-    onClearCache: useCallback(
-      () => pipelineActionsRef.current?.clearCache(),
-      [pipelineActionsRef]
-    ),
+    onClearCache: clearPipelineCache,
     onResetSearchState: resetForIncognitoExit,
     announcePolite,
     onFallbackFocus: useCallback(() => searchFormRef.current?.focus(), []),
   });
-  const {
-    isIncognito,
-    incognitoButtonRef,
-    addToRecentSearches,
-    toggleIncognito,
-    exitIncognito,
-  } = incognito;
+  const { toggleIncognito } = incognito;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -218,7 +179,10 @@ export function useJackettSearchShell() {
   );
 
   return {
-    ...stateSnapshot,
+    ...savedAndProfiles,
+    ...filterState,
+    ...incognito,
+    ...pipelineQueue,
     initialUrlState,
     hasInitialUrlSearch,
     results,
@@ -231,57 +195,13 @@ export function useJackettSearchShell() {
     setInfo,
     hasSearched,
     setHasSearched,
-    searchPipelineMounted: pipelineQueue.searchPipelineMounted,
-    savedAndProfilesMounted,
-    mountSavedAndProfiles,
-    publishSavedAndProfiles,
     statusBarState,
-    isIncognito,
-    incognitoButtonRef,
-    toggleIncognito,
-    exitIncognito,
     searchFormRef,
     initialMountRanRef,
-    pipelineActionsRef,
-    addToRecentSearches,
-    indexerProfilesState,
-    savedSearchesState,
-    watchlistState,
     indexersState,
     refetchIndexers,
-    persistedIndexerSelection,
-    setPersistedIndexerSelection,
-    setUrlIndexerOverride,
-    setIndexerSelection,
-    setSelectedCategories,
-    setSelectedIndexerFilters,
-    setFilterInputState,
-    setSortFieldState,
-    setSortDirectionState,
-    setQualityPresetState,
-    setStructuredParamsState,
-    setFacetFiltersState,
-    setActiveSearchQuery,
-    setSearchMode,
-    stateRef,
     notifyInfo,
-    handlePipelineReady: pipelineQueue.handlePipelineReady,
     handleStatusSummaryChange,
-    handleSubmitQuery: pipelineQueue.handleSubmitQuery,
-    handleClearAllSearch: pipelineQueue.handleClearAllSearch,
-    handleSuggestionClick: pipelineQueue.handleSuggestionClick,
-    handleBrowseWithPreload: pipelineQueue.handleBrowseWithPreload,
-    handleApplySavedSearch: pipelineQueue.handleApplySavedSearch,
-    handleApplySavedSearchState: pipelineQueue.handleApplySavedSearchState,
-    handleReplayRecentSearch: pipelineQueue.handleReplayRecentSearch,
-    handleCancelSearch: pipelineQueue.handleCancelSearch,
-    handleCategoriesChange: pipelineQueue.handleCategoriesChange,
-    handleRetryFailedIndexers: pipelineQueue.handleRetryFailedIndexers,
-    handleSelectQualityPreset: pipelineQueue.handleSelectQualityPreset,
     handleSaveRecentSearch,
-    buildCurrentUrlState: pipelineQueue.buildCurrentUrlState,
-    handleCopyFallback: pipelineQueue.handleCopyFallback,
-    handleBulkCopyFallback: pipelineQueue.handleBulkCopyFallback,
-    handleExportTxtFallback: pipelineQueue.handleExportTxtFallback,
   };
 }

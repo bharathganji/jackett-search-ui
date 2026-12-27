@@ -149,10 +149,10 @@ async function executeBatchTorrentSend(params: {
 
 function buildBatchSendPairs(params: {
   results: JackettSearchResult[];
-  client: DownloadClient;
-  prefs: DownloadDestinationPrefs;
-  routingRules: DownloadRoutingRule[];
-  batchOverride?: BatchSendOverride;
+  client: DownloadClientInfo;
+  prefs: GlobalDownloadDestinationPrefs;
+  routingRules: ClientRoutingRules;
+  batchOverride?: BatchSendOverride | undefined;
 }) {
   return params.results
     .map((result) => ({
@@ -171,10 +171,10 @@ function buildBatchSendPairs(params: {
 
 function prepareSingleSendItem(params: {
   result: JackettSearchResult;
-  client: DownloadClient;
-  prefs: DownloadDestinationPrefs;
-  routingRules: DownloadRoutingRule[];
-  sendOverride?: DownloadSendOverride;
+  client: DownloadClientInfo;
+  prefs: GlobalDownloadDestinationPrefs;
+  routingRules: ClientRoutingRules;
+  sendOverride?: DownloadSendOverride | undefined;
 }) {
   const baseItem = toDownloadSendItem(params.result);
   if (!baseItem.magnet_uri && !baseItem.download_url) {

@@ -17,48 +17,17 @@ export interface ResultsFilterInputBarProps {
   exclusions: string[];
 }
 
-function ExclusionChipsRow({
-  exclusions,
-  exclusionRemoveRefs,
-  onRemoveExcludedTerm,
-}: {
-  exclusions: string[];
-  exclusionRemoveRefs: RefObject<Array<HTMLButtonElement | null>>;
-  onRemoveExcludedTerm: (term: string, index: number) => void;
-}) {
-  if (exclusions.length === 0) return null;
-  return (
-    <div
-      role="group"
-      aria-label="Excluded filter terms"
-      className="flex flex-wrap items-center gap-1.5"
-    >
-      <span className="text-[11px] font-semibold text-muted-foreground">
-        Excluding:
-      </span>
-      {exclusions.map((term, index) => (
-        <span
-          key={term}
-          className="inline-flex items-center gap-1 rounded-full border border-badge-destructive-soft-border bg-badge-destructive-soft text-badge-destructive-soft-foreground pl-2.5 pr-1 py-0.5 text-[11px] font-semibold font-mono"
-        >
-          -{term}
-          <Button
-            ref={(el) => {
-              exclusionRemoveRefs.current[index] = el;
-            }}
-            type="button"
-            variant="ghost"
-            size="minIcon"
-            onClick={() => onRemoveExcludedTerm(term, index)}
-            aria-label={`Remove exclusion -${term}`}
-            className="rounded-full text-badge-destructive-soft-foreground hover:bg-badge-destructive-soft-hover hover:text-badge-destructive-soft-foreground"
-          >
-            <X className="h-3 w-3" aria-hidden="true" />
-          </Button>
-        </span>
-      ))}
-    </div>
-  );
+function stripExcludedTerm(filterInput: string, termToRemove: string): string {
+  const lower = termToRemove.toLowerCase();
+  return filterInput
+    .trim()
+    .split(/\s+/)
+    .filter((tok) =>
+      tok.startsWith("-") && tok.length > 1
+        ? tok.slice(1).toLowerCase() !== lower
+        : true
+    )
+    .join(" ");
 }
 
 export const ResultsFilterInputBar = memo(function ResultsFilterInputBar({
@@ -75,17 +44,7 @@ export const ResultsFilterInputBar = memo(function ResultsFilterInputBar({
 
   const handleRemoveExcludedTerm = useCallback(
     (termToRemove: string, index: number) => {
-      const lower = termToRemove.toLowerCase();
-      const next = filterInput
-        .trim()
-        .split(/\s+/)
-        .filter((tok) =>
-          tok.startsWith("-") && tok.length > 1
-            ? tok.slice(1).toLowerCase() !== lower
-            : true
-        )
-        .join(" ");
-      onFilterInputChange(next);
+      onFilterInputChange(stripExcludedTerm(filterInput, termToRemove));
       restoreFocus(() => {
         const live = exclusionRemoveRefs.current.filter(
           (el): el is HTMLButtonElement => Boolean(el?.isConnected)
@@ -156,11 +115,38 @@ export const ResultsFilterInputBar = memo(function ResultsFilterInputBar({
         )}
       </div>
 
-      <ExclusionChipsRow
-        exclusions={exclusions}
-        exclusionRemoveRefs={exclusionRemoveRefs}
-        onRemoveExcludedTerm={handleRemoveExcludedTerm}
-      />
+      {exclusions.length > 0 && (
+        <div
+          role="group"
+          aria-label="Excluded filter terms"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          <span className="text-[11px] font-semibold text-muted-foreground">
+            Excluding:
+          </span>
+          {exclusions.map((term, index) => (
+            <span
+              key={term}
+              className="inline-flex items-center gap-1 rounded-full border border-badge-destructive-soft-border bg-badge-destructive-soft text-badge-destructive-soft-foreground pl-2.5 pr-1 py-0.5 text-[11px] font-semibold font-mono"
+            >
+              -{term}
+              <Button
+                ref={(el) => {
+                  exclusionRemoveRefs.current[index] = el;
+                }}
+                type="button"
+                variant="ghost"
+                size="minIcon"
+                onClick={() => handleRemoveExcludedTerm(term, index)}
+                aria-label={`Remove exclusion -${term}`}
+                className="rounded-full text-badge-destructive-soft-foreground hover:bg-badge-destructive-soft-hover hover:text-badge-destructive-soft-foreground"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+              </Button>
+            </span>
+          ))}
+        </div>
+      )}
     </>
   );
 });

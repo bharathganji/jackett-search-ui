@@ -148,7 +148,6 @@ export const LEGACY_COMPLEXITY_ALLOWLIST = [
   "src/lib/qualityScoreExplain.ts",
   "src/lib/releaseParser.ts",
   "src/lib/savedSearchNormalizer.ts",
-  "src/lib/searchActionHelpers.ts",
   "src/lib/searchDisplay.ts",
   "src/lib/smartQueryParser.ts",
   "src/lib/sseSearchHelpers.ts",

@@ -11,8 +11,15 @@ const client: api.DownloadClientInfo = {
   id: "qbit",
   name: "qBittorrent",
   type: "qbittorrent",
+  configured: true,
+  reachable: true,
+  category_save_paths: {},
+  available_tags: [],
+  default_save_path: null,
+  default_category: null,
   supports_categories: true,
   supports_tags: true,
+  supports_paused: true,
   supports_save_path: true,
   default_paused: false,
   default_tags: [],
@@ -23,8 +30,12 @@ const sampleResult: JackettSearchResult = {
   Title: "Ubuntu 24.04",
   Size: 1024,
   Seeders: 50,
-  Peers: 10,
-  Tracker: "1337x",
+  Leechers: 10,
+  IndexerId: "1337x",
+  Link: "https://example.test/ubuntu-24.04",
+  InfoHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  Year: 2024,
+  Details: "https://example.test/ubuntu-24.04",
   MagnetUri: "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 };
 
@@ -35,7 +46,15 @@ describe("useDownloadTorrentSender", () => {
       queued: 1,
       duplicates: 0,
       failed: 0,
-      results: [{ index: 0, status: "queued" }],
+      results: [
+        {
+          index: 0,
+          id: null,
+          title: "Ubuntu 24.04",
+          status: "queued",
+          error: null,
+        },
+      ],
     });
     const successSpy = vi.spyOn(toast, "success");
     const onAfterSend = vi.fn();
@@ -45,8 +64,8 @@ describe("useDownloadTorrentSender", () => {
         activeClient: client,
         destinationPrefs: {
           category: "",
-          paused: undefined,
-          tags: undefined,
+          paused: null,
+          tags: null,
           savePath: "",
         },
         activeRoutingRules: {},
@@ -73,8 +92,8 @@ describe("useDownloadTorrentSender", () => {
         activeClient: null,
         destinationPrefs: {
           category: "",
-          paused: undefined,
-          tags: undefined,
+          paused: null,
+          tags: null,
           savePath: "",
         },
         activeRoutingRules: {},

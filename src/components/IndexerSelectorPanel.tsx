@@ -127,7 +127,7 @@ function IndexerFilterBarsSection({
 }: {
   filters: ReturnType<typeof useIndexerSelectorFilters>;
   onClearFilters: () => void;
-  batchState: ReturnType<typeof useIndexerHealthTests>["batchState"];
+  batchState: ReturnType<typeof useIndexerBatchTest>["batchState"];
   onCancelBatchTest: () => void;
   testFilteredBtnRef: RefObject<HTMLButtonElement | null>;
   filterInputRef: RefObject<HTMLInputElement | null>;

@@ -86,23 +86,6 @@ export function ResultsTableHeaderSection({
   downloads,
 }: ResultsTableHeaderSectionProps) {
   const saveSearchFormId = useId();
-  const contextualFacets = useMemo(
-    () => ({
-      musicFormats: filtered.availableMusicFormats,
-      musicMedia: filtered.availableMusicMedia,
-      bookFormats: filtered.availableBookFormats,
-      genres: filtered.availableGenres,
-      tags: filtered.availableTags,
-    }),
-    [
-      filtered.availableMusicFormats,
-      filtered.availableMusicMedia,
-      filtered.availableBookFormats,
-      filtered.availableGenres,
-      filtered.availableTags,
-    ]
-  );
-
   const isFilteringCombined = filters.isFiltering || filtered.isFuzzyLoading;
   const hasClientData = Boolean(
     (downloads?.sentKeys && downloads.sentKeys.size > 0) ||
@@ -150,20 +133,30 @@ export function ResultsTableHeaderSection({
       availableAudioFlags: filtered.availableAudioFlags,
       availableEditions: filtered.availableEditions,
       availableReleaseGroups: filtered.availableReleaseGroups,
-      contextualFacets,
+      contextualFacets: {
+        musicFormats: filtered.availableMusicFormats,
+        musicMedia: filtered.availableMusicMedia,
+        bookFormats: filtered.availableBookFormats,
+        genres: filtered.availableGenres,
+        tags: filtered.availableTags,
+      },
       hasTrackerTypes: filtered.hasTrackerTypes,
       hasFreeleech: filtered.hasFreeleech,
       availableYears: filtered.availableYears,
       hasClientData,
     }),
     [
-      contextualFacets,
       filtered.availableAudio,
       filtered.availableAudioFlags,
+      filtered.availableBookFormats,
       filtered.availableEditions,
+      filtered.availableGenres,
       filtered.availableLanguages,
+      filtered.availableMusicFormats,
+      filtered.availableMusicMedia,
       filtered.availableReleaseGroups,
       filtered.availableSeasons,
+      filtered.availableTags,
       filtered.availableYears,
       filtered.hasFreeleech,
       filtered.hasTrackerTypes,

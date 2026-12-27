@@ -9,16 +9,19 @@ import {
   type StudioAndListsSnapshot,
 } from "./StudioAndListsController";
 
-function makeResult(title: string, guid: string): JackettSearchResult {
+function makeResult(title: string, link: string): JackettSearchResult {
   return {
     Title: title,
-    Tracker: "IndexerA",
+    IndexerId: "IndexerA",
     Size: 1000,
     Seeders: 5,
-    Peers: 1,
+    Leechers: 1,
     CategoryDesc: "Movies",
     PublishDate: "2025-01-01T00:00:00Z",
-    Guid: guid,
+    Link: link,
+    InfoHash: null,
+    Year: 2025,
+    Details: link,
   };
 }
 
@@ -61,7 +64,7 @@ describe("StudioAndListsController", () => {
       latest().handleHideResult(r1);
     });
     expect(latest().hiddenReleasesState.hiddenReleases).toHaveLength(1);
-    const undoSingle = toastSpy.mock.calls.at(-1)?.[2];
+    const undoSingle = toastSpy.mock.calls[toastSpy.mock.calls.length - 1]?.[2];
     expect(undoSingle?.label).toBe("Undo");
     act(() => {
       undoSingle?.onClick();
@@ -79,7 +82,7 @@ describe("StudioAndListsController", () => {
       latest().handleHideMany([r1, r2]);
     });
     expect(latest().hiddenReleasesState.hiddenReleases).toHaveLength(2);
-    const undoMany = toastSpy.mock.calls.at(-1)?.[2];
+    const undoMany = toastSpy.mock.calls[toastSpy.mock.calls.length - 1]?.[2];
     act(() => {
       undoMany?.onClick();
     });

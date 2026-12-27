@@ -28,14 +28,6 @@ import type {
   StructuredSearchParams,
 } from "@/types/search";
 
-function buildInitialIndexerOverride(
-  indexers: string[]
-): IndexerSelectionState | null {
-  return indexers.length > 0
-    ? { selectedIndexers: indexers, searchMode: "selected" }
-    : null;
-}
-
 export function useSearchFilterState(
   initialUrlState: UrlSearchState,
   hasQueryParams: boolean
@@ -48,7 +40,9 @@ export function useSearchFilterState(
     );
   const [urlIndexerOverride, setUrlIndexerOverride] =
     useState<IndexerSelectionState | null>(() =>
-      buildInitialIndexerOverride(initialUrlState.indexers)
+      initialUrlState.indexers.length > 0
+        ? { selectedIndexers: initialUrlState.indexers, searchMode: "selected" }
+        : null
     );
 
   const indexerSelection = urlIndexerOverride ?? persistedIndexerSelection;
@@ -104,8 +98,7 @@ export function useSearchFilterState(
   const stateRef = useRef<SearchSyncStateSnapshot>(stateSnapshot);
   stateRef.current = stateSnapshot;
 
-  useHydrateUrlSearchState({
-    hasQueryParams,
+  const hydrationSetters = {
     setSelectedIndexerFilters,
     setFilterInputState,
     setSortFieldState,
@@ -113,7 +106,9 @@ export function useSearchFilterState(
     setQualityPresetState,
     setFacetFiltersState,
     setStructuredParamsState,
-  });
+  };
+
+  useHydrateUrlSearchState({ hasQueryParams, ...hydrationSetters });
 
   const resetFilterState = useCallback(() => {
     setActiveSearchQuery("");
@@ -130,33 +125,16 @@ export function useSearchFilterState(
   }, []);
 
   return {
-    stateSnapshot,
+    ...stateSnapshot,
+    ...hydrationSetters,
     stateRef,
     persistedIndexerSelection,
     setPersistedIndexerSelection,
     urlIndexerOverride,
     setUrlIndexerOverride,
-    indexerSelection,
     setIndexerSelection,
-    selectedCategories,
     setSelectedCategories,
-    selectedIndexerFilters,
-    setSelectedIndexerFilters,
-    filterInput,
-    setFilterInputState,
-    sortField,
-    setSortFieldState,
-    sortDirection,
-    setSortDirectionState,
-    qualityPreset,
-    setQualityPresetState,
-    structuredParams,
-    setStructuredParamsState,
-    facetFilters,
-    setFacetFiltersState,
-    activeSearchQuery,
     setActiveSearchQuery,
-    searchMode,
     setSearchMode,
     resetFilterState,
   };

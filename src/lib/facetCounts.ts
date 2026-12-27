@@ -103,23 +103,12 @@ function incrementKnownKey(
   }
 }
 
-function incrementIncludedOptions(
+function incrementKnownKeys(
   record: Record<string, number>,
-  options: readonly string[],
-  values: readonly string[]
+  values: Iterable<string>
 ): void {
-  for (const opt of options) {
-    if (values.includes(opt)) record[opt]!++;
-  }
-}
-
-function incrementSetOptions(
-  record: Record<string, number>,
-  options: readonly string[],
-  values: ReadonlySet<string>
-): void {
-  for (const opt of options) {
-    if (values.has(opt)) record[opt]!++;
+  for (const key of values) {
+    if (record[key] !== undefined) record[key]!++;
   }
 }
 
@@ -130,12 +119,10 @@ const RELEASE_DIMENSION_INCREMENTERS: Record<
   sizePreset: (c, m) => {
     c.sizePreset[m.sizePreset]++;
   },
-  qualities: (c, m) =>
-    incrementSetOptions(c.qualities, QUALITY_FACET_OPTIONS, m.qualities),
-  codecs: (c, m) =>
-    incrementSetOptions(c.codecs, CODEC_FACET_OPTIONS, m.codecs),
+  qualities: (c, m) => incrementKnownKeys(c.qualities, m.qualities),
+  codecs: (c, m) => incrementKnownKeys(c.codecs, m.codecs),
   sources: (c, m) => incrementKnownKey(c.sources, m.source),
-  hdr: (c, m) => incrementIncludedOptions(c.hdr, HDR_FACET_OPTIONS, m.hdr),
+  hdr: (c, m) => incrementKnownKeys(c.hdr, m.hdr),
   seasons: (c, m) => {
     if (m.seasonNumber !== null) {
       c.seasons[m.seasonNumber] = (c.seasons[m.seasonNumber] ?? 0) + 1;
@@ -147,16 +134,9 @@ const RELEASE_DIMENSION_INCREMENTERS: Record<
     if (m.isEpisode) c.tvMode.episode++;
   },
   audio: (c, m) => incrementKnownKey(c.audio, m.audio),
-  languages: (c, m) =>
-    incrementIncludedOptions(c.languages, LANGUAGE_FACET_OPTIONS, m.languages),
-  audioFlags: (c, m) =>
-    incrementIncludedOptions(
-      c.audioFlags,
-      AUDIO_FLAG_FACET_OPTIONS,
-      m.audioFlags
-    ),
-  editions: (c, m) =>
-    incrementIncludedOptions(c.editions, EDITION_FACET_OPTIONS, m.editions),
+  languages: (c, m) => incrementKnownKeys(c.languages, m.languages),
+  audioFlags: (c, m) => incrementKnownKeys(c.audioFlags, m.audioFlags),
+  editions: (c, m) => incrementKnownKeys(c.editions, m.editions),
   releaseGroups: (c, m) => {
     if (m.releaseGroupLower) {
       c.releaseGroups[m.releaseGroupLower] =
@@ -203,7 +183,7 @@ function createEmptyFacetCounts(): FacetMatchCounts {
     hdr: createZeroRecord(HDR_FACET_OPTIONS),
     freeleech: 0,
     seasons: {},
-    tvMode: { pack: 0, episode: 0 },
+    tvMode: createZeroRecord(TV_PACK_MODE_OPTIONS),
     audio: createZeroRecord(AUDIO_FACET_OPTIONS),
     languages: createZeroRecord(LANGUAGE_FACET_OPTIONS),
     audioFlags: createZeroRecord(AUDIO_FLAG_FACET_OPTIONS),
@@ -214,8 +194,8 @@ function createEmptyFacetCounts(): FacetMatchCounts {
     bookFormats: createZeroRecord(BOOK_FORMAT_FACET_OPTIONS),
     genres: {},
     tags: {},
-    publishAge: { "24h": 0, "7d": 0, "30d": 0, "1y": 0 },
-    trackerType: { public: 0, private: 0 },
+    publishAge: createZeroRecord(PUBLISH_AGE_FACET_OPTIONS),
+    trackerType: createZeroRecord(TRACKER_TYPE_FACET_OPTIONS),
   };
 }
 
@@ -228,13 +208,9 @@ interface MirrorEvaluation {
   canPrivate: boolean;
 }
 
-interface MirrorEvalOptions {
+interface MirrorEvalContext {
   indexerSet: ReadonlySet<string> | null;
-  freeleechFilter: boolean;
-  checkHideDead: boolean;
-  minSeedersFilter: number | null;
-  trackerTypeFilter: TrackerTypeFilter | null;
-  sizePresetFilter: SizePreset | null;
+  facets: StructuredFacetFilters;
   minBytes: number | null;
   maxBytes: number | null;
 }
@@ -243,43 +219,56 @@ function isMirrorSizeOk(
   m: JackettSearchResult,
   primary: JackettSearchResult,
   meta: CachedFacetMetadata,
-  opts: MirrorEvalOptions
+  ctx: MirrorEvalContext
 ): boolean {
   const mMeta = m === primary ? meta : getResultFacetMetadata(m);
   if (
-    opts.sizePresetFilter !== null &&
-    mMeta.sizePreset !== opts.sizePresetFilter
+    ctx.facets.sizePreset !== null &&
+    mMeta.sizePreset !== ctx.facets.sizePreset
   ) {
     return false;
   }
-  if (opts.minBytes !== null && mMeta.bytes < opts.minBytes) return false;
-  if (opts.maxBytes !== null && mMeta.bytes > opts.maxBytes) return false;
+  if (ctx.minBytes !== null && mMeta.bytes < ctx.minBytes) return false;
+  if (ctx.maxBytes !== null && mMeta.bytes > ctx.maxBytes) return false;
   return true;
 }
 
-function updateMirrorCandidateFlags(
+function evaluateSingleMirror(
   result: MirrorEvaluation,
-  mSeeders: number,
-  mAlive: boolean,
-  mFreeleech: boolean,
-  mTrackerType: ReturnType<typeof normalizeMirrorTrackerType>,
-  fails: { fl: boolean; dead: boolean; minS: boolean; tt: boolean }
+  m: JackettSearchResult,
+  primary: JackettSearchResult,
+  meta: CachedFacetMetadata,
+  relFailCount: number,
+  ctx: MirrorEvalContext
 ): void {
-  if (mAlive && !fails.fl && !fails.minS && !fails.tt) {
-    result.canHideDead = true;
-  }
+  const { facets } = ctx;
+  const mSeeders = Number(m.Seeders) || 0;
+  const mFreeleech = m.DownloadVolumeFactor === 0;
+  const mTrackerType = normalizeMirrorTrackerType(m.TrackerType);
+  const trackerTypeFilter = facets.trackerType ?? null;
+
+  const failFl = facets.freeleechOnly && !mFreeleech;
+  const failDead = facets.hideDead && mSeeders <= 0;
+  const failMinS = facets.minSeeders !== null && mSeeders < facets.minSeeders;
+  const failTt =
+    trackerTypeFilter !== null && mTrackerType !== trackerTypeFilter;
+  const fails =
+    Number(failFl) + Number(failDead) + Number(failMinS) + Number(failTt);
+
+  if (fails === 0) result.hasFullMirrorMatch = true;
   if (
-    !fails.fl &&
-    !fails.dead &&
-    !fails.tt &&
-    mSeeders > result.maxSeedersForMinSeeders
-  ) {
+    relFailCount !== 0 ||
+    fails >= 2 ||
+    !isMirrorSizeOk(m, primary, meta, ctx)
+  )
+    return;
+
+  if (mSeeders > 0 && fails === Number(failDead)) result.canHideDead = true;
+  if (fails === Number(failMinS) && mSeeders > result.maxSeedersForMinSeeders) {
     result.maxSeedersForMinSeeders = mSeeders;
   }
-  if (mFreeleech && !fails.dead && !fails.minS && !fails.tt) {
-    result.canFreeleech = true;
-  }
-  if (!fails.fl && !fails.dead && !fails.minS) {
+  if (mFreeleech && fails === Number(failFl)) result.canFreeleech = true;
+  if (fails === Number(failTt)) {
     if (mTrackerType === "public") result.canPublic = true;
     else if (mTrackerType === "private") result.canPrivate = true;
   }
@@ -290,7 +279,7 @@ function evaluateMirrorsForItem(
   primary: JackettSearchResult,
   meta: CachedFacetMetadata,
   relFailCount: number,
-  opts: MirrorEvalOptions
+  ctx: MirrorEvalContext
 ): MirrorEvaluation {
   const result: MirrorEvaluation = {
     hasFullMirrorMatch: false,
@@ -300,39 +289,10 @@ function evaluateMirrorsForItem(
     canPublic: false,
     canPrivate: false,
   };
-
   for (const m of getResultMirrors(item)) {
-    if (!m || (opts.indexerSet && !opts.indexerSet.has(m.IndexerId))) continue;
-    const mSeeders = Number(m.Seeders) || 0;
-    const mAlive = mSeeders > 0;
-    const mFreeleech = m.DownloadVolumeFactor === 0;
-    const mTrackerType = normalizeMirrorTrackerType(m.TrackerType);
-
-    const fails = {
-      fl: opts.freeleechFilter && !mFreeleech,
-      dead: opts.checkHideDead && !mAlive,
-      minS: opts.minSeedersFilter !== null && mSeeders < opts.minSeedersFilter,
-      tt:
-        opts.trackerTypeFilter !== null &&
-        mTrackerType !== opts.trackerTypeFilter,
-    };
-
-    if (!fails.fl && !fails.dead && !fails.minS && !fails.tt) {
-      result.hasFullMirrorMatch = true;
-    }
-
-    if (relFailCount === 0 && isMirrorSizeOk(m, primary, meta, opts)) {
-      updateMirrorCandidateFlags(
-        result,
-        mSeeders,
-        mAlive,
-        mFreeleech,
-        mTrackerType,
-        fails
-      );
-    }
+    if (!m || (ctx.indexerSet && !ctx.indexerSet.has(m.IndexerId))) continue;
+    evaluateSingleMirror(result, m, primary, meta, relFailCount, ctx);
   }
-
   return result;
 }
 
@@ -372,45 +332,6 @@ function findReleaseDimensionFailures(
   return { failCount, soleFailDim };
 }
 
-function buildMirrorEvalConfig(
-  facets: StructuredFacetFilters,
-  selectedIndexerFilters: readonly string[],
-  prepared: ReturnType<typeof prepareFacetFilters>
-) {
-  const indexerSet =
-    selectedIndexerFilters.length > 0 ? new Set(selectedIndexerFilters) : null;
-  const trackerTypeFilter = facets.trackerType ?? null;
-  const hasMirrorFacetFilter =
-    facets.freeleechOnly ||
-    facets.hideDead ||
-    facets.minSeeders !== null ||
-    trackerTypeFilter !== null;
-  const mirrorExtra = hasMirrorFacetFilter
-    ? {
-        hideDead: facets.hideDead,
-        minSeeders: facets.minSeeders,
-        trackerType: trackerTypeFilter,
-      }
-    : undefined;
-  const mirrorOpts: MirrorEvalOptions = {
-    indexerSet,
-    freeleechFilter: facets.freeleechOnly,
-    checkHideDead: facets.hideDead,
-    minSeedersFilter: facets.minSeeders,
-    trackerTypeFilter,
-    sizePresetFilter: facets.sizePreset,
-    minBytes: prepared.minBytes,
-    maxBytes: prepared.maxBytes,
-  };
-  return { indexerSet, hasMirrorFacetFilter, mirrorExtra, mirrorOpts };
-}
-
-/**
- * Single-pass cross-filtered live facet counter over `baseForFacets`.
- * Shares the release-level dimension registry from `facetMatching.ts` so
- * filtering and live counts stay in lockstep, and evaluates mirror-level
- * facets conjunctively across all mirrors of a group.
- */
 export function computeFacetCounts(
   baseForFacets: JackettSearchResult[],
   facets: StructuredFacetFilters,
@@ -423,8 +344,24 @@ export function computeFacetCounts(
   const activeReleaseDims = RELEASE_FACET_DIMENSIONS.filter((dim) =>
     dim.isActive(prepared)
   );
-  const { indexerSet, hasMirrorFacetFilter, mirrorExtra, mirrorOpts } =
-    buildMirrorEvalConfig(facets, selectedIndexerFilters, prepared);
+  const indexerSet =
+    selectedIndexerFilters.length > 0 ? new Set(selectedIndexerFilters) : null;
+  const trackerType = facets.trackerType ?? null;
+  const hasMirrorFacetFilter = [
+    facets.freeleechOnly,
+    facets.hideDead,
+    facets.minSeeders !== null,
+    trackerType !== null,
+  ].some(Boolean);
+  const mirrorExtra = hasMirrorFacetFilter
+    ? { hideDead: facets.hideDead, minSeeders: facets.minSeeders, trackerType }
+    : undefined;
+  const mirrorOpts: MirrorEvalContext = {
+    indexerSet,
+    facets,
+    minBytes: prepared.minBytes,
+    maxBytes: prepared.maxBytes,
+  };
 
   for (const item of baseForFacets) {
     if (!item) continue;

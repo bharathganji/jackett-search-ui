@@ -87,6 +87,12 @@ function parseValidHttpUrlOrNull(value: unknown): string | null {
   return isValidHttpUrl(value) ? value.trim() : null;
 }
 
+function parseTrimmedString(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed || undefined;
+}
+
 function applyCoreMetadata(
   normalized: JackettSearchResult,
   record: Record<string, unknown>
@@ -94,41 +100,34 @@ function applyCoreMetadata(
   if (typeof record.Relevance === "number") {
     normalized.Relevance = record.Relevance;
   }
-  if (typeof record.PublishDate === "string" && record.PublishDate.trim()) {
-    const trimmed = record.PublishDate.trim();
-    normalized.PublishDate = Number.isNaN(Date.parse(trimmed)) ? null : trimmed;
+  const publishDate = parseTrimmedString(record.PublishDate);
+  if (publishDate) {
+    normalized.PublishDate = Number.isNaN(Date.parse(publishDate))
+      ? null
+      : publishDate;
   }
-  if (record.Category !== undefined && record.Category !== null) {
+  if (record.Category != null) {
     normalized.Category = parseCategoryIds(record.Category);
   }
-  if (typeof record.CategoryDesc === "string" && record.CategoryDesc.trim()) {
-    normalized.CategoryDesc = record.CategoryDesc.trim();
-  }
-  if (record.Grabs !== undefined && record.Grabs !== null) {
-    normalized.Grabs = parseFiniteNumber(record.Grabs);
-  }
-  if (
-    record.DownloadVolumeFactor !== undefined &&
-    record.DownloadVolumeFactor !== null
-  ) {
+  const categoryDesc = parseTrimmedString(record.CategoryDesc);
+  if (categoryDesc) normalized.CategoryDesc = categoryDesc;
+  if (record.Grabs != null) normalized.Grabs = parseFiniteNumber(record.Grabs);
+  if (record.DownloadVolumeFactor != null) {
     normalized.DownloadVolumeFactor = parseFiniteNumber(
       record.DownloadVolumeFactor
     );
   }
-  if (
-    record.UploadVolumeFactor !== undefined &&
-    record.UploadVolumeFactor !== null
-  ) {
+  if (record.UploadVolumeFactor != null) {
     normalized.UploadVolumeFactor = parseFiniteNumber(
       record.UploadVolumeFactor
     );
   }
-  if (record.MagnetUri !== undefined && record.MagnetUri !== null) {
+  if (record.MagnetUri != null) {
     normalized.MagnetUri = isValidMagnetUri(record.MagnetUri)
       ? record.MagnetUri.trim()
       : null;
   }
-  if (record.DownloadLink !== undefined && record.DownloadLink !== null) {
+  if (record.DownloadLink != null) {
     normalized.DownloadLink = parseValidHttpUrlOrNull(record.DownloadLink);
   }
 }
@@ -137,18 +136,18 @@ function applyExternalIds(
   normalized: JackettSearchResult,
   record: Record<string, unknown>
 ): void {
-  if (record.Imdb !== undefined && record.Imdb !== null) {
-    const isStrOrNum =
-      typeof record.Imdb === "number" || typeof record.Imdb === "string";
-    normalized.Imdb = isStrOrNum ? normalizeImdbId(record.Imdb) || null : null;
+  if (record.Imdb != null) {
+    const imdb = record.Imdb;
+    normalized.Imdb =
+      typeof imdb === "number" || typeof imdb === "string"
+        ? normalizeImdbId(imdb) || null
+        : null;
   }
-  if (record.TMDb !== undefined && record.TMDb !== null) {
-    normalized.TMDb = parsePositiveInt(record.TMDb);
-  }
-  if (record.TVDBId !== undefined && record.TVDBId !== null) {
+  if (record.TMDb != null) normalized.TMDb = parsePositiveInt(record.TMDb);
+  if (record.TVDBId != null) {
     normalized.TVDBId = parsePositiveInt(record.TVDBId);
   }
-  if (record.Poster !== undefined && record.Poster !== null) {
+  if (record.Poster != null) {
     normalized.Poster = parseValidHttpUrlOrNull(record.Poster);
   }
 }
@@ -157,14 +156,14 @@ function applyLimitMetadata(
   normalized: JackettSearchResult,
   record: Record<string, unknown>
 ): void {
-  if (record.Files !== undefined && record.Files !== null) {
+  if (record.Files != null) {
     normalized.Files = parseNonNegativeInt(record.Files);
   }
-  if (record.MinimumRatio !== undefined && record.MinimumRatio !== null) {
+  if (record.MinimumRatio != null) {
     const parsed = parseFiniteNumber(record.MinimumRatio);
     normalized.MinimumRatio = parsed !== null && parsed >= 0 ? parsed : null;
   }
-  if (record.MinimumSeedTime !== undefined && record.MinimumSeedTime !== null) {
+  if (record.MinimumSeedTime != null) {
     const parsed = parseFiniteNumber(record.MinimumSeedTime);
     normalized.MinimumSeedTime =
       parsed !== null && parsed >= 0 ? Math.floor(parsed) : null;
@@ -175,21 +174,15 @@ function applyDescriptiveMetadata(
   normalized: JackettSearchResult,
   record: Record<string, unknown>
 ): void {
-  if (typeof record.TrackerType === "string" && record.TrackerType.trim()) {
-    normalized.TrackerType = record.TrackerType.trim();
-  }
-  if (typeof record.Description === "string" && record.Description.trim()) {
-    normalized.Description = record.Description.trim();
-  }
+  const trackerType = parseTrimmedString(record.TrackerType);
+  if (trackerType) normalized.TrackerType = trackerType;
+  const description = parseTrimmedString(record.Description);
+  if (description) normalized.Description = description;
   const genres = parseUniqueStringList(record.Genres);
-  if (genres) {
-    normalized.Genres = genres;
-  }
+  if (genres) normalized.Genres = genres;
   const tags = parseUniqueStringList(record.Tags);
-  if (tags) {
-    normalized.Tags = tags;
-  }
-  if (record.Comments !== undefined && record.Comments !== null) {
+  if (tags) normalized.Tags = tags;
+  if (record.Comments != null) {
     normalized.Comments = parseValidHttpUrlOrNull(record.Comments);
   }
 }

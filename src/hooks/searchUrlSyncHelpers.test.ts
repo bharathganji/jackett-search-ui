@@ -68,7 +68,7 @@ function makeRefs(): SearchUrlSyncRefs {
   return {
     stateRef: { current: snapshot },
     initialMountRanRef: { current: false },
-    searchFormRef: { current: { setQuery: vi.fn(), focusInput: vi.fn() } },
+    searchFormRef: { current: { setQuery: vi.fn(), focus: vi.fn() } },
   };
 }
 

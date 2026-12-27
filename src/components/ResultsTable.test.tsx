@@ -9,12 +9,17 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { prefetchFuzzySearch } from "@/hooks/useFilteredResults";
 import type { JackettSearchResult } from "@/types/search";
 
 import { LiveAnnouncerProvider } from "./LiveAnnouncer";
 import { ResultsTable } from "./ResultsTable";
+
+beforeAll(async () => {
+  await prefetchFuzzySearch();
+});
 
 // Mock react-virtuoso so all rows render synchronously in jsdom
 vi.mock("react-virtuoso", () => ({

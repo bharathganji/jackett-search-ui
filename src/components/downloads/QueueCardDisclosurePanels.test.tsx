@@ -15,6 +15,8 @@ const item: DownloadTorrentItem = {
   download_speed: 10,
   upload_speed: 0,
   eta: 60,
+  category: "",
+  save_path: "",
   tags: [],
 };
 

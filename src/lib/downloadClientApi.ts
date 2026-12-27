@@ -38,7 +38,6 @@ export interface DownloadClientInfo {
   supports_save_path: boolean;
 }
 
-
 export type DownloadClientsFetchResult =
   | {
       status: "ok";

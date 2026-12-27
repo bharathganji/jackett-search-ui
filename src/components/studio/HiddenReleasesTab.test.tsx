@@ -12,13 +12,16 @@ function makeResult(
 ): JackettSearchResult {
   return {
     Title: "Dune Part Two 2160p",
-    Tracker: "IndexerA",
+    IndexerId: "IndexerA",
     Size: 10_000_000_000,
     Seeders: 50,
-    Peers: 5,
+    Leechers: 5,
     CategoryDesc: "Movies/UHD",
     PublishDate: "2025-01-01T00:00:00Z",
-    Guid: "guid-dune-1",
+    Link: "https://example.test/dune-1",
+    InfoHash: null,
+    Year: 2024,
+    Details: "https://example.test/dune-1",
     ...overrides,
   };
 }

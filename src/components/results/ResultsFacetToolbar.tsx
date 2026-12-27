@@ -73,47 +73,20 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
   availableOptions,
   visibility,
 }: ResultsFacetToolbarProps) {
-  const {
-    filterInput,
-    onFilterInputChange,
-    filterInputRef,
-    isFiltering,
-    isAnyFilterActive,
-    onClearAllFilters,
-    exclusions,
-  } = filterState;
-  const { facets, onFacetsChange, activeFacetCount, facetCounts } =
-    facetSelection;
-  const {
-    showVideoFacetGroups,
-    showTvFacets = false,
-    availableSeasons = [],
-    availableAudio = [],
-    availableLanguages = [],
-    availableAudioFlags = [],
-    availableEditions = [],
-    availableReleaseGroups = [],
-    contextualFacets,
-    hasTrackerTypes = false,
-    hasFreeleech,
-    availableYears,
-    hasClientData = false,
-  } = availableOptions;
-  const hiddenInResultsCount = visibility?.hiddenInResultsCount ?? 0;
-  const onRestoreHidden = visibility?.onRestoreHidden;
-  const onBlockReleaseGroup = visibility?.onBlockReleaseGroup;
-
-  const showReleaseStrip = hasTvReleaseControls({
+  const { filterInput, onFilterInputChange } = filterState;
+  const { facets, onFacetsChange, facetCounts } = facetSelection;
+  const opts = availableOptions;
+  const releaseStripProps = {
     facets,
-    showTvFacets,
-    availableSeasons,
-    availableAudio,
-    availableLanguages,
-    availableAudioFlags,
-    availableEditions,
-    availableReleaseGroups,
-    hasTrackerTypes,
-  });
+    showTvFacets: opts.showTvFacets ?? false,
+    availableAudio: opts.availableAudio ?? [],
+    availableLanguages: opts.availableLanguages ?? [],
+    availableAudioFlags: opts.availableAudioFlags ?? [],
+    availableEditions: opts.availableEditions ?? [],
+    availableReleaseGroups: opts.availableReleaseGroups ?? [],
+    hasTrackerTypes: opts.hasTrackerTypes ?? false,
+  };
+  const showReleaseStrip = hasTvReleaseControls(releaseStripProps);
 
   const handleAltExclude = useCallback(
     (term: string) => {
@@ -124,47 +97,29 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
 
   return (
     <>
-      <ResultsFilterInputBar
-        filterInput={filterInput}
-        onFilterInputChange={onFilterInputChange}
-        filterInputRef={filterInputRef}
-        isFiltering={isFiltering}
-        isAnyFilterActive={isAnyFilterActive}
-        onClearAllFilters={onClearAllFilters}
-        exclusions={exclusions}
-      />
+      <ResultsFilterInputBar {...filterState} />
 
       <ResultsFacetPillBar
-        facets={facets}
-        onFacetsChange={onFacetsChange}
-        activeFacetCount={activeFacetCount}
-        facetCounts={facetCounts}
-        showVideoFacetGroups={showVideoFacetGroups}
-        contextualFacets={contextualFacets}
-        hasFreeleech={hasFreeleech}
-        availableYears={availableYears}
-        hasClientData={hasClientData}
-        hiddenInResultsCount={hiddenInResultsCount}
-        onRestoreHidden={onRestoreHidden}
+        {...facetSelection}
+        showVideoFacetGroups={opts.showVideoFacetGroups}
+        contextualFacets={opts.contextualFacets}
+        hasFreeleech={opts.hasFreeleech}
+        availableYears={opts.availableYears}
+        hasClientData={opts.hasClientData ?? false}
+        hiddenInResultsCount={visibility?.hiddenInResultsCount ?? 0}
+        onRestoreHidden={visibility?.onRestoreHidden}
         onAltExclude={handleAltExclude}
       />
 
       {showReleaseStrip && (
         <Suspense fallback={null}>
           <TvReleaseFacetStrip
-            facets={facets}
+            {...releaseStripProps}
             onFacetsChange={onFacetsChange}
             facetCounts={facetCounts}
-            showTvFacets={showTvFacets}
-            availableSeasons={availableSeasons}
-            availableAudio={availableAudio}
-            availableLanguages={availableLanguages}
-            availableAudioFlags={availableAudioFlags}
-            availableEditions={availableEditions}
-            availableReleaseGroups={availableReleaseGroups}
-            hasTrackerTypes={hasTrackerTypes}
+            availableSeasons={opts.availableSeasons ?? []}
             onAltExclude={handleAltExclude}
-            onBlockReleaseGroup={onBlockReleaseGroup}
+            onBlockReleaseGroup={visibility?.onBlockReleaseGroup}
           />
         </Suspense>
       )}

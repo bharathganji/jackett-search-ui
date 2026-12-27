@@ -15,10 +15,10 @@ const FACET_DIVIDER = (
 );
 
 const MIN_SEEDER_PRESETS = [5, 20, 50] as const;
-const SIZE_PRESETS: Array<{ key: SizePreset; label: string }> = [
-  { key: "lt2", label: "< 2 GB" },
-  { key: "2to10", label: "2-10 GB" },
-  { key: "gt10", label: "10+ GB" },
+const SIZE_PRESETS: Array<readonly [SizePreset, string]> = [
+  ["lt2", "< 2 GB"],
+  ["2to10", "2-10 GB"],
+  ["gt10", "10+ GB"],
 ];
 
 const facetPillClass = (active: boolean, muted = false, disableable = false) =>
@@ -59,25 +59,16 @@ export interface ResultsFacetPillBarProps {
   onAltExclude: (term: string) => void;
 }
 
-function TrailingFacetControls({
-  facets,
-  facetCounts,
-  hasFreeleech,
-  availableYears,
-  hiddenInResultsCount,
-  onRestoreHidden,
-  onToggleFreeleech,
-  onYearChange,
-}: {
-  facets: StructuredFacetFilters;
-  facetCounts: FacetMatchCounts;
-  hasFreeleech: boolean;
-  availableYears: number[];
-  hiddenInResultsCount: number;
-  onRestoreHidden?: (() => void) | undefined;
-  onToggleFreeleech: () => void;
-  onYearChange: (year: number | null) => void;
-}) {
+function TrailingFacetControls({ p }: { p: ResultsFacetPillBarProps }) {
+  const {
+    facets,
+    onFacetsChange,
+    facetCounts,
+    hasFreeleech,
+    availableYears,
+    hiddenInResultsCount,
+    onRestoreHidden,
+  } = p;
   return (
     <>
       {(hasFreeleech || facets.freeleechOnly) && (
@@ -87,7 +78,12 @@ function TrailingFacetControls({
             type="button"
             aria-pressed={facets.freeleechOnly}
             disabled={facetCounts.freeleech === 0 && !facets.freeleechOnly}
-            onClick={onToggleFreeleech}
+            onClick={() =>
+              onFacetsChange((prev) => ({
+                ...prev,
+                freeleechOnly: !prev.freeleechOnly,
+              }))
+            }
             className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               facets.freeleechOnly
                 ? "bg-badge-success text-badge-success-foreground border-badge-success shadow-xs"
@@ -107,7 +103,10 @@ function TrailingFacetControls({
             aria-label="Filter by year"
             value={facets.year !== null ? String(facets.year) : ""}
             onChange={(e) =>
-              onYearChange(e.target.value ? Number(e.target.value) : null)
+              onFacetsChange((prev) => ({
+                ...prev,
+                year: e.target.value ? Number(e.target.value) : null,
+              }))
             }
             className="shrink-0"
           >
@@ -138,45 +137,9 @@ function TrailingFacetControls({
   );
 }
 
-function SizePresetButtons({
-  facets,
-  facetCounts,
-  onFacetsChange,
-}: {
-  facets: StructuredFacetFilters;
-  facetCounts: FacetMatchCounts;
-  onFacetsChange: ResultsFacetPillBarProps["onFacetsChange"];
-}) {
-  return (
-    <>
-      {SIZE_PRESETS.map(({ key, label }) => {
-        const active = facets.sizePreset === key;
-        const count = facetCounts.sizePreset[key] ?? 0;
-        return (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={active}
-            disabled={count === 0 && !active}
-            onClick={() =>
-              onFacetsChange((prev) => ({
-                ...prev,
-                sizePreset: prev.sizePreset === key ? null : key,
-                minGB: prev.sizePreset === key ? prev.minGB : null,
-                maxGB: prev.sizePreset === key ? prev.maxGB : null,
-              }))
-            }
-            className={facetPillClass(active, false, true)}
-          >
-            {label} ({count})
-          </button>
-        );
-      })}
-    </>
-  );
-}
-
-function cycleMinSeedersFacet(prev: ResultFacets): ResultFacets {
+function cycleMinSeedersFacet(
+  prev: StructuredFacetFilters
+): StructuredFacetFilters {
   if (prev.minSeeders === null) {
     return { ...prev, minSeeders: MIN_SEEDER_PRESETS[0] };
   }
@@ -189,11 +152,24 @@ function cycleMinSeedersFacet(prev: ResultFacets): ResultFacets {
   };
 }
 
+function toggleSizePreset(
+  prev: StructuredFacetFilters,
+  key: SizePreset
+): StructuredFacetFilters {
+  const same = prev.sizePreset === key;
+  return {
+    ...prev,
+    sizePreset: same ? null : key,
+    minGB: same ? prev.minGB : null,
+    maxGB: same ? prev.maxGB : null,
+  };
+}
+
 function toggleTagFacet(
-  prev: ResultFacets,
+  prev: StructuredFacetFilters,
   field: "qualities" | "codecs" | "sources" | "hdr",
   tag: string
-): ResultFacets {
+): StructuredFacetFilters {
   const current = prev[field];
   const next = current.includes(tag)
     ? current.filter((t) => t !== tag)
@@ -201,21 +177,28 @@ function toggleTagFacet(
   return { ...prev, [field]: next };
 }
 
-export const ResultsFacetPillBar = memo(function ResultsFacetPillBar({
-  facets,
-  onFacetsChange,
-  activeFacetCount,
-  facetCounts,
-  showVideoFacetGroups,
-  contextualFacets,
-  hasFreeleech,
-  availableYears,
-  hasClientData,
-  hiddenInResultsCount,
-  onRestoreHidden,
-  onAltExclude,
-}: ResultsFacetPillBarProps) {
-  const handleCycleMinSeeders = () => onFacetsChange(cycleMinSeedersFacet);
+function formatMinSeedersLabel(
+  minSeeders: number | null,
+  counts: Record<number, number>
+): string {
+  if (minSeeders === null) return "Min seeds";
+  const count = counts[minSeeders];
+  return `Min seeds: ${minSeeders}+${count !== undefined ? ` (${count})` : ""}`;
+}
+
+export const ResultsFacetPillBar = memo(function ResultsFacetPillBar(
+  props: ResultsFacetPillBarProps
+) {
+  const {
+    facets,
+    onFacetsChange,
+    activeFacetCount,
+    facetCounts,
+    showVideoFacetGroups,
+    contextualFacets,
+    hasClientData,
+    onAltExclude,
+  } = props;
 
   const handleToggleTag = (
     e: React.MouseEvent<HTMLButtonElement>,
@@ -266,12 +249,10 @@ export const ResultsFacetPillBar = memo(function ResultsFacetPillBar({
         <button
           type="button"
           aria-pressed={facets.minSeeders !== null}
-          onClick={handleCycleMinSeeders}
+          onClick={() => onFacetsChange(cycleMinSeedersFacet)}
           className={facetPillClass(facets.minSeeders !== null)}
         >
-          {facets.minSeeders !== null
-            ? `Min seeds: ${facets.minSeeders}+${facetCounts.minSeeders[facets.minSeeders] !== undefined ? ` (${facetCounts.minSeeders[facets.minSeeders]})` : ""}`
-            : "Min seeds"}
+          {formatMinSeedersLabel(facets.minSeeders, facetCounts.minSeeders)}
         </button>
 
         {(hasClientData || facets.hideInClient) && (
@@ -287,11 +268,22 @@ export const ResultsFacetPillBar = memo(function ResultsFacetPillBar({
 
         {FACET_DIVIDER}
 
-        <SizePresetButtons
-          facets={facets}
-          facetCounts={facetCounts}
-          onFacetsChange={onFacetsChange}
-        />
+        {SIZE_PRESETS.map(([key, label]) => {
+          const active = facets.sizePreset === key;
+          const count = facetCounts.sizePreset[key] ?? 0;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={active}
+              disabled={count === 0 && !active}
+              onClick={() => onFacetsChange((p) => toggleSizePreset(p, key))}
+              className={facetPillClass(active, false, true)}
+            >
+              {label} ({count})
+            </button>
+          );
+        })}
 
         <CustomRangePopover facets={facets} onFacetsChange={onFacetsChange} />
 
@@ -317,16 +309,7 @@ export const ResultsFacetPillBar = memo(function ResultsFacetPillBar({
           />
         )}
 
-        <TrailingFacetControls
-          facets={facets}
-          facetCounts={facetCounts}
-          hasFreeleech={hasFreeleech}
-          availableYears={availableYears}
-          hiddenInResultsCount={hiddenInResultsCount}
-          onRestoreHidden={onRestoreHidden}
-          onToggleFreeleech={() => toggleBoolFacet("freeleechOnly")}
-          onYearChange={(year) => onFacetsChange((p) => ({ ...p, year }))}
-        />
+        <TrailingFacetControls p={props} />
       </div>
     </div>
   );

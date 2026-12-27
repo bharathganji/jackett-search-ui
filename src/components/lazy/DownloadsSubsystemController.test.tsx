@@ -31,19 +31,20 @@ describe("DownloadsSubsystemController", () => {
       etag: null,
     });
     vi.spyOn(downloadClientApi, "sendToDownloadClient").mockResolvedValue({
-      status: "ok",
       client_id: "qb-main",
-      client_name: "qBittorrent",
-      message: "Sent",
+      queued: 1,
+      duplicates: 0,
+      failed: 0,
+      results: [],
     });
     vi.spyOn(
       downloadClientApi,
       "performDownloadTorrentAction"
     ).mockResolvedValue({
-      status: "ok",
       client_id: "qb-main",
       action: "pause",
-      affected: 1,
+      hashes: ["hash-1"],
+      success: true,
     });
   });
 
