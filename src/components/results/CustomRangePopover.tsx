@@ -1,9 +1,8 @@
-import { Suspense, lazy, useId, useRef, useState } from "react";
+import { lazy, useId, useRef, useState } from "react";
 
 import { SlidersHorizontal } from "lucide-react";
 
-import { LiveStatusRegion } from "@/components/ui/live-status-region";
-import { PopoverDialog } from "@/components/ui/popover-dialog";
+import { LazyPopoverDialog } from "@/components/ui/lazy-popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
 import type { StructuredFacetFilters } from "@/types/search";
 
@@ -64,34 +63,23 @@ export function CustomRangePopover({
         <span>{label}</span>
       </PopoverTriggerButton>
 
-      <PopoverDialog
+      <LazyPopoverDialog
         open={open}
         onClose={() => setOpen(false)}
         triggerRef={triggerRef}
         id={popoverId}
         placement="auto"
         ariaLabel="Custom size and seeder ranges"
+        loadingMessage="Loading custom range..."
+        fallbackClassName="py-2 text-center text-xs text-muted-foreground"
         className="w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-background p-3.5 shadow-xl z-40"
       >
-        {open && (
-          <Suspense
-            fallback={
-              <LiveStatusRegion
-                ariaBusy
-                className="py-2 text-center text-xs text-muted-foreground"
-              >
-                Loading custom range...
-              </LiveStatusRegion>
-            }
-          >
-            <CustomRangePopoverForm
-              facets={facets}
-              onFacetsChange={onFacetsChange}
-              onClose={() => setOpen(false)}
-            />
-          </Suspense>
-        )}
-      </PopoverDialog>
+        <CustomRangePopoverForm
+          facets={facets}
+          onFacetsChange={onFacetsChange}
+          onClose={() => setOpen(false)}
+        />
+      </LazyPopoverDialog>
     </div>
   );
 }

@@ -22,7 +22,7 @@ export function SearchSubmitButton({
           e.preventDefault();
           onCancel();
         }}
-        className="w-full sm:w-auto h-14 px-8 border-destructive/30 text-destructive bg-destructive/5 hover:bg-destructive/10 transition-all duration-300 rounded-full shadow-sm"
+        className="w-full sm:w-auto h-14 px-8 border-control-border-destructive text-destructive bg-destructive/5 hover:bg-destructive/10 transition-all duration-300 rounded-full shadow-sm"
       >
         <Loader2 className="w-5 h-5 mr-3 animate-spin" aria-hidden="true" />
         Cancel

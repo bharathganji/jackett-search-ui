@@ -129,7 +129,7 @@ export function SmartQueryBanner({
               onAcceptSuggestion(suggestion);
               onRestoreFocus?.();
             }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-primary/35 bg-primary/10 px-3 py-1 text-xs font-medium text-primary hover:bg-primary/15 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-badge-primary-soft-border bg-badge-primary-soft px-3 py-1 text-xs font-medium text-badge-primary-soft-foreground hover:bg-badge-primary-soft-hover transition-colors cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{suggestion.summary}</span>

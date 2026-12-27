@@ -1,6 +1,12 @@
 import { createRef } from "react";
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -289,5 +295,115 @@ describe("SearchForm", () => {
     const input = screen.getByRole("combobox");
     await user.type(input, "d");
     expect(onInputFocus).toHaveBeenCalled();
+  });
+
+  it("closes suggestions popup on Tab and Shift+Tab leaving the combobox wrapper", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      "jackett-recent-searches",
+      JSON.stringify([
+        { query: "ubuntu 24.04", timestamp: Date.now(), resultCount: 10 },
+        { query: "debian 12", timestamp: Date.now() - 1000, resultCount: 5 },
+      ])
+    );
+
+    render(
+      <div>
+        <button type="button">Before search</button>
+        <SearchForm onSubmit={vi.fn()} onCancel={vi.fn()} loading={false} />
+        <button type="button">After search</button>
+      </div>
+    );
+
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    expect(
+      await screen.findByRole("grid", { name: "Search suggestions" })
+    ).toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "true");
+
+    // Tab moves to Clear history inside the popup — stays open
+    await user.tab();
+    const clearHistoryBtn = screen.getByRole("button", {
+      name: "Clear history",
+    });
+    expect(clearHistoryBtn).toHaveFocus();
+    expect(input).toHaveAttribute("aria-expanded", "true");
+
+    // Next Tab leaves comboboxWrapperRef — closes popup
+    await user.tab();
+    expect(
+      screen.queryByRole("grid", { name: "Search suggestions" })
+    ).not.toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    expect(input).not.toHaveAttribute("aria-controls");
+
+    // Reopen and Shift+Tab out
+    await user.click(input);
+    expect(
+      await screen.findByRole("grid", { name: "Search suggestions" })
+    ).toBeInTheDocument();
+    await user.tab({ shift: true });
+    expect(
+      screen.queryByRole("grid", { name: "Search suggestions" })
+    ).not.toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("dismisses suggestions on Escape while Clear history is focused and restores focus to input without reopening", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      "jackett-recent-searches",
+      JSON.stringify([
+        { query: "ubuntu 24.04", timestamp: Date.now(), resultCount: 10 },
+      ])
+    );
+
+    render(
+      <SearchForm onSubmit={vi.fn()} onCancel={vi.fn()} loading={false} />
+    );
+
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    expect(
+      await screen.findByRole("grid", { name: "Search suggestions" })
+    ).toBeInTheDocument();
+
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Clear history" })).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("grid", { name: "Search suggestions" })
+    ).not.toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => {
+      expect(input).toHaveFocus();
+    });
+    expect(
+      screen.queryByRole("grid", { name: "Search suggestions" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("still selects a suggestion via mouse click without prematurely closing on blur", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    window.localStorage.setItem(
+      "jackett-recent-searches",
+      JSON.stringify([
+        { query: "ubuntu 24.04", timestamp: Date.now(), resultCount: 10 },
+      ])
+    );
+
+    render(
+      <SearchForm onSubmit={onSubmit} onCancel={vi.fn()} loading={false} />
+    );
+
+    const input = screen.getByRole("combobox");
+    await user.click(input);
+    const cell = await screen.findByText("ubuntu 24.04");
+    await user.click(cell);
+
+    expect(onSubmit).toHaveBeenCalledWith("ubuntu 24.04");
   });
 });

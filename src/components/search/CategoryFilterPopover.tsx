@@ -1,6 +1,5 @@
 import {
   type RefObject,
-  Suspense,
   lazy,
   useEffect,
   useMemo,
@@ -11,10 +10,38 @@ import {
 import { ChevronDown, Tag, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { LazyPopoverDialog } from "@/components/ui/lazy-popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
 import type { buildCategoryLabelMap } from "@/lib/indexerApi";
 import type { getTorznabCategoryLabel } from "@/lib/torznabCategories";
 import type { Indexer } from "@/types/indexer";
+
+const DESKTOP_BREAKPOINT_PX = 640;
+const DESKTOP_BREAKPOINT_QUERY = `(min-width: ${DESKTOP_BREAKPOINT_PX}px)`;
+const COARSE_POINTER_QUERY = "(pointer: coarse)";
+
+function getIsDesktopViewport(): boolean {
+  if (typeof window === "undefined") return true;
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia(DESKTOP_BREAKPOINT_QUERY).matches;
+  }
+  return window.innerWidth >= DESKTOP_BREAKPOINT_PX;
+}
+
+function getIsTouchLikeDevice(isDesktopViewport: boolean): boolean {
+  if (typeof window === "undefined") return false;
+  if (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(COARSE_POINTER_QUERY).matches
+  ) {
+    return true;
+  }
+  return (
+    !isDesktopViewport &&
+    typeof navigator !== "undefined" &&
+    navigator.maxTouchPoints > 0
+  );
+}
 
 interface CategoryLabelHelpers {
   buildCategoryLabelMap: typeof buildCategoryLabelMap;
@@ -89,6 +116,49 @@ export function CategoryFilterPopover({
   onClearFromPopover,
   indexers,
 }: CategoryFilterPopoverProps) {
+  const catFilterInputRef = useRef<HTMLInputElement | null>(null);
+  const [isDesktopViewport, setIsDesktopViewport] =
+    useState<boolean>(getIsDesktopViewport);
+  const [isTouchLikeDevice, setIsTouchLikeDevice] = useState<boolean>(() =>
+    getIsTouchLikeDevice(getIsDesktopViewport())
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const updateViewportAndPointer = () => {
+      const desktop = getIsDesktopViewport();
+      setIsDesktopViewport(desktop);
+      setIsTouchLikeDevice(getIsTouchLikeDevice(desktop));
+    };
+
+    updateViewportAndPointer();
+
+    if (typeof window.matchMedia === "function") {
+      const desktopMq = window.matchMedia(DESKTOP_BREAKPOINT_QUERY);
+      const pointerMq = window.matchMedia(COARSE_POINTER_QUERY);
+      const addListener = (mq: MediaQueryList) => {
+        if (typeof mq.addEventListener === "function") {
+          mq.addEventListener("change", updateViewportAndPointer);
+          return () =>
+            mq.removeEventListener("change", updateViewportAndPointer);
+        }
+        return () => {};
+      };
+      const removeDesktop = addListener(desktopMq);
+      const removePointer = addListener(pointerMq);
+      return () => {
+        removeDesktop();
+        removePointer();
+      };
+    }
+
+    window.addEventListener("resize", updateViewportAndPointer);
+    return () => {
+      window.removeEventListener("resize", updateViewportAndPointer);
+    };
+  }, []);
+
   const helpers = useLazyCategoryHelpers(selectedCategories.length > 0);
   const categoryLabelMap = useMemo(
     () => (helpers ? helpers.buildCategoryLabelMap(indexers) : undefined),
@@ -118,7 +188,7 @@ export function CategoryFilterPopover({
         onFocus={() => void loadCategoryFilterPopoverBody()}
         className={`flex items-center justify-between gap-2 w-full sm:w-auto h-14 pl-4 pr-3.5 rounded-full border bg-background/80 text-sm font-semibold text-foreground shadow-sm transition-all cursor-pointer ${
           selectedCategories.length > 0
-            ? "border-primary/60 bg-primary/5"
+            ? "border-control-border-primary bg-primary/5"
             : "border-control-border"
         }`}
       >
@@ -138,20 +208,27 @@ export function CategoryFilterPopover({
         />
       </PopoverTriggerButton>
 
-      {open && (
-        <Suspense fallback={null}>
-          <CategoryFilterPopoverBody
-            open={open}
-            onOpenChange={onOpenChange}
-            popoverId={popoverId}
-            triggerRef={triggerRef}
-            selectedCategories={selectedCategories}
-            onToggleCategory={onToggleCategory}
-            onClearFromPopover={onClearFromPopover}
-            indexers={indexers}
-          />
-        </Suspense>
-      )}
+      <LazyPopoverDialog
+        open={open}
+        onClose={() => onOpenChange(false)}
+        triggerRef={triggerRef}
+        initialFocus={isTouchLikeDevice ? "panel" : "auto"}
+        initialFocusRef={isTouchLikeDevice ? undefined : catFilterInputRef}
+        id={popoverId}
+        placement="auto"
+        align={isDesktopViewport ? "right" : "stretch"}
+        ariaLabel="Select Torznab categories"
+        loadingMessage="Loading categories..."
+        className="flex flex-col overflow-hidden w-full sm:w-80 rounded-2xl border border-border bg-background shadow-2xl z-40 p-3 space-y-2.5 animate-in fade-in zoom-in-95 duration-150"
+      >
+        <CategoryFilterPopoverBody
+          selectedCategories={selectedCategories}
+          onToggleCategory={onToggleCategory}
+          onClearFromPopover={onClearFromPopover}
+          catFilterInputRef={catFilterInputRef}
+          indexers={indexers}
+        />
+      </LazyPopoverDialog>
     </div>
   );
 }

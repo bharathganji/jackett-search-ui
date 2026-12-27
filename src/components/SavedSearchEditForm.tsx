@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Check, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import type {
   SavedSearchRecipe,
@@ -60,33 +61,45 @@ export function SavedSearchEditForm({
           onSave(patch);
         }}
       >
-        <Input
-          size="sm"
-          value={editName}
-          onChange={(e) => setEditName(e.target.value)}
-          placeholder="Recipe name"
-          aria-label="Edit saved search name"
-          autoFocus
-          className="h-7 text-xs bg-background"
-        />
+        <FormField label="Recipe name" density="compact">
+          {({ id }) => (
+            <Input
+              id={id}
+              size="sm"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              placeholder="e.g. 4K Linux ISOs"
+              autoFocus
+              className="h-7 text-xs bg-background"
+            />
+          )}
+        </FormField>
         <div className="grid grid-cols-2 gap-1.5">
-          <Input
-            size="sm"
-            value={editCollection}
-            onChange={(e) => setEditCollection(e.target.value)}
-            list={collectionListId}
-            placeholder="Collection"
-            aria-label="Edit saved search collection"
-            className="h-7 text-xs bg-background"
-          />
-          <Input
-            size="sm"
-            value={editTags}
-            onChange={(e) => setEditTags(e.target.value)}
-            placeholder="Tags (comma)"
-            aria-label="Edit saved search tags"
-            className="h-7 text-xs bg-background"
-          />
+          <FormField label="Collection" density="compact">
+            {({ id }) => (
+              <Input
+                id={id}
+                size="sm"
+                value={editCollection}
+                onChange={(e) => setEditCollection(e.target.value)}
+                list={collectionListId}
+                placeholder="Optional"
+                className="h-7 text-xs bg-background"
+              />
+            )}
+          </FormField>
+          <FormField label="Tags" density="compact">
+            {({ id }) => (
+              <Input
+                id={id}
+                size="sm"
+                value={editTags}
+                onChange={(e) => setEditTags(e.target.value)}
+                placeholder="Comma-separated"
+                className="h-7 text-xs bg-background"
+              />
+            )}
+          </FormField>
         </div>
         {canUpdateCurrentFilters && onGetCurrentSearchState && (
           <label className="flex items-center gap-1.5 text-[11px] text-foreground/90 cursor-pointer select-none">

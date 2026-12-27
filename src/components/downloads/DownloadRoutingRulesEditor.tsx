@@ -4,6 +4,7 @@ import { RotateCcw, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ScrollableRegion } from "@/components/ui/scrollable-region";
 import { Select } from "@/components/ui/select";
@@ -104,16 +105,16 @@ export function DownloadRoutingRulesEditor({
             "/downloads";
 
           return (
-            <div
+            <fieldset
               key={group.id}
-              className={`rounded-lg border p-2.5 space-y-1.5 ${
+              className={`relative rounded-lg border p-2.5 space-y-2 ${
                 hasRule
-                  ? "border-primary/40 bg-primary/5"
+                  ? "border-control-border-primary bg-primary/5"
                   : "border-border/60 bg-secondary/15"
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
+              <legend className="float-left w-full mb-1.5 pr-7">
+                <span className="flex items-center gap-1.5 min-w-0">
                   <span className="text-xs font-semibold text-foreground">
                     {group.label}
                   </span>
@@ -129,106 +130,125 @@ export function DownloadRoutingRulesEditor({
                       Custom
                     </Badge>
                   )}
-                </div>
-                {hasRule && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="minIcon"
-                    aria-label={`Clear ${group.label} routing rule`}
-                    onClick={() => {
-                      onSetRoutingRule(group.id, null);
-                      focusGroupControl(group.id);
-                    }}
-                    className="h-6 w-6 rounded-full text-muted-foreground hover:text-destructive"
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </Button>
-                )}
-              </div>
+                </span>
+              </legend>
+              {hasRule && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="minIcon"
+                  aria-label={`Clear ${group.label} routing rule`}
+                  onClick={() => {
+                    onSetRoutingRule(group.id, null);
+                    focusGroupControl(group.id);
+                  }}
+                  className="absolute top-2 right-2 h-6 w-6 rounded-full text-muted-foreground hover:text-destructive"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </Button>
+              )}
 
-              <div className="grid grid-cols-1 gap-1.5">
-                {activeClient.supports_categories &&
-                  (categories.length > 0 ? (
-                    <Select
-                      ref={(el) => {
-                        categoryControlRefs.current[group.id] = el;
-                      }}
-                      size="sm"
-                      aria-label={`${group.label} category`}
-                      value={categoryValue}
-                      onChange={(e) =>
-                        updateGroupField(group.id, { category: e.target.value })
-                      }
-                      className="w-full"
-                    >
-                      <option value="">Use global default category</option>
-                      {categories.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : (
-                    <Input
-                      ref={(el) => {
-                        categoryControlRefs.current[group.id] = el;
-                      }}
-                      size="sm"
-                      type="text"
-                      aria-label={`${group.label} category`}
-                      value={categoryValue}
-                      onChange={(e) =>
-                        updateGroupField(group.id, { category: e.target.value })
-                      }
-                      placeholder="Category (global default)"
-                    />
-                  ))}
+              <div className="clear-both grid grid-cols-1 gap-2">
+                {activeClient.supports_categories && (
+                  <FormField label="Category" density="compact">
+                    {({ id }) =>
+                      categories.length > 0 ? (
+                        <Select
+                          ref={(el) => {
+                            categoryControlRefs.current[group.id] = el;
+                          }}
+                          id={id}
+                          size="sm"
+                          value={categoryValue}
+                          onChange={(e) =>
+                            updateGroupField(group.id, {
+                              category: e.target.value,
+                            })
+                          }
+                          className="w-full"
+                        >
+                          <option value="">Use global default category</option>
+                          {categories.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <Input
+                          ref={(el) => {
+                            categoryControlRefs.current[group.id] = el;
+                          }}
+                          id={id}
+                          size="sm"
+                          type="text"
+                          value={categoryValue}
+                          onChange={(e) =>
+                            updateGroupField(group.id, {
+                              category: e.target.value,
+                            })
+                          }
+                          placeholder="Global default"
+                        />
+                      )
+                    }
+                  </FormField>
+                )}
 
                 {activeClient.supports_save_path && (
-                  <Input
-                    ref={(el) => {
-                      savePathControlRefs.current[group.id] = el;
-                    }}
-                    size="sm"
-                    type="text"
-                    aria-label={`${group.label} save path`}
-                    value={savePathValue}
-                    onChange={(e) =>
-                      updateGroupField(group.id, { savePath: e.target.value })
-                    }
-                    placeholder={resolvedCategoryPath}
-                    className="font-mono text-[11px]"
-                  />
+                  <FormField label="Save path" density="compact">
+                    {({ id }) => (
+                      <Input
+                        ref={(el) => {
+                          savePathControlRefs.current[group.id] = el;
+                        }}
+                        id={id}
+                        size="sm"
+                        type="text"
+                        value={savePathValue}
+                        onChange={(e) =>
+                          updateGroupField(group.id, {
+                            savePath: e.target.value,
+                          })
+                        }
+                        placeholder={resolvedCategoryPath}
+                        className="font-mono text-[11px]"
+                      />
+                    )}
+                  </FormField>
                 )}
 
                 {activeClient.supports_paused && (
-                  <Select
-                    ref={(el) => {
-                      pausedControlRefs.current[group.id] = el;
-                    }}
-                    size="sm"
-                    aria-label={`${group.label} start state`}
-                    value={pausedValue}
-                    onChange={(e) =>
-                      updateGroupField(group.id, {
-                        paused:
-                          e.target.value === "true"
-                            ? true
-                            : e.target.value === "false"
-                              ? false
-                              : null,
-                      })
-                    }
-                    className="w-full"
-                  >
-                    <option value="">Start state: Global default</option>
-                    <option value="false">Start immediately</option>
-                    <option value="true">Start paused</option>
-                  </Select>
+                  <FormField label="Start state" density="compact">
+                    {({ id }) => (
+                      <Select
+                        ref={(el) => {
+                          pausedControlRefs.current[group.id] = el;
+                        }}
+                        id={id}
+                        size="sm"
+                        value={pausedValue}
+                        onChange={(e) =>
+                          updateGroupField(group.id, {
+                            paused:
+                              e.target.value === "true"
+                                ? true
+                                : e.target.value === "false"
+                                  ? false
+                                  : null,
+                          })
+                        }
+                        className="w-full"
+                      >
+                        <option value="">Global default</option>
+                        <option value="false">Start immediately</option>
+                        <option value="true">Start paused</option>
+                      </Select>
+                    )}
+                  </FormField>
                 )}
               </div>
-            </div>
+            </fieldset>
           );
         })}
       </ScrollableRegion>

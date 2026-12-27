@@ -75,7 +75,7 @@ export function TagChipsInput({
           {tags.map((tag, index) => (
             <span
               key={tag}
-              className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary pl-2.5 pr-1 py-0.5 text-[11px] font-medium"
+              className="inline-flex items-center gap-1 rounded-full border border-badge-primary-soft-border bg-badge-primary-soft text-badge-primary-soft-foreground pl-2.5 pr-1 py-0.5 text-[11px] font-medium"
             >
               <span>{tag}</span>
               <button
@@ -85,7 +85,7 @@ export function TagChipsInput({
                 type="button"
                 onClick={() => removeTag(tag, index)}
                 aria-label={`Remove ${label.toLowerCase()} ${tag}`}
-                className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-full hover:bg-primary/20"
+                className="target-min-hit inline-flex items-center justify-center min-h-6 min-w-6 rounded-full hover:bg-badge-primary-soft-hover"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
               </button>

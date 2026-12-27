@@ -59,7 +59,7 @@ export function SavedProfilesBar({
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border transition-colors ${
                   active
                     ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-secondary/40 text-foreground/85 border-control-border hover:border-primary/50 hover:bg-primary/5"
+                    : "bg-secondary/40 text-foreground/85 border-control-border hover:border-control-border-primary hover:bg-primary/5"
                 }`}
               >
                 <Layers className="h-3 w-3" aria-hidden="true" />
@@ -82,7 +82,7 @@ export function SavedProfilesBar({
               ref={saveProfileBtnRef}
               type="button"
               onClick={onStartSaveProfile}
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold border border-dashed border-primary/50 text-primary hover:bg-primary/10 transition-colors"
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold border border-dashed border-control-border-primary text-primary hover:bg-primary/10 transition-colors"
             >
               <Plus className="h-3 w-3" aria-hidden="true" />
               Save profile

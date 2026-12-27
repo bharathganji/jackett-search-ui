@@ -261,7 +261,7 @@ export function ZeroResultsState({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="rounded-full h-10 px-4 font-semibold border-primary/35 hover:bg-primary/10"
+                className="rounded-full h-10 px-4 font-semibold border-control-border-primary hover:bg-primary/10"
                 onClick={() => onRelaxStructured?.(action.next)}
               >
                 {action.label}
@@ -298,7 +298,7 @@ export function ZeroResultsState({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="rounded-full h-10 px-4 font-semibold border-destructive/40 text-destructive hover:bg-destructive/10"
+                className="rounded-full h-10 px-4 font-semibold border-control-border-destructive text-destructive hover:bg-destructive/10"
                 onClick={() =>
                   onRetryFailed(failedIndexers.map((f) => f.indexerId))
                 }
@@ -340,7 +340,7 @@ export function ZeroResultsState({
                     type="button"
                     onClick={() => handleRemoveToken(idx)}
                     aria-label={`Remove "${token}" from search query`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary/40 hover:bg-primary/10 hover:border-primary/50 hover:text-primary px-3 py-1.5 text-xs font-semibold text-foreground transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-control-border bg-secondary/40 hover:bg-primary/10 hover:border-control-border-primary hover:text-primary px-3 py-1.5 text-xs font-semibold text-foreground transition-colors"
                   >
                     <span>{token}</span>
                     <X

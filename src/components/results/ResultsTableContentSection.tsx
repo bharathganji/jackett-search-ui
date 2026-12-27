@@ -52,6 +52,7 @@ export interface ResultsTableContentSectionProps {
   overlays: ReturnType<typeof useResultsTableOverlayState>;
   badgeActions: ReturnType<typeof useResultsBadgeActions>;
   tableVirtuosoRef: RefObject<TableVirtuosoHandle | null>;
+  tableContainerRef?: RefObject<HTMLDivElement | null> | undefined;
   compareBtnRef: RefObject<HTMLButtonElement | null>;
   onBulkSendToClient?:
     | ((
@@ -80,6 +81,7 @@ export function ResultsTableContentSection({
   overlays,
   badgeActions,
   tableVirtuosoRef,
+  tableContainerRef,
   compareBtnRef,
   onBulkSendToClient,
   announcePolite,
@@ -88,7 +90,7 @@ export function ResultsTableContentSection({
   downloads,
 }: ResultsTableContentSectionProps) {
   return (
-    <CardContent className="p-0 sm:p-2 sm:pt-0">
+    <CardContent ref={tableContainerRef} className="p-0 sm:p-2 sm:pt-0">
       {badgeActions.isMobile && sortedResults.length > 0 && (
         <Suspense fallback={null}>
           <MobileSortBar

@@ -88,7 +88,7 @@ export function SearchStatusBar({
               type="button"
               variant="outline"
               size="sm"
-              className="h-7 px-2.5 text-xs border-destructive/40 text-destructive hover:bg-destructive/10"
+              className="h-7 px-2.5 text-xs border-control-border-destructive text-destructive hover:bg-destructive/10"
               onClick={() =>
                 onRetryFailed(statusSummary.failed.map((f) => f.indexerId))
               }

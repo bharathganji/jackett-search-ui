@@ -40,7 +40,7 @@ describe("ResultsTable unmount timer safety", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /Save search/i }));
-    const nameInput = await screen.findByLabelText("Saved search name");
+    const nameInput = await screen.findByLabelText("Recipe name");
     fireEvent.change(nameInput, { target: { value: "Ubuntu ISOs" } });
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

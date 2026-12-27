@@ -1,7 +1,8 @@
-import { Suspense, lazy, useCallback, useId, useRef, useState } from "react";
+import { lazy, useCallback, useId, useRef, useState } from "react";
 
 import { BookmarkCheck, ChevronDown, Loader2 } from "lucide-react";
 
+import { LazyPopoverDialog } from "@/components/ui/lazy-popover-dialog";
 import { PopoverTriggerButton } from "@/components/ui/popover-trigger";
 import type {
   SavedSearchRecipe,
@@ -93,14 +94,14 @@ export function SavedSearchesPopover({
         <span className="text-xs font-semibold sr-only md:not-sr-only md:inline">
           Searches
         </span>
-        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
+        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-badge-primary-soft text-badge-primary-soft-foreground">
           {savedSearches.length}
         </span>
         <span className="sr-only"> saved</span>
         {batchProgress.running && (
           <span
             title={`Checking saved searches (${batchProgress.completed} of ${batchProgress.total})`}
-            className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-primary/10 text-primary"
+            className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-badge-primary-soft text-badge-primary-soft-foreground"
           >
             <Loader2
               className="h-3 w-3 animate-spin shrink-0"
@@ -125,25 +126,32 @@ export function SavedSearchesPopover({
         />
       </PopoverTriggerButton>
 
-      {(open || batchProgress.running) && (
-        <Suspense fallback={null}>
-          <SavedSearchesPopoverBody
-            open={open}
-            onClose={() => setOpen(false)}
-            triggerRef={triggerRef}
-            popoverId={popoverId}
-            savedSearches={savedSearches}
-            onApplySavedSearch={onApplySavedSearch}
-            onUpdateSavedSearch={onUpdateSavedSearch}
-            onDeleteSavedSearch={onDeleteSavedSearch}
-            onRecordSavedSearchCheck={onRecordSavedSearchCheck}
-            onRecordSavedSearchChecksBatch={onRecordSavedSearchChecksBatch}
-            onBatchProgressChange={handleBatchProgressChange}
-            canUpdateCurrentFilters={canUpdateCurrentFilters}
-            onGetCurrentSearchState={onGetCurrentSearchState}
-          />
-        </Suspense>
-      )}
+      <LazyPopoverDialog
+        open={open}
+        keepMounted={batchProgress.running}
+        onClose={() => setOpen(false)}
+        triggerRef={triggerRef}
+        id={popoverId}
+        placement="bottom"
+        align="right"
+        ariaLabel="Saved searches"
+        loadingMessage="Loading saved searches..."
+        className="w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl z-40 overflow-x-hidden animate-in fade-in duration-150"
+      >
+        <SavedSearchesPopoverBody
+          onClose={() => setOpen(false)}
+          triggerRef={triggerRef}
+          savedSearches={savedSearches}
+          onApplySavedSearch={onApplySavedSearch}
+          onUpdateSavedSearch={onUpdateSavedSearch}
+          onDeleteSavedSearch={onDeleteSavedSearch}
+          onRecordSavedSearchCheck={onRecordSavedSearchCheck}
+          onRecordSavedSearchChecksBatch={onRecordSavedSearchChecksBatch}
+          onBatchProgressChange={handleBatchProgressChange}
+          canUpdateCurrentFilters={canUpdateCurrentFilters}
+          onGetCurrentSearchState={onGetCurrentSearchState}
+        />
+      </LazyPopoverDialog>
     </div>
   );
 }

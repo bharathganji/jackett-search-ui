@@ -1,6 +1,6 @@
 import { type ReactNode, Suspense } from "react";
 
-import { LiveStatusRegion } from "@/components/ui/live-status-region";
+import { LoadingFallback } from "@/components/ui/loading-fallback";
 
 export interface LazyDisclosurePanelProps {
   panelId: string;
@@ -24,9 +24,10 @@ export function LazyDisclosurePanel({
     <div id={panelId} className={className}>
       <Suspense
         fallback={
-          <LiveStatusRegion ariaBusy className={fallbackClassName}>
-            {loadingMessage}
-          </LiveStatusRegion>
+          <LoadingFallback
+            message={loadingMessage}
+            className={fallbackClassName}
+          />
         }
       >
         {children}

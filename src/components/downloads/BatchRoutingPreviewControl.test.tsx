@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -56,7 +56,8 @@ describe("BatchRoutingPreviewControl", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Movies/i }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Movies batch category"), {
+    const moviesGroup = screen.getByRole("group", { name: /Movies/i });
+    fireEvent.change(within(moviesGroup).getByLabelText("Category"), {
       target: { value: "tv" },
     });
     expect(onChange).toHaveBeenCalledWith({

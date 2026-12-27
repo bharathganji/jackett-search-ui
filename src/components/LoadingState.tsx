@@ -1,9 +1,28 @@
+import { useEffect } from "react";
+
 import { Loader2 } from "lucide-react";
 
-export function LoadingState({ message = "Loading..." }: { message?: string }) {
+import { useAnnouncer } from "@/hooks/useAnnouncer";
+
+export function LoadingState({
+  message = "Loading...",
+  announce = true,
+}: {
+  message?: string;
+  announce?: boolean;
+}) {
+  const { announcePolite, clearPolite } = useAnnouncer();
+
+  useEffect(() => {
+    if (!announce || !message.trim()) return;
+    announcePolite(message);
+    return () => {
+      clearPolite(message);
+    };
+  }, [announce, announcePolite, clearPolite, message]);
+
   return (
     <div
-      role="status"
       aria-busy="true"
       aria-label={message}
       className="flex flex-col items-center justify-center p-8 space-y-4 animate-fadeIn"

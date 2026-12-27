@@ -189,6 +189,7 @@ export function TabsTrigger({
 
     if (nextIndex !== null) {
       e.preventDefault();
+      e.stopPropagation();
       const nextValue = order[nextIndex];
       if (nextValue !== undefined) {
         ctx.onValueChange(nextValue);

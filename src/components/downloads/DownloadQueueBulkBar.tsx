@@ -161,7 +161,7 @@ export function DownloadQueueBulkBar({
             aria-expanded={confirmingRemove}
             aria-controls={confirmingRemove ? confirmId : undefined}
             onClick={onToggleConfirmRemove}
-            className="h-7 px-2.5 text-[11px] border-destructive/40 text-destructive hover:bg-destructive/10"
+            className="h-7 px-2.5 text-[11px] border-control-border-destructive text-destructive hover:bg-destructive/10"
           >
             <Trash2 className="h-3 w-3 mr-1" aria-hidden="true" />
             Remove

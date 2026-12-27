@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import type { TableVirtuosoHandle } from "react-virtuoso";
 
 import { buildProxiedTorrentUrl } from "@/lib/api";
+import { hasActiveOverlay } from "@/lib/overlayGuards";
 import {
   getPrimaryDownloadLink,
   getPrimaryMagnetUri,
@@ -28,10 +29,11 @@ interface UseResultsKeyboardNavOptions {
   searchQuery: string;
   isMobile: boolean;
   singleKeyShortcutsEnabled: boolean;
-  isOverlayOpen: boolean;
+  isOverlayOpen?: boolean | undefined;
   filterInputRef: RefObject<HTMLInputElement | null>;
   shortcutsBtnRef: RefObject<HTMLButtonElement | null>;
   tableVirtuosoRef: RefObject<TableVirtuosoHandle | null>;
+  tableContainerRef?: RefObject<HTMLElement | null> | undefined;
   announcePolite: (message: string) => void;
   restoreFocus: (getTarget: () => HTMLElement | null) => void;
   onRowCopy: (type: "magnet" | "source", content: string, id: string) => void;
@@ -53,10 +55,11 @@ export function useResultsKeyboardNav({
   searchQuery,
   isMobile,
   singleKeyShortcutsEnabled,
-  isOverlayOpen,
+  isOverlayOpen = false,
   filterInputRef,
   shortcutsBtnRef,
   tableVirtuosoRef,
+  tableContainerRef,
   announcePolite,
   restoreFocus,
   onRowCopy,
@@ -89,8 +92,118 @@ export function useResultsKeyboardNav({
   useEffect(() => {
     if (resultsCount === 0) return;
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+    const moveActiveRow = (nextIndex: number) => {
+      const clamped = Math.max(
+        0,
+        Math.min(nextIndex, sortedResults.length - 1)
+      );
+      activeRowIndexRef.current = clamped;
+      setActiveRowIndex(clamped);
+      if (!isMobile) {
+        const virtuoso = tableVirtuosoRef.current;
+        if (virtuoso?.scrollIntoView) {
+          virtuoso.scrollIntoView({ index: clamped, behavior: "auto" });
+        } else {
+          virtuoso?.scrollToIndex({ index: clamped, behavior: "auto" });
+        }
+        restoreFocus(() =>
+          document.querySelector<HTMLElement>(
+            `tr[data-result-row-index="${clamped}"]`
+          )
+        );
+      }
+      const targetResult = sortedResults[clamped];
+      if (targetResult) {
+        announcePolite(
+          `Row ${clamped + 1} of ${sortedResults.length}: ${targetResult.Title}`
+        );
+      }
+    };
+
+    const triggerPrimaryAction = (
+      currentActiveRowIndex: number,
+      activeResult: JackettSearchResult
+    ) => {
+      const magnet = getPrimaryMagnetUri(activeResult);
+      if (magnet) {
+        onRowCopy(
+          "magnet",
+          magnet,
+          rowKeys[currentActiveRowIndex] ?? getRowId(activeResult)
+        );
+      } else {
+        const downloadUrl = getPrimaryDownloadLink(activeResult);
+        if (downloadUrl) {
+          const proxiedUrl = buildProxiedTorrentUrl(
+            downloadUrl,
+            activeResult.Title
+          );
+          window.open(proxiedUrl, "_blank", "noopener,noreferrer");
+        }
+      }
+    };
+
+    const handleContainerNavKeys = (e: KeyboardEvent): boolean => {
+      if (e.key === "Escape") {
+        if (activeRowIndexRef.current !== null) {
+          e.preventDefault();
+          activeRowIndexRef.current = null;
+          setActiveRowIndex(null);
+        }
+        return true;
+      }
+
+      if (sortedResults.length === 0) return false;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const currentIndex = activeRowIndexRef.current;
+        moveActiveRow(currentIndex === null ? 0 : currentIndex + 1);
+        return true;
+      }
+
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const currentIndex = activeRowIndexRef.current;
+        moveActiveRow(
+          currentIndex === null ? sortedResults.length - 1 : currentIndex - 1
+        );
+        return true;
+      }
+
+      if (e.key === "Home") {
+        e.preventDefault();
+        moveActiveRow(0);
+        return true;
+      }
+
+      if (e.key === "End") {
+        e.preventDefault();
+        moveActiveRow(sortedResults.length - 1);
+        return true;
+      }
+
+      if (
+        e.key === "Enter" &&
+        !(
+          document.activeElement instanceof HTMLButtonElement ||
+          document.activeElement instanceof HTMLAnchorElement
+        )
+      ) {
+        const currentActiveRowIndex = activeRowIndexRef.current;
+        if (currentActiveRowIndex === null) return false;
+        const activeResult = sortedResults[currentActiveRowIndex];
+        if (!activeResult) return false;
+        e.preventDefault();
+        triggerPrimaryAction(currentActiveRowIndex, activeResult);
+        return true;
+      }
+
+      return false;
+    };
+
+    const handleDocumentKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
 
       // Escape inside fuzzy filter input blurs it
       if (
@@ -102,10 +215,10 @@ export function useResultsKeyboardNav({
         return;
       }
 
-      // Skip shortcuts when modals/drawers are open
-      if (isOverlayOpen) return;
+      // Skip shortcuts when modals/drawers/popovers/layers are open
+      if (isOverlayOpen || hasActiveOverlay()) return;
 
-      // Ignore single-key shortcuts when typing in inputs/textareas/selects/contenteditable
+      // Ignore shortcuts when typing in inputs/textareas/selects/contenteditable
       if (isEditableTarget(e.target)) return;
 
       // Ignore when Ctrl/Meta/Alt held
@@ -133,56 +246,21 @@ export function useResultsKeyboardNav({
         return;
       }
 
-      if (e.key === "Escape") {
-        if (activeRowIndexRef.current !== null) {
-          e.preventDefault();
-          activeRowIndexRef.current = null;
-          setActiveRowIndex(null);
-        }
+      // When no tableContainerRef is provided, fall back to document-level row nav
+      if (!tableContainerRef && handleContainerNavKeys(e)) {
         return;
       }
 
       if (sortedResults.length === 0) return;
 
-      const moveActiveRow = (nextIndex: number) => {
-        const clamped = Math.max(
-          0,
-          Math.min(nextIndex, sortedResults.length - 1)
-        );
-        activeRowIndexRef.current = clamped;
-        setActiveRowIndex(clamped);
-        if (!isMobile) {
-          const virtuoso = tableVirtuosoRef.current;
-          if (virtuoso?.scrollIntoView) {
-            virtuoso.scrollIntoView({ index: clamped, behavior: "auto" });
-          } else {
-            virtuoso?.scrollToIndex({ index: clamped, behavior: "auto" });
-          }
-          restoreFocus(() =>
-            document.querySelector<HTMLElement>(
-              `tr[data-result-row-index="${clamped}"]`
-            )
-          );
-        }
-        const targetResult = sortedResults[clamped];
-        if (targetResult) {
-          announcePolite(
-            `Row ${clamped + 1} of ${sortedResults.length}: ${targetResult.Title}`
-          );
-        }
-      };
-
-      if (
-        e.key === "ArrowDown" ||
-        (e.key === "j" && singleKeyShortcutsEnabled)
-      ) {
+      if (e.key === "j" && singleKeyShortcutsEnabled) {
         e.preventDefault();
         const currentIndex = activeRowIndexRef.current;
         moveActiveRow(currentIndex === null ? 0 : currentIndex + 1);
         return;
       }
 
-      if (e.key === "ArrowUp" || (e.key === "k" && singleKeyShortcutsEnabled)) {
+      if (e.key === "k" && singleKeyShortcutsEnabled) {
         e.preventDefault();
         const currentIndex = activeRowIndexRef.current;
         moveActiveRow(
@@ -191,50 +269,14 @@ export function useResultsKeyboardNav({
         return;
       }
 
-      if (e.key === "Home") {
-        e.preventDefault();
-        moveActiveRow(0);
-        return;
-      }
-
-      if (e.key === "End") {
-        e.preventDefault();
-        moveActiveRow(sortedResults.length - 1);
-        return;
-      }
-
       const currentActiveRowIndex = activeRowIndexRef.current;
       if (currentActiveRowIndex === null) return;
       const activeResult = sortedResults[currentActiveRowIndex];
       if (!activeResult) return;
 
-      // Primary action: c (single-key gated) or Enter (always enabled when non-button/link focused)
-      if (
-        (e.key === "c" && singleKeyShortcutsEnabled) ||
-        (e.key === "Enter" &&
-          !(
-            document.activeElement instanceof HTMLButtonElement ||
-            document.activeElement instanceof HTMLAnchorElement
-          ))
-      ) {
+      if (e.key === "c" && singleKeyShortcutsEnabled) {
         e.preventDefault();
-        const magnet = getPrimaryMagnetUri(activeResult);
-        if (magnet) {
-          onRowCopy(
-            "magnet",
-            magnet,
-            rowKeys[currentActiveRowIndex] ?? getRowId(activeResult)
-          );
-        } else {
-          const downloadUrl = getPrimaryDownloadLink(activeResult);
-          if (downloadUrl) {
-            const proxiedUrl = buildProxiedTorrentUrl(
-              downloadUrl,
-              activeResult.Title
-            );
-            window.open(proxiedUrl, "_blank", "noopener,noreferrer");
-          }
-        }
+        triggerPrimaryAction(currentActiveRowIndex, activeResult);
         return;
       }
 
@@ -276,8 +318,21 @@ export function useResultsKeyboardNav({
       }
     };
 
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    const containerEl = tableContainerRef?.current ?? null;
+    const handleContainerKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (isOverlayOpen || hasActiveOverlay()) return;
+      if (isEditableTarget(e.target)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      handleContainerNavKeys(e);
+    };
+
+    document.addEventListener("keydown", handleDocumentKeyDown);
+    containerEl?.addEventListener("keydown", handleContainerKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleDocumentKeyDown);
+      containerEl?.removeEventListener("keydown", handleContainerKeyDown);
+    };
   }, [
     announcePolite,
     filterInputRef,
@@ -296,6 +351,7 @@ export function useResultsKeyboardNav({
     shortcutsBtnRef,
     singleKeyShortcutsEnabled,
     sortedResults,
+    tableContainerRef,
     tableVirtuosoRef,
   ]);
 

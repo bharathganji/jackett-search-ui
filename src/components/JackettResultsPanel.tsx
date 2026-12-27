@@ -115,7 +115,7 @@ export const JackettResultsPanel = memo(function JackettResultsPanel({
     <>
       {loading && results.length === 0 && (
         <div className="p-2 sm:p-4 animate-fadeIn">
-          <SkeletonLoader rows={10} />
+          <SkeletonLoader rows={10} announce={false} />
         </div>
       )}
 
@@ -123,7 +123,7 @@ export const JackettResultsPanel = memo(function JackettResultsPanel({
         <Suspense
           fallback={
             <div className="p-2 sm:p-4 animate-fadeIn">
-              <SkeletonLoader rows={10} />
+              <SkeletonLoader rows={10} announce={false} />
             </div>
           }
         >

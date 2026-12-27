@@ -220,4 +220,72 @@ describe("useResultsKeyboardNav", () => {
 
     addListenerSpy.mockRestore();
   });
+
+  it("scopes Arrow/Home/End/Escape row nav to tableContainerRef and yields to active overlays or defaultPrevented events", () => {
+    const container = document.createElement("div");
+    const rowEl = document.createElement("div");
+    container.appendChild(rowEl);
+    document.body.appendChild(container);
+    const tableContainerRef = { current: container };
+    const onOpenShortcuts = vi.fn();
+
+    const { result } = renderHook(() =>
+      useResultsKeyboardNav({
+        resultsCount: items.length,
+        sortedResults: items,
+        rowKeys: ["k1", "k2"],
+        searchQuery: "test",
+        isMobile: false,
+        singleKeyShortcutsEnabled: true,
+        filterInputRef: createRef<HTMLInputElement>(),
+        shortcutsBtnRef: createRef<HTMLButtonElement>(),
+        tableVirtuosoRef: createRef<TableVirtuosoHandle>(),
+        tableContainerRef,
+        announcePolite: vi.fn(),
+        restoreFocus: vi.fn(),
+        onRowCopy: vi.fn(),
+        onOpenShortcuts,
+        onInspectResult: vi.fn(),
+      })
+    );
+
+    // ArrowDown outside the results table container must NOT hijack navigation
+    act(() => {
+      fireEvent.keyDown(document, { key: "ArrowDown" });
+      fireEvent.keyDown(document, { key: "Home" });
+    });
+    expect(result.current.activeRowIndex).toBeNull();
+
+    // ArrowDown inside the results table container navigates rows
+    act(() => {
+      fireEvent.keyDown(rowEl, { key: "ArrowDown" });
+    });
+    expect(result.current.activeRowIndex).toBe(0);
+
+    // Active popover dialog suppresses both global and container shortcuts
+    const popover = document.createElement("div");
+    popover.setAttribute("data-popover-dialog", "");
+    document.body.appendChild(popover);
+    act(() => {
+      fireEvent.keyDown(rowEl, { key: "ArrowDown" });
+      fireEvent.keyDown(document, { key: "?", shiftKey: true });
+    });
+    expect(result.current.activeRowIndex).toBe(0);
+    expect(onOpenShortcuts).not.toHaveBeenCalled();
+    popover.remove();
+
+    // Pre-prevented keydown events are ignored
+    const preventedEvent = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    preventedEvent.preventDefault();
+    act(() => {
+      rowEl.dispatchEvent(preventedEvent);
+    });
+    expect(result.current.activeRowIndex).toBe(0);
+
+    container.remove();
+  });
 });

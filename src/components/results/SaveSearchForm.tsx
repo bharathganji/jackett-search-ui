@@ -1,9 +1,11 @@
 import { useId } from "react";
 
 import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 
 interface SaveSearchFormProps {
+  id?: string | undefined;
   saveSearchName: string;
   onChangeName: (value: string) => void;
   saveSearchCollection?: string | undefined;
@@ -16,6 +18,7 @@ interface SaveSearchFormProps {
 }
 
 export function SaveSearchForm({
+  id,
   saveSearchName,
   onChangeName,
   saveSearchCollection = "",
@@ -30,33 +33,52 @@ export function SaveSearchForm({
 
   return (
     <form
-      className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2"
+      id={id}
+      className="flex flex-wrap items-end gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (!saveSearchName.trim()) return;
         onSubmit();
       }}
     >
-      <Input
-        type="text"
-        value={saveSearchName}
-        onChange={(e) => onChangeName(e.target.value)}
-        placeholder="Name this search recipe..."
-        aria-label="Saved search name"
-        className="h-8 flex-1 min-w-[160px] text-xs bg-background"
-        autoFocus
-      />
+      <FormField
+        label="Recipe name"
+        density="compact"
+        className="flex-1 min-w-[160px]"
+      >
+        {({ id: fieldId }) => (
+          <Input
+            id={fieldId}
+            type="text"
+            value={saveSearchName}
+            onChange={(e) => onChangeName(e.target.value)}
+            placeholder="Name this search recipe..."
+            className="h-8 text-xs bg-background"
+            autoFocus
+          />
+        )}
+      </FormField>
       {onChangeCollection && (
         <>
-          <Input
-            type="text"
-            value={saveSearchCollection}
-            onChange={(e) => onChangeCollection(e.target.value)}
-            list={existingCollections.length > 0 ? collectionListId : undefined}
-            placeholder="Collection (optional)"
-            aria-label="Saved search collection"
-            className="h-8 w-36 sm:w-40 text-xs bg-background"
-          />
+          <FormField
+            label="Collection"
+            density="compact"
+            className="w-36 sm:w-40"
+          >
+            {({ id: fieldId }) => (
+              <Input
+                id={fieldId}
+                type="text"
+                value={saveSearchCollection}
+                onChange={(e) => onChangeCollection(e.target.value)}
+                list={
+                  existingCollections.length > 0 ? collectionListId : undefined
+                }
+                placeholder="Optional"
+                className="h-8 text-xs bg-background"
+              />
+            )}
+          </FormField>
           {existingCollections.length > 0 && (
             <datalist id={collectionListId}>
               {existingCollections.map((col) => (
@@ -67,14 +89,18 @@ export function SaveSearchForm({
         </>
       )}
       {onChangeTags && (
-        <Input
-          type="text"
-          value={saveSearchTags}
-          onChange={(e) => onChangeTags(e.target.value)}
-          placeholder="Tags (comma-separated)"
-          aria-label="Saved search tags"
-          className="h-8 w-40 sm:w-48 text-xs bg-background"
-        />
+        <FormField label="Tags" density="compact" className="w-40 sm:w-48">
+          {({ id: fieldId }) => (
+            <Input
+              id={fieldId}
+              type="text"
+              value={saveSearchTags}
+              onChange={(e) => onChangeTags(e.target.value)}
+              placeholder="Comma-separated"
+              className="h-8 text-xs bg-background"
+            />
+          )}
+        </FormField>
       )}
       <Button
         type="submit"

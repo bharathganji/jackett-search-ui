@@ -88,6 +88,25 @@ describe("Destructive soft badge WCAG 2.2 AA contrast tokens", () => {
     expect(contrastRatio(darkFg, darkHover)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("meets >= 4.5:1 text contrast and >= 3:1 border contrast for primary-soft tokens in light and dark themes", () => {
+    const surfaces = ["--background", "--card", "--secondary", "--muted"];
+
+    for (const block of [lightBlock, darkBlock]) {
+      const bg = extractToken(block, "--badge-primary-soft");
+      const hover = extractToken(block, "--badge-primary-soft-hover");
+      const fg = extractToken(block, "--badge-primary-soft-foreground");
+      const border = extractToken(block, "--badge-primary-soft-border");
+
+      expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(fg, hover)).toBeGreaterThanOrEqual(4.5);
+
+      for (const surface of surfaces) {
+        const surfaceColor = extractToken(block, surface);
+        expect(contrastRatio(border, surfaceColor)).toBeGreaterThanOrEqual(3.0);
+      }
+    }
+  });
+
   it("does not pair translucent bg-destructive/20 with text-destructive in search result badges and pills", () => {
     const files = [
       "src/components/IndexerChips.tsx",
@@ -100,25 +119,33 @@ describe("Destructive soft badge WCAG 2.2 AA contrast tokens", () => {
     }
   });
 
-  it("meets >= 3:1 WCAG SC 1.4.11 contrast for --control-border and --control-border-destructive across light and dark surfaces", () => {
+  it("meets >= 3:1 WCAG SC 1.4.11 contrast for all 6 --control-border-* tokens across light and dark surfaces", () => {
     const surfaces = ["--background", "--card", "--secondary", "--muted"];
+    const controlBorderTokens = [
+      "--control-border",
+      "--control-border-destructive",
+      "--control-border-primary",
+      "--control-border-success",
+      "--control-border-info",
+      "--control-border-warning",
+    ];
 
     for (const block of [lightBlock, darkBlock]) {
-      const controlBorder = extractToken(block, "--control-border");
       const destructiveBorder = extractToken(
         block,
         "--control-border-destructive"
       );
       const destructiveSoft = extractToken(block, "--badge-destructive-soft");
 
-      for (const surface of surfaces) {
-        const surfaceColor = extractToken(block, surface);
-        expect(
-          contrastRatio(controlBorder, surfaceColor)
-        ).toBeGreaterThanOrEqual(3.0);
-        expect(
-          contrastRatio(destructiveBorder, surfaceColor)
-        ).toBeGreaterThanOrEqual(3.0);
+      for (const tokenName of controlBorderTokens) {
+        const borderColor = extractToken(block, tokenName);
+        for (const surface of surfaces) {
+          const surfaceColor = extractToken(block, surface);
+          expect(
+            contrastRatio(borderColor, surfaceColor),
+            `${tokenName} vs ${surface}`
+          ).toBeGreaterThanOrEqual(3.0);
+        }
       }
 
       expect(
@@ -161,7 +188,7 @@ describe("Destructive soft badge WCAG 2.2 AA contrast tokens", () => {
     }
   });
 
-  it("rejects translucent border-border/* or border-input/* on interactive JSX elements across src/components", () => {
+  it("rejects translucent border-border/*, border-input/*, border-primary/*, or border-destructive/* on interactive JSX elements across src/components", () => {
     const componentsDir = resolve(rootDir, "src/components");
     const tsxFiles: string[] = [];
     const walk = (dir: string) => {
@@ -178,6 +205,7 @@ describe("Destructive soft badge WCAG 2.2 AA contrast tokens", () => {
     walk(componentsDir);
 
     const interactiveTags = new Set([
+      "a",
       "button",
       "input",
       "select",
@@ -190,7 +218,8 @@ describe("Destructive soft badge WCAG 2.2 AA contrast tokens", () => {
     ]);
     const interactiveRoleRe =
       /role\s*=\s*["'](button|tab|switch|checkbox|radio|combobox|menuitem)["']/;
-    const translucentBorderRe = /\bborder-(?:border|input)\/\d+\b/g;
+    const translucentBorderRe =
+      /\bborder-(?:border|input|primary|destructive)\/\d+\b/g;
 
     const violations: string[] = [];
 

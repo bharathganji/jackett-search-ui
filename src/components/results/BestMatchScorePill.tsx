@@ -138,7 +138,7 @@ export const BestMatchScorePill = memo(function BestMatchScorePill({
 
   const toneClass =
     roundedTotal > 0
-      ? "border-control-border-primary bg-primary/10 text-primary hover:bg-primary/20"
+      ? "border-badge-primary-soft-border bg-badge-primary-soft text-badge-primary-soft-foreground hover:bg-badge-primary-soft-hover"
       : roundedTotal < 0
         ? "border-control-border-destructive bg-badge-destructive-soft text-badge-destructive-soft-foreground hover:bg-badge-destructive-soft-hover"
         : "border-control-border bg-secondary/70 text-muted-foreground hover:bg-secondary";

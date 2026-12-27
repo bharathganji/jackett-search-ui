@@ -106,3 +106,7 @@ export function isTopmostModal(id: symbol): boolean {
   if (modalStack.length === 0) return false;
   return modalStack[modalStack.length - 1]?.id === id;
 }
+
+export function getModalCount(): number {
+  return modalStack.length;
+}

@@ -113,7 +113,7 @@ export function IndexerMetadataFilterBar({
                 }
                 className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   selectedType
-                    ? "bg-primary/10 border-primary/40 text-primary"
+                    ? "bg-primary/10 border-control-border-primary text-primary"
                     : "bg-secondary/40 border-control-border text-foreground/80"
                 }`}
               >
@@ -136,7 +136,7 @@ export function IndexerMetadataFilterBar({
                 }
                 className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   selectedLanguage
-                    ? "bg-primary/10 border-primary/40 text-primary"
+                    ? "bg-primary/10 border-control-border-primary text-primary"
                     : "bg-secondary/40 border-control-border text-foreground/80"
                 }`}
               >
@@ -163,7 +163,7 @@ export function IndexerMetadataFilterBar({
                 }
                 className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   selectedHealth
-                    ? "bg-primary/10 border-primary/40 text-primary"
+                    ? "bg-primary/10 border-control-border-primary text-primary"
                     : "bg-secondary/40 border-control-border text-foreground/80"
                 }`}
               >

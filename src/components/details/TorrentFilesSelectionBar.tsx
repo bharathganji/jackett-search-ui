@@ -105,7 +105,7 @@ export function TorrentFilesSelectionBar({
             size="sm"
             disabled={allSuspiciousSkipped}
             onClick={onSkipSuspicious}
-            className="h-7 px-2 text-[11px] rounded-md text-destructive border-destructive/40 hover:bg-destructive/10"
+            className="h-7 px-2 text-[11px] rounded-md text-destructive border-control-border-destructive hover:bg-destructive/10"
           >
             <AlertTriangle className="h-3 w-3 mr-1" aria-hidden="true" />
             {allSuspiciousSkipped

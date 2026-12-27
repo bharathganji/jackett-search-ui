@@ -1,4 +1,4 @@
-import { type RefObject, Suspense, lazy } from "react";
+import { type RefObject, Suspense, lazy, useId } from "react";
 
 import { CardHeader } from "@/components/ui/card";
 import type { useControlledResultsFilters } from "@/hooks/useControlledResultsFilters";
@@ -81,6 +81,8 @@ export function ResultsTableHeaderSection({
   savedAndExport,
   downloads,
 }: ResultsTableHeaderSectionProps) {
+  const saveSearchFormId = useId();
+
   return (
     <CardHeader className="p-3 sm:p-5 sm:pb-4 border-b border-border/30">
       <div className="flex flex-col gap-3 sm:gap-3.5">
@@ -95,6 +97,8 @@ export function ResultsTableHeaderSection({
           hasPublishDates={hasPublishDates}
           selectedIndexerFilterCount={selectedIndexerFilterCount}
           hasSaveSearch={Boolean(savedAndExport?.onSaveSearch)}
+          savingSearch={badgeActions.savingSearch}
+          saveSearchFormId={saveSearchFormId}
           searchSaved={badgeActions.searchSaved}
           saveSearchBtnRef={saveSearchBtnRef}
           onToggleSaveSearchForm={badgeActions.handleToggleSaveSearchForm}
@@ -129,6 +133,7 @@ export function ResultsTableHeaderSection({
         {badgeActions.savingSearch && savedAndExport?.onSaveSearch && (
           <Suspense fallback={null}>
             <SaveSearchForm
+              id={saveSearchFormId}
               saveSearchName={badgeActions.saveSearchName}
               onChangeName={badgeActions.setSaveSearchName}
               saveSearchCollection={badgeActions.saveSearchCollection}

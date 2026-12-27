@@ -12,7 +12,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { useDismissibleLayer } from "@/hooks/useDismissibleLayer";
-import { getFocusableElements } from "@/hooks/useFocusTrap";
+import { getFocusableElements } from "@/lib/focusableElements";
 import {
   type FixedCoordinates,
   type PopoverAlign,
@@ -38,6 +38,7 @@ export interface PopoverDialogProps {
   className?: string | undefined;
   placement?: PopoverPlacement | undefined;
   align?: PopoverAlign | undefined;
+  keepMounted?: boolean | undefined;
   onResolvedPlacementChange?: ((side: ResolvedPopoverSide) => void) | undefined;
   children: ReactNode;
 }
@@ -54,6 +55,7 @@ export function PopoverDialog({
   className,
   placement = "auto",
   align = "left",
+  keepMounted = false,
   onResolvedPlacementChange,
   children,
 }: PopoverDialogProps) {
@@ -391,11 +393,20 @@ export function PopoverDialog({
     };
   }, [open, initialFocusRef, triggerRef]);
 
-  if (!open || typeof document === "undefined") return null;
+  if ((!open && !keepMounted) || typeof document === "undefined") return null;
 
   const portalTarget =
     triggerRef.current?.closest<HTMLElement>("[data-modal-portal]") ??
     document.body;
+
+  if (!open) {
+    return createPortal(
+      <div hidden aria-hidden="true">
+        {children}
+      </div>,
+      portalTarget
+    );
+  }
 
   const panelStyle: CSSProperties = {
     position: "fixed",

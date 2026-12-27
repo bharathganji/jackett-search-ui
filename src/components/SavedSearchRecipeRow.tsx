@@ -100,7 +100,7 @@ export const SavedSearchRecipeRow = memo(function SavedSearchRecipeRow({
               {recipe.name}
             </p>
             {recipe.collection && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/10 text-primary px-1.5 py-0.2 text-[10px] font-semibold shrink-0">
+              <span className="inline-flex items-center gap-0.5 rounded-full border border-badge-primary-soft-border bg-badge-primary-soft text-badge-primary-soft-foreground px-1.5 py-0.2 text-[10px] font-semibold shrink-0">
                 <Folder className="h-2.5 w-2.5" aria-hidden="true" />
                 {recipe.collection}
               </span>

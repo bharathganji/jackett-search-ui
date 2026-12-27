@@ -100,4 +100,19 @@ describe("ResultsTableRow", () => {
       screen.getByRole("button", { name: /source details unavailable/i })
     ).toBeDisabled();
   });
+
+  it("enforces 24px minimum target size with an inner clamped span in compact density", () => {
+    renderRow({ rowDensity: "compact" });
+
+    const titleButton = screen.getByRole("button", {
+      name: "Ubuntu 24.04 LTS 1080p",
+    });
+    expect(titleButton).toHaveClass("inline-flex", "min-h-6", "min-w-6");
+    expect(titleButton).not.toHaveClass("line-clamp-2");
+
+    const clampedSpan = titleButton.querySelector("span.line-clamp-2");
+    expect(clampedSpan).toBeInTheDocument();
+    expect(clampedSpan).toHaveClass("break-words");
+    expect(clampedSpan).toHaveTextContent("Ubuntu 24.04 LTS 1080p");
+  });
 });

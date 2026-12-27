@@ -15,6 +15,7 @@ import { ArrowRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
+import { useDismissibleLayer } from "@/hooks/useDismissibleLayer";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import {
   useLazySearchSuggestions,
@@ -161,9 +162,8 @@ export const SearchForm = memo(
       const preloadSuggestionsGrid = () => {
         ensureLoaded();
         if (
-          suggestions.length > 0 ||
-          recentEntries.length > 0 ||
-          savedSearches.length > 0
+          suggestions.length + recentEntries.length + savedSearches.length >
+          0
         ) {
           void loadSearchSuggestionsGrid();
         }
@@ -175,14 +175,17 @@ export const SearchForm = memo(
         setActiveCol(0);
       }, []);
 
+      const isInsideCombobox = (node: EventTarget | null) =>
+        node instanceof Node &&
+        Boolean(comboboxWrapperRef.current?.contains(node));
+
       useEffect(() => {
         if (!dropdownOpen) return;
-        const handleMouseDown = (e: MouseEvent) => {
-          if (!comboboxWrapperRef.current?.contains(e.target as Node))
-            closeDropdown();
+        const onDown = (e: MouseEvent) => {
+          if (!isInsideCombobox(e.target)) closeDropdown();
         };
-        document.addEventListener("mousedown", handleMouseDown);
-        return () => document.removeEventListener("mousedown", handleMouseDown);
+        document.addEventListener("mousedown", onDown);
+        return () => document.removeEventListener("mousedown", onDown);
       }, [closeDropdown, dropdownOpen]);
 
       const handleClear = () => {
@@ -233,6 +236,18 @@ export const SearchForm = memo(
 
       const gridVisible = dropdownOpen && suggestions.length > 0;
 
+      const handleDismissPopup = useCallback(() => {
+        const focusInPopup =
+          document.activeElement !== inputRef.current &&
+          isInsideCombobox(document.activeElement);
+        closeDropdown();
+        if (!focusInPopup) return;
+        suppressNextFocusPreloadRef.current = true;
+        restoreFocus(() => inputRef.current);
+      }, [closeDropdown, restoreFocus]);
+
+      useDismissibleLayer(gridVisible, handleDismissPopup);
+
       const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         const outcome = resolveKeyDown({
           key: e.key,
@@ -257,9 +272,9 @@ export const SearchForm = memo(
           if (!selected) return;
           if (outcome.col === 0) handleSelectSuggestion(selected);
           else if (
-            rowHasSaveAction(selected) &&
             outcome.col === 1 &&
-            selected.recentEntry
+            selected.recentEntry &&
+            rowHasSaveAction(selected)
           ) {
             onSaveRecentSearch?.(selected.recentEntry);
             restoreFocus(() => inputRef.current);
@@ -294,8 +309,7 @@ export const SearchForm = memo(
       };
 
       const handleClearCategories = (target?: HTMLElement | null) => {
-        if (!onCategoriesChange) return;
-        onCategoriesChange([]);
+        onCategoriesChange?.([]);
         restoreFocus(() => target ?? catTriggerRef.current);
       };
 
@@ -326,7 +340,14 @@ export const SearchForm = memo(
           >
             <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
               {/* Combobox Search Input */}
-              <div ref={comboboxWrapperRef} className="relative flex-1">
+              <div
+                ref={comboboxWrapperRef}
+                className="relative flex-1"
+                onBlur={(e) => {
+                  if (dropdownOpen && !isInsideCombobox(e.relatedTarget))
+                    closeDropdown();
+                }}
+              >
                 <SearchInput
                   ref={inputRef}
                   label="Search torrents"
@@ -348,12 +369,11 @@ export const SearchForm = memo(
                   placeholder="Search for movies, TV shows, or anything..."
                   value={query}
                   onChange={(e) => {
-                    const nextValue = e.target.value;
-                    setQuery(nextValue);
+                    setQuery(e.target.value);
                     setDropdownOpen(true);
                     setActiveRow(-1);
                     setActiveCol(0);
-                    if (nextValue.trim().length > 0) onInputFocus?.();
+                    if (e.target.value.trim()) onInputFocus?.();
                     preloadSuggestionsGrid();
                   }}
                   onMouseDown={activateInput}
@@ -399,7 +419,7 @@ export const SearchForm = memo(
                       onClearHistory={() => {
                         clearRecentSearches();
                         closeDropdown();
-                        restoreFocus(() => inputRef.current);
+                        handleRestoreInputFocus();
                       }}
                     />
                   </Suspense>
