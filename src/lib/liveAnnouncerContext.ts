@@ -3,7 +3,7 @@ import { createContext } from "react";
 export interface LiveAnnouncerContextValue {
   announcePolite: (message: string) => void;
   announceAssertive: (message: string) => void;
-  clearPolite: () => void;
+  clearPolite: (expectedMessage?: string) => void;
 }
 
 const noop = () => {};

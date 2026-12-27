@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, RotateCcw, Route } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import {
   PopoverDialog,
@@ -25,7 +26,7 @@ import { convertSizeToGB } from "@/lib/searchUtils";
 import type { JackettSearchResult } from "@/types/search";
 
 function BatchCategoryInput(props: {
-  ariaLabel?: string | undefined;
+  id?: string | undefined;
   categories: string[];
   value: string;
   onChange: (value: string) => void;
@@ -33,11 +34,11 @@ function BatchCategoryInput(props: {
   if (props.categories.length > 0) {
     return (
       <Select
-        aria-label={props.ariaLabel}
+        id={props.id}
         size="sm"
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
-        className="text-xs"
+        className="w-full text-xs"
       >
         <option value="">Default (none)</option>
         {props.categories.map((cat) => (
@@ -50,7 +51,7 @@ function BatchCategoryInput(props: {
   }
   return (
     <Input
-      aria-label={props.ariaLabel}
+      id={props.id}
       size="sm"
       type="text"
       value={props.value}
@@ -222,67 +223,77 @@ export function BatchRoutingPreviewControl({
               groupOv?.savePath ?? group.destination.savePath ?? "";
 
             return (
-              <div
+              <fieldset
                 key={group.groupKey}
                 className="rounded-lg border border-border/70 bg-secondary/15 p-2.5 space-y-2"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-foreground">
-                    {group.label}{" "}
-                    <span className="text-muted-foreground font-mono">
-                      ({group.count}
-                      {group.totalBytes > 0
-                        ? ` · ${convertSizeToGB(group.totalBytes)}`
-                        : ""}
-                      )
+                <legend className="float-left w-full mb-1.5">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground">
+                      {group.label}{" "}
+                      <span className="text-muted-foreground font-mono">
+                        ({group.count}
+                        {group.totalBytes > 0
+                          ? ` · ${convertSizeToGB(group.totalBytes)}`
+                          : ""}
+                        )
+                      </span>
                     </span>
-                  </span>
-                  <Badge
-                    as="span"
-                    variant={
-                      group.destination.source === "override"
-                        ? "info"
-                        : group.destination.source === "rule"
-                          ? "successSoft"
-                          : "secondary"
-                    }
-                    className="text-[10px] px-1.5 py-0 capitalize"
-                  >
-                    {group.destination.source}
-                  </Badge>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {activeClient.supports_categories && (
-                    <BatchCategoryInput
-                      ariaLabel={`${group.label} batch category`}
-                      categories={activeClient.categories}
-                      value={categoryValue}
-                      onChange={(category) =>
-                        updateGroupOverride(group.groupKey, { category })
+                    <Badge
+                      as="span"
+                      variant={
+                        group.destination.source === "override"
+                          ? "info"
+                          : group.destination.source === "rule"
+                            ? "successSoft"
+                            : "secondary"
                       }
-                    />
+                      className="text-[10px] px-1.5 py-0 capitalize"
+                    >
+                      {group.destination.source}
+                    </Badge>
+                  </span>
+                </legend>
+
+                <div className="clear-both grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {activeClient.supports_categories && (
+                    <FormField label="Category" density="compact">
+                      {({ id }) => (
+                        <BatchCategoryInput
+                          id={id}
+                          categories={activeClient.categories}
+                          value={categoryValue}
+                          onChange={(category) =>
+                            updateGroupOverride(group.groupKey, { category })
+                          }
+                        />
+                      )}
+                    </FormField>
                   )}
 
                   {activeClient.supports_save_path && (
-                    <Input
-                      size="sm"
-                      type="text"
-                      aria-label={`${group.label} batch save path`}
-                      value={savePathValue}
-                      onChange={(e) =>
-                        updateGroupOverride(group.groupKey, {
-                          savePath: e.target.value,
-                        })
-                      }
-                      placeholder={
-                        activeClient.default_save_path || "/downloads"
-                      }
-                      className="font-mono text-[11px]"
-                    />
+                    <FormField label="Save path" density="compact">
+                      {({ id }) => (
+                        <Input
+                          id={id}
+                          size="sm"
+                          type="text"
+                          value={savePathValue}
+                          onChange={(e) =>
+                            updateGroupOverride(group.groupKey, {
+                              savePath: e.target.value,
+                            })
+                          }
+                          placeholder={
+                            activeClient.default_save_path || "/downloads"
+                          }
+                          className="font-mono text-[11px]"
+                        />
+                      )}
+                    </FormField>
                   )}
                 </div>
-              </div>
+              </fieldset>
             );
           })}
         </ScrollableRegion>

@@ -230,7 +230,10 @@ export function SearchSuggestionsGrid({
   };
 
   return (
-    <div className="absolute left-0 right-0 mt-2 z-40 rounded-2xl border border-border bg-background shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div
+      onMouseDown={(e) => e.preventDefault()}
+      className="absolute left-0 right-0 mt-2 z-40 rounded-2xl border border-border bg-background shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+    >
       <div
         id={gridId}
         role="grid"

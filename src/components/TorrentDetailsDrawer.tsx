@@ -11,7 +11,7 @@ import {
 import { Info, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { LiveStatusRegion } from "@/components/ui/live-status-region";
+import { LoadingFallback } from "@/components/ui/loading-fallback";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { Tabs, TabsPanel } from "@/components/ui/tabs";
 import { useSafeTimers } from "@/hooks/useSafeTimers";
@@ -295,12 +295,10 @@ export function TorrentDetailsDrawer({
         >
           <Suspense
             fallback={
-              <LiveStatusRegion
-                ariaBusy
+              <LoadingFallback
+                message="Loading files inspector..."
                 className="py-10 text-center text-xs text-muted-foreground"
-              >
-                Loading files inspector...
-              </LiveStatusRegion>
+              />
             }
           >
             <TorrentFilesTab

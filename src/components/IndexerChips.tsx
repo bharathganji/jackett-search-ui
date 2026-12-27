@@ -300,7 +300,7 @@ export const IndexerChips = memo(function IndexerChips({
                         ? "bg-primary-foreground/20 text-primary-foreground"
                         : isCancelled || !isActive
                           ? "bg-secondary text-muted-foreground"
-                          : "bg-primary/10 text-primary"
+                          : "bg-badge-primary-soft text-badge-primary-soft-foreground"
                   }`}
                 >
                   {isFailed ? "ERR" : count}

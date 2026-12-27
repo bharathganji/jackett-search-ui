@@ -65,11 +65,10 @@ describe("IndexerSelector", () => {
       />
     );
 
-    // Indexer count and inline error banner both remain visible
+    // Indexer count and inline error banner both remain visible (announced via LiveAnnouncer, not duplicate role="alert")
     expect(screen.getByText(/Indexers \(2\)/i)).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Temporary Jackett timeout"
-    );
+    expect(screen.getByText("Temporary Jackett timeout")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /refresh indexers/i }));
     expect(onRefetch).toHaveBeenCalledWith(true);

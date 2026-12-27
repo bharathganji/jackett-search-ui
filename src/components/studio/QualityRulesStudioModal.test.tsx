@@ -161,7 +161,7 @@ describe("QualityRulesStudioModal", () => {
     fireEvent.blur(nameInput);
     expect(onUpdateProfile).toHaveBeenCalled();
 
-    const descInput = screen.getByLabelText("Profile description");
+    const descInput = screen.getByLabelText("Description");
     await user.type(descInput, "!");
     fireEvent.blur(descInput);
     expect(onUpdateProfile).toHaveBeenCalled();

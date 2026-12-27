@@ -21,6 +21,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { useAnnouncer } from "@/hooks/useAnnouncer";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
@@ -222,7 +223,7 @@ export const IndexerSelector = memo(function IndexerSelector({
   };
 
   if (loading && indexers.length === 0) {
-    return <LoadingState message="Loading indexers..." />;
+    return <LoadingState message="Loading indexers..." announce={false} />;
   }
 
   if (error && indexers.length === 0) {
@@ -289,25 +290,29 @@ export const IndexerSelector = memo(function IndexerSelector({
           </div>
 
           {error && indexers.length > 0 && (
-            <div
-              role="alert"
-              className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{error}</span>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => onRefetch(true)}
-                className="h-7 px-2.5 text-xs shrink-0"
-              >
-                <RefreshCw className="h-3 w-3 mr-1" aria-hidden="true" />
-                Retry
-              </Button>
-            </div>
+            <ErrorBanner
+              announceMode="visual-only"
+              message={error}
+              icon={
+                <AlertCircle
+                  className="h-4 w-4 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+              }
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onRefetch(true)}
+                  className="h-7 px-2.5 text-xs shrink-0"
+                >
+                  <RefreshCw className="h-3 w-3 mr-1" aria-hidden="true" />
+                  Retry
+                </Button>
+              }
+              className="mb-3 items-center bg-destructive/5 px-3 py-2 text-xs"
+            />
           )}
 
           <div className="space-y-2.5">
@@ -327,7 +332,7 @@ export const IndexerSelector = memo(function IndexerSelector({
                 className={`flex-1 min-w-[120px] flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
                   selectionState.searchMode === "all"
                     ? "bg-primary border-none text-primary-foreground font-semibold"
-                    : "border-control-border hover:border-primary/50 hover:bg-primary/5"
+                    : "border-control-border hover:border-control-border-primary hover:bg-primary/5"
                 }`}
               >
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />
@@ -346,7 +351,7 @@ export const IndexerSelector = memo(function IndexerSelector({
                 className={`flex-1 min-w-[120px] flex items-center justify-center gap-2 h-9 rounded-full transition-all duration-300 shadow-sm ${
                   selectionState.searchMode === "selected"
                     ? "bg-primary border-none text-primary-foreground font-semibold"
-                    : "border-control-border hover:border-primary/50 hover:bg-primary/5"
+                    : "border-control-border hover:border-control-border-primary hover:bg-primary/5"
                 }`}
                 disabled={selectionState.selectedIndexers.length === 0}
               >

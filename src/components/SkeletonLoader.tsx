@@ -1,22 +1,38 @@
+import { useEffect } from "react";
+
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { useAnnouncer } from "@/hooks/useAnnouncer";
 
 interface SkeletonLoaderProps {
   rows?: number;
   className?: string;
+  announce?: boolean;
 }
+
+const SKELETON_LOADING_MESSAGE = "Loading search results...";
 
 export function SkeletonLoader({
   rows = 5,
   className = "",
+  announce = true,
 }: Readonly<SkeletonLoaderProps>) {
+  const { announcePolite, clearPolite } = useAnnouncer();
+
+  useEffect(() => {
+    if (!announce) return;
+    announcePolite(SKELETON_LOADING_MESSAGE);
+    return () => {
+      clearPolite(SKELETON_LOADING_MESSAGE);
+    };
+  }, [announce, announcePolite, clearPolite]);
+
   return (
     <Card
-      role="status"
       aria-busy="true"
       aria-label="Loading search results"
       className={`w-full overflow-hidden ${className}`}
     >
-      <span className="sr-only">Loading search results...</span>
+      <span className="sr-only">{SKELETON_LOADING_MESSAGE}</span>
       <div aria-hidden="true">
         <CardHeader className="p-3 sm:p-6 sm:pb-3 border-b border-border/20">
           <div className="flex flex-col gap-4 sm:gap-6">

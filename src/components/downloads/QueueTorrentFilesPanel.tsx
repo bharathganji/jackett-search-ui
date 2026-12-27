@@ -12,6 +12,7 @@ import { AlertTriangle, FileText, Loader2, RefreshCw } from "lucide-react";
 import { Virtuoso } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import {
   type DownloadTorrentFileItem,
   type DownloadTorrentFilePriority,
@@ -304,27 +305,28 @@ export const QueueTorrentFilesPanel = memo(function QueueTorrentFilesPanel({
           <span>Loading torrent files...</span>
         </div>
       ) : error ? (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-[11px] text-destructive"
-        >
-          <span className="flex items-center gap-1.5 min-w-0">
+        <ErrorBanner
+          announceMode="inline-alert"
+          message={error}
+          icon={
             <AlertTriangle
-              className="h-3.5 w-3.5 shrink-0"
+              className="h-3.5 w-3.5 shrink-0 mt-0.5"
               aria-hidden="true"
             />
-            <span className="truncate">{error}</span>
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setReloadNonce((n) => n + 1)}
-            className="h-6 px-2 text-[10px] shrink-0"
-          >
-            Retry
-          </Button>
-        </div>
+          }
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              className="h-6 px-2 text-[10px] shrink-0"
+            >
+              Retry
+            </Button>
+          }
+          className="items-center rounded-md border-destructive/30"
+        />
       ) : files.length === 0 ? (
         <p className="text-[11px] text-muted-foreground text-center py-3">
           No files reported yet (magnet metadata may still be fetching).

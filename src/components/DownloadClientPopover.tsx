@@ -134,7 +134,7 @@ export function DownloadClientPopover({
         variant="outline"
         size="sm"
         onClick={() => setOpen((prev) => !prev)}
-        className="h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+        className="h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-control-border-primary gap-1.5 shadow-sm"
       >
         <HardDriveDownload
           className="h-4 w-4 text-primary shrink-0"

@@ -749,7 +749,7 @@ describe("ResultsTable", () => {
     const table = screen.getByRole("table", { name: /search results/i });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows[0]).not.toHaveAttribute("aria-selected");
-    expect(rows[0]).toHaveAttribute("tabindex", "-1");
+    expect(rows[0]).toHaveAttribute("tabindex", "0");
     expect(rows[1]).toHaveAttribute("tabindex", "-1");
 
     // Pressing 'j' moves roving tabIndex & real DOM focus to row 0, and 'Enter' opens proxied torrent URL

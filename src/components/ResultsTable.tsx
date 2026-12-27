@@ -77,6 +77,7 @@ export const ResultsTable = memo(function ResultsTable({
   } = filters;
 
   const tableVirtuosoRef = useRef<TableVirtuosoHandle>(null);
+  const tableContainerRef = useRef<HTMLDivElement>(null);
   const filterInputRef = useRef<HTMLInputElement>(null);
   const shortcutsBtnRef = useRef<HTMLButtonElement>(null);
   const compareBtnRef = useRef<HTMLButtonElement>(null);
@@ -206,13 +207,10 @@ export const ResultsTable = memo(function ResultsTable({
     searchQuery,
     isMobile,
     singleKeyShortcutsEnabled: overlays.singleKeyShortcutsEnabled,
-    isOverlayOpen:
-      overlays.showShortcutsModal ||
-      overlays.showCompareModal ||
-      Boolean(overlays.inspectedResult),
     filterInputRef,
     shortcutsBtnRef,
     tableVirtuosoRef,
+    tableContainerRef,
     announcePolite,
     restoreFocus,
     onRowCopy: overlays.handleRowCopy,
@@ -231,6 +229,8 @@ export const ResultsTable = memo(function ResultsTable({
     totalUnfilteredCount: results.length,
     totalResults,
     selectedIndexerFilterCount: selectedIndexerFilters.length,
+    sortField: filters.sortField,
+    sortDirection: filters.sortDirection,
     announcePolite,
     schedule,
     clear,
@@ -284,6 +284,7 @@ export const ResultsTable = memo(function ResultsTable({
           overlays={overlays}
           badgeActions={badgeActions}
           tableVirtuosoRef={tableVirtuosoRef}
+          tableContainerRef={tableContainerRef}
           compareBtnRef={compareBtnRef}
           onBulkSendToClient={
             onBulkSendToClient ? handleBulkSendToClient : undefined

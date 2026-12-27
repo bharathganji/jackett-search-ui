@@ -139,14 +139,16 @@ export const ResultsTableRow = memo(function ResultsTableRow({
           <button
             type="button"
             onClick={(e) => onInspectDetails?.(result, e.currentTarget)}
-            className="text-left font-semibold text-foreground/90 hover:text-primary leading-snug line-clamp-2 break-words transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex items-center min-h-6 min-w-6 max-w-full text-left font-semibold text-foreground/90 hover:text-primary leading-snug transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             title={result.Title}
           >
-            <HighlightedTitle
-              title={result.Title}
-              searchQuery={searchQuery}
-              filterQuery={filterQuery}
-            />
+            <span className="line-clamp-2 break-words">
+              <HighlightedTitle
+                title={result.Title}
+                searchQuery={searchQuery}
+                filterQuery={filterQuery}
+              />
+            </span>
           </button>
 
           {(isNew ||

@@ -198,7 +198,7 @@ export const SavedTorrentCard = memo(function SavedTorrentCard({
       {(item.collection || (item.tags && item.tags.length > 0)) && (
         <div className="flex flex-wrap items-center gap-1">
           {item.collection && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 text-[10px] font-semibold">
+            <span className="inline-flex items-center gap-1 rounded-full bg-badge-primary-soft text-badge-primary-soft-foreground border border-badge-primary-soft-border px-2 py-0.5 text-[10px] font-semibold">
               <Folder className="h-2.5 w-2.5" aria-hidden="true" />
               {item.collection}
             </span>

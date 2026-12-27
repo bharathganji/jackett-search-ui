@@ -21,7 +21,28 @@ describe("ErrorBanner", () => {
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("Connection refused");
     expect(alert).not.toHaveAttribute("aria-live", "polite");
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    const retryButton = screen.getByRole("button", { name: "Retry" });
+    expect(retryButton).toBeInTheDocument();
+    expect(alert).not.toContainElement(retryButton);
+  });
+
+  it("supports stacked layout with title while keeping action outside alert region", () => {
+    render(
+      <ErrorBanner
+        announceMode="inline-alert"
+        layout="stacked"
+        title="Unable to inspect torrent files"
+        message="Tracker returned 502"
+        action={<button type="button">Retry inspection</button>}
+      />
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Unable to inspect torrent files");
+    expect(alert).toHaveTextContent("Tracker returned 502");
+    expect(alert).not.toContainElement(
+      screen.getByRole("button", { name: "Retry inspection" })
+    );
   });
 
   it("renders inline-status with polite status attributes", () => {

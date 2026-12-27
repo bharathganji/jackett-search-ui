@@ -1,4 +1,16 @@
-import { type ReactNode, type RefObject, memo, useContext } from "react";
+import {
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  type RefObject,
+  createContext,
+  forwardRef,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   type TableComponents,
@@ -119,6 +131,36 @@ export const DesktopRowAdapter = memo(function DesktopRowAdapter(
   );
 });
 
+const TableHeadMeasureContext = createContext<
+  ((el: HTMLTableSectionElement | null) => void) | null
+>(null);
+
+const TableHeadWithMeasure = forwardRef<
+  HTMLTableSectionElement,
+  ComponentPropsWithoutRef<"thead">
+>(function TableHeadWithMeasure({ style, ...props }, ref) {
+  const setHeaderEl = useContext(TableHeadMeasureContext);
+  const mergedRef = useCallback(
+    (node: HTMLTableSectionElement | null) => {
+      setHeaderEl?.(node);
+      if (typeof ref === "function") {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    },
+    [ref, setHeaderEl]
+  );
+  return (
+    <thead
+      {...props}
+      ref={mergedRef}
+      style={style}
+      className="bg-secondary z-10"
+    />
+  );
+});
+
 const TABLE_COMPONENTS: TableComponents<JackettSearchResult, TableContext> = {
   Table: ({ style, ...props }) => (
     <table
@@ -128,9 +170,7 @@ const TABLE_COMPONENTS: TableComponents<JackettSearchResult, TableContext> = {
       className="table-fixed w-full border-collapse"
     />
   ),
-  TableHead: ({ style, ...props }) => (
-    <thead {...props} style={style} className="bg-secondary z-10" />
-  ),
+  TableHead: TableHeadWithMeasure,
   TableRow: ({ item, context, ...props }) => {
     const activeRowIndex = useContext(ActiveRowIndexContext);
     const { selectedKeys } = useContext(RowInteractionContext);
@@ -149,7 +189,9 @@ const TABLE_COMPONENTS: TableComponents<JackettSearchResult, TableContext> = {
       <tr
         {...props}
         data-result-row-index={rowIdx >= 0 ? rowIdx : undefined}
-        tabIndex={isActive ? 0 : -1}
+        tabIndex={
+          isActive || (activeRowIndex === null && rowIdx === 0) ? 0 : -1
+        }
         onMouseDown={() => {
           if (rowIdx >= 0) {
             context?.onRowActivate(rowIdx);
@@ -190,19 +232,61 @@ export const MemoizedDesktopVirtuosoTable = memo(
     renderTableHeader,
     renderDesktopRowContent,
   }: MemoizedDesktopVirtuosoTableProps) {
+    const [headerHeight, setHeaderHeight] = useState<number | null>(null);
+    const observerRef = useRef<ResizeObserver | null>(null);
+
+    const setHeaderEl = useCallback((el: HTMLTableSectionElement | null) => {
+      if (observerRef.current) {
+        observerRef.current.disconnect();
+        observerRef.current = null;
+      }
+      if (!el) return;
+
+      const measure = () => {
+        const rectHeight = el.getBoundingClientRect().height;
+        const nextHeight =
+          rectHeight > 0 ? Math.ceil(rectHeight) : el.offsetHeight;
+        if (nextHeight > 0) {
+          setHeaderHeight(nextHeight);
+        }
+      };
+
+      measure();
+
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver(() => {
+          measure();
+        });
+        observer.observe(el);
+        observerRef.current = observer;
+      }
+    }, []);
+
+    useEffect(() => {
+      return () => {
+        observerRef.current?.disconnect();
+        observerRef.current = null;
+      };
+    }, []);
+
+    const scrollPaddingTop = `${headerHeight !== null ? headerHeight + 8 : 56}px`;
+
     return (
-      <TableVirtuoso
-        ref={tableVirtuosoRef}
-        className="h-full scrollbar-thin scrollbar-thumb-primary/20"
-        data={sortedResults}
-        context={tableContext}
-        overscan={200}
-        atTopStateChange={handleAtTopStateChange}
-        computeItemKey={computeItemKey}
-        fixedHeaderContent={renderTableHeader}
-        components={TABLE_COMPONENTS}
-        itemContent={renderDesktopRowContent}
-      />
+      <TableHeadMeasureContext.Provider value={setHeaderEl}>
+        <TableVirtuoso
+          ref={tableVirtuosoRef}
+          style={{ scrollPaddingTop }}
+          className="h-full scrollbar-thin scrollbar-thumb-primary/20"
+          data={sortedResults}
+          context={tableContext}
+          overscan={200}
+          atTopStateChange={handleAtTopStateChange}
+          computeItemKey={computeItemKey}
+          fixedHeaderContent={renderTableHeader}
+          components={TABLE_COMPONENTS}
+          itemContent={renderDesktopRowContent}
+        />
+      </TableHeadMeasureContext.Provider>
     );
   }
 );

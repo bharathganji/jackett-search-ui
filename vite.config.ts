@@ -58,18 +58,25 @@ const SHARED_LANDING_MODULES = [
   "/src/lib/utils.ts",
   "/src/lib/apiClient.ts",
   "/src/lib/fetchWithTimeout.ts",
-  "/src/lib/formatSize.ts",
-  "/src/lib/formatWatchlistAge.ts",
-  "/src/lib/sizeUtils.ts",
-  "/src/lib/torznabCategories.ts",
+  "/src/lib/focusableElements.ts",
   "/src/lib/structuredSearch.ts",
   "/src/lib/qualityPresets.ts",
   "/src/lib/toast.ts",
   "/src/hooks/useDismissibleLayer.ts",
   "/src/hooks/useFocusRestoration.ts",
+  "/src/lib/popoverPlacement.ts",
   "/src/components/ui/button.tsx",
   "/src/components/ui/button-variants.ts",
+  "/src/components/ui/error-banner.tsx",
+  "/src/components/ui/lazy-popover-dialog.tsx",
+  "/src/components/ui/loading-fallback.tsx",
+  "/src/components/ui/popover-dialog.tsx",
   "/src/components/ui/scrollable-region.tsx",
+];
+
+const SHARED_DEFERRED_MODULES = [
+  "/src/lib/formatWatchlistAge.ts",
+  "/src/lib/torznabCategories.ts",
 ];
 
 const SEARCH_CORE_MODULES = [
@@ -77,6 +84,7 @@ const SEARCH_CORE_MODULES = [
   "/src/lib/resultNormalizer.ts",
   "/src/lib/mirrorGrouping.ts",
   "/src/lib/searchDisplay.ts",
+  "/src/lib/sizeUtils.ts",
   "/src/lib/qualityProfiles.ts",
   "/src/lib/qualityScoreExplain.ts",
   "/src/lib/emptyFilterScoring.ts",
@@ -94,7 +102,6 @@ const MODAL_CORE_MODULES = [
 ];
 
 const POPOVER_CORE_MODULES = [
-  "/src/components/ui/popover-dialog.tsx",
   "/src/components/ui/status-disclosure-popover.tsx",
   "/src/lib/menuNavigation.ts",
 ];
@@ -107,6 +114,7 @@ const DOWNLOAD_ROUTING_MODULES = [
 
 const DOWNLOAD_QUEUE_CORE_MODULES = [
   "/src/lib/downloadQueueUtils.ts",
+  "/src/lib/formatSize.ts",
   "/src/lib/torrentLimits.ts",
 ];
 
@@ -118,11 +126,11 @@ const SEARCH_STREAM_MODULES = [
 
 const UI_DEFERRED_MODULES = [
   "/src/lib/liveStatusBadge.ts",
+  "/src/components/ui/form-field.tsx",
   "/src/components/ui/toggle-button.tsx",
   "/src/components/ui/selection-checkbox.tsx",
   "/src/components/ui/select.tsx",
   "/src/components/ui/status-indicator.tsx",
-  "/src/components/ui/error-banner.tsx",
   "/src/components/ui/inline-field-error.tsx",
   "/src/components/ui/tabs.tsx",
 ];
@@ -132,6 +140,10 @@ function getManualChunk(id: string): string | undefined {
 
   if (SHARED_LANDING_MODULES.some((suffix) => normalized.endsWith(suffix))) {
     return "utils";
+  }
+
+  if (SHARED_DEFERRED_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "shared-deferred";
   }
 
   if (SEARCH_CORE_MODULES.some((suffix) => normalized.endsWith(suffix))) {

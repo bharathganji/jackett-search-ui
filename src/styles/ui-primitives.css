@@ -104,6 +104,10 @@
     @apply border-badge-destructive-soft-border bg-badge-destructive-soft text-badge-destructive-soft-foreground;
   }
 
+  .ui-badge-primary-soft {
+    @apply border-badge-primary-soft-border bg-badge-primary-soft text-badge-primary-soft-foreground;
+  }
+
   /* Input primitive */
   .ui-input {
     @apply flex w-full border border-control-border text-foreground shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground placeholder:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;

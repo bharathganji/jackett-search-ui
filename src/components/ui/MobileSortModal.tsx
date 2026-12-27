@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
 
+import { useDismissibleLayer } from "@/hooks/useDismissibleLayer";
 import { type MenuNavKey, getNextMenuIndex } from "@/lib/menuNavigation";
 
 import { Button } from "./button";
@@ -56,6 +57,13 @@ export function MobileSortModal({
     itemRefs.current[clampedIdx]?.focus();
   }, [isOpen, currentSort, options]);
 
+  const handleClose = useCallback(() => {
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  }, []);
+
+  useDismissibleLayer(isOpen, handleClose);
+
   const handleSort = (key: string) => {
     if (key === currentSort) {
       // Toggle direction for same field
@@ -72,10 +80,12 @@ export function MobileSortModal({
     if (options.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
+      e.stopPropagation();
       pendingFocusIndexRef.current = 0;
       setIsOpen(true);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      e.stopPropagation();
       pendingFocusIndexRef.current = options.length - 1;
       setIsOpen(true);
     }
@@ -84,8 +94,8 @@ export function MobileSortModal({
   const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      setIsOpen(false);
-      triggerRef.current?.focus();
+      e.stopPropagation();
+      handleClose();
       return;
     }
 
@@ -102,6 +112,7 @@ export function MobileSortModal({
     ) {
       if (options.length === 0) return;
       e.preventDefault();
+      e.stopPropagation();
       const nextIdx = getNextMenuIndex(
         focusedIndex,
         e.key as MenuNavKey,

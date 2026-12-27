@@ -315,7 +315,7 @@ function JackettSearchShellView({ s }: { s: ShellState }) {
                 s.loading ? (
                   <Suspense fallback={null}>
                     <div className="p-2 sm:p-4 animate-fadeIn">
-                      <SkeletonLoader rows={10} />
+                      <SkeletonLoader rows={10} announce={false} />
                     </div>
                   </Suspense>
                 ) : null

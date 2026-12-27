@@ -74,7 +74,7 @@ const HeaderQueueButton = memo(function HeaderQueueButton({
       variant="outline"
       size="sm"
       onClick={onOpen}
-      className="relative h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+      className="relative h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-control-border-primary gap-1.5 shadow-sm"
     >
       <Activity
         className={`h-4 w-4 ${activeCount > 0 ? "text-primary" : "text-muted-foreground"}`}
@@ -84,7 +84,7 @@ const HeaderQueueButton = memo(function HeaderQueueButton({
         Queue
       </span>
       {totalCount > 0 && (
-        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
+        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-badge-primary-soft text-badge-primary-soft-foreground border border-badge-primary-soft-border">
           {activeCount > 0 ? activeCount : totalCount}
         </span>
       )}

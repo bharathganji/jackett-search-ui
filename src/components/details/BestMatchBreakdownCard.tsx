@@ -52,7 +52,7 @@ export function BestMatchBreakdownCard({
         <span
           className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-xs font-bold tabular-nums shrink-0 ${
             roundedTotal > 0
-              ? "border-primary/30 bg-primary/10 text-primary"
+              ? "border-badge-primary-soft-border bg-badge-primary-soft text-badge-primary-soft-foreground"
               : roundedTotal < 0
                 ? "border-destructive/30 bg-destructive/10 text-destructive"
                 : "border-border/70 bg-secondary text-muted-foreground"

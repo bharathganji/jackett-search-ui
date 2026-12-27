@@ -1,6 +1,7 @@
 import { AlertTriangle, Loader2, Magnet, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import type { TorrentInspectResponse } from "@/lib/torrentInspectApi";
 
 interface TorrentFilesStatusPanelProps {
@@ -69,31 +70,30 @@ export function TorrentFilesStatusPanel({
 
   if (error) {
     return (
-      <div
-        role="alert"
-        className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 space-y-3"
-      >
-        <div className="flex items-start gap-2 text-destructive">
+      <ErrorBanner
+        announceMode="inline-alert"
+        layout="stacked"
+        title="Unable to inspect torrent files"
+        message={error}
+        icon={
           <AlertTriangle
             className="h-4 w-4 shrink-0 mt-0.5"
             aria-hidden="true"
           />
-          <div className="space-y-1 text-xs">
-            <p className="font-semibold">Unable to inspect torrent files</p>
-            <p className="opacity-90">{error}</p>
-          </div>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onRetry}
-          className="h-8 text-xs"
-        >
-          <RefreshCw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-          Retry inspection
-        </Button>
-      </div>
+        }
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onRetry}
+            className="h-8 text-xs"
+          >
+            <RefreshCw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+            Retry inspection
+          </Button>
+        }
+      />
     );
   }
 

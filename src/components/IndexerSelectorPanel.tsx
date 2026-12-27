@@ -347,7 +347,7 @@ export function IndexerSelectorPanel({
               variant="outline"
               size="sm"
               onClick={handleSelectAll}
-              className="min-h-[44px] px-4 bg-secondary/50 border border-control-border hover:border-primary/50 hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm focus-visible:ring-2 focus-visible:ring-primary"
+              className="min-h-[44px] px-4 bg-secondary/50 border border-control-border hover:border-control-border-primary hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm focus-visible:ring-2 focus-visible:ring-primary"
             >
               {isFiltered
                 ? `Select Filtered (${filteredIndexers.length})`
@@ -408,7 +408,7 @@ export function IndexerSelectorPanel({
                 className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   selectedTag === null
                     ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                    : "bg-secondary/40 text-foreground/80 border-control-border hover:border-primary/50 hover:bg-primary/5"
+                    : "bg-secondary/40 text-foreground/80 border-control-border hover:border-control-border-primary hover:bg-primary/5"
                 }`}
               >
                 All Tags
@@ -424,7 +424,7 @@ export function IndexerSelectorPanel({
                     className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                       active
                         ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                        : "bg-secondary/40 text-foreground/80 border-control-border hover:border-primary/50 hover:bg-primary/5"
+                        : "bg-secondary/40 text-foreground/80 border-control-border hover:border-control-border-primary hover:bg-primary/5"
                     }`}
                   >
                     {tag} ({count})

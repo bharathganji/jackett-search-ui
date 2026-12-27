@@ -9,7 +9,6 @@ import {
 } from "react";
 
 import { Input } from "@/components/ui/input";
-import { PopoverDialog } from "@/components/ui/popover-dialog";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type {
   SavedSearchRecipe,
@@ -31,10 +30,8 @@ import {
 import { SavedSearchRunnerBar } from "./SavedSearchRunnerBar";
 
 export interface SavedSearchesPopoverBodyProps {
-  open: boolean;
   onClose: () => void;
   triggerRef: RefObject<HTMLButtonElement | null>;
-  popoverId: string;
   savedSearches: SavedSearchRecipe[];
   onApplySavedSearch: (recipe: SavedSearchRecipe) => void;
   onUpdateSavedSearch?:
@@ -54,10 +51,8 @@ export interface SavedSearchesPopoverBodyProps {
 }
 
 export function SavedSearchesPopoverBody({
-  open,
   onClose,
   triggerRef,
-  popoverId,
   savedSearches,
   onApplySavedSearch,
   onUpdateSavedSearch,
@@ -68,20 +63,6 @@ export function SavedSearchesPopoverBody({
   canUpdateCurrentFilters = false,
   onGetCurrentSearchState,
 }: SavedSearchesPopoverBodyProps) {
-  const runner = useWatchlistBatchRunner(
-    onRecordSavedSearchCheck,
-    onRecordSavedSearchChecksBatch
-  );
-  const canCheckWatchlist = Boolean(
-    onRecordSavedSearchCheck || onRecordSavedSearchChecksBatch
-  );
-  useEffect(() => {
-    onBatchProgressChange?.({
-      running: runner.running,
-      completed: runner.completed,
-      total: runner.total,
-    });
-  }, [onBatchProgressChange, runner.completed, runner.running, runner.total]);
   const [searchText, setSearchText] = useState("");
   const [selectedCollection, setSelectedCollection] = useState<string | null>(
     null
@@ -94,6 +75,22 @@ export function SavedSearchesPopoverBody({
   const editBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const editCollectionListId = useId();
   const { scheduleListFocus, restoreFocus } = useFocusRestoration();
+
+  const runner = useWatchlistBatchRunner(
+    onRecordSavedSearchCheck,
+    onRecordSavedSearchChecksBatch
+  );
+  const canCheckWatchlist = Boolean(
+    onRecordSavedSearchCheck || onRecordSavedSearchChecksBatch
+  );
+
+  useEffect(() => {
+    onBatchProgressChange?.({
+      running: runner.running,
+      completed: runner.completed,
+      total: runner.total,
+    });
+  }, [onBatchProgressChange, runner.completed, runner.running, runner.total]);
 
   const { collections, allTags } = useMemo(() => {
     const names = new Set<string>();
@@ -192,127 +189,113 @@ export function SavedSearchesPopoverBody({
   );
 
   return (
-    <PopoverDialog
-      open={open}
-      onClose={() => {
-        setEditingId(null);
-        onClose();
-      }}
-      triggerRef={triggerRef}
-      id={popoverId}
-      placement="bottom"
-      align="right"
-      ariaLabel="Saved searches"
-      className="w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background shadow-xl z-40 overflow-x-hidden animate-in fade-in duration-150"
-    >
-      <div ref={panelContentRef} tabIndex={-1} className="focus:outline-none">
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/50 bg-secondary/20">
-          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Saved Searches
-          </span>
-          <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
-            {savedSearches.length} saved
-          </span>
-        </div>
+    <div ref={panelContentRef} tabIndex={-1} className="focus:outline-none">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/50 bg-secondary/20">
+        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          Saved Searches
+        </span>
+        <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+          {savedSearches.length} saved
+        </span>
+      </div>
 
-        {savedSearches.length === 0 ? (
-          <div className="px-4 py-6 text-center text-xs text-muted-foreground">
-            No saved searches yet. Run a search and click{" "}
-            <span className="font-semibold text-foreground">Save Search</span>{" "}
-            to store reusable filter recipes.
-          </div>
-        ) : (
-          <>
-            <div className="px-3 py-2 border-b border-border/40 space-y-2 bg-secondary/10">
-              <Input
-                size="sm"
-                placeholder="Filter saved searches..."
-                aria-label="Filter saved searches"
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-              />
-              <SavedSearchFilterChips
-                collections={collections}
-                allTags={allTags}
+      {savedSearches.length === 0 ? (
+        <div className="px-4 py-6 text-center text-xs text-muted-foreground">
+          No saved searches yet. Run a search and click{" "}
+          <span className="font-semibold text-foreground">Save Search</span> to
+          store reusable filter recipes.
+        </div>
+      ) : (
+        <>
+          <div className="px-3 py-2 border-b border-border/40 space-y-2 bg-secondary/10">
+            <Input
+              size="sm"
+              placeholder="Filter saved searches..."
+              aria-label="Filter saved searches"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+            />
+            <SavedSearchFilterChips
+              collections={collections}
+              allTags={allTags}
+              selectedCollection={selectedCollection}
+              selectedTag={selectedTag}
+              onSelectCollection={setSelectedCollection}
+              onSelectTag={setSelectedTag}
+            />
+            {canCheckWatchlist && (
+              <SavedSearchRunnerBar
+                visibleCount={visibleSearches.length}
                 selectedCollection={selectedCollection}
                 selectedTag={selectedTag}
-                onSelectCollection={setSelectedCollection}
-                onSelectTag={setSelectedTag}
+                hasSearchText={searchText.trim().length > 0}
+                running={runner.running}
+                completed={runner.completed}
+                total={runner.total}
+                onRunBatch={() => void runner.runBatch(visibleSearches)}
+                onCancel={runner.cancel}
               />
-              {canCheckWatchlist && (
-                <SavedSearchRunnerBar
-                  visibleCount={visibleSearches.length}
-                  selectedCollection={selectedCollection}
-                  selectedTag={selectedTag}
-                  hasSearchText={searchText.trim().length > 0}
-                  running={runner.running}
-                  completed={runner.completed}
-                  total={runner.total}
-                  onRunBatch={() => void runner.runBatch(visibleSearches)}
-                  onCancel={runner.cancel}
-                />
-              )}
-            </div>
-
-            {collections.length > 0 && (
-              <datalist id={editCollectionListId}>
-                {collections.map((col) => (
-                  <option key={col} value={col} />
-                ))}
-              </datalist>
             )}
+          </div>
 
-            {visibleSearches.length === 0 ? (
-              <div className="px-4 py-5 text-center text-xs text-muted-foreground">
-                No saved searches match your filter.
-              </div>
-            ) : (
-              <ul className="max-h-80 overflow-y-auto divide-y divide-border/40 py-1">
-                {visibleSearches.map((recipe, index) => {
-                  const subtitle = getSavedSearchSubtitle(recipe);
+          {collections.length > 0 && (
+            <datalist id={editCollectionListId}>
+              {collections.map((col) => (
+                <option key={col} value={col} />
+              ))}
+            </datalist>
+          )}
 
-                  if (editingId === recipe.id) {
-                    return (
-                      <SavedSearchEditForm
-                        key={recipe.id}
-                        recipe={recipe}
-                        collectionListId={
-                          collections.length > 0
-                            ? editCollectionListId
-                            : undefined
-                        }
-                        canUpdateCurrentFilters={canUpdateCurrentFilters}
-                        onGetCurrentSearchState={onGetCurrentSearchState}
-                        onSave={(patch) => handleSaveEdit(recipe, index, patch)}
-                        onCancel={() => cancelEditing(index)}
-                      />
-                    );
-                  }
+          {visibleSearches.length === 0 ? (
+            <div className="px-4 py-5 text-center text-xs text-muted-foreground">
+              No saved searches match your filter.
+            </div>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto divide-y divide-border/40 py-1">
+              {visibleSearches.map((recipe, index) => {
+                const subtitle = getSavedSearchSubtitle(recipe);
 
+                if (editingId === recipe.id) {
                   return (
-                    <SavedSearchRecipeRow
+                    <SavedSearchEditForm
                       key={recipe.id}
                       recipe={recipe}
-                      index={index}
-                      subtitle={subtitle}
-                      errorText={runner.errorsById[recipe.id]}
-                      canRetry={canCheckWatchlist}
-                      runnerRunning={runner.running}
-                      canEdit={Boolean(onUpdateSavedSearch)}
-                      onRegisterEditBtn={handleRegisterEditBtn}
-                      onRegisterDeleteBtn={handleRegisterDeleteBtn}
-                      onApply={handleApplyRow}
-                      onRetry={handleRetryRow}
-                      onEdit={startEditing}
-                      onDelete={handleDeleteClick}
+                      collectionListId={
+                        collections.length > 0
+                          ? editCollectionListId
+                          : undefined
+                      }
+                      canUpdateCurrentFilters={canUpdateCurrentFilters}
+                      onGetCurrentSearchState={onGetCurrentSearchState}
+                      onSave={(patch) => handleSaveEdit(recipe, index, patch)}
+                      onCancel={() => cancelEditing(index)}
                     />
                   );
-                })}
-              </ul>
-            )}
-          </>
-        )}
-      </div>
-    </PopoverDialog>
+                }
+
+                return (
+                  <SavedSearchRecipeRow
+                    key={recipe.id}
+                    recipe={recipe}
+                    index={index}
+                    subtitle={subtitle}
+                    errorText={runner.errorsById[recipe.id]}
+                    canRetry={canCheckWatchlist}
+                    runnerRunning={runner.running}
+                    canEdit={Boolean(onUpdateSavedSearch)}
+                    onRegisterEditBtn={handleRegisterEditBtn}
+                    onRegisterDeleteBtn={handleRegisterDeleteBtn}
+                    onApply={handleApplyRow}
+                    onRetry={handleRetryRow}
+                    onEdit={startEditing}
+                    onDelete={handleDeleteClick}
+                  />
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
   );
 }

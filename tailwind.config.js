@@ -84,6 +84,12 @@ module.exports = {
             foreground: "hsl(var(--badge-destructive-soft-foreground))",
             border: "hsl(var(--badge-destructive-soft-border))",
           },
+          "primary-soft": {
+            DEFAULT: "hsl(var(--badge-primary-soft))",
+            hover: "hsl(var(--badge-primary-soft-hover))",
+            foreground: "hsl(var(--badge-primary-soft-foreground))",
+            border: "hsl(var(--badge-primary-soft-border))",
+          },
         },
         progress: {
           paused: "hsl(var(--progress-paused))",

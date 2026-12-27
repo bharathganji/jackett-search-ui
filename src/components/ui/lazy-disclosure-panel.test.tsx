@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { LazyDisclosurePanel } from "./lazy-disclosure-panel";
 
 describe("LazyDisclosurePanel", () => {
-  it("keeps persistent panelId in DOM and renders LiveStatusRegion fallback while suspended", async () => {
+  it("keeps persistent panelId in DOM and renders non-live aria-busy LoadingFallback while suspended", async () => {
     let resolveChild!: (mod: { default: () => ReactElement }) => void;
     const DeferredChild = lazy(
       () =>
@@ -26,11 +26,11 @@ describe("LazyDisclosurePanel", () => {
 
     const container = document.getElementById("test-panel-id");
     expect(container).toBeInTheDocument();
-    const status = screen.getByRole("status");
-    expect(status).toHaveTextContent("Loading panel...");
-    expect(status).toHaveAttribute("aria-live", "polite");
-    expect(status).toHaveAttribute("aria-busy", "true");
-    expect(container).toContainElement(status);
+    const fallback = screen.getByText("Loading panel...");
+    expect(fallback).toHaveAttribute("aria-busy", "true");
+    expect(fallback).not.toHaveAttribute("role", "status");
+    expect(fallback).not.toHaveAttribute("aria-live");
+    expect(container).toContainElement(fallback);
 
     resolveChild({ default: () => <div>Loaded content</div> });
 

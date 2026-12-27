@@ -71,7 +71,7 @@ export const ResultsTableRowActions = memo(function ResultsTableRowActions({
             className={`h-8 w-8 rounded-full transition-all duration-200 shadow-sm border ${
               isSentToClient
                 ? "bg-badge-success-soft border-control-border-success text-badge-success-soft-foreground"
-                : "bg-primary/10 border-control-border-primary text-primary hover:scale-110 hover:bg-primary hover:text-primary-foreground"
+                : "bg-badge-primary-soft border-badge-primary-soft-border text-badge-primary-soft-foreground hover:scale-110 hover:bg-primary hover:text-primary-foreground"
             }`}
             onClick={() => onSendToClient(result)}
           >
@@ -170,7 +170,7 @@ export const ResultsTableRowActions = memo(function ResultsTableRowActions({
             onClick={() => onToggleSave(result)}
             className={`h-8 w-8 rounded-full transition-all border ${
               isSaved
-                ? "bg-primary/15 border-control-border-primary text-primary"
+                ? "bg-badge-primary-soft border-badge-primary-soft-border text-badge-primary-soft-foreground"
                 : "border-transparent text-muted-foreground hover:text-primary hover:bg-primary/10"
             }`}
           >

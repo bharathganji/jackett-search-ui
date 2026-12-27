@@ -30,20 +30,21 @@ export class ErrorBoundary extends Component<Props, State> {
   public override render() {
     if (this.state.hasError) {
       return (
-        <div
-          role="alert"
-          className="flex items-center justify-center min-h-screen p-4"
-        >
+        <div className="flex items-center justify-center min-h-screen p-4">
           <Card className="w-full max-w-md">
-            <CardHeader>
-              <CardTitle className="text-destructive">
-                Something went wrong
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                An unexpected error occurred. Please try refreshing the page.
-              </p>
+            <div role="alert">
+              <CardHeader>
+                <CardTitle className="text-destructive">
+                  Something went wrong
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pb-0">
+                <p className="text-sm text-muted-foreground">
+                  An unexpected error occurred. Please try refreshing the page.
+                </p>
+              </CardContent>
+            </div>
+            <CardContent className="pt-4 space-y-4">
               {this.state.error && (
                 <details className="text-xs">
                   <summary className="cursor-pointer">Error details</summary>

@@ -74,19 +74,33 @@ describe("LiveAnnouncerProvider and loading semantics", () => {
     rafSpy.mockRestore();
   });
 
-  it("exposes aria-busy and status semantics on LoadingState and SkeletonLoader", () => {
+  it("exposes non-live aria-busy semantics on LoadingState and SkeletonLoader and announces via LiveAnnouncer", () => {
+    const rafSpy = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb) => {
+        cb(0);
+        return 1;
+      });
+
     render(
-      <div>
+      <LiveAnnouncerProvider>
         <LoadingState message="Loading indexers..." />
         <SkeletonLoader rows={2} />
-      </div>
+      </LiveAnnouncerProvider>
     );
 
-    const statuses = screen.getAllByRole("status");
-    expect(statuses).toHaveLength(2);
-    expect(statuses[0]).toHaveAttribute("aria-busy", "true");
-    expect(statuses[0]).toHaveAttribute("aria-label", "Loading indexers...");
-    expect(statuses[1]).toHaveAttribute("aria-busy", "true");
-    expect(statuses[1]).toHaveAttribute("aria-label", "Loading search results");
+    const loadingStateEl = screen.getByLabelText("Loading indexers...");
+    const skeletonEl = screen.getByLabelText("Loading search results");
+    expect(loadingStateEl).toHaveAttribute("aria-busy", "true");
+    expect(loadingStateEl).not.toHaveAttribute("role", "status");
+    expect(skeletonEl).toHaveAttribute("aria-busy", "true");
+    expect(skeletonEl).not.toHaveAttribute("role", "status");
+
+    // LiveAnnouncer receives polite loading announcements without aria-busy
+    const politeRegion = screen.getByRole("status");
+    expect(politeRegion).not.toHaveAttribute("aria-busy");
+    expect(politeRegion).toHaveTextContent("Loading search results...");
+
+    rafSpy.mockRestore();
   });
 });

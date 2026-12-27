@@ -48,7 +48,7 @@ const HeaderSavedButton = memo(function HeaderSavedButton({
       variant="outline"
       size="sm"
       onClick={onOpen}
-      className="relative h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+      className="relative h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-control-border-primary gap-1.5 shadow-sm"
     >
       <Bookmark
         className={`h-4 w-4 ${count > 0 ? "text-primary fill-primary/20" : "text-muted-foreground"}`}
@@ -57,7 +57,7 @@ const HeaderSavedButton = memo(function HeaderSavedButton({
       <span className="sr-only sm:not-sr-only sm:inline text-xs font-semibold">
         Saved
       </span>
-      <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-primary/10 text-primary">
+      <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-badge-primary-soft text-badge-primary-soft-foreground border border-badge-primary-soft-border">
         {count}
       </span>
       <span className="sr-only"> torrents</span>
@@ -189,7 +189,7 @@ export const Header = memo(function Header({
               variant="outline"
               size="sm"
               onClick={onResetHome}
-              className="relative h-9 px-2.5 sm:px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+              className="relative h-9 px-2.5 sm:px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-control-border-primary gap-1.5 shadow-sm"
             >
               <Home
                 className="h-4 w-4 text-muted-foreground"
@@ -250,7 +250,7 @@ export const Header = memo(function Header({
               onClick={onOpenBackup}
               aria-label="Backup and restore settings"
               title="Export or import JSON backup"
-              className="h-9 w-9 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 shadow-sm"
+              className="h-9 w-9 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-control-border-primary shadow-sm"
             >
               <DatabaseBackup
                 className="h-4 w-4 text-muted-foreground"
@@ -263,7 +263,7 @@ export const Header = memo(function Header({
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Star bharathganji/jackett-search-ui on GitHub"
-            className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 text-xs font-semibold text-foreground shadow-sm transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-full border border-control-border bg-background hover:bg-primary/5 hover:border-control-border-primary text-xs font-semibold text-foreground shadow-sm transition-colors"
           >
             <Star
               className="h-3.5 w-3.5 text-muted-foreground"
@@ -288,7 +288,7 @@ export const Header = memo(function Header({
               className={
                 isIncognito
                   ? "h-9 px-2.5 sm:px-3 rounded-full border-primary bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5 shadow-sm"
-                  : "h-9 px-2.5 sm:px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-primary/50 gap-1.5 shadow-sm"
+                  : "h-9 px-2.5 sm:px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-control-border-primary gap-1.5 shadow-sm"
               }
             >
               <EyeOff

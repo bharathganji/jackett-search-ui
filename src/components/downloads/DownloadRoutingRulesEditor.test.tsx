@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -40,12 +40,14 @@ describe("DownloadRoutingRulesEditor", () => {
     expect(screen.getByText("TV")).toBeInTheDocument();
     expect(screen.getByText("Custom")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("TV category"), {
+    const tvGroup = screen.getByRole("group", { name: /TV\s*5000/i });
+    fireEvent.change(within(tvGroup).getByLabelText("Category"), {
       target: { value: "tv" },
     });
     expect(onSetRoutingRule).toHaveBeenCalledWith(5000, { category: "tv" });
 
-    fireEvent.change(screen.getByLabelText("Movies save path"), {
+    const moviesGroup = screen.getByRole("group", { name: /Movies\s*2000/i });
+    fireEvent.change(within(moviesGroup).getByLabelText("Save path"), {
       target: { value: "/data/movies-4k" },
     });
     expect(onSetRoutingRule).toHaveBeenCalledWith(2000, {
@@ -66,8 +68,11 @@ describe("DownloadRoutingRulesEditor", () => {
       />
     );
 
-    expect(screen.queryByLabelText("Movies category")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Movies save path")).toBeInTheDocument();
+    const moviesGroup = screen.getByRole("group", { name: /Movies\s*2000/i });
+    expect(
+      within(moviesGroup).queryByLabelText("Category")
+    ).not.toBeInTheDocument();
+    expect(within(moviesGroup).getByLabelText("Save path")).toBeInTheDocument();
   });
 
   it("renders a keyboard-focusable ScrollableRegion with zero axe violations for minimal-capability clients", async () => {

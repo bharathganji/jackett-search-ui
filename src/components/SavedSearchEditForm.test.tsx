@@ -33,13 +33,13 @@ describe("SavedSearchEditForm", () => {
       </ul>
     );
 
-    fireEvent.change(screen.getByLabelText("Edit saved search name"), {
+    fireEvent.change(screen.getByLabelText("Recipe name"), {
       target: { value: "  Dune Part Two  " },
     });
-    fireEvent.change(screen.getByLabelText("Edit saved search collection"), {
+    fireEvent.change(screen.getByLabelText("Collection"), {
       target: { value: " Sci-Fi " },
     });
-    fireEvent.change(screen.getByLabelText("Edit saved search tags"), {
+    fireEvent.change(screen.getByLabelText("Tags"), {
       target: { value: " 4k , imax , , remux " },
     });
     fireEvent.click(screen.getByText("Update with current filters"));
@@ -68,7 +68,7 @@ describe("SavedSearchEditForm", () => {
       </ul>
     );
 
-    fireEvent.change(screen.getByLabelText("Edit saved search name"), {
+    fireEvent.change(screen.getByLabelText("Recipe name"), {
       target: { value: "   " },
     });
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();

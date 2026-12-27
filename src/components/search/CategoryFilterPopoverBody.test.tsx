@@ -1,9 +1,15 @@
 import { useRef, useState } from "react";
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CategoryFilterPopoverBody } from "./CategoryFilterPopoverBody";
+import { CategoryFilterPopover } from "./CategoryFilterPopover";
 
 interface MockMediaState {
   desktop: boolean;
@@ -96,24 +102,15 @@ function Harness({
 
   return (
     <div>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        All Categories
-      </button>
-      {open && (
-        <CategoryFilterPopoverBody
-          open={open}
-          onOpenChange={setOpen}
-          popoverId="test-cat-popover"
-          triggerRef={triggerRef}
-          selectedCategories={selectedCategories}
-          onToggleCategory={onToggleCategory}
-          onClearFromPopover={onClearFromPopover}
-        />
-      )}
+      <CategoryFilterPopover
+        open={open}
+        onOpenChange={setOpen}
+        popoverId="test-cat-popover"
+        triggerRef={triggerRef}
+        selectedCategories={selectedCategories}
+        onToggleCategory={onToggleCategory}
+        onClearFromPopover={onClearFromPopover}
+      />
     </div>
   );
 }
@@ -173,7 +170,7 @@ describe("CategoryFilterPopoverBody", () => {
       function (this: HTMLElement) {
         if (
           this.tagName === "BUTTON" &&
-          this.textContent === "All Categories"
+          this.textContent?.includes("All Categories")
         ) {
           return makeRect({
             top: 160,
@@ -239,7 +236,7 @@ describe("CategoryFilterPopoverBody", () => {
       function (this: HTMLElement) {
         if (
           this.tagName === "BUTTON" &&
-          this.textContent === "All Categories"
+          this.textContent?.includes("All Categories")
         ) {
           return triggerRect;
         }
@@ -286,7 +283,7 @@ describe("CategoryFilterPopoverBody", () => {
     expect(dialog.style.width).toBe("358px");
   });
 
-  it("focuses the dialog panel instead of the filter input on coarse-pointer mobile devices", () => {
+  it("focuses the dialog panel instead of the filter input on coarse-pointer mobile devices", async () => {
     const { matchMedia } = createMatchMediaMock({
       desktop: false,
       coarsePointer: true,
@@ -298,13 +295,13 @@ describe("CategoryFilterPopoverBody", () => {
     });
 
     render(<Harness initialOpen={false} />);
-    const trigger = screen.getByRole("button", { name: "All Categories" });
+    const trigger = screen.getByRole("button", { name: /All Categories/i });
     fireEvent.click(trigger);
 
     const dialog = screen.getByRole("dialog", {
       name: "Select Torznab categories",
     });
-    const filterInput = screen.getByRole("textbox", {
+    const filterInput = await screen.findByRole("textbox", {
       name: "Filter categories",
     });
 
@@ -317,7 +314,7 @@ describe("CategoryFilterPopoverBody", () => {
     expect(filterInput).toHaveValue("Movies");
   });
 
-  it("avoids auto-focusing the filter input on narrow touch viewports when matchMedia is unavailable", () => {
+  it("avoids auto-focusing the filter input on narrow touch viewports when matchMedia is unavailable", async () => {
     Object.defineProperty(window, "matchMedia", {
       writable: true,
       configurable: true,
@@ -338,7 +335,7 @@ describe("CategoryFilterPopoverBody", () => {
     const dialog = screen.getByRole("dialog", {
       name: "Select Torznab categories",
     });
-    const filterInput = screen.getByRole("textbox", {
+    const filterInput = await screen.findByRole("textbox", {
       name: "Filter categories",
     });
 
@@ -346,7 +343,7 @@ describe("CategoryFilterPopoverBody", () => {
     expect(document.activeElement).not.toBe(filterInput);
   });
 
-  it("auto-focuses the filter input on desktop non-touch devices", () => {
+  it("auto-focuses the filter input on desktop non-touch devices", async () => {
     const { matchMedia } = createMatchMediaMock({
       desktop: true,
       coarsePointer: false,
@@ -358,12 +355,14 @@ describe("CategoryFilterPopoverBody", () => {
     });
 
     render(<Harness initialOpen={false} />);
-    const trigger = screen.getByRole("button", { name: "All Categories" });
+    const trigger = screen.getByRole("button", { name: /All Categories/i });
     fireEvent.click(trigger);
 
-    const filterInput = screen.getByRole("textbox", {
+    const filterInput = await screen.findByRole("textbox", {
       name: "Filter categories",
     });
-    expect(document.activeElement).toBe(filterInput);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(filterInput);
+    });
   });
 });

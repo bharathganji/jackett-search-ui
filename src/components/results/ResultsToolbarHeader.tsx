@@ -31,6 +31,8 @@ import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import { QUALITY_PRESETS, type QualityProfile } from "@/lib/qualityProfiles";
 import type { QualityPresetId } from "@/types/search";
 
+import { SortPillButton } from "./SortPillButton";
+
 interface ResultsToolbarHeaderProps {
   headingId: string;
   isAnyFilterActive: boolean;
@@ -58,6 +60,8 @@ interface ResultsToolbarHeaderProps {
   hasPublishDates: boolean;
   selectedIndexerFilterCount: number;
   hasSaveSearch: boolean;
+  savingSearch?: boolean | undefined;
+  saveSearchFormId?: string | undefined;
   searchSaved: boolean;
   saveSearchBtnRef: RefObject<HTMLButtonElement | null>;
   onToggleSaveSearchForm: () => void;
@@ -99,6 +103,8 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
   hasPublishDates,
   selectedIndexerFilterCount,
   hasSaveSearch,
+  savingSearch = false,
+  saveSearchFormId,
   searchSaved,
   saveSearchBtnRef,
   onToggleSaveSearchForm,
@@ -146,24 +152,13 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
             aria-label="Additional sort options"
             className="hidden sm:inline-flex items-center gap-1"
           >
-            <button
-              type="button"
-              aria-pressed={sortField === "BestMatch"}
+            <SortPillButton
+              label="Best Match"
+              icon={<Trophy className="h-3 w-3" aria-hidden="true" />}
+              active={sortField === "BestMatch"}
+              direction={sortDirection}
               onClick={() => onSort("BestMatch")}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                sortField === "BestMatch"
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-control-border-primary"
-              }`}
-            >
-              <Trophy className="h-3 w-3" aria-hidden="true" />
-              Best Match
-              {sortField === "BestMatch" && (
-                <span aria-hidden="true">
-                  {sortDirection === "asc" ? "↑" : "↓"}
-                </span>
-              )}
-            </button>
+            />
             {sortField === "BestMatch" && onQualityPresetChange && (
               <>
                 <Select
@@ -194,42 +189,20 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
                 )}
               </>
             )}
-            <button
-              type="button"
-              aria-pressed={sortField === "Relevance"}
+            <SortPillButton
+              label="Relevance"
+              icon={<Sparkles className="h-3 w-3" aria-hidden="true" />}
+              active={sortField === "Relevance"}
+              direction={sortDirection}
               onClick={() => onSort("Relevance")}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                sortField === "Relevance"
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-control-border-primary"
-              }`}
-            >
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
-              Relevance
-              {sortField === "Relevance" && (
-                <span aria-hidden="true">
-                  {sortDirection === "asc" ? "↑" : "↓"}
-                </span>
-              )}
-            </button>
+            />
             {hasPublishDates && (
-              <button
-                type="button"
-                aria-pressed={sortField === "PublishDate"}
+              <SortPillButton
+                label="Age"
+                active={sortField === "PublishDate"}
+                direction={sortDirection}
                 onClick={() => onSort("PublishDate")}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                  sortField === "PublishDate"
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background text-muted-foreground border-control-border hover:text-foreground hover:border-control-border-primary"
-                }`}
-              >
-                Age
-                {sortField === "PublishDate" && (
-                  <span aria-hidden="true">
-                    {sortDirection === "asc" ? "↑" : "↓"}
-                  </span>
-                )}
-              </button>
+              />
             )}
           </div>
         )}
@@ -248,7 +221,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
             onClick={onToggleRowDensity}
             className={`relative hidden sm:inline-flex h-7 px-2 text-[11px] font-semibold rounded-full border gap-1 ${
               rowDensity === "compact"
-                ? "border-control-border-primary bg-primary/10 text-primary"
+                ? "border-badge-primary-soft-border bg-badge-primary-soft text-badge-primary-soft-foreground"
                 : "border-control-border text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -360,7 +333,7 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
         )}
 
         {selectedIndexerFilterCount > 0 && (
-          <span className="text-[10px] sm:text-[11px] font-bold tracking-wide text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
+          <span className="text-[10px] sm:text-[11px] font-bold tracking-wide text-badge-primary-soft-foreground bg-badge-primary-soft px-2.5 py-1 rounded-full border border-badge-primary-soft-border">
             {selectedIndexerFilterCount} indexer
             {selectedIndexerFilterCount > 1 ? "s" : ""} filtered
           </span>
@@ -372,6 +345,8 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
             type="button"
             variant="outline"
             size="sm"
+            aria-expanded={savingSearch}
+            aria-controls={savingSearch ? saveSearchFormId : undefined}
             onClick={onToggleSaveSearchForm}
             className="h-7 px-2.5 text-[11px] font-semibold rounded-full gap-1.5 border-control-border"
           >

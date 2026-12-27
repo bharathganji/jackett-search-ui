@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Copy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { RemovableChipList } from "@/components/ui/removable-chip-list";
 import { ScrollableRegion } from "@/components/ui/scrollable-region";
@@ -135,32 +136,42 @@ export function QualityProfileEditor({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <Input
-            size="sm"
-            value={profile.label}
-            aria-label="Profile name"
-            placeholder="Profile name"
-            onChange={(e) =>
-              onDraftTextChange
-                ? onDraftTextChange("label", e.target.value)
-                : onUpdateProfile(profile.id, { label: e.target.value })
-            }
-            onBlur={onCommitText}
-            className="bg-background"
-          />
-          <Input
-            size="sm"
-            value={profile.description}
-            aria-label="Profile description"
-            placeholder="Short description..."
-            onChange={(e) =>
-              onDraftTextChange
-                ? onDraftTextChange("description", e.target.value)
-                : onUpdateProfile(profile.id, { description: e.target.value })
-            }
-            onBlur={onCommitText}
-            className="bg-background"
-          />
+          <FormField label="Profile name" density="compact">
+            {({ id }) => (
+              <Input
+                id={id}
+                size="sm"
+                value={profile.label}
+                placeholder="Profile name"
+                onChange={(e) =>
+                  onDraftTextChange
+                    ? onDraftTextChange("label", e.target.value)
+                    : onUpdateProfile(profile.id, { label: e.target.value })
+                }
+                onBlur={onCommitText}
+                className="bg-background"
+              />
+            )}
+          </FormField>
+          <FormField label="Description" density="compact">
+            {({ id }) => (
+              <Input
+                id={id}
+                size="sm"
+                value={profile.description}
+                placeholder="Short description..."
+                onChange={(e) =>
+                  onDraftTextChange
+                    ? onDraftTextChange("description", e.target.value)
+                    : onUpdateProfile(profile.id, {
+                        description: e.target.value,
+                      })
+                }
+                onBlur={onCommitText}
+                className="bg-background"
+              />
+            )}
+          </FormField>
         </div>
       )}
 
@@ -309,7 +320,7 @@ export function QualityProfileEditor({
             emptyText="No boosted groups"
             fallbackRef={groupInputRef}
             listClassName="flex flex-wrap gap-1"
-            chipClassName="bg-primary/10 text-primary px-2 py-0.5 text-[11px] font-mono font-semibold"
+            chipClassName="border border-badge-primary-soft-border bg-badge-primary-soft text-badge-primary-soft-foreground px-2 py-0.5 text-[11px] font-mono font-semibold"
             removeButtonClassName="hover:text-destructive"
           />
 

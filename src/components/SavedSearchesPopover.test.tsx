@@ -112,7 +112,7 @@ describe("SavedSearchesPopover", () => {
       await screen.findByRole("button", { name: /edit saved search dune 4k/i })
     );
 
-    const nameInput = screen.getByLabelText(/saved search name/i);
+    const nameInput = screen.getByLabelText(/recipe name/i);
     await user.clear(nameInput);
     await user.type(nameInput, "Dune Updated");
 

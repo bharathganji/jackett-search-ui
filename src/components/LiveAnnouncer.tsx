@@ -22,12 +22,33 @@ export function LiveAnnouncerProvider({
 
   const politeRafRef = useRef<number | null>(null);
   const assertiveRafRef = useRef<number | null>(null);
+  const pendingPoliteMessageRef = useRef<string | null>(null);
+  const currentPoliteMessageRef = useRef<string>("");
 
-  const clearPolite = useCallback(() => {
+  const clearPolite = useCallback((expectedMessage?: string) => {
+    if (expectedMessage !== undefined) {
+      const target = expectedMessage.trim();
+      if (
+        politeRafRef.current !== null &&
+        pendingPoliteMessageRef.current === target
+      ) {
+        cancelAnimationFrame(politeRafRef.current);
+        politeRafRef.current = null;
+        pendingPoliteMessageRef.current = null;
+      }
+      if (currentPoliteMessageRef.current === target) {
+        currentPoliteMessageRef.current = "";
+        setPoliteMessage("");
+      }
+      return;
+    }
+
     if (politeRafRef.current !== null) {
       cancelAnimationFrame(politeRafRef.current);
       politeRafRef.current = null;
     }
+    pendingPoliteMessageRef.current = null;
+    currentPoliteMessageRef.current = "";
     setPoliteMessage("");
   }, []);
 
@@ -40,8 +61,12 @@ export function LiveAnnouncerProvider({
       politeRafRef.current = null;
     }
 
+    pendingPoliteMessageRef.current = trimmed;
+    currentPoliteMessageRef.current = "";
     setPoliteMessage("");
     politeRafRef.current = requestAnimationFrame(() => {
+      pendingPoliteMessageRef.current = null;
+      currentPoliteMessageRef.current = trimmed;
       setPoliteMessage(trimmed);
       politeRafRef.current = null;
     });
