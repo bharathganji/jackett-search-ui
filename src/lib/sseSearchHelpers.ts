@@ -123,7 +123,11 @@ export function buildSearchCacheKey(
       normStructured.tvdbId ||
       normStructured.season ||
       normStructured.ep ||
-      normStructured.year
+      normStructured.year ||
+      normStructured.artist ||
+      normStructured.album ||
+      normStructured.author ||
+      normStructured.title
     );
   const cacheTuple: unknown[] = [
     mode,
@@ -140,6 +144,10 @@ export function buildSearchCacheKey(
       normStructured.season,
       normStructured.ep,
       normStructured.year,
+      normStructured.artist ?? "",
+      normStructured.album ?? "",
+      normStructured.author ?? "",
+      normStructured.title ?? "",
     ]);
   }
   if (searchMode === "browse") {
@@ -207,6 +215,18 @@ export function buildSearchStreamRequest({
   }
   if (normStructured.year) {
     params.set("year", normStructured.year);
+  }
+  if (normStructured.artist) {
+    params.set("artist", normStructured.artist);
+  }
+  if (normStructured.album) {
+    params.set("album", normStructured.album);
+  }
+  if (normStructured.author) {
+    params.set("author", normStructured.author);
+  }
+  if (normStructured.title) {
+    params.set("title", normStructured.title);
   }
 
   const isSingleIndexer =

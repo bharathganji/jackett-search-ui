@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import type { IndexerBatchRunState } from "@/hooks/useIndexerBatchTest";
+import type { CapabilityFilterKey } from "@/lib/indexerCapabilities";
 
 import {
   INDEXER_HEALTH_FILTER_LABELS,
@@ -24,17 +25,27 @@ export interface LanguageOption {
   count: number;
 }
 
+export interface CapabilityOption {
+  value: CapabilityFilterKey;
+  label: string;
+  count: number;
+}
+
 export interface IndexerMetadataFilterBarProps {
   typeOptions: readonly TrackerTypeOption[];
   languageOptions: readonly LanguageOption[];
+  capabilityOptions?: readonly CapabilityOption[] | undefined;
   healthCounts: Record<IndexerHealthFilter, number>;
   totalWithHealth: number;
   selectedType: string | null;
   selectedLanguage: string | null;
+  selectedCapability?: CapabilityFilterKey | null | undefined;
   selectedHealth: IndexerHealthFilter | null;
   isFiltered: boolean;
   onSelectType: (value: string | null) => void;
   onSelectLanguage: (value: string | null) => void;
+  onSelectCapability?:
+    ((value: CapabilityFilterKey | null) => void) | undefined;
   onSelectHealth: (value: IndexerHealthFilter | null) => void;
   onClearFilters: () => void;
   batchState: IndexerBatchRunState;
@@ -46,14 +57,17 @@ export interface IndexerMetadataFilterBarProps {
 export function IndexerMetadataFilterBar({
   typeOptions,
   languageOptions,
+  capabilityOptions = [],
   healthCounts,
   totalWithHealth,
   selectedType,
   selectedLanguage,
+  selectedCapability = null,
   selectedHealth,
   isFiltered,
   onSelectType,
   onSelectLanguage,
+  onSelectCapability,
   onSelectHealth,
   onClearFilters,
   batchState,
@@ -64,6 +78,9 @@ export function IndexerMetadataFilterBar({
   const showTypeFilter = typeOptions.length >= 2 || selectedType !== null;
   const showLanguageFilter =
     languageOptions.length >= 2 || selectedLanguage !== null;
+  const showCapabilityFilter =
+    Boolean(onSelectCapability) &&
+    (capabilityOptions.length > 0 || selectedCapability !== null);
   const showHealthFilter = totalWithHealth > 0 || selectedHealth !== null;
 
   const isBatchRunning = batchState.status === "running";
@@ -99,6 +116,7 @@ export function IndexerMetadataFilterBar({
     <>
       {(showTypeFilter ||
         showLanguageFilter ||
+        showCapabilityFilter ||
         showHealthFilter ||
         isFiltered) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -144,6 +162,33 @@ export function IndexerMetadataFilterBar({
                 {languageOptions.map(({ value, count }) => (
                   <option key={value} value={value}>
                     Language: {value} ({count})
+                  </option>
+                ))}
+              </Select>
+            )}
+
+            {showCapabilityFilter && onSelectCapability && (
+              <Select
+                size="pill"
+                aria-label="Filter indexers by search capability"
+                value={selectedCapability ?? ""}
+                onChange={(e) =>
+                  onSelectCapability(
+                    e.target.value
+                      ? (e.target.value as CapabilityFilterKey)
+                      : null
+                  )
+                }
+                className={`min-h-[44px] px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  selectedCapability
+                    ? "bg-primary/10 border-control-border-primary text-primary"
+                    : "bg-secondary/40 border-control-border text-foreground/80"
+                }`}
+              >
+                <option value="">Capability: All</option>
+                {capabilityOptions.map(({ value, label, count }) => (
+                  <option key={value} value={value}>
+                    Capability: {label} ({count})
                   </option>
                 ))}
               </Select>

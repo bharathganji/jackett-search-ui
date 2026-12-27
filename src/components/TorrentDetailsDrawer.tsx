@@ -76,6 +76,8 @@ interface TorrentDetailsDrawerProps {
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
   onFilterReleaseGroup?: ((group: string) => void) | undefined;
+  onFilterGenre?: ((genre: string) => void) | undefined;
+  onFilterTag?: ((tag: string) => void) | undefined;
   activeQualityProfile?: QualityProfile | undefined;
   restoreFocusTo?: HTMLElement | null;
 }
@@ -95,6 +97,8 @@ export function TorrentDetailsDrawer({
   liveBadgeByHash,
   onPivotMediaSearch,
   onFilterReleaseGroup,
+  onFilterGenre,
+  onFilterTag,
   activeQualityProfile,
   restoreFocusTo,
 }: TorrentDetailsDrawerProps) {
@@ -347,6 +351,9 @@ export function TorrentDetailsDrawer({
             onPivotMediaSearch={
               onPivotMediaSearch ? handlePivotSearch : undefined
             }
+            onFilterGenre={onFilterGenre}
+            onFilterTag={onFilterTag}
+            onClose={onClose}
           />
 
           <TrackerMirrorsList

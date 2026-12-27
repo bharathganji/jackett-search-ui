@@ -11,7 +11,24 @@ const DEFAULT_STRUCTURED_SEARCH: StructuredSearchParams = {
   season: "",
   ep: "",
   year: "",
+  artist: "",
+  album: "",
+  author: "",
+  title: "",
 };
+
+const MAX_STRUCTURED_TEXT_LENGTH = 128;
+
+function normalizeStructuredText(raw: string | undefined): string {
+  if (!raw) return "";
+  return Array.from(raw, (ch) => {
+    const code = ch.charCodeAt(0);
+    return code >= 32 && code !== 127 ? ch : "";
+  })
+    .join("")
+    .trim()
+    .slice(0, MAX_STRUCTURED_TEXT_LENGTH);
+}
 
 export const DEFAULT_STRUCTURED_SEARCH_PARAMS = DEFAULT_STRUCTURED_SEARCH;
 
@@ -68,28 +85,43 @@ export function normalizeStructuredSearchParams(
   params?: Partial<StructuredSearchParams> | null
 ): StructuredSearchParams {
   if (!params) return { ...DEFAULT_STRUCTURED_SEARCH };
+  const t = params.searchType;
   const searchType: SearchType =
-    params.searchType === "movie" || params.searchType === "tvsearch"
-      ? params.searchType
+    t === "movie" || t === "tvsearch" || t === "music" || t === "book"
+      ? t
       : "search";
-  const imdbId = normalizeImdbId(params.imdbId ?? "");
-  const tmdbId = normalizePositiveIntString(params.tmdbId ?? "", 1, 999999999);
-  const tvdbId = normalizePositiveIntString(params.tvdbId ?? "", 1, 999999999);
-  const season = normalizePositiveIntString(params.season ?? "", 0, 9999);
-  const ep = normalizePositiveIntString(params.ep ?? "", 0, 99999);
-  const year = normalizePositiveIntString(
-    params.year ?? "",
-    SEARCH_YEAR_MIN,
-    SEARCH_YEAR_MAX
-  );
-  return { searchType, imdbId, tmdbId, tvdbId, season, ep, year };
+  return {
+    searchType,
+    imdbId: normalizeImdbId(params.imdbId),
+    tmdbId: normalizePositiveIntString(params.tmdbId ?? "", 1, 999999999),
+    tvdbId: normalizePositiveIntString(params.tvdbId ?? "", 1, 999999999),
+    season: normalizePositiveIntString(params.season ?? "", 0, 9999),
+    ep: normalizePositiveIntString(params.ep ?? "", 0, 99999),
+    year: normalizePositiveIntString(
+      params.year ?? "",
+      SEARCH_YEAR_MIN,
+      SEARCH_YEAR_MAX
+    ),
+    artist: normalizeStructuredText(params.artist),
+    album: normalizeStructuredText(params.album),
+    author: normalizeStructuredText(params.author),
+    title: normalizeStructuredText(params.title),
+  };
 }
 
 export function hasStructuredMediaId(
   params?: Partial<StructuredSearchParams> | null
 ): boolean {
   const norm = normalizeStructuredSearchParams(params);
-  return Boolean(norm.imdbId || norm.tmdbId || norm.tvdbId);
+  return Boolean(
+    norm.imdbId ||
+    norm.tmdbId ||
+    norm.tvdbId ||
+    norm.artist ||
+    norm.album ||
+    norm.author ||
+    norm.title
+  );
 }
 
 function hasAnyStructuredParam(
@@ -98,12 +130,10 @@ function hasAnyStructuredParam(
   const norm = normalizeStructuredSearchParams(params);
   return Boolean(
     norm.searchType !== "search" ||
-    norm.imdbId ||
-    norm.tmdbId ||
-    norm.tvdbId ||
     norm.season ||
     norm.ep ||
-    norm.year
+    norm.year ||
+    hasStructuredMediaId(norm)
   );
 }
 

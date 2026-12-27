@@ -80,18 +80,12 @@ const SHARED_DEFERRED_MODULES = [
 ];
 
 const SEARCH_CORE_MODULES = [
+  "/src/lib/audioBookParser.ts",
   "/src/lib/releaseParser.ts",
-  "/src/lib/resultNormalizer.ts",
-  "/src/lib/mirrorGrouping.ts",
   "/src/lib/searchDisplay.ts",
   "/src/lib/sizeUtils.ts",
   "/src/lib/qualityProfiles.ts",
-  "/src/lib/qualityScoreExplain.ts",
   "/src/lib/emptyFilterScoring.ts",
-  "/src/lib/searchScoring.ts",
-  "/src/lib/resultAliasRegistry.ts",
-  "/src/lib/availableFacets.ts",
-  "/src/lib/facetCounts.ts",
   "/src/lib/facetMatching.ts",
 ];
 
@@ -121,7 +115,12 @@ const DOWNLOAD_QUEUE_CORE_MODULES = [
 const SEARCH_STREAM_MODULES = [
   "/src/lib/sseSearchHelpers.ts",
   "/src/lib/watchlistBatchRunner.ts",
+  "/src/lib/watchlistPollingPrefs.ts",
+  "/src/lib/indexerApi.ts",
+  "/src/lib/indexerCapabilities.ts",
+  "/src/lib/torrentInspectApi.ts",
   "/src/lib/smartQueryParser.ts",
+  "/src/lib/structuredExport.ts",
 ];
 
 const UI_DEFERRED_MODULES = [
@@ -133,6 +132,7 @@ const UI_DEFERRED_MODULES = [
   "/src/components/ui/status-indicator.tsx",
   "/src/components/ui/inline-field-error.tsx",
   "/src/components/ui/tabs.tsx",
+  "/src/components/ui/export-menu-button.tsx",
 ];
 
 function getManualChunk(id: string): string | undefined {

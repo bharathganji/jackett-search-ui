@@ -12,18 +12,23 @@ import type {
 import {
   readColdStartIndexerProfiles,
   readColdStartSavedSearches,
+  readColdStartWatchlistAutoCheckEnabled,
 } from "@/lib/coldStartStorageReaders";
 import type { UrlSearchState } from "@/lib/urlSearchStateDefaults";
 
 type PendingSnapshotOp = (snapshot: SavedAndProfilesSnapshot) => void;
 
 export function useColdStartSavedAndProfiles(initialMounted: boolean) {
-  const [mounted, setMounted] = useState(initialMounted);
-  const [snapshot, setSnapshot] = useState<SavedAndProfilesSnapshot | null>(
-    null
-  );
   const [coldSavedSearches] = useState<SavedSearchRecipe[]>(() =>
     readColdStartSavedSearches()
+  );
+  const [mounted, setMounted] = useState(
+    () =>
+      initialMounted ||
+      (coldSavedSearches.length > 0 && readColdStartWatchlistAutoCheckEnabled())
+  );
+  const [snapshot, setSnapshot] = useState<SavedAndProfilesSnapshot | null>(
+    null
   );
   const [coldProfiles, setColdProfiles] = useState<IndexerProfile[]>(() =>
     readColdStartIndexerProfiles()
@@ -104,17 +109,28 @@ export function useColdStartSavedAndProfiles(initialMounted: boolean) {
 
   const fallbackIndexerProfilesState = useMemo<
     SavedAndProfilesSnapshot["indexerProfilesState"]
-  >(
-    () => ({
+  >(() => {
+    const cleanIds = (ids: string[]) =>
+      Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+    const patchProfile = (
+      id: string,
+      patch: Partial<IndexerProfile>,
+      op: PendingSnapshotOp
+    ) => {
+      if (!coldProfiles.some((p) => p.id === id)) return false;
+      const now = Date.now();
+      setColdProfiles((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: now } : p))
+      );
+      enqueueOp(op);
+      return true;
+    };
+    return {
       profiles: coldProfiles,
       createProfile: (name: string, indexerIds: string[]) => {
         const trimmedName = name.trim();
-        const uniqueIds = Array.from(
-          new Set(indexerIds.map((id) => id.trim()).filter(Boolean))
-        );
-        if (!trimmedName || uniqueIds.length === 0) {
-          return null;
-        }
+        const uniqueIds = cleanIds(indexerIds);
+        if (!trimmedName || uniqueIds.length === 0) return null;
         enqueueOp((snap) =>
           snap.indexerProfilesState.createProfile(trimmedName, uniqueIds)
         );
@@ -129,37 +145,19 @@ export function useColdStartSavedAndProfiles(initialMounted: boolean) {
       },
       renameProfile: (id: string, nextName: string) => {
         const trimmedName = nextName.trim();
-        if (!trimmedName || !coldProfiles.some((p) => p.id === id)) {
-          return false;
-        }
-        const now = Date.now();
-        setColdProfiles((prev) =>
-          prev.map((p) =>
-            p.id === id ? { ...p, name: trimmedName, updatedAt: now } : p
-          )
-        );
-        enqueueOp((snap) =>
-          snap.indexerProfilesState.renameProfile(id, trimmedName)
-        );
-        return true;
+        return trimmedName
+          ? patchProfile(id, { name: trimmedName }, (snap) =>
+              snap.indexerProfilesState.renameProfile(id, trimmedName)
+            )
+          : false;
       },
       updateProfile: (id: string, indexerIds: string[]) => {
-        const uniqueIds = Array.from(
-          new Set(indexerIds.map((item) => item.trim()).filter(Boolean))
-        );
-        if (uniqueIds.length === 0 || !coldProfiles.some((p) => p.id === id)) {
-          return false;
-        }
-        const now = Date.now();
-        setColdProfiles((prev) =>
-          prev.map((p) =>
-            p.id === id ? { ...p, indexerIds: uniqueIds, updatedAt: now } : p
-          )
-        );
-        enqueueOp((snap) =>
-          snap.indexerProfilesState.updateProfile(id, uniqueIds)
-        );
-        return true;
+        const uniqueIds = cleanIds(indexerIds);
+        return uniqueIds.length > 0
+          ? patchProfile(id, { indexerIds: uniqueIds }, (snap) =>
+              snap.indexerProfilesState.updateProfile(id, uniqueIds)
+            )
+          : false;
       },
       deleteProfile: (id: string) => {
         enqueueOp((snap) => snap.indexerProfilesState.deleteProfile(id));
@@ -173,9 +171,8 @@ export function useColdStartSavedAndProfiles(initialMounted: boolean) {
         );
         return 0;
       },
-    }),
-    [coldProfiles, enqueueOp]
-  );
+    };
+  }, [coldProfiles, enqueueOp]);
 
   return {
     savedAndProfilesMounted: mounted,
@@ -185,5 +182,6 @@ export function useColdStartSavedAndProfiles(initialMounted: boolean) {
       snapshot?.savedSearchesState ?? fallbackSavedSearchesState,
     indexerProfilesState:
       snapshot?.indexerProfilesState ?? fallbackIndexerProfilesState,
+    watchlistState: snapshot?.watchlistState,
   };
 }

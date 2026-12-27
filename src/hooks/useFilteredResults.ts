@@ -207,19 +207,7 @@ export function useFilteredResults({
   );
   const prevAvailableFacetsRef = useRef<AvailableFacetOptions | null>(null);
 
-  const {
-    availableYears,
-    hasFreeleech,
-    hasVideoFacets,
-    hasTvResults,
-    availableSeasons,
-    availableAudio,
-    availableLanguages,
-    availableAudioFlags,
-    availableEditions,
-    availableReleaseGroups,
-    hasTrackerTypes,
-  } = useMemo(() => {
+  const availableFacets = useMemo(() => {
     const next = collectAvailableFacets(effectiveVisibleResultsForFacets);
     const stabilized = stabilizeAvailableFacets(
       prevAvailableFacetsRef.current,
@@ -471,17 +459,7 @@ export function useFilteredResults({
     activeQualityProfile,
     hiddenInResultsCount,
     blockedByRulesCount,
-    availableYears,
-    hasFreeleech,
-    hasVideoFacets,
-    hasTvResults,
-    availableSeasons,
-    availableAudio,
-    availableLanguages,
-    availableAudioFlags,
-    availableEditions,
-    availableReleaseGroups,
-    hasTrackerTypes,
+    ...availableFacets,
     facetCounts,
   };
 }

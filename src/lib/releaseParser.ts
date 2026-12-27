@@ -1,6 +1,14 @@
 import type { JackettSearchResult } from "@/types/search";
 
 import {
+  RELEASE_BOOK_FORMAT_OPTIONS,
+  RELEASE_MUSIC_FORMAT_OPTIONS,
+  RELEASE_MUSIC_MEDIA_OPTIONS,
+  extractAudioBookMetadata,
+  isAudioResult,
+  isBookResult,
+} from "./audioBookParser";
+import {
   RELEASE_AUDIO_FLAG_OPTIONS,
   RELEASE_EDITION_OPTIONS,
   RELEASE_LANGUAGE_OPTIONS,
@@ -11,8 +19,13 @@ import { resolveCanonicalResult } from "./resultAliasRegistry";
 
 export {
   RELEASE_AUDIO_FLAG_OPTIONS,
+  RELEASE_BOOK_FORMAT_OPTIONS,
   RELEASE_EDITION_OPTIONS,
   RELEASE_LANGUAGE_OPTIONS,
+  RELEASE_MUSIC_FORMAT_OPTIONS,
+  RELEASE_MUSIC_MEDIA_OPTIONS,
+  isAudioResult,
+  isBookResult,
 };
 
 export interface ParsedReleaseInfo {
@@ -32,6 +45,9 @@ export interface ParsedReleaseInfo {
   languages: string[];
   audioFlags: string[];
   editions: string[];
+  musicFormat: string | null;
+  musicMedia: string | null;
+  bookFormat: string | null;
   badges: string[];
 }
 
@@ -282,6 +298,9 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
       languages: [],
       audioFlags: [],
       editions: [],
+      musicFormat: null,
+      musicMedia: null,
+      bookFormat: null,
       badges: [],
     };
   }
@@ -361,6 +380,8 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
   const releaseGroup = extractReleaseGroup(title);
   const { languages, audioFlags, editions } =
     extractLanguagesAndEditions(title);
+  const { musicFormat, musicMedia, bookFormat } =
+    extractAudioBookMetadata(title);
 
   // Build compact high-signal badges capped at 5 tokens
   const badges: string[] = [];
@@ -370,6 +391,18 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
   if (hdr.length > 0 && hdr[0]) badges.push(hdr[0]);
   if (videoCodec) badges.push(videoCodec);
   if (audio && badges.length < 5) badges.push(audio);
+  if (!resolution && !videoCodec && !source) {
+    if (bookFormat && badges.length < 5) badges.push(bookFormat);
+    if (
+      musicFormat &&
+      !badges.includes(musicFormat) &&
+      !(musicFormat === "24-bit FLAC" && badges.includes("FLAC")) &&
+      badges.length < 5
+    ) {
+      badges.push(musicFormat);
+    }
+    if (musicMedia && badges.length < 5) badges.push(musicMedia);
+  }
 
   return {
     resolution,
@@ -388,6 +421,9 @@ export function parseReleaseTitle(title: string): ParsedReleaseInfo {
     languages,
     audioFlags,
     editions,
+    musicFormat,
+    musicMedia,
+    bookFormat,
     badges: badges.slice(0, 5),
   };
 }
@@ -402,37 +438,23 @@ export function getParsedRelease(
 ): ParsedReleaseInfo {
   const canonical = resolveCanonicalResult(result);
   const cached = parsedReleaseCache.get(canonical);
-  if (cached) {
-    return cached;
-  }
+  if (cached) return cached;
   const parsed = parseReleaseTitle(canonical.Title);
   parsedReleaseCache.set(canonical, parsed);
   return parsed;
 }
 
 export function isTvResult(result: JackettSearchResult): boolean {
-  if (result.TVDBId !== null && result.TVDBId !== undefined) {
+  if (result.TVDBId != null) return true;
+  if (result.Category?.some((id) => id >= 5000 && id < 6000)) return true;
+  if (result.CategoryDesc && TV_CATEGORY_DESC_PATTERN.test(result.CategoryDesc))
     return true;
-  }
-  if (Array.isArray(result.Category)) {
-    for (const catId of result.Category) {
-      if (catId >= 5000 && catId < 6000) {
-        return true;
-      }
-    }
-  }
-  if (
-    result.CategoryDesc &&
-    TV_CATEGORY_DESC_PATTERN.test(result.CategoryDesc)
-  ) {
-    return true;
-  }
-  const parsed = getParsedRelease(result);
+  const p = getParsedRelease(result);
   return Boolean(
-    parsed.seasonNumber !== null ||
-    parsed.seasonEpisode !== null ||
-    parsed.isEpisode ||
-    parsed.isSeasonPack
+    p.seasonNumber !== null ||
+    p.seasonEpisode !== null ||
+    p.isEpisode ||
+    p.isSeasonPack
   );
 }
 
@@ -440,21 +462,17 @@ const VIDEO_CATEGORY_DESC_PATTERN =
   /\b(movie|movies|tv|television|video|anime|hd|uhd|4k|blu-?ray|film|cinema|series|documentary)\b/i;
 
 export function isVideoLikeResult(result: JackettSearchResult): boolean {
-  if (Array.isArray(result.Category)) {
-    for (const catId of result.Category) {
-      if ((catId >= 2000 && catId < 3000) || (catId >= 5000 && catId < 6000)) {
-        return true;
-      }
-    }
-  }
-
+  if (
+    result.Category?.some(
+      (id) => (id >= 2000 && id < 3000) || (id >= 5000 && id < 6000)
+    )
+  )
+    return true;
   if (
     result.CategoryDesc &&
     VIDEO_CATEGORY_DESC_PATTERN.test(result.CategoryDesc)
-  ) {
+  )
     return true;
-  }
-
   const parsed = getParsedRelease(result);
   return Boolean(
     parsed.resolution ||

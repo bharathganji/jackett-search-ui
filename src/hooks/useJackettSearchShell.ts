@@ -102,6 +102,7 @@ export function useJackettSearchShell() {
     publishSavedAndProfiles,
     indexerProfilesState,
     savedSearchesState,
+    watchlistState,
   } = useColdStartSavedAndProfiles(hasInitialUrlSearch);
   const indexersState = useIndexers();
   const { refetch: refetchIndexersRaw } = indexersState;
@@ -434,6 +435,7 @@ export function useJackettSearchShell() {
     addToRecentSearches,
     indexerProfilesState,
     savedSearchesState,
+    watchlistState,
     indexersState,
     refetchIndexers,
     persistedIndexerSelection,

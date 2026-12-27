@@ -37,6 +37,9 @@ export function SavedSearchEditForm({
   const [editName, setEditName] = useState(recipe.name);
   const [editCollection, setEditCollection] = useState(recipe.collection ?? "");
   const [editTags, setEditTags] = useState((recipe.tags ?? []).join(", "));
+  const [editAutoCheck, setEditAutoCheck] = useState(
+    recipe.autoCheck !== false
+  );
   const [updateWithCurrentFilters, setUpdateWithCurrentFilters] =
     useState(false);
 
@@ -52,6 +55,7 @@ export function SavedSearchEditForm({
             name: trimmedName,
             collection: editCollection.trim(),
             tags: parseCommaTags(editTags),
+            autoCheck: editAutoCheck,
             ...(updateWithCurrentFilters &&
             canUpdateCurrentFilters &&
             onGetCurrentSearchState
@@ -101,6 +105,15 @@ export function SavedSearchEditForm({
             )}
           </FormField>
         </div>
+        <label className="flex items-center gap-1.5 text-[11px] text-foreground/90 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={editAutoCheck}
+            onChange={(e) => setEditAutoCheck(e.target.checked)}
+            className="rounded border-border text-primary focus:ring-ring"
+          />
+          <span>Include in auto-checks</span>
+        </label>
         {canUpdateCurrentFilters && onGetCurrentSearchState && (
           <label className="flex items-center gap-1.5 text-[11px] text-foreground/90 cursor-pointer select-none">
             <input

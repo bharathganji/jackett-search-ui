@@ -102,12 +102,35 @@ export function toggleReleaseGroupInFacets(
   prev: StructuredFacetFilters,
   group: string
 ): StructuredFacetFilters {
-  const normalized = group.trim();
+  return toggleCaseInsensitiveFacet(prev, "releaseGroups", group);
+}
+
+function toggleCaseInsensitiveFacet(
+  prev: StructuredFacetFilters,
+  field: "releaseGroups" | "genres" | "tags",
+  value: string
+): StructuredFacetFilters {
+  const normalized = value.trim();
   if (!normalized) return prev;
   const lower = normalized.toLowerCase();
-  const exists = prev.releaseGroups.some((g) => g.toLowerCase() === lower);
+  const list = prev[field] ?? [];
+  const exists = list.some((item) => item.toLowerCase() === lower);
   const next = exists
-    ? prev.releaseGroups.filter((g) => g.toLowerCase() !== lower)
-    : [...prev.releaseGroups, normalized];
-  return { ...prev, releaseGroups: next };
+    ? list.filter((item) => item.toLowerCase() !== lower)
+    : [...list, normalized];
+  return { ...prev, [field]: next };
+}
+
+export function toggleGenreInFacets(
+  prev: StructuredFacetFilters,
+  genre: string
+): StructuredFacetFilters {
+  return toggleCaseInsensitiveFacet(prev, "genres", genre);
+}
+
+export function toggleTagInFacets(
+  prev: StructuredFacetFilters,
+  tag: string
+): StructuredFacetFilters {
+  return toggleCaseInsensitiveFacet(prev, "tags", tag);
 }

@@ -21,6 +21,7 @@ import { toggleExclusionTerm } from "@/lib/badgeFilterActions";
 import { hasTvReleaseControls } from "@/lib/facetMatching";
 import type { SizePreset, StructuredFacetFilters } from "@/types/search";
 
+import { ContextualFacetChips } from "./ContextualFacetChips";
 import { CustomRangePopover } from "./CustomRangePopover";
 import { VideoFacetChips } from "./VideoFacetChips";
 
@@ -65,6 +66,15 @@ interface ResultsFacetToolbarProps {
   availableAudioFlags?: string[] | undefined;
   availableEditions?: string[] | undefined;
   availableReleaseGroups?: string[] | undefined;
+  contextualFacets?:
+    | {
+        musicFormats: string[];
+        musicMedia: string[];
+        bookFormats: string[];
+        genres: string[];
+        tags: string[];
+      }
+    | undefined;
   hasTrackerTypes?: boolean | undefined;
   hasFreeleech: boolean;
   availableYears: number[];
@@ -97,6 +107,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
     availableAudioFlags = [],
     availableEditions = [],
     availableReleaseGroups = [],
+    contextualFacets,
     hasTrackerTypes = false,
     hasFreeleech,
     availableYears,
@@ -386,6 +397,20 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
             />
           )}
 
+          {contextualFacets && (
+            <ContextualFacetChips
+              facets={facets}
+              facetCounts={facetCounts}
+              onFacetsChange={onFacetsChange}
+              onAltExclude={handleAltExclude}
+              availableMusicFormats={contextualFacets.musicFormats}
+              availableMusicMedia={contextualFacets.musicMedia}
+              availableBookFormats={contextualFacets.bookFormats}
+              availableGenres={contextualFacets.genres}
+              availableTags={contextualFacets.tags}
+            />
+          )}
+
           {(hasFreeleech || facets.freeleechOnly) && (
             <>
               {FACET_DIVIDER}
@@ -394,9 +419,9 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
                 aria-pressed={facets.freeleechOnly}
                 disabled={facetCounts.freeleech === 0 && !facets.freeleechOnly}
                 onClick={() =>
-                  onFacetsChange((prev) => ({
-                    ...prev,
-                    freeleechOnly: !prev.freeleechOnly,
+                  onFacetsChange((p) => ({
+                    ...p,
+                    freeleechOnly: !p.freeleechOnly,
                   }))
                 }
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -417,13 +442,12 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
                 size="pill"
                 aria-label="Filter by year"
                 value={facets.year !== null ? String(facets.year) : ""}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  onFacetsChange((prev) => ({
-                    ...prev,
-                    year: val ? Number(val) : null,
-                  }));
-                }}
+                onChange={(e) =>
+                  onFacetsChange((p) => ({
+                    ...p,
+                    year: e.target.value ? Number(e.target.value) : null,
+                  }))
+                }
                 className="shrink-0"
               >
                 <option value="">All Years</option>

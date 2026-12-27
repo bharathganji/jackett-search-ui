@@ -110,6 +110,14 @@ export const SavedSearchRecipeRow = memo(function SavedSearchRecipeRow({
                 {recipe.lastUnseenCount} new
               </span>
             )}
+            {recipe.autoCheck === false && (
+              <span
+                title="Excluded from scheduled auto-checks"
+                className="inline-flex items-center rounded-full border border-control-border bg-secondary/70 px-1.5 py-0 text-[10px] font-medium text-muted-foreground shrink-0"
+              >
+                Auto off
+              </span>
+            )}
           </div>
           <p className="text-[11px] text-muted-foreground truncate">
             {subtitle} ·{" "}

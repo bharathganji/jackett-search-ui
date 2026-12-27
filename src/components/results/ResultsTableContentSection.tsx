@@ -10,6 +10,10 @@ import type { useResultsTableOverlayState } from "@/hooks/useResultsTableOverlay
 import type { DownloadSendResponse } from "@/lib/api";
 import type { BatchSendOverride } from "@/lib/downloadRouting";
 import type { QualityProfile } from "@/lib/qualityProfiles";
+import type {
+  GroupedDisplayRow,
+  QualityTierId,
+} from "@/lib/qualityTierGrouping";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
 import { ResultsVirtuosoView } from "./ResultsVirtuosoView";
@@ -61,6 +65,10 @@ export interface ResultsTableContentSectionProps {
       ) => Promise<DownloadSendResponse | null>)
     | undefined;
   announcePolite: (message: string) => void;
+  groupByQuality?: boolean | undefined;
+  onToggleGroupByQuality?: (() => void) | undefined;
+  groupedDisplayRows?: GroupedDisplayRow[] | undefined;
+  onToggleTierCollapse?: ((tier: QualityTierId) => void) | undefined;
   qualityAndRules?: ResultsQualityAndRulesGroup | undefined;
   savedAndExport?: ResultsSavedAndExportGroup | undefined;
   downloads?: ResultsDownloadsGroup | undefined;
@@ -85,6 +93,10 @@ export function ResultsTableContentSection({
   compareBtnRef,
   onBulkSendToClient,
   announcePolite,
+  groupByQuality,
+  onToggleGroupByQuality,
+  groupedDisplayRows,
+  onToggleTierCollapse,
   qualityAndRules,
   savedAndExport,
   downloads,
@@ -104,6 +116,8 @@ export function ResultsTableContentSection({
             onQualityPresetChange={qualityAndRules?.onQualityPresetChange}
             rowDensity={badgeActions.rowDensity}
             onToggleRowDensity={badgeActions.toggleRowDensity}
+            groupByQuality={groupByQuality}
+            onToggleGroupByQuality={onToggleGroupByQuality}
           />
         </Suspense>
       )}
@@ -157,6 +171,8 @@ export function ResultsTableContentSection({
           onHideResult={qualityAndRules?.onHideResult}
           unseenKeys={savedAndExport?.unseenKeys}
           activeQualityProfile={activeQualityProfile}
+          groupedDisplayRows={groupedDisplayRows}
+          onToggleTierCollapse={onToggleTierCollapse}
           tableVirtuosoRef={tableVirtuosoRef}
         />
       )}

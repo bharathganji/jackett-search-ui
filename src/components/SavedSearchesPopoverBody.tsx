@@ -15,6 +15,7 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
+import type { WatchlistControllerState } from "@/hooks/useWatchlistAutoPolling";
 import {
   type RecordSavedSearchCheckFn,
   type RecordSavedSearchChecksBatchFn,
@@ -39,6 +40,7 @@ export interface SavedSearchesPopoverBodyProps {
   onDeleteSavedSearch: (id: string) => void;
   onRecordSavedSearchCheck?: RecordSavedSearchCheckFn | undefined;
   onRecordSavedSearchChecksBatch?: RecordSavedSearchChecksBatchFn | undefined;
+  watchlist?: WatchlistControllerState | undefined;
   onBatchProgressChange?:
     | ((progress: {
         running: boolean;
@@ -59,6 +61,7 @@ export function SavedSearchesPopoverBody({
   onDeleteSavedSearch,
   onRecordSavedSearchCheck,
   onRecordSavedSearchChecksBatch,
+  watchlist,
   onBatchProgressChange,
   canUpdateCurrentFilters = false,
   onGetCurrentSearchState,
@@ -68,6 +71,7 @@ export function SavedSearchesPopoverBody({
     null
   );
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [unseenOnly, setUnseenOnly] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const panelContentRef = useRef<HTMLDivElement>(null);
@@ -76,21 +80,29 @@ export function SavedSearchesPopoverBody({
   const editCollectionListId = useId();
   const { scheduleListFocus, restoreFocus } = useFocusRestoration();
 
-  const runner = useWatchlistBatchRunner(
+  const localRunner = useWatchlistBatchRunner(
     onRecordSavedSearchCheck,
     onRecordSavedSearchChecksBatch
   );
+  const runner = watchlist ?? localRunner;
   const canCheckWatchlist = Boolean(
-    onRecordSavedSearchCheck || onRecordSavedSearchChecksBatch
+    watchlist || onRecordSavedSearchCheck || onRecordSavedSearchChecksBatch
   );
 
   useEffect(() => {
+    if (watchlist) return;
     onBatchProgressChange?.({
-      running: runner.running,
-      completed: runner.completed,
-      total: runner.total,
+      running: localRunner.running,
+      completed: localRunner.completed,
+      total: localRunner.total,
     });
-  }, [onBatchProgressChange, runner.completed, runner.running, runner.total]);
+  }, [
+    localRunner.completed,
+    localRunner.running,
+    localRunner.total,
+    onBatchProgressChange,
+    watchlist,
+  ]);
 
   const { collections, allTags } = useMemo(() => {
     const names = new Set<string>();
@@ -105,9 +117,15 @@ export function SavedSearchesPopoverBody({
     };
   }, [savedSearches]);
 
+  const unseenRecipeCount = useMemo(
+    () => savedSearches.filter((r) => (r.lastUnseenCount ?? 0) > 0).length,
+    [savedSearches]
+  );
+
   const visibleSearches = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return savedSearches.filter((recipe) => {
+      if (unseenOnly && (recipe.lastUnseenCount ?? 0) <= 0) return false;
       if (selectedCollection && recipe.collection !== selectedCollection)
         return false;
       if (selectedTag && !(recipe.tags ?? []).includes(selectedTag))
@@ -124,7 +142,7 @@ export function SavedSearchesPopoverBody({
         .toLowerCase()
         .includes(q);
     });
-  }, [savedSearches, searchText, selectedCollection, selectedTag]);
+  }, [savedSearches, searchText, selectedCollection, selectedTag, unseenOnly]);
 
   deleteBtnRefs.current.length = visibleSearches.length;
   editBtnRefs.current.length = visibleSearches.length;
@@ -220,8 +238,11 @@ export function SavedSearchesPopoverBody({
               allTags={allTags}
               selectedCollection={selectedCollection}
               selectedTag={selectedTag}
+              unseenOnly={unseenOnly}
+              unseenRecipeCount={unseenRecipeCount}
               onSelectCollection={setSelectedCollection}
               onSelectTag={setSelectedTag}
+              onToggleUnseenOnly={() => setUnseenOnly((prev) => !prev)}
             />
             {canCheckWatchlist && (
               <SavedSearchRunnerBar
@@ -229,11 +250,22 @@ export function SavedSearchesPopoverBody({
                 selectedCollection={selectedCollection}
                 selectedTag={selectedTag}
                 hasSearchText={searchText.trim().length > 0}
+                hasUnseenFilter={unseenOnly}
                 running={runner.running}
                 completed={runner.completed}
                 total={runner.total}
                 onRunBatch={() => void runner.runBatch(visibleSearches)}
                 onCancel={runner.cancel}
+                autoCheckInterval={watchlist?.autoCheckInterval}
+                onAutoCheckIntervalChange={watchlist?.setAutoCheckInterval}
+                browserAlertsEnabled={watchlist?.browserAlertsEnabled}
+                notificationPermission={watchlist?.notificationPermission}
+                onToggleBrowserAlerts={
+                  watchlist
+                    ? () => void watchlist.toggleBrowserAlerts()
+                    : undefined
+                }
+                isIncognito={watchlist?.isIncognito}
               />
             )}
           </div>

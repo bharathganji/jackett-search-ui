@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatusDisclosurePopover } from "@/components/ui/status-disclosure-popover";
 import type { IndexerHealthOverride } from "@/hooks/useIndexers";
+import { getIndexerCapabilityBadges } from "@/lib/indexerCapabilities";
 import { getSafeUrl } from "@/lib/utils";
 import type { Indexer } from "@/types/indexer";
 
@@ -52,6 +53,8 @@ export const IndexerCard = memo(function IndexerCard({
   const language = indexer.language?.trim();
   const description = indexer.description?.trim();
   const tags = (indexer.tags ?? []).filter((t) => t.trim().length > 0);
+  const { badges: capabilityBadges, fullTooltip: capabilityTooltip } =
+    getIndexerCapabilityBadges(indexer);
   const healthBadge = getIndexerHealthBadge(indexer, healthOverride);
   const isTesting = testState?.status === "testing";
   const hasError = testState?.status === "error" && Boolean(testState.error);
@@ -153,6 +156,31 @@ export const IndexerCard = memo(function IndexerCard({
               {tag}
             </Badge>
           ))}
+        </div>
+      )}
+
+      {capabilityBadges.length > 0 && (
+        <div
+          className="flex flex-wrap gap-1 pl-8"
+          title={capabilityTooltip || undefined}
+        >
+          {capabilityBadges.slice(0, 4).map((cap) => (
+            <Badge
+              key={cap.key}
+              variant="outline"
+              className="px-1.5 py-0 text-[10px] font-semibold leading-4 rounded-md border-control-border-primary/40 bg-primary/5 text-primary"
+            >
+              {cap.label}
+            </Badge>
+          ))}
+          {capabilityBadges.length > 4 && (
+            <Badge
+              variant="outline"
+              className="px-1.5 py-0 text-[10px] font-medium leading-4 rounded-md text-muted-foreground"
+            >
+              +{capabilityBadges.length - 4}
+            </Badge>
+          )}
         </div>
       )}
 

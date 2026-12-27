@@ -17,6 +17,10 @@ export interface DownloadQueueHeaderProps {
   onRefresh: () => void;
   onClose: () => void;
   closeBtnRef: RefObject<HTMLButtonElement | null>;
+  canAdd?: boolean | undefined;
+  addPanelOpen?: boolean | undefined;
+  onToggleAddPanel?: (() => void) | undefined;
+  addBtnRef?: RefObject<HTMLButtonElement | null> | undefined;
 }
 
 export function DownloadQueueHeader({
@@ -30,6 +34,10 @@ export function DownloadQueueHeader({
   onRefresh,
   onClose,
   closeBtnRef,
+  canAdd = false,
+  addPanelOpen = false,
+  onToggleAddPanel,
+  addBtnRef,
 }: DownloadQueueHeaderProps) {
   const showClientSwitcher =
     Boolean(clients && clients.length > 1) && Boolean(onSelectClient);
@@ -77,6 +85,23 @@ export function DownloadQueueHeader({
         </div>
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
+        {onToggleAddPanel && (
+          <Button
+            ref={addBtnRef}
+            type="button"
+            variant={addPanelOpen ? "secondary" : "outline"}
+            size="sm"
+            disabled={!canAdd}
+            aria-expanded={addPanelOpen}
+            onClick={onToggleAddPanel}
+            className="h-8 rounded-full px-2.5 text-xs font-semibold gap-1"
+          >
+            <span aria-hidden="true" className="text-sm leading-none">
+              +
+            </span>
+            <span>Add</span>
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"

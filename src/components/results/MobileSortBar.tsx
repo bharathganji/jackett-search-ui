@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { Rows3, Rows4 } from "lucide-react";
+import { Layers, Rows3, Rows4 } from "lucide-react";
 
 import {
   MobileSortModal,
@@ -32,6 +32,8 @@ interface MobileSortBarProps {
   onQualityPresetChange?: ((preset: QualityPresetId) => void) | undefined;
   rowDensity?: "compact" | "comfortable" | undefined;
   onToggleRowDensity?: (() => void) | undefined;
+  groupByQuality?: boolean | undefined;
+  onToggleGroupByQuality?: (() => void) | undefined;
 }
 
 export function MobileSortBar({
@@ -45,6 +47,8 @@ export function MobileSortBar({
   onQualityPresetChange,
   rowDensity = "comfortable",
   onToggleRowDensity,
+  groupByQuality = false,
+  onToggleGroupByQuality,
 }: MobileSortBarProps) {
   const mobileSelectAllRef = useRef<HTMLInputElement>(null);
 
@@ -92,6 +96,23 @@ export function MobileSortBar({
               ))}
             </Select>
           )}
+        {onToggleGroupByQuality && (
+          <ToggleButton
+            variant="outline"
+            size="sm"
+            onClick={onToggleGroupByQuality}
+            label="Group by quality"
+            title={
+              groupByQuality
+                ? "Switch to flat results list"
+                : "Group results by quality tier"
+            }
+            pressed={groupByQuality}
+            className="h-8 rounded-full px-2.5 text-[11px] font-semibold"
+          >
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+          </ToggleButton>
+        )}
         {onToggleRowDensity && (
           <ToggleButton
             variant="outline"

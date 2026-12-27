@@ -3,8 +3,11 @@ export interface SavedSearchFilterChipsProps {
   allTags: string[];
   selectedCollection: string | null;
   selectedTag: string | null;
+  unseenOnly?: boolean | undefined;
+  unseenRecipeCount?: number | undefined;
   onSelectCollection: (collection: string | null) => void;
   onSelectTag: (tag: string | null) => void;
+  onToggleUnseenOnly?: (() => void) | undefined;
 }
 
 export function SavedSearchFilterChips({
@@ -12,46 +15,71 @@ export function SavedSearchFilterChips({
   allTags,
   selectedCollection,
   selectedTag,
+  unseenOnly = false,
+  unseenRecipeCount = 0,
   onSelectCollection,
   onSelectTag,
+  onToggleUnseenOnly,
 }: SavedSearchFilterChipsProps) {
+  const showUnseenChip =
+    Boolean(onToggleUnseenOnly) && (unseenRecipeCount > 0 || unseenOnly);
+
   return (
     <>
-      {collections.length > 0 && (
+      {(collections.length > 0 || showUnseenChip) && (
         <div
           role="group"
           aria-label="Filter saved searches by collection"
           className="flex flex-wrap items-center gap-1"
         >
-          <button
-            type="button"
-            aria-pressed={selectedCollection === null}
-            onClick={() => onSelectCollection(null)}
-            className={`inline-flex items-center justify-center min-h-6 min-w-6 rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
-              selectedCollection === null
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-background text-muted-foreground border-control-border"
-            }`}
-          >
-            All
-          </button>
-          {collections.map((col) => (
+          {showUnseenChip && onToggleUnseenOnly && (
             <button
-              key={col}
               type="button"
-              aria-pressed={selectedCollection === col}
-              onClick={() =>
-                onSelectCollection(selectedCollection === col ? null : col)
-              }
+              aria-pressed={unseenOnly}
+              onClick={onToggleUnseenOnly}
               className={`inline-flex items-center justify-center min-h-6 min-w-6 rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
-                selectedCollection === col
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-control-border"
+                unseenOnly
+                  ? "bg-badge-success-soft text-badge-success-soft-foreground border-badge-success-soft-border"
+                  : "bg-background text-muted-foreground border-control-border hover:text-foreground"
               }`}
             >
-              {col}
+              Unseen only
+              {unseenRecipeCount > 0 ? ` (${unseenRecipeCount})` : ""}
             </button>
-          ))}
+          )}
+          {collections.length > 0 && (
+            <>
+              <button
+                type="button"
+                aria-pressed={selectedCollection === null}
+                onClick={() => onSelectCollection(null)}
+                className={`inline-flex items-center justify-center min-h-6 min-w-6 rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
+                  selectedCollection === null
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-muted-foreground border-control-border"
+                }`}
+              >
+                All
+              </button>
+              {collections.map((col) => (
+                <button
+                  key={col}
+                  type="button"
+                  aria-pressed={selectedCollection === col}
+                  onClick={() =>
+                    onSelectCollection(selectedCollection === col ? null : col)
+                  }
+                  className={`inline-flex items-center justify-center min-h-6 min-w-6 rounded-full px-2 py-0.5 text-[10px] font-semibold border transition-colors ${
+                    selectedCollection === col
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background text-muted-foreground border-control-border"
+                  }`}
+                >
+                  {col}
+                </button>
+              ))}
+            </>
+          )}
         </div>
       )}
       {allTags.length > 0 && (

@@ -44,16 +44,7 @@ export function createDefaultUrlSearchState(): UrlSearchState {
     dir: DEFAULT_SORT_DIR,
     qualityPreset: DEFAULT_QUALITY_PRESET,
     structured: { ...DEFAULT_STRUCTURED_SEARCH_PARAMS },
-    facets: {
-      ...DEFAULT_FACET_FILTERS,
-      qualities: [],
-      codecs: [],
-      sources: [],
-      hdr: [],
-      seasons: [],
-      audio: [],
-      releaseGroups: [],
-    },
+    facets: { ...DEFAULT_FACET_FILTERS },
   };
 }
 
@@ -106,6 +97,10 @@ export function readBootstrapUrlSearchState(search: string): {
     season: params.get("season") ?? "",
     ep: params.get("ep") ?? "",
     year: params.get("syear") ?? "",
+    artist: params.get("artist") ?? "",
+    album: params.get("album") ?? "",
+    author: params.get("author") ?? "",
+    title: params.get("stitle") ?? "",
   });
 
   return {

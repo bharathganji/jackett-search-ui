@@ -15,6 +15,11 @@ export type RecordSavedSearchChecksBatchFn = (
   entries: readonly SavedSearchCheckBatchEntry[]
 ) => void;
 
+export interface WatchlistBatchRunSummary {
+  newUnseenDelta: number;
+  matchedRecipes: number;
+}
+
 export function useWatchlistBatchRunner(
   onRecordCheck?: RecordSavedSearchCheckFn,
   onRecordChecksBatch?: RecordSavedSearchChecksBatchFn
@@ -62,12 +67,21 @@ export function useWatchlistBatchRunner(
   }, [flushPending]);
 
   const runBatch = useCallback(
-    async (recipes: readonly SavedSearchRecipe[]) => {
-      if (recipes.length === 0) return;
+    async (
+      recipes: readonly SavedSearchRecipe[]
+    ): Promise<WatchlistBatchRunSummary | null> => {
+      if (recipes.length === 0) return null;
       controllerRef.current?.abort();
       flushPending();
       const controller = new AbortController();
       controllerRef.current = controller;
+
+      const prevUnseenById = new Map<string, number>();
+      for (const r of recipes) {
+        prevUnseenById.set(r.id, r.lastUnseenCount ?? 0);
+      }
+      let newUnseenDelta = 0;
+      let matchedRecipes = 0;
 
       setRunning(true);
       setCompleted(0);
@@ -81,7 +95,7 @@ export function useWatchlistBatchRunner(
       try {
         const { MAX_WATCHLIST_CONCURRENCY, runWatchlistBatchCheck } =
           await import("@/lib/watchlistBatchRunner");
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) return null;
 
         await runWatchlistBatchCheck(recipes, {
           concurrency: MAX_WATCHLIST_CONCURRENCY,
@@ -95,11 +109,18 @@ export function useWatchlistBatchRunner(
           onRecipeResult: (res) => {
             if (controller.signal.aborted) return;
             if (res.status === "ok") {
+              const nextUnseen = res.unseenCount ?? 0;
+              const prevUnseen = prevUnseenById.get(res.recipeId) ?? 0;
+              const delta = Math.max(0, nextUnseen - prevUnseen);
+              if (delta > 0) {
+                newUnseenDelta += delta;
+                matchedRecipes += 1;
+              }
               pendingEntriesRef.current.push({
                 id: res.recipeId,
                 outcome: {
                   status: "ok",
-                  unseenCount: res.unseenCount ?? 0,
+                  unseenCount: nextUnseen,
                 },
               });
             } else {
@@ -117,6 +138,9 @@ export function useWatchlistBatchRunner(
             }
           },
         });
+        return controller.signal.aborted
+          ? null
+          : { newUnseenDelta, matchedRecipes };
       } finally {
         flushPending();
         if (controllerRef.current === controller) {

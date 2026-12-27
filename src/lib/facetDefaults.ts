@@ -21,6 +21,11 @@ export const DEFAULT_FACET_FILTERS: StructuredFacetFilters = {
   audioFlags: [],
   editions: [],
   releaseGroups: [],
+  musicFormats: [],
+  musicMedia: [],
+  bookFormats: [],
+  genres: [],
+  tags: [],
   publishAge: null,
   trackerType: null,
 };

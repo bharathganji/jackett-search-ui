@@ -26,10 +26,13 @@ import {
 import {
   RELEASE_AUDIO_FLAG_OPTIONS,
   RELEASE_AUDIO_OPTIONS,
+  RELEASE_BOOK_FORMAT_OPTIONS,
   RELEASE_CODEC_OPTIONS,
   RELEASE_EDITION_OPTIONS,
   RELEASE_HDR_OPTIONS,
   RELEASE_LANGUAGE_OPTIONS,
+  RELEASE_MUSIC_FORMAT_OPTIONS,
+  RELEASE_MUSIC_MEDIA_OPTIONS,
   RELEASE_QUALITY_OPTIONS,
   RELEASE_SOURCE_OPTIONS,
 } from "./releaseParser";
@@ -42,6 +45,9 @@ export const AUDIO_FACET_OPTIONS = RELEASE_AUDIO_OPTIONS;
 export const LANGUAGE_FACET_OPTIONS = RELEASE_LANGUAGE_OPTIONS;
 export const AUDIO_FLAG_FACET_OPTIONS = RELEASE_AUDIO_FLAG_OPTIONS;
 export const EDITION_FACET_OPTIONS = RELEASE_EDITION_OPTIONS;
+export const MUSIC_FORMAT_FACET_OPTIONS = RELEASE_MUSIC_FORMAT_OPTIONS;
+export const MUSIC_MEDIA_FACET_OPTIONS = RELEASE_MUSIC_MEDIA_OPTIONS;
+export const BOOK_FORMAT_FACET_OPTIONS = RELEASE_BOOK_FORMAT_OPTIONS;
 const MIN_SEEDER_FACET_OPTIONS = [5, 20, 50] as const;
 export const PUBLISH_AGE_FACET_OPTIONS: readonly PublishAgePreset[] = [
   "24h",
@@ -72,6 +78,11 @@ export interface FacetMatchCounts {
   audioFlags: Record<string, number>;
   editions: Record<string, number>;
   releaseGroups: Record<string, number>;
+  musicFormats: Record<string, number>;
+  musicMedia: Record<string, number>;
+  bookFormats: Record<string, number>;
+  genres: Record<string, number>;
+  tags: Record<string, number>;
   publishAge: Record<PublishAgePreset, number>;
   trackerType: Record<TrackerTypeFilter, number>;
 }
@@ -145,6 +156,37 @@ function incrementReleaseDimension(
           (counts.releaseGroups[meta.releaseGroupLower] ?? 0) + 1;
       }
       break;
+    case "musicFormats":
+      if (
+        meta.musicFormat &&
+        counts.musicFormats[meta.musicFormat] !== undefined
+      ) {
+        counts.musicFormats[meta.musicFormat]!++;
+      }
+      break;
+    case "musicMedia":
+      if (meta.musicMedia && counts.musicMedia[meta.musicMedia] !== undefined) {
+        counts.musicMedia[meta.musicMedia]!++;
+      }
+      break;
+    case "bookFormats":
+      if (
+        meta.bookFormat &&
+        counts.bookFormats[meta.bookFormat] !== undefined
+      ) {
+        counts.bookFormats[meta.bookFormat]!++;
+      }
+      break;
+    case "genres":
+      for (const g of meta.genresLower) {
+        counts.genres[g] = (counts.genres[g] ?? 0) + 1;
+      }
+      break;
+    case "tags":
+      for (const t of meta.tagsLower) {
+        counts.tags[t] = (counts.tags[t] ?? 0) + 1;
+      }
+      break;
     case "publishAge":
       for (const preset of PUBLISH_AGE_FACET_OPTIONS) {
         if (matchesPublishAge(meta.publishTimestamp, preset, nowMs)) {
@@ -189,6 +231,12 @@ export function computeFacetCounts(
   for (const f of AUDIO_FLAG_FACET_OPTIONS) audioFlags[f] = 0;
   const editions: Record<string, number> = {};
   for (const e of EDITION_FACET_OPTIONS) editions[e] = 0;
+  const musicFormats: Record<string, number> = {};
+  for (const m of MUSIC_FORMAT_FACET_OPTIONS) musicFormats[m] = 0;
+  const musicMedia: Record<string, number> = {};
+  for (const m of MUSIC_MEDIA_FACET_OPTIONS) musicMedia[m] = 0;
+  const bookFormats: Record<string, number> = {};
+  for (const b of BOOK_FORMAT_FACET_OPTIONS) bookFormats[b] = 0;
 
   const counts: FacetMatchCounts = {
     hideDead: 0,
@@ -207,6 +255,11 @@ export function computeFacetCounts(
     audioFlags,
     editions,
     releaseGroups: {},
+    musicFormats,
+    musicMedia,
+    bookFormats,
+    genres: {},
+    tags: {},
     publishAge: { "24h": 0, "7d": 0, "30d": 0, "1y": 0 },
     trackerType: { public: 0, private: 0 },
   };

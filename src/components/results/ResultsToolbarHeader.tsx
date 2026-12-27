@@ -13,6 +13,7 @@ import {
   Check,
   CheckCheck,
   Keyboard,
+  Layers,
   Link2,
   Rows3,
   Search,
@@ -57,6 +58,8 @@ interface ResultsToolbarHeaderProps {
   onMarkSavedSearchSeen?: (() => void) | undefined;
   rowDensity?: "comfortable" | "compact" | undefined;
   onToggleRowDensity?: (() => void) | undefined;
+  groupByQuality?: boolean | undefined;
+  onToggleGroupByQuality?: (() => void) | undefined;
   hasPublishDates: boolean;
   selectedIndexerFilterCount: number;
   hasSaveSearch: boolean;
@@ -100,6 +103,8 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
   onMarkSavedSearchSeen,
   rowDensity = "comfortable",
   onToggleRowDensity,
+  groupByQuality = false,
+  onToggleGroupByQuality,
   hasPublishDates,
   selectedIndexerFilterCount,
   hasSaveSearch,
@@ -205,6 +210,31 @@ export const ResultsToolbarHeader = memo(function ResultsToolbarHeader({
               />
             )}
           </div>
+        )}
+
+        {!isMobile && onToggleGroupByQuality && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={groupByQuality}
+            title={
+              groupByQuality
+                ? "Grouped by quality tier (click for flat list)"
+                : "Group results by quality tier (2160p, 1080p, 720p, SD/Other)"
+            }
+            onClick={onToggleGroupByQuality}
+            className={`relative hidden sm:inline-flex h-7 px-2 text-[11px] font-semibold rounded-full border gap-1 ${
+              groupByQuality
+                ? "border-badge-primary-soft-border bg-badge-primary-soft text-badge-primary-soft-foreground"
+                : "border-control-border text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="sr-only lg:not-sr-only lg:inline">
+              Group by quality
+            </span>
+          </Button>
         )}
 
         {!isMobile && onToggleRowDensity && (

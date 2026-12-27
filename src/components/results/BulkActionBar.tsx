@@ -3,7 +3,6 @@ import { type RefObject, useEffect, useState } from "react";
 import {
   Bookmark,
   Copy,
-  Download,
   EyeOff,
   HardDriveDownload,
   Loader2,
@@ -13,6 +12,7 @@ import {
 import { BatchRoutingPreviewControl } from "@/components/downloads/BatchRoutingPreviewControl";
 import { DiskCapacityBanner } from "@/components/downloads/DiskCapacityBanner";
 import { Button } from "@/components/ui/button";
+import { ExportMenuButton } from "@/components/ui/export-menu-button";
 import { useDownloadFreeSpace } from "@/contexts/DownloadsContext";
 import type { DownloadSendResponse } from "@/lib/api";
 import { assessDiskCapacity, sumResultBytes } from "@/lib/diskCapacity";
@@ -38,6 +38,8 @@ interface BulkActionBarProps {
   onOpenCompare: () => void;
   onBulkCopyMagnets?: ((results: JackettSearchResult[]) => void) | undefined;
   onExportMagnetsTxt?: ((results: JackettSearchResult[]) => void) | undefined;
+  onExportCsv?: ((results: JackettSearchResult[]) => void) | undefined;
+  onExportJson?: ((results: JackettSearchResult[]) => void) | undefined;
   onSaveMany?: ((results: JackettSearchResult[]) => number) | undefined;
   onHideMany?: ((results: JackettSearchResult[]) => void) | undefined;
   onClearSelection: () => void;
@@ -55,6 +57,8 @@ export function BulkActionBar({
   onOpenCompare,
   onBulkCopyMagnets,
   onExportMagnetsTxt,
+  onExportCsv,
+  onExportJson,
   onSaveMany,
   onHideMany,
   onClearSelection,
@@ -217,17 +221,34 @@ export function BulkActionBar({
             Copy magnets
           </Button>
         )}
-        {onExportMagnetsTxt && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="rounded-full h-8 px-3.5 text-xs font-semibold"
-            onClick={() => onExportMagnetsTxt(selectedVisibleResults)}
-          >
-            <Download className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-            Export .txt
-          </Button>
+        {(onExportMagnetsTxt || onExportCsv || onExportJson) && (
+          <ExportMenuButton
+            onExportTxt={
+              onExportMagnetsTxt
+                ? () => onExportMagnetsTxt(selectedVisibleResults)
+                : undefined
+            }
+            onExportCsv={() => {
+              if (onExportCsv) {
+                onExportCsv(selectedVisibleResults);
+                return;
+              }
+              void import("@/lib/structuredExport").then((m) =>
+                m.exportResultsCsv(selectedVisibleResults)
+              );
+            }}
+            onExportJson={() => {
+              if (onExportJson) {
+                onExportJson(selectedVisibleResults);
+                return;
+              }
+              void import("@/lib/structuredExport").then((m) =>
+                m.exportResultsJson(selectedVisibleResults)
+              );
+            }}
+            placement="top"
+            align="right"
+          />
         )}
         {onSaveMany && (
           <Button

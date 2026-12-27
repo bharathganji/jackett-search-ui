@@ -7,6 +7,7 @@ import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
   hasStructuredSearchParams,
 } from "@/lib/structuredSearch";
+import type { Indexer, IndexerSelectionState } from "@/types/indexer";
 import type { SearchType, StructuredSearchParams } from "@/types/search";
 
 const loadStructuredSearchInputs = () =>
@@ -18,43 +19,57 @@ const StructuredSearchInputs = lazy(loadStructuredSearchInputs);
 interface StructuredSearchControlsProps {
   value: StructuredSearchParams;
   onChange: (next: StructuredSearchParams) => void;
+  indexers?: Indexer[] | undefined;
+  selectionState?: IndexerSelectionState | undefined;
+  onSelectionChange?: ((state: IndexerSelectionState) => void) | undefined;
 }
 
 const MODE_OPTIONS: ReadonlyArray<{
   id: SearchType;
   label: string;
-  icon: typeof Globe;
+  icon?: typeof Globe;
 }> = [
   { id: "search", label: "All", icon: Globe },
   { id: "movie", label: "Movie", icon: Film },
   { id: "tvsearch", label: "TV", icon: Tv },
+  { id: "music", label: "Music" },
+  { id: "book", label: "Book" },
 ];
+
+const MODE_KEEP: Record<
+  SearchType,
+  ReadonlyArray<Exclude<keyof StructuredSearchParams, "searchType">>
+> = {
+  search: [],
+  movie: ["year", "imdbId", "tmdbId"],
+  tvsearch: ["year", "imdbId", "tmdbId", "tvdbId", "season", "ep"],
+  music: ["year", "artist", "album"],
+  book: ["year", "author", "title"],
+};
 
 export const StructuredSearchControls = memo(function StructuredSearchControls({
   value,
   onChange,
+  indexers,
+  selectionState,
+  onSelectionChange,
 }: StructuredSearchControlsProps) {
   const allModeBtnRef = useRef<HTMLButtonElement>(null);
   const { scheduleFocus } = useFocusRestoration();
 
-  const isMovie = value.searchType === "movie";
-  const isTv = value.searchType === "tvsearch";
-  const isStructuredMode = isMovie || isTv;
+  const isStructuredMode = value.searchType !== "search";
   const hasAnyStructured = hasStructuredSearchParams(value);
 
   const handleModeChange = (nextMode: SearchType) => {
     if (nextMode === value.searchType) return;
-    if (nextMode === "search") {
-      onChange({ ...DEFAULT_STRUCTURED_SEARCH_PARAMS });
-      return;
-    }
-    onChange({
-      ...value,
+    const next: StructuredSearchParams = {
+      ...DEFAULT_STRUCTURED_SEARCH_PARAMS,
       searchType: nextMode,
-      ...(nextMode === "movie"
-        ? { tvdbId: "", season: "", ep: "" }
-        : { year: "" }),
-    });
+    };
+    for (const k of MODE_KEEP[nextMode]) {
+      next[k] = value[k] ?? "";
+    }
+    onChange(next);
   };
 
   return (
@@ -63,7 +78,7 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
         <div
           role="group"
           aria-label="Media type"
-          className="inline-flex items-center rounded-full border border-control-border bg-secondary/30 p-0.5"
+          className="inline-flex flex-wrap items-center rounded-full border border-control-border bg-secondary/30 p-0.5"
         >
           {MODE_OPTIONS.map((opt) => {
             const Icon = opt.icon;
@@ -87,7 +102,7 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
                 <span>{opt.label}</span>
               </button>
             );
@@ -111,7 +126,13 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
 
       {isStructuredMode && (
         <Suspense fallback={null}>
-          <StructuredSearchInputs value={value} onChange={onChange} />
+          <StructuredSearchInputs
+            value={value}
+            onChange={onChange}
+            indexers={indexers}
+            selectionState={selectionState}
+            onSelectionChange={onSelectionChange}
+          />
         </Suspense>
       )}
     </div>

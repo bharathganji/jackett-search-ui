@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, ChevronDown } from "lucide-react";
 import type { TableVirtuosoHandle, VirtuosoHandle } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
@@ -24,12 +24,18 @@ import {
   type QualityProfile,
   prepareQualityProfileTerms,
 } from "@/lib/qualityProfiles";
+import {
+  type GroupedDisplayRow,
+  type QualityTierId,
+  formatTierSizeRange,
+} from "@/lib/qualityTierGrouping";
 import { getResultKey, getRowId } from "@/lib/resultNormalizer";
 import type { JackettSearchResult, RowDensity } from "@/types/search";
 
 import type { CopiedAction } from "./ResultsTableRow";
 import {
   DesktopRowAdapter,
+  type DesktopTableItem,
   MemoizedDesktopVirtuosoTable,
   ResultsTableHeaderAdapter,
   RowInteractionProvider,
@@ -84,6 +90,8 @@ interface ResultsVirtuosoViewProps {
   onHideResult?: ((result: JackettSearchResult) => void) | undefined;
   unseenKeys?: ReadonlySet<string> | undefined;
   activeQualityProfile?: QualityProfile | undefined;
+  groupedDisplayRows?: GroupedDisplayRow[] | undefined;
+  onToggleTierCollapse?: ((tier: QualityTierId) => void) | undefined;
   tableVirtuosoRef: RefObject<TableVirtuosoHandle | null>;
 }
 
@@ -122,6 +130,8 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
   onHideResult,
   unseenKeys,
   activeQualityProfile,
+  groupedDisplayRows,
+  onToggleTierCollapse,
   tableVirtuosoRef,
 }: ResultsVirtuosoViewProps) {
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -148,9 +158,13 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
     setShowScrollTop(!atTop);
   }, []);
 
+  const desktopItems: DesktopTableItem[] = groupedDisplayRows ?? sortedResults;
+
   const computeItemKey = useCallback(
-    (index: number, result: JackettSearchResult) =>
-      rowKeys[index] ?? getRowId(result),
+    (index: number, item: DesktopTableItem) => {
+      if ("kind" in item) return item.key;
+      return rowKeys[index] ?? getRowId(item);
+    },
     [rowKeys]
   );
 
@@ -202,15 +216,50 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
   );
 
   const renderDesktopRowContent = useCallback(
-    (index: number, result: JackettSearchResult) => {
-      if (!result) return null;
-      const rowId = rowKeys[index] ?? getRowId(result);
+    (index: number, item: DesktopTableItem) => {
+      if (!item) return null;
+      if ("kind" in item && item.kind === "tier-header") {
+        const sizeRange = formatTierSizeRange(item.minBytes, item.maxBytes);
+        return (
+          <td colSpan={6} className="p-0">
+            <button
+              type="button"
+              aria-expanded={!item.collapsed}
+              onClick={() => onToggleTierCollapse?.(item.tier)}
+              className="w-full flex items-center justify-between gap-3 px-4 py-2 text-left hover:bg-secondary/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <ChevronDown
+                  className={`h-4 w-4 text-muted-foreground shrink-0 transition-transform ${
+                    item.collapsed ? "-rotate-90" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                  {item.label}
+                </span>
+                <span className="rounded-full bg-background/80 border border-border px-2 py-0.5 text-[11px] font-mono font-semibold text-muted-foreground tabular-nums">
+                  {item.count} {item.count === 1 ? "result" : "results"}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-3 text-[11px] font-mono text-muted-foreground tabular-nums shrink-0">
+                <span>Top: {item.topSeeders.toLocaleString()} seeds</span>
+                {sizeRange && <span>{sizeRange}</span>}
+              </span>
+            </button>
+          </td>
+        );
+      }
+      const result = "kind" in item ? item.result : item;
+      const effectiveIndex = "kind" in item ? item.resultIndex : index;
+      const rowId =
+        "kind" in item ? item.rowId : (rowKeys[index] ?? getRowId(result));
       const resultKey = getResultKey(result);
       const liveStatus = resolveLiveStatus(result);
       return (
         <DesktopRowAdapter
           result={result}
-          rowIndex={index}
+          rowIndex={effectiveIndex}
           rowId={rowId}
           onCopy={onRowCopy}
           searchQuery={searchQuery}
@@ -250,6 +299,7 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
       onSendToClient,
       onToggleRowSelect,
       onToggleSave,
+      onToggleTierCollapse,
       preparedProfileTerms,
       resolveLiveStatus,
       rowDensity,
@@ -270,7 +320,7 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
             {!isMobile ? (
               <MemoizedDesktopVirtuosoTable
                 tableVirtuosoRef={tableVirtuosoRef}
-                sortedResults={sortedResults}
+                sortedResults={desktopItems}
                 tableContext={tableContext}
                 handleAtTopStateChange={handleAtTopStateChange}
                 computeItemKey={computeItemKey}
@@ -282,6 +332,8 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
                 <ResultsMobileVirtuosoList
                   mobileVirtuosoRef={mobileVirtuosoRef}
                   sortedResults={sortedResults}
+                  groupedDisplayRows={groupedDisplayRows}
+                  onToggleTierCollapse={onToggleTierCollapse}
                   rowKeys={rowKeys}
                   handleAtTopStateChange={handleAtTopStateChange}
                   computeItemKey={computeItemKey}

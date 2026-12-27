@@ -47,7 +47,7 @@ export type BuiltInQualityPresetId =
 
 export type QualityPresetId = BuiltInQualityPresetId | (string & {});
 
-export type SearchType = "search" | "movie" | "tvsearch";
+export type SearchType = "search" | "movie" | "tvsearch" | "music" | "book";
 export type SearchMode = "search" | "browse";
 
 export interface BrowseCategoryShelfItem {
@@ -65,6 +65,10 @@ export interface StructuredSearchParams {
   season: string;
   ep: string;
   year: string;
+  artist?: string | undefined;
+  album?: string | undefined;
+  author?: string | undefined;
+  title?: string | undefined;
 }
 
 export interface StructuredFacetFilters {
@@ -88,6 +92,11 @@ export interface StructuredFacetFilters {
   audioFlags?: string[] | undefined;
   editions?: string[] | undefined;
   releaseGroups: string[];
+  musicFormats?: string[] | undefined;
+  musicMedia?: string[] | undefined;
+  bookFormats?: string[] | undefined;
+  genres?: string[] | undefined;
+  tags?: string[] | undefined;
   publishAge: PublishAgePreset | null;
   trackerType: TrackerTypeFilter | null;
 }

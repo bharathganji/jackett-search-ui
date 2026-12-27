@@ -49,6 +49,8 @@ export interface ResultsTableHeaderSectionProps {
   shortcutsBtnRef: RefObject<HTMLButtonElement | null>;
   onOpenShortcuts: () => void;
   onStageMissingEpisodes: (items: JackettSearchResult[]) => void;
+  groupByQuality?: boolean | undefined;
+  onToggleGroupByQuality?: (() => void) | undefined;
   qualityAndRules?: ResultsQualityAndRulesGroup | undefined;
   savedAndExport?: ResultsSavedAndExportGroup | undefined;
   downloads?: ResultsDownloadsGroup | undefined;
@@ -77,6 +79,8 @@ export function ResultsTableHeaderSection({
   shortcutsBtnRef,
   onOpenShortcuts,
   onStageMissingEpisodes,
+  groupByQuality,
+  onToggleGroupByQuality,
   qualityAndRules,
   savedAndExport,
   downloads,
@@ -128,6 +132,8 @@ export function ResultsTableHeaderSection({
           onMarkSavedSearchSeen={badgeActions.handleMarkSavedSearchSeen}
           rowDensity={badgeActions.rowDensity}
           onToggleRowDensity={badgeActions.toggleRowDensity}
+          groupByQuality={groupByQuality}
+          onToggleGroupByQuality={onToggleGroupByQuality}
         />
 
         {badgeActions.savingSearch && savedAndExport?.onSaveSearch && (
@@ -167,6 +173,13 @@ export function ResultsTableHeaderSection({
           availableAudioFlags={filtered.availableAudioFlags}
           availableEditions={filtered.availableEditions}
           availableReleaseGroups={filtered.availableReleaseGroups}
+          contextualFacets={{
+            musicFormats: filtered.availableMusicFormats,
+            musicMedia: filtered.availableMusicMedia,
+            bookFormats: filtered.availableBookFormats,
+            genres: filtered.availableGenres,
+            tags: filtered.availableTags,
+          }}
           hasTrackerTypes={filtered.hasTrackerTypes}
           hasFreeleech={filtered.hasFreeleech}
           availableYears={filtered.availableYears}

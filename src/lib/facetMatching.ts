@@ -90,6 +90,13 @@ export interface CachedFacetMetadata {
   languages: readonly string[];
   audioFlags: readonly string[];
   editions: readonly string[];
+  musicFormat: string | null;
+  musicMedia: string | null;
+  bookFormat: string | null;
+  genres: readonly string[];
+  genresLower: ReadonlySet<string>;
+  tags: readonly string[];
+  tagsLower: ReadonlySet<string>;
   publishTimestamp: number | null;
   trackerType: TrackerTypeFilter | null;
   hasFreeleech: boolean;
@@ -156,6 +163,20 @@ export function getResultFacetMetadata(
   }
 
   const trackerType = normalizeMirrorTrackerType(canonical.TrackerType);
+  const genreMap = new Map<string, string>();
+  const tagMap = new Map<string, string>();
+  for (let i = 0; i < mirrors.length; i++) {
+    const m = mirrors[i];
+    if (!m) continue;
+    for (const g of m.Genres ?? []) {
+      const k = g.trim().toLowerCase();
+      if (k && !genreMap.has(k)) genreMap.set(k, g.trim());
+    }
+    for (const t of m.Tags ?? []) {
+      const k = t.trim().toLowerCase();
+      if (k && !tagMap.has(k)) tagMap.set(k, t.trim());
+    }
+  }
 
   const metadata: CachedFacetMetadata = {
     seeders,
@@ -178,6 +199,13 @@ export function getResultFacetMetadata(
     languages: parsed.languages,
     audioFlags: parsed.audioFlags,
     editions: parsed.editions,
+    musicFormat: parsed.musicFormat,
+    musicMedia: parsed.musicMedia,
+    bookFormat: parsed.bookFormat,
+    genres: Array.from(genreMap.values()),
+    genresLower: new Set(genreMap.keys()),
+    tags: Array.from(tagMap.values()),
+    tagsLower: new Set(tagMap.keys()),
     publishTimestamp,
     trackerType,
     hasFreeleech,
@@ -192,25 +220,30 @@ export interface PreparedFacetFilters {
   minBytes: number | null;
   maxBytes: number | null;
   releaseGroupsLower: ReadonlySet<string> | null;
+  genresLower: ReadonlySet<string> | null;
+  tagsLower: ReadonlySet<string> | null;
+}
+
+function toLowerSet(
+  values: readonly string[] | undefined
+): ReadonlySet<string> | null {
+  if (!values || values.length === 0) return null;
+  const set = new Set<string>();
+  for (const v of values) {
+    const normalized = v.trim().toLowerCase();
+    if (normalized) set.add(normalized);
+  }
+  return set.size > 0 ? set : null;
 }
 
 export function prepareFacetFilters(
   facets: StructuredFacetFilters,
   context?: FacetMatchContext
 ): PreparedFacetFilters {
-  let releaseGroupsLower: ReadonlySet<string> | null = null;
-  if (facets.releaseGroups && facets.releaseGroups.length > 0) {
-    if (context?.releaseGroupsLower) {
-      releaseGroupsLower = context.releaseGroupsLower;
-    } else {
-      const set = new Set<string>();
-      for (const g of facets.releaseGroups) {
-        const normalized = g.trim().toLowerCase();
-        if (normalized) set.add(normalized);
-      }
-      releaseGroupsLower = set.size > 0 ? set : null;
-    }
-  }
+  const releaseGroupsLower =
+    facets.releaseGroups && facets.releaseGroups.length > 0
+      ? (context?.releaseGroupsLower ?? toLowerSet(facets.releaseGroups))
+      : null;
 
   return {
     facets,
@@ -223,6 +256,8 @@ export function prepareFacetFilters(
         ? facets.maxGB * BYTES_PER_GB
         : null,
     releaseGroupsLower,
+    genresLower: toLowerSet(facets.genres),
+    tagsLower: toLowerSet(facets.tags),
   };
 }
 
@@ -256,6 +291,11 @@ export type ReleaseFacetDimensionId =
   | "audioFlags"
   | "editions"
   | "releaseGroups"
+  | "musicFormats"
+  | "musicMedia"
+  | "bookFormats"
+  | "genres"
+  | "tags"
   | "publishAge"
   | "hideInClient";
 
@@ -322,33 +362,27 @@ export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
   },
   {
     id: "audio",
-    isActive: (p) => Boolean(p.facets.audio && p.facets.audio.length > 0),
+    isActive: (p) => Boolean(p.facets.audio?.length),
     matches: (meta, p) =>
       Boolean(meta.audio && p.facets.audio?.includes(meta.audio)),
   },
   {
     id: "languages",
-    isActive: (p) =>
-      Boolean(p.facets.languages && p.facets.languages.length > 0),
+    isActive: (p) => Boolean(p.facets.languages?.length),
     matches: (meta, p) =>
-      Boolean(
-        p.facets.languages?.some((lang) => meta.languages.includes(lang))
-      ),
+      Boolean(p.facets.languages?.some((v) => meta.languages.includes(v))),
   },
   {
     id: "audioFlags",
-    isActive: (p) =>
-      Boolean(p.facets.audioFlags && p.facets.audioFlags.length > 0),
+    isActive: (p) => Boolean(p.facets.audioFlags?.length),
     matches: (meta, p) =>
-      Boolean(
-        p.facets.audioFlags?.some((flag) => meta.audioFlags.includes(flag))
-      ),
+      Boolean(p.facets.audioFlags?.some((v) => meta.audioFlags.includes(v))),
   },
   {
     id: "editions",
-    isActive: (p) => Boolean(p.facets.editions && p.facets.editions.length > 0),
+    isActive: (p) => Boolean(p.facets.editions?.length),
     matches: (meta, p) =>
-      Boolean(p.facets.editions?.some((ed) => meta.editions.includes(ed))),
+      Boolean(p.facets.editions?.some((v) => meta.editions.includes(v))),
   },
   {
     id: "releaseGroups",
@@ -360,9 +394,46 @@ export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
       ),
   },
   {
+    id: "musicFormats",
+    isActive: (p) => Boolean(p.facets.musicFormats?.length),
+    matches: (meta, p) =>
+      Boolean(
+        meta.musicFormat && p.facets.musicFormats?.includes(meta.musicFormat)
+      ),
+  },
+  {
+    id: "musicMedia",
+    isActive: (p) => Boolean(p.facets.musicMedia?.length),
+    matches: (meta, p) =>
+      Boolean(
+        meta.musicMedia && p.facets.musicMedia?.includes(meta.musicMedia)
+      ),
+  },
+  {
+    id: "bookFormats",
+    isActive: (p) => Boolean(p.facets.bookFormats?.length),
+    matches: (meta, p) =>
+      Boolean(
+        meta.bookFormat && p.facets.bookFormats?.includes(meta.bookFormat)
+      ),
+  },
+  {
+    id: "genres",
+    isActive: (p) => p.genresLower !== null,
+    matches: (meta, p) =>
+      !p.genresLower ||
+      Array.from(p.genresLower).some((g) => meta.genresLower.has(g)),
+  },
+  {
+    id: "tags",
+    isActive: (p) => p.tagsLower !== null,
+    matches: (meta, p) =>
+      !p.tagsLower ||
+      Array.from(p.tagsLower).some((t) => meta.tagsLower.has(t)),
+  },
+  {
     id: "publishAge",
-    isActive: (p) =>
-      p.facets.publishAge !== null && p.facets.publishAge !== undefined,
+    isActive: (p) => p.facets.publishAge != null,
     matches: (meta, p, nowMs) =>
       matchesPublishAge(meta.publishTimestamp, p.facets.publishAge!, nowMs),
   },
@@ -373,11 +444,6 @@ export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
   },
 ];
 
-/**
- * Evaluates structured facet filters against a single result.
- * Callers iterating over many results may pass a precomputed `preparedOverride`
- * from `prepareFacetFilters` to avoid repeating per-row filter preparation.
- */
 export function matchesStructuredFacets(
   result: JackettSearchResult,
   facets: StructuredFacetFilters,
@@ -386,75 +452,64 @@ export function matchesStructuredFacets(
   preparedOverride?: PreparedFacetFilters
 ): boolean {
   const meta = getResultFacetMetadata(result);
-
-  if (facets.hideDead && meta.seeders <= 0) {
+  if (facets.hideDead && meta.seeders <= 0) return false;
+  if (facets.minSeeders !== null && meta.seeders < facets.minSeeders)
     return false;
-  }
-
-  if (facets.minSeeders !== null && meta.seeders < facets.minSeeders) {
+  if (facets.freeleechOnly && !meta.hasFreeleech) return false;
+  if (facets.trackerType != null && meta.trackerType !== facets.trackerType)
     return false;
-  }
-
-  if (facets.freeleechOnly && !meta.hasFreeleech) {
-    return false;
-  }
-
-  if (
-    facets.trackerType !== null &&
-    facets.trackerType !== undefined &&
-    meta.trackerType !== facets.trackerType
-  ) {
-    return false;
-  }
 
   const prepared = preparedOverride ?? prepareFacetFilters(facets, context);
-  if (!matchesHardReleaseConstraints(meta, prepared)) {
-    return false;
-  }
+  if (!matchesHardReleaseConstraints(meta, prepared)) return false;
 
   const inClient = facets.hideInClient
     ? isResultInClient(result, context)
     : false;
-
   for (let i = 0; i < RELEASE_FACET_DIMENSIONS.length; i++) {
     const dim = RELEASE_FACET_DIMENSIONS[i]!;
-    if (
-      dim.isActive(prepared) &&
-      !dim.matches(meta, prepared, nowMs, inClient)
-    ) {
+    if (dim.isActive(prepared) && !dim.matches(meta, prepared, nowMs, inClient))
       return false;
-    }
   }
-
   return true;
 }
 
 export function countActiveFacetFilters(
   facets: StructuredFacetFilters
 ): number {
+  const bools = [
+    facets.hideDead,
+    facets.minSeeders !== null,
+    facets.sizePreset !== null,
+    facets.year !== null,
+    facets.freeleechOnly,
+    Boolean(facets.tvMode),
+    Boolean(facets.publishAge),
+    Boolean(facets.trackerType),
+    facets.hideInClient,
+    facets.minGB != null,
+    facets.maxGB != null,
+  ];
+  const lists = [
+    facets.qualities,
+    facets.codecs,
+    facets.sources,
+    facets.hdr,
+    facets.seasons,
+    facets.episodes,
+    facets.audio,
+    facets.languages,
+    facets.audioFlags,
+    facets.editions,
+    facets.releaseGroups,
+    facets.musicFormats,
+    facets.musicMedia,
+    facets.bookFormats,
+    facets.genres,
+    facets.tags,
+  ];
   return (
-    (facets.hideDead ? 1 : 0) +
-    (facets.minSeeders !== null ? 1 : 0) +
-    (facets.sizePreset !== null ? 1 : 0) +
-    facets.qualities.length +
-    facets.codecs.length +
-    (facets.sources?.length ?? 0) +
-    (facets.hdr?.length ?? 0) +
-    (facets.year !== null ? 1 : 0) +
-    (facets.freeleechOnly ? 1 : 0) +
-    (facets.seasons?.length ?? 0) +
-    (facets.episodes?.length ?? 0) +
-    (facets.tvMode ? 1 : 0) +
-    (facets.audio?.length ?? 0) +
-    (facets.languages?.length ?? 0) +
-    (facets.audioFlags?.length ?? 0) +
-    (facets.editions?.length ?? 0) +
-    (facets.releaseGroups?.length ?? 0) +
-    (facets.publishAge ? 1 : 0) +
-    (facets.trackerType ? 1 : 0) +
-    (facets.hideInClient ? 1 : 0) +
-    (facets.minGB !== null && facets.minGB !== undefined ? 1 : 0) +
-    (facets.maxGB !== null && facets.maxGB !== undefined ? 1 : 0)
+    bools.filter(Boolean).length +
+    lists.reduce((sum, list) => sum + (list?.length ?? 0), 0)
   );
 }
 

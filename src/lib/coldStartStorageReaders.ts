@@ -6,6 +6,18 @@ const INDEXER_PROFILES_KEY = "jackett-indexer-profiles";
 const MAX_SAVED_SEARCHES = 50;
 const MAX_INDEXER_PROFILES = 25;
 
+export function readColdStartWatchlistAutoCheckEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = window.localStorage.getItem(
+      "jackett-watchlist-auto-check-interval"
+    );
+    return raw !== null && /^(?:"15m"|"30m"|"1h"|"4h")$/.test(raw.trim());
+  } catch {
+    return false;
+  }
+}
+
 function readJsonArray(key: string): unknown[] {
   if (typeof window === "undefined") return [];
   try {
@@ -18,54 +30,46 @@ function readJsonArray(key: string): unknown[] {
   }
 }
 
-export function readColdStartSavedSearches(): SavedSearchRecipe[] {
-  const items = readJsonArray(SAVED_SEARCHES_KEY);
+function readColdStartList<T extends { id?: unknown; name?: unknown }>(
+  key: string,
+  max: number,
+  isValid: (rec: Partial<T>) => boolean
+): T[] {
   const seen = new Set<string>();
-  const valid: SavedSearchRecipe[] = [];
-  for (const item of items) {
+  const valid: T[] = [];
+  for (const item of readJsonArray(key)) {
     if (!item || typeof item !== "object") continue;
-    const rec = item as Partial<SavedSearchRecipe>;
+    const rec = item as Partial<T>;
     if (
       typeof rec.id !== "string" ||
       !rec.id.trim() ||
       typeof rec.name !== "string" ||
       !rec.name.trim() ||
-      !rec.state ||
-      typeof rec.state !== "object"
+      !isValid(rec)
     ) {
       continue;
     }
     const id = rec.id.trim();
     if (seen.has(id)) continue;
     seen.add(id);
-    valid.push(rec as SavedSearchRecipe);
-    if (valid.length >= MAX_SAVED_SEARCHES) break;
+    valid.push(rec as T);
+    if (valid.length >= max) break;
   }
   return valid;
 }
 
+export function readColdStartSavedSearches(): SavedSearchRecipe[] {
+  return readColdStartList<SavedSearchRecipe>(
+    SAVED_SEARCHES_KEY,
+    MAX_SAVED_SEARCHES,
+    (rec) => Boolean(rec.state && typeof rec.state === "object")
+  );
+}
+
 export function readColdStartIndexerProfiles(): IndexerProfile[] {
-  const items = readJsonArray(INDEXER_PROFILES_KEY);
-  const seen = new Set<string>();
-  const valid: IndexerProfile[] = [];
-  for (const item of items) {
-    if (!item || typeof item !== "object") continue;
-    const rec = item as Partial<IndexerProfile>;
-    if (
-      typeof rec.id !== "string" ||
-      !rec.id.trim() ||
-      typeof rec.name !== "string" ||
-      !rec.name.trim() ||
-      !Array.isArray(rec.indexerIds) ||
-      rec.indexerIds.length === 0
-    ) {
-      continue;
-    }
-    const id = rec.id.trim();
-    if (seen.has(id)) continue;
-    seen.add(id);
-    valid.push(rec as IndexerProfile);
-    if (valid.length >= MAX_INDEXER_PROFILES) break;
-  }
-  return valid;
+  return readColdStartList<IndexerProfile>(
+    INDEXER_PROFILES_KEY,
+    MAX_INDEXER_PROFILES,
+    (rec) => Array.isArray(rec.indexerIds) && rec.indexerIds.length > 0
+  );
 }

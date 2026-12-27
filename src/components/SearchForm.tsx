@@ -32,16 +32,19 @@ import {
   hasStructuredMediaId,
 } from "@/lib/structuredSearch";
 import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategoryConstants";
-import type { Indexer } from "@/types/indexer";
+import type { Indexer, IndexerSelectionState } from "@/types/indexer";
 import type { StructuredSearchParams } from "@/types/search";
 
-import {
-  ActiveCategoryChips,
-  CategoryFilterPopover,
-} from "./search/CategoryFilterPopover";
+import { CategoryFilterPopover } from "./search/CategoryFilterPopover";
 import { SearchSubmitButton } from "./search/SearchSubmitButton";
 import type { SuggestionItem } from "./search/SearchSuggestionsGrid";
 import { StructuredSearchControls } from "./search/StructuredSearchControls";
+
+const ActiveCategoryChips = lazy(() =>
+  import("./search/CategoryFilterPopoverBody").then((m) => ({
+    default: m.ActiveCategoryChips,
+  }))
+);
 
 const SmartQueryController = lazy(() =>
   import("./search/SmartQueryController").then((m) => ({
@@ -67,6 +70,8 @@ interface SearchFormProps {
   loading: boolean;
   initialValue?: string;
   indexers?: Indexer[] | undefined;
+  selectionState?: IndexerSelectionState | undefined;
+  onSelectionChange?: ((state: IndexerSelectionState) => void) | undefined;
   selectedCategories?: number[];
   onCategoriesChange?: (categories: number[]) => void;
   structuredParams?: StructuredSearchParams | undefined;
@@ -90,6 +95,8 @@ export const SearchForm = memo(
         loading,
         initialValue = "",
         indexers,
+        selectionState,
+        onSelectionChange,
         selectedCategories = [],
         onCategoriesChange,
         structuredParams = DEFAULT_STRUCTURED_SEARCH_PARAMS,
@@ -164,9 +171,8 @@ export const SearchForm = memo(
         if (
           suggestions.length + recentEntries.length + savedSearches.length >
           0
-        ) {
+        )
           void loadSearchSuggestionsGrid();
-        }
       };
 
       const closeDropdown = useCallback(() => {
@@ -467,16 +473,21 @@ export const SearchForm = memo(
             <StructuredSearchControls
               value={structuredParams}
               onChange={onStructuredParamsChange}
+              indexers={indexers}
+              selectionState={selectionState}
+              onSelectionChange={onSelectionChange}
             />
           )}
 
-          {onCategoriesChange && (
-            <ActiveCategoryChips
-              selectedCategories={selectedCategories}
-              indexers={indexers}
-              onRemoveChip={handleRemoveCategoryChip}
-              onClearAll={() => handleClearCategories()}
-            />
+          {onCategoriesChange && selectedCategories.length > 0 && (
+            <Suspense fallback={null}>
+              <ActiveCategoryChips
+                selectedCategories={selectedCategories}
+                indexers={indexers}
+                onRemoveChip={handleRemoveCategoryChip}
+                onClearAll={() => handleClearCategories()}
+              />
+            </Suspense>
           )}
         </div>
       );

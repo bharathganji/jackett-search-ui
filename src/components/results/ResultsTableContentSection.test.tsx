@@ -87,6 +87,8 @@ describe("ResultsTableContentSection", () => {
           newOnly: false,
           handleToggleNewOnly: vi.fn(),
           handleMarkSavedSearchSeen: vi.fn(),
+          handleFilterGenre: vi.fn(),
+          handleFilterTag: vi.fn(),
           handleClearTextFilter: vi.fn(),
           handleClearFacetFilters: vi.fn(),
           handleClearIndexerFilters: vi.fn(),
