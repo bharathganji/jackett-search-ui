@@ -1,3 +1,9 @@
+## [1.30.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.29.1...v1.30.0) (2026-12-27)
+
+### Features
+
+* **mcp-proxy:** forward client IP/content-length, route /mcp/, and add 35s timeout ([#94](https://github.com/bharathganji/jackett-search-ui/issues/94)) ([610a2fd](https://github.com/bharathganji/jackett-search-ui/commit/610a2fdf627bfd3268b438d44b9fc5b9b00bb0dc))
+
 ## [1.29.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.29.0...v1.29.1) (2026-12-27)
 
 ### Bug Fixes
