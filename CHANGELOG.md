@@ -1,3 +1,9 @@
+## [1.28.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.28.1...v1.28.2) (2026-12-27)
+
+### Performance Improvements
+
+* bundle wave 1 reliability and performance improvements ([#89](https://github.com/bharathganji/jackett-search-ui/issues/89)) ([ecd841c](https://github.com/bharathganji/jackett-search-ui/commit/ecd841c3fbaa6e3c5b6cb724c2f8b995c617ed59))
+
 ## [1.28.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.28.0...v1.28.1) (2026-12-24)
 
 ### Bug Fixes
