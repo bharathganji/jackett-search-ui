@@ -1,3 +1,9 @@
+## [1.29.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.29.0...v1.29.1) (2026-12-27)
+
+### Bug Fixes
+
+* apply PR [#91](https://github.com/bharathganji/jackett-search-ui/issues/91) post-merge review fixes for capabilities, mcp tests, and exports ([#92](https://github.com/bharathganji/jackett-search-ui/issues/92)) ([639c009](https://github.com/bharathganji/jackett-search-ui/commit/639c0094e37f0a0e1e8b2eb238c988c239fe0bdd))
+
 ## [1.29.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.28.3...v1.29.0) (2026-12-27)
 
 ### Features
