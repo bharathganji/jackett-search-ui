@@ -14,6 +14,8 @@ import {
   type SortDirection,
   type SortField,
   type UrlSearchState,
+  parseCategoryIdsParam,
+  splitCsvParam,
   stripUrlQueryParams,
 } from "@/lib/urlSearchStateDefaults";
 import type {
@@ -79,18 +81,6 @@ const VALID_PUBLISH_AGES = new Set<PublishAgePreset>([
 ]);
 const VALID_TRACKER_TYPES = new Set<TrackerTypeFilter>(["public", "private"]);
 
-function splitCsv(raw: string | null): string[] {
-  if (!raw) return [];
-  return Array.from(
-    new Set(
-      raw
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-    )
-  );
-}
-
 export function parseUrlSearchState(search: string): UrlSearchState {
   const params = new URLSearchParams(search);
 
@@ -98,17 +88,11 @@ export function parseUrlSearchState(search: string): UrlSearchState {
   const rawMode = params.get("mode");
   const mode: SearchMode | undefined =
     rawMode === "browse" ? "browse" : undefined;
-  const indexers = splitCsv(params.get("indexers"));
-  const fi = splitCsv(params.get("fi"));
+  const indexers = splitCsvParam(params.get("indexers"));
+  const fi = splitCsvParam(params.get("fi"));
   const f = params.get("f") ?? "";
 
-  const categories = Array.from(
-    new Set(
-      splitCsv(params.get("cat"))
-        .map((v) => Number(v))
-        .filter((n) => Number.isInteger(n) && n > 0)
-    )
-  ).slice(0, MAX_TORZNAB_CATEGORIES);
+  const categories = parseCategoryIdsParam(params.get("cat"));
 
   const rawSort = params.get("sort") as SortField | null;
   const defaultSortForMode: SortField =
@@ -166,16 +150,16 @@ export function parseUrlSearchState(search: string): UrlSearchState {
   const sizePreset: SizePreset | null =
     rawSize && VALID_SIZE_PRESETS.has(rawSize) ? rawSize : null;
 
-  const qualities = splitCsv(params.get("qtags")).filter((qTag) =>
+  const qualities = splitCsvParam(params.get("qtags")).filter((qTag) =>
     VALID_QUALITIES.has(qTag)
   );
-  const codecs = splitCsv(params.get("codecs")).filter((codec) =>
+  const codecs = splitCsvParam(params.get("codecs")).filter((codec) =>
     VALID_CODECS.has(codec)
   );
-  const sources = splitCsv(params.get("src")).filter((src) =>
+  const sources = splitCsvParam(params.get("src")).filter((src) =>
     VALID_SOURCES.has(src)
   );
-  const hdr = splitCsv(params.get("hdr")).filter((h) => VALID_HDR.has(h));
+  const hdr = splitCsvParam(params.get("hdr")).filter((h) => VALID_HDR.has(h));
 
   const rawYear = params.get("year");
   const parsedYear = rawYear ? Number(rawYear) : NaN;
@@ -188,7 +172,7 @@ export function parseUrlSearchState(search: string): UrlSearchState {
 
   const seasons = Array.from(
     new Set(
-      splitCsv(params.get("seasons"))
+      splitCsvParam(params.get("seasons"))
         .map((v) => Number(v))
         .filter((n) => Number.isInteger(n) && n >= 0 && n <= 99)
     )
@@ -198,9 +182,13 @@ export function parseUrlSearchState(search: string): UrlSearchState {
   const tvMode: TvPackMode | null =
     rawTvMode && VALID_TV_PACK_MODES.has(rawTvMode) ? rawTvMode : null;
 
-  const audio = splitCsv(params.get("audio")).filter((a) => VALID_AUDIO.has(a));
+  const audio = splitCsvParam(params.get("audio")).filter((a) =>
+    VALID_AUDIO.has(a)
+  );
 
-  const releaseGroups = splitCsv(params.get("grp")).map((g) => g.slice(0, 40));
+  const releaseGroups = splitCsvParam(params.get("grp")).map((g) =>
+    g.slice(0, 40)
+  );
 
   const rawAge = params.get("age") as PublishAgePreset | null;
   const publishAge: PublishAgePreset | null =

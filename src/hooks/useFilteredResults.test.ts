@@ -1,5 +1,5 @@
-import { renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { BUILT_IN_QUALITY_PROFILES } from "@/lib/qualityProfiles";
@@ -188,11 +188,18 @@ describe("useFilteredResults", () => {
     expect(result.current.sortedResults).toBe(seedersSorted);
   });
 
-  it("hoists prepareFacetFilters to once per filter pass and defers computeFacetCounts while streaming", async () => {
+  afterEach(() => {
+    vi.doUnmock("../lib/fuzzySearch");
+    vi.restoreAllMocks();
+  });
+
+  it("hoists prepareFacetFilters to once per filter pass and defers computeFacetCounts and collectAvailableFacets while streaming", async () => {
     const facetMatching = await import("@/lib/facetMatching");
     const facetCountsMod = await import("@/lib/facetCounts");
+    const availableFacetsMod = await import("@/lib/availableFacets");
     const prepSpy = vi.spyOn(facetMatching, "prepareFacetFilters");
     const countsSpy = vi.spyOn(facetCountsMod, "computeFacetCounts");
+    const availableSpy = vi.spyOn(availableFacetsMod, "collectAvailableFacets");
 
     const activeFacets = {
       ...DEFAULT_FACET_FILTERS,
@@ -228,22 +235,82 @@ describe("useFilteredResults", () => {
 
     prepSpy.mockClear();
     countsSpy.mockClear();
+    availableSpy.mockClear();
 
     // Two streaming batches arrive rapidly while isStreaming=true:
-    // computeFacetCounts is throttled (0 extra calls), while filteredResults
-    // calls prepareFacetFilters only once per pass (not once per row).
+    // computeFacetCounts and collectAvailableFacets are throttled (0 extra calls),
+    // while filteredResults calls prepareFacetFilters only once per pass.
     rerender({ results: [sampleResults[0]!], isStreaming: true });
     rerender({ results: sampleResults, isStreaming: true });
 
     expect(countsSpy).toHaveBeenCalledTimes(0);
+    expect(availableSpy).toHaveBeenCalledTimes(0);
     expect(prepSpy).toHaveBeenCalledTimes(2);
     expect(result.current.sortedResults).toHaveLength(1);
 
-    // When streaming ends, computeFacetCounts recomputes immediately
+    // When streaming ends, both computeFacetCounts and collectAvailableFacets recompute immediately
     rerender({ results: sampleResults, isStreaming: false });
     expect(countsSpy).toHaveBeenCalledTimes(1);
+    expect(availableSpy).toHaveBeenCalledTimes(1);
 
     prepSpy.mockRestore();
     countsSpy.mockRestore();
+    availableSpy.mockRestore();
+  });
+
+  it("clears rejected fuzzySearch promise, stops loading spinner, falls back to substring filter, and retries on later filter change", async () => {
+    vi.resetModules();
+    let shouldFail = true;
+    const mockFuzzySearch = vi.fn((items: JackettSearchResult[]) => [
+      items[0]!,
+    ]);
+
+    vi.doMock("../lib/fuzzySearch", () => {
+      if (shouldFail) {
+        throw new Error("Chunk load failed");
+      }
+      return {
+        advancedFuzzySearch: mockFuzzySearch,
+      };
+    });
+
+    const freshMod = await import("./useFilteredResults");
+    const emptyFilters: string[] = [];
+
+    const { result, rerender } = renderHook(
+      ({ filter }: { filter: string }) =>
+        freshMod.useFilteredResults({
+          results: sampleResults,
+          filter,
+          searchQuery: "dune",
+          selectedIndexerFilters: emptyFilters,
+          sortField: "Seeders",
+          sortDirection: "desc",
+          facets: DEFAULT_FACET_FILTERS,
+        }),
+      { initialProps: { filter: "remux" } }
+    );
+
+    // Chunk import fails -> spinner clears and substring fallback filters to matching row
+    await waitFor(() => {
+      expect(result.current.isFuzzyLoading).toBe(false);
+    });
+    expect(result.current.sortedResults).toHaveLength(1);
+    expect(result.current.sortedResults[0]?.InfoHash).toBe("hash1");
+
+    // Re-rendering with the same failed filter does not get stuck loading
+    rerender({ filter: "remux" });
+    expect(result.current.isFuzzyLoading).toBe(false);
+
+    // Changing the filter retries loading the chunk and switches to Fuse.js once resolved
+    shouldFail = false;
+    rerender({ filter: "2160p" });
+
+    await waitFor(() => {
+      expect(mockFuzzySearch).toHaveBeenCalled();
+    });
+    expect(result.current.isFuzzyLoading).toBe(false);
+    expect(result.current.sortedResults).toHaveLength(1);
+    expect(result.current.sortedResults[0]?.InfoHash).toBe("hash1");
   });
 });

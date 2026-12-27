@@ -602,6 +602,121 @@ describe("Cloudflare Pages Function API proxy (functions/api/[[path]].ts)", () =
     expect(wrongMethod.headers.get("Allow")).toBe("POST");
   });
 
+  it("forwards If-None-Match on GET, preserves ETag on 200 and 304, returns null body for 304, and rejects POST 304 and 3xx redirects", async () => {
+    const env = makeEnv();
+    const etag = '"torrents-v1"';
+
+    // 1. 200 GET preserves ETag and forwards If-None-Match
+    const fetch200 = createFetchMock(
+      () =>
+        new Response(JSON.stringify({ client_id: "qbit", torrents: [] }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            ETag: etag,
+          },
+        })
+    );
+    vi.stubGlobal("fetch", fetch200);
+
+    const res200 = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents?client_id=qbit",
+        {
+          headers: { "If-None-Match": ' "old-etag" ' },
+        }
+      ),
+      env,
+      params: { path: ["downloads", "torrents"] },
+    });
+    expect(res200.status).toBe(200);
+    expect(res200.headers.get("ETag")).toBe(etag);
+    expect(res200.headers.get("Cache-Control")).toBe("no-store");
+    expect(res200.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const sentHeaders200 = fetch200.mock.calls[0]![1]?.headers as Headers;
+    expect(sentHeaders200.get("If-None-Match")).toBe('"old-etag"');
+
+    // 2. 304 GET returns null body (0 bytes), preserves ETag, security headers, and Cache-Control: no-store
+    const fetch304 = createFetchMock(
+      () =>
+        new Response(null, {
+          status: 304,
+          headers: { ETag: etag },
+        })
+    );
+    vi.stubGlobal("fetch", fetch304);
+
+    const res304 = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents?client_id=qbit",
+        {
+          headers: { "If-None-Match": etag },
+        }
+      ),
+      env,
+      params: { path: ["downloads", "torrents"] },
+    });
+    expect(res304.status).toBe(304);
+    expect(res304.body).toBeNull();
+    expect(await res304.text()).toBe("");
+    expect(res304.headers.get("ETag")).toBe(etag);
+    expect(res304.headers.get("Cache-Control")).toBe("no-store");
+    expect(res304.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res304.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(res304.headers.get("Referrer-Policy")).toBe("no-referrer");
+
+    // 3. POST omits If-None-Match and rejects unexpected 304 with 502
+    const fetchPost = createFetchMock(
+      () => new Response(null, { status: 304, headers: { ETag: etag } })
+    );
+    vi.stubGlobal("fetch", fetchPost);
+
+    const postRes = await onRequest({
+      request: new Request(
+        "https://ui.example.com/api/downloads/torrents/action",
+        {
+          method: "POST",
+          headers: {
+            Origin: "https://ui.example.com",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/json",
+            "If-None-Match": etag,
+          },
+          body: JSON.stringify({
+            client_id: "qbit",
+            info_hash: "abc",
+            action: "pause",
+          }),
+        }
+      ),
+      env,
+      params: { path: ["downloads", "torrents", "action"] },
+    });
+    const sentPostHeaders = fetchPost.mock.calls[0]![1]?.headers as Headers;
+    expect(sentPostHeaders.get("If-None-Match")).toBeNull();
+    expect(postRes.status).toBe(502);
+
+    // 4. 301/302/307/308 redirects remain rejected with 502
+    for (const status of [301, 302, 307, 308]) {
+      vi.stubGlobal(
+        "fetch",
+        createFetchMock(
+          () =>
+            new Response(null, {
+              status,
+              headers: { Location: "https://evil.example.com/redirect" },
+            })
+        )
+      );
+      const redirectRes = await onRequest({
+        request: new Request("https://ui.example.com/api/downloads/torrents"),
+        env,
+        params: { path: ["downloads", "torrents"] },
+      });
+      expect(redirectRes.status).toBe(502);
+    }
+  });
+
   it("proxies POST /api/indexers/:indexer_id/test, enforces POST + CSRF/JSON, and rejects invalid IDs", async () => {
     const fetchMock = createFetchMock(
       () =>

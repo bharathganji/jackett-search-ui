@@ -1,11 +1,4 @@
-import {
-  type RefObject,
-  Suspense,
-  lazy,
-  memo,
-  useCallback,
-  useMemo,
-} from "react";
+import { type RefObject, Suspense, memo, useCallback } from "react";
 
 import type {
   DownloadClientsSnapshot,
@@ -28,32 +21,15 @@ import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
 import type { DownloadRoutingContext } from "@/lib/downloadRouting";
-import {
-  type QualityProfile,
-  resolveQualityProfile,
-} from "@/lib/qualityProfiles";
+import type { QualityProfile } from "@/lib/qualityProfiles";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
-const SavedTorrentsDrawer = lazy(() =>
-  import("./SavedTorrentsDrawer").then((m) => ({
-    default: m.SavedTorrentsDrawer,
-  }))
-);
-const DownloadsQueueDrawer = lazy(() =>
-  import("./DownloadsQueueDrawer").then((m) => ({
-    default: m.DownloadsQueueDrawer,
-  }))
-);
-const BackupModal = lazy(() =>
-  import("./BackupModal").then((m) => ({
-    default: m.BackupModal,
-  }))
-);
-const QualityRulesStudioModal = lazy(() =>
-  import("./studio/QualityRulesStudioModal").then((m) => ({
-    default: m.QualityRulesStudioModal,
-  }))
-);
+import {
+  BackupModal,
+  DownloadsQueueDrawer,
+  QualityRulesStudioModal,
+  SavedTorrentsDrawer,
+} from "./jackettLazyChunks";
 
 const EMPTY_SET = new Set<string>();
 const EMPTY_SAVED: SavedTorrent[] = [];
@@ -82,7 +58,8 @@ interface SavedDrawerBridgeProps {
   sendingKeys: Set<string>;
   sentKeys: Set<string>;
   batchSending: boolean;
-  activeQualityProfile: QualityProfile;
+  qualityPreset: QualityPresetId;
+  customQualityProfiles: readonly QualityProfile[] | undefined;
   restoreFocusTo: RefObject<HTMLButtonElement | null> | null;
 }
 
@@ -149,7 +126,7 @@ const DownloadsQueueDrawerBridge = memo(function DownloadsQueueDrawerBridge({
   );
 });
 
-export interface JackettDrawersProps {
+interface JackettDrawersProps {
   onCopy: (type: "magnet" | "source", content: string) => void;
   onBulkCopyMagnets: (items: JackettSearchResult[]) => void;
   onExportMagnetsTxt: (items: JackettSearchResult[], filename?: string) => void;
@@ -201,15 +178,6 @@ export const JackettDrawers = memo(function JackettDrawers({
     ? downloadClientsState.sendBatch
     : undefined;
 
-  const activeQualityProfile = useMemo(
-    () =>
-      resolveQualityProfile(
-        qualityPreset,
-        studio?.qualityProfilesState.customProfiles
-      ),
-    [qualityPreset, studio?.qualityProfilesState.customProfiles]
-  );
-
   const handleClearAllHidden = useCallback(() => {
     hiddenReleasesState?.clearHidden();
     onNotifyInfo("Cleared all hidden releases");
@@ -235,7 +203,8 @@ export const JackettDrawers = memo(function JackettDrawers({
           sendingKeys={downloadClientsState?.sendingKeys ?? EMPTY_SET}
           sentKeys={downloadClientsState?.sentKeys ?? EMPTY_SET}
           batchSending={downloadClientsState?.batchSending ?? false}
-          activeQualityProfile={activeQualityProfile}
+          qualityPreset={qualityPreset}
+          customQualityProfiles={studio?.qualityProfilesState.customProfiles}
           restoreFocusTo={studioUi?.savedButtonRef ?? null}
         />
       )}

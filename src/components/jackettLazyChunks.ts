@@ -24,9 +24,27 @@ export const SearchSuggestions = lazy(() =>
   }))
 );
 
-export const JackettDrawers = lazy(() =>
-  import("./JackettDrawers").then((m) => ({
-    default: m.JackettDrawers,
+export const SavedTorrentsDrawer = lazy(() =>
+  import("./SavedTorrentsDrawer").then((m) => ({
+    default: m.SavedTorrentsDrawer,
+  }))
+);
+
+export const DownloadsQueueDrawer = lazy(() =>
+  import("./DownloadsQueueDrawer").then((m) => ({
+    default: m.DownloadsQueueDrawer,
+  }))
+);
+
+export const BackupModal = lazy(() =>
+  import("./BackupModal").then((m) => ({
+    default: m.BackupModal,
+  }))
+);
+
+export const QualityRulesStudioModal = lazy(() =>
+  import("./studio/QualityRulesStudioModal").then((m) => ({
+    default: m.QualityRulesStudioModal,
   }))
 );
 

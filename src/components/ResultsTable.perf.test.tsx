@@ -214,4 +214,99 @@ describe("ResultsTable render-count performance regression", () => {
     expect(counters.itemContentCalls).toBe(0);
     expect(counters.rowCommits).toBe(2);
   });
+
+  it("avoids ResultsFacetToolbar re-renders across rapid streaming batches and unchanged facet options", () => {
+    const onCopy = vi.fn();
+    const onClearIndexerFilters = vi.fn();
+    const emptyFilters: string[] = [];
+
+    const batch1 = buildResults(10);
+    const batch2 = buildResults(25);
+    const batch3 = buildResults(50);
+
+    const { rerender } = render(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 1200, itemHeight: 48 }}
+      >
+        <ResultsTable
+          results={batch1}
+          onCopy={onCopy}
+          searchQuery="ubuntu"
+          isStreaming={true}
+          indexerFilter={{
+            selectedIndexerFilters: emptyFilters,
+            onClearIndexerFilters,
+          }}
+        />
+      </VirtuosoMockContext.Provider>
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+
+    counters.facetRenders = 0;
+
+    // Rapid streaming batches within the 250ms throttle window should not re-render ResultsFacetToolbar
+    rerender(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 1200, itemHeight: 48 }}
+      >
+        <ResultsTable
+          results={batch2}
+          onCopy={onCopy}
+          searchQuery="ubuntu"
+          isStreaming={true}
+          indexerFilter={{
+            selectedIndexerFilters: emptyFilters,
+            onClearIndexerFilters,
+          }}
+        />
+      </VirtuosoMockContext.Provider>
+    );
+    rerender(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 1200, itemHeight: 48 }}
+      >
+        <ResultsTable
+          results={batch3}
+          onCopy={onCopy}
+          searchQuery="ubuntu"
+          isStreaming={true}
+          indexerFilter={{
+            selectedIndexerFilters: emptyFilters,
+            onClearIndexerFilters,
+          }}
+        />
+      </VirtuosoMockContext.Provider>
+    );
+
+    expect(counters.facetRenders).toBe(0);
+
+    // Advance past the 250ms throttle window: facet options are unchanged (same year/metadata),
+    // though facetCounts updates. Now test non-streaming batch with identical facet options
+    // and identical counts by keeping the same result count with a new array reference.
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    counters.facetRenders = 0;
+
+    rerender(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 1200, itemHeight: 48 }}
+      >
+        <ResultsTable
+          results={[...batch3]}
+          onCopy={onCopy}
+          searchQuery="ubuntu"
+          isStreaming={true}
+          indexerFilter={{
+            selectedIndexerFilters: emptyFilters,
+            onClearIndexerFilters,
+          }}
+        />
+      </VirtuosoMockContext.Provider>
+    );
+    expect(counters.facetRenders).toBe(0);
+  });
 });

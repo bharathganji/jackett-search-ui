@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
@@ -8,7 +8,11 @@ import type {
   StructuredFacetFilters,
 } from "@/types/search";
 
-import { collectAvailableFacets } from "../lib/availableFacets";
+import {
+  type AvailableFacetOptions,
+  collectAvailableFacets,
+  stabilizeAvailableFacets,
+} from "../lib/availableFacets";
 import { scoreWithoutPositiveFilter } from "../lib/emptyFilterScoring";
 import {
   CODEC_FACET_OPTIONS,
@@ -37,7 +41,12 @@ import {
 import { registerRelevanceClone } from "../lib/resultAliasRegistry";
 import { getResultKey } from "../lib/resultNormalizer";
 import { compareSearchResults } from "../lib/searchDisplay";
-import { parseFilterQuery } from "../lib/searchScoring";
+import {
+  compileTerms,
+  matchesAnyExclusion,
+  parseFilterQuery,
+  scoreFallbackItems,
+} from "../lib/searchScoring";
 import {
   type ReleaseRules,
   isResultBlockedByRules,
@@ -65,12 +74,35 @@ export function prefetchFuzzySearch(): Promise<FuzzySearchFn> {
     return Promise.resolve(cachedFuzzySearchFn);
   }
   if (!fuzzySearchLoadPromise) {
-    fuzzySearchLoadPromise = import("../lib/fuzzySearch").then((mod) => {
-      cachedFuzzySearchFn = mod.advancedFuzzySearch;
-      return mod.advancedFuzzySearch;
-    });
+    fuzzySearchLoadPromise = import("../lib/fuzzySearch")
+      .then((mod) => {
+        cachedFuzzySearchFn = mod.advancedFuzzySearch;
+        return mod.advancedFuzzySearch;
+      })
+      .catch((error: unknown) => {
+        fuzzySearchLoadPromise = null;
+        throw error;
+      });
   }
   return fuzzySearchLoadPromise;
+}
+
+function filterWithSubstringFallback(
+  items: JackettSearchResult[],
+  positiveQuery: string,
+  exclusions: string[],
+  searchQuery: string
+): JackettSearchResult[] {
+  const exclusionsLower = exclusions.map((e) => e.toLowerCase());
+  const candidates =
+    exclusionsLower.length > 0
+      ? items.filter((item) => !matchesAnyExclusion(item, exclusionsLower))
+      : items;
+  const terms = compileTerms(positiveQuery);
+  if (terms.length === 0) {
+    return scoreWithoutPositiveFilter(candidates, [], searchQuery);
+  }
+  return scoreFallbackItems(candidates, terms);
 }
 
 export {
@@ -168,6 +200,13 @@ export function useFilteredResults({
       };
     }, [results, hiddenKeys, releaseRules, bypassReleaseRules]);
 
+  const effectiveVisibleResultsForFacets = useStreamingThrottledValue(
+    visibleResults,
+    isStreaming,
+    STREAMING_FACET_COUNT_THROTTLE_MS
+  );
+  const prevAvailableFacetsRef = useRef<AvailableFacetOptions | null>(null);
+
   const {
     availableYears,
     hasFreeleech,
@@ -180,7 +219,15 @@ export function useFilteredResults({
     availableEditions,
     availableReleaseGroups,
     hasTrackerTypes,
-  } = useMemo(() => collectAvailableFacets(visibleResults), [visibleResults]);
+  } = useMemo(() => {
+    const next = collectAvailableFacets(effectiveVisibleResultsForFacets);
+    const stabilized = stabilizeAvailableFacets(
+      prevAvailableFacetsRef.current,
+      next
+    );
+    prevAvailableFacetsRef.current = stabilized;
+    return stabilized;
+  }, [effectiveVisibleResultsForFacets]);
 
   const facetContext = useMemo<FacetMatchContext | undefined>(() => {
     if (!liveInfoHashes && !sentKeys) return undefined;
@@ -196,25 +243,41 @@ export function useFilteredResults({
   const [fuzzySearchFn, setFuzzySearchFn] = useState<FuzzySearchFn | null>(
     () => cachedFuzzySearchFn
   );
+  const [failedFilter, setFailedFilter] = useState<string | null>(null);
+  const fuzzyLoadFailed = failedFilter !== null && failedFilter === filter;
 
   useEffect(() => {
-    if (!hasPositiveFilter || fuzzySearchFn) return;
+    if (failedFilter !== null && failedFilter !== filter) {
+      setFailedFilter(null);
+    }
+  }, [failedFilter, filter]);
+
+  useEffect(() => {
+    if (!hasPositiveFilter || fuzzySearchFn || fuzzyLoadFailed) return;
     let cancelled = false;
-    void prefetchFuzzySearch().then((fn) => {
-      if (!cancelled) {
-        setFuzzySearchFn(() => fn);
-      }
-    });
+    void prefetchFuzzySearch()
+      .then((fn) => {
+        if (!cancelled) {
+          setFuzzySearchFn(() => fn);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFailedFilter(filter);
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [hasPositiveFilter, fuzzySearchFn]);
+  }, [hasPositiveFilter, fuzzySearchFn, fuzzyLoadFailed, filter]);
 
-  const isFuzzyLoading = hasPositiveFilter && !fuzzySearchFn;
+  const isFuzzyLoading =
+    hasPositiveFilter && !fuzzySearchFn && !fuzzyLoadFailed;
 
   // Base set after indexer mirror promotion & text/fuzzy filter (before structured facets).
   // Uses the Fuse-free scoring path when no positive filter is active so Fuse.js is never
-  // loaded on initial results render, and runs Fuse.js once loaded when a positive filter is typed.
+  // loaded on initial results render, falls back to Fuse-free substring matching if the
+  // async fuzzySearch chunk fails to load, and runs Fuse.js once loaded.
   const baseForFacets = useMemo(() => {
     let processed = visibleResults;
 
@@ -230,7 +293,23 @@ export function useFilteredResults({
       processed = promoted;
     }
 
-    if (!hasPositiveFilter || !fuzzySearchFn) {
+    if (!hasPositiveFilter) {
+      return scoreWithoutPositiveFilter(
+        processed,
+        parsedFilter.exclusions,
+        searchQuery
+      );
+    }
+
+    if (!fuzzySearchFn) {
+      if (fuzzyLoadFailed) {
+        return filterWithSubstringFallback(
+          processed,
+          parsedFilter.positiveQuery,
+          parsedFilter.exclusions,
+          searchQuery
+        );
+      }
       return scoreWithoutPositiveFilter(
         processed,
         parsedFilter.exclusions,
@@ -246,6 +325,8 @@ export function useFilteredResults({
     selectedIndexerFilters,
     hasPositiveFilter,
     fuzzySearchFn,
+    fuzzyLoadFailed,
+    parsedFilter.positiveQuery,
     parsedFilter.exclusions,
     filter,
     searchQuery,

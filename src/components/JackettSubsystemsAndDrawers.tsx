@@ -11,9 +11,9 @@ import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
+import { JackettDrawers } from "./JackettDrawers";
 import {
   DownloadsSubsystemController,
-  JackettDrawers,
   StudioAndListsController,
 } from "./jackettLazyChunks";
 
@@ -128,20 +128,18 @@ export const JackettSubsystemsAndDrawers = memo(
         )}
 
         {shouldMountDrawers && (
-          <Suspense fallback={null}>
-            <JackettDrawers
-              onCopy={onCopy}
-              onBulkCopyMagnets={onBulkCopyMagnets}
-              onExportMagnetsTxt={onExportMagnetsTxt}
-              indexerProfiles={indexerProfiles}
-              savedSearches={savedSearches}
-              qualityPreset={qualityPreset}
-              onSelectQualityPreset={onSelectQualityPreset}
-              studioResults={resultsRef.current}
-              onImportBackup={handleImportBackup}
-              onNotifyInfo={onNotifyInfo}
-            />
-          </Suspense>
+          <JackettDrawers
+            onCopy={onCopy}
+            onBulkCopyMagnets={onBulkCopyMagnets}
+            onExportMagnetsTxt={onExportMagnetsTxt}
+            indexerProfiles={indexerProfiles}
+            savedSearches={savedSearches}
+            qualityPreset={qualityPreset}
+            onSelectQualityPreset={onSelectQualityPreset}
+            studioResults={resultsRef.current}
+            onImportBackup={handleImportBackup}
+            onNotifyInfo={onNotifyInfo}
+          />
         )}
       </>
     );

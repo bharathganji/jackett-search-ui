@@ -33,6 +33,40 @@ describe("urlSearchStateDefaults", () => {
     expect(state.structured?.imdbId).toBe("tt0133093");
   });
 
+  it("parses indexers and categories synchronously for search and browse deep links", () => {
+    const searchRes = readBootstrapUrlSearchState(
+      "?q=dune&indexers=1337x,nyaasi&cat=2000,2045"
+    );
+    expect(searchRes.hasQueryParams).toBe(true);
+    expect(searchRes.state.q).toBe("dune");
+    expect(searchRes.state.indexers).toEqual(["1337x", "nyaasi"]);
+    expect(searchRes.state.categories).toEqual([2000, 2045]);
+
+    const browseRes = readBootstrapUrlSearchState(
+      "?mode=browse&cat=5000&indexers=torrentleech"
+    );
+    expect(browseRes.hasQueryParams).toBe(true);
+    expect(browseRes.state.mode).toBe("browse");
+    expect(browseRes.state.indexers).toEqual(["torrentleech"]);
+    expect(browseRes.state.categories).toEqual([5000]);
+  });
+
+  it("deduplicates and sanitizes invalid indexers and categories and enforces the 50-category cap", () => {
+    const { state } = readBootstrapUrlSearchState(
+      "?indexers=1337x,%20,1337x,nyaasi&cat=2000,-1,0,1.5,abc,2000,5000"
+    );
+    expect(state.indexers).toEqual(["1337x", "nyaasi"]);
+    expect(state.categories).toEqual([2000, 5000]);
+
+    const manyCats = Array.from({ length: 65 }, (_, i) =>
+      String(1000 + i)
+    ).join(",");
+    const capped = readBootstrapUrlSearchState(`?cat=${manyCats}`);
+    expect(capped.state.categories).toHaveLength(50);
+    expect(capped.state.categories[0]).toBe(1000);
+    expect(capped.state.categories[49]).toBe(1049);
+  });
+
   it("strips URL query params via replaceState and no-ops without window", () => {
     expect(() => stripUrlQueryParams()).not.toThrow();
 

@@ -30,12 +30,143 @@ function injectCspApiOrigin(apiUrl: string | undefined): Plugin {
   };
 }
 
+const LANDING_LUCIDE_ICON_FILES = new Set([
+  "arrow-right.js",
+  "bookmark-check.js",
+  "bookmark.js",
+  "check.js",
+  "chevron-down.js",
+  "circle-alert.js",
+  "compass.js",
+  "database-backup.js",
+  "eye-off.js",
+  "film.js",
+  "globe.js",
+  "house.js",
+  "loader-circle.js",
+  "moon.js",
+  "refresh-cw.js",
+  "search.js",
+  "star.js",
+  "sun.js",
+  "tag.js",
+  "tv.js",
+  "x.js",
+]);
+
+const SHARED_LANDING_MODULES = [
+  "/src/lib/utils.ts",
+  "/src/lib/apiClient.ts",
+  "/src/lib/fetchWithTimeout.ts",
+  "/src/lib/formatSize.ts",
+  "/src/lib/formatWatchlistAge.ts",
+  "/src/lib/sizeUtils.ts",
+  "/src/lib/torznabCategories.ts",
+  "/src/lib/structuredSearch.ts",
+  "/src/lib/qualityPresets.ts",
+  "/src/lib/toast.ts",
+  "/src/hooks/useDismissibleLayer.ts",
+  "/src/hooks/useFocusRestoration.ts",
+  "/src/components/ui/button.tsx",
+  "/src/components/ui/button-variants.ts",
+  "/src/components/ui/scrollable-region.tsx",
+];
+
+const SEARCH_CORE_MODULES = [
+  "/src/lib/releaseParser.ts",
+  "/src/lib/resultNormalizer.ts",
+  "/src/lib/mirrorGrouping.ts",
+  "/src/lib/searchDisplay.ts",
+  "/src/lib/qualityProfiles.ts",
+  "/src/lib/qualityScoreExplain.ts",
+  "/src/lib/emptyFilterScoring.ts",
+  "/src/lib/searchScoring.ts",
+  "/src/lib/resultAliasRegistry.ts",
+  "/src/lib/availableFacets.ts",
+  "/src/lib/facetCounts.ts",
+  "/src/lib/facetMatching.ts",
+];
+
+const MODAL_CORE_MODULES = [
+  "/src/components/ui/modal-dialog.tsx",
+  "/src/hooks/useFocusTrap.ts",
+  "/src/lib/modalStack.ts",
+];
+
+const POPOVER_CORE_MODULES = [
+  "/src/components/ui/popover-dialog.tsx",
+  "/src/components/ui/status-disclosure-popover.tsx",
+  "/src/lib/menuNavigation.ts",
+];
+
+const DOWNLOAD_ROUTING_MODULES = [
+  "/src/lib/downloadRouting.ts",
+  "/src/lib/downloadRoutingSanitize.ts",
+  "/src/lib/diskCapacity.ts",
+];
+
+const DOWNLOAD_QUEUE_CORE_MODULES = [
+  "/src/lib/downloadQueueUtils.ts",
+  "/src/lib/torrentLimits.ts",
+];
+
+const SEARCH_STREAM_MODULES = [
+  "/src/lib/sseSearchHelpers.ts",
+  "/src/lib/watchlistBatchRunner.ts",
+  "/src/lib/smartQueryParser.ts",
+];
+
+const UI_DEFERRED_MODULES = [
+  "/src/lib/liveStatusBadge.ts",
+  "/src/components/ui/toggle-button.tsx",
+  "/src/components/ui/selection-checkbox.tsx",
+  "/src/components/ui/select.tsx",
+  "/src/components/ui/status-indicator.tsx",
+  "/src/components/ui/error-banner.tsx",
+  "/src/components/ui/inline-field-error.tsx",
+  "/src/components/ui/tabs.tsx",
+];
+
 function getManualChunk(id: string): string | undefined {
-  if (!id.includes("node_modules")) {
-    return undefined;
+  const normalized = id.replace(/\\/g, "/");
+
+  if (SHARED_LANDING_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "utils";
   }
 
-  const normalized = id.replace(/\\/g, "/");
+  if (SEARCH_CORE_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "search-core";
+  }
+
+  if (MODAL_CORE_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "modal-core";
+  }
+
+  if (POPOVER_CORE_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "popover-core";
+  }
+
+  if (DOWNLOAD_ROUTING_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "download-routing";
+  }
+
+  if (
+    DOWNLOAD_QUEUE_CORE_MODULES.some((suffix) => normalized.endsWith(suffix))
+  ) {
+    return "download-queue-core";
+  }
+
+  if (SEARCH_STREAM_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "search-stream";
+  }
+
+  if (UI_DEFERRED_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "ui-deferred";
+  }
+
+  if (!normalized.includes("node_modules")) {
+    return undefined;
+  }
 
   if (
     normalized.includes("/node_modules/react/") ||
@@ -61,10 +192,13 @@ function getManualChunk(id: string): string | undefined {
     return "virtuoso-vendor";
   }
 
-  if (
-    normalized.includes("/node_modules/lucide-react/dist/esm/icons/keyboard.js")
-  ) {
-    return "icon-keyboard";
+  const lucideIconMarker = "/node_modules/lucide-react/dist/esm/icons/";
+  const iconIdx = normalized.indexOf(lucideIconMarker);
+  if (iconIdx !== -1) {
+    const iconFile = normalized.slice(iconIdx + lucideIconMarker.length);
+    return LANDING_LUCIDE_ICON_FILES.has(iconFile)
+      ? "utils"
+      : "icons-deferred";
   }
 
   return undefined;
@@ -132,6 +266,7 @@ export default defineConfig(({ mode }) => {
         },
         output: {
           manualChunks: getManualChunk,
+          experimentalMinChunkSize: 2048,
         },
       },
 

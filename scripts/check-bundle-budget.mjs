@@ -17,6 +17,7 @@ import zlib from "node:zlib";
 
 export const MAX_TOTAL_PRELOADED_GZIP_KIB = 102;
 export const MAX_ENTRY_GZIP_KIB = 38;
+export const MAX_TOTAL_JS_CHUNKS = 70;
 export const LOW_HEADROOM_WARN_KIB = 2;
 
 export const SEARCH_SUGGESTIONS_FORBIDDEN_CHUNKS = [
@@ -90,30 +91,35 @@ export const LAZY_CLOSURE_RULES = [
     forbiddenChunks: SEARCH_SUGGESTIONS_FORBIDDEN_CHUNKS,
     forbiddenMarkers: SEARCH_SUGGESTIONS_FORBIDDEN_MARKERS,
     maxClosureGzipKiB: 10,
+    maxNonPreloadedChunks: 6,
   },
   {
     chunkPrefix: "KeyboardShortcutsModal",
     forbiddenChunks: KEYBOARD_SHORTCUTS_FORBIDDEN_CHUNKS,
     forbiddenMarkers: [],
     maxClosureGzipKiB: 10,
+    maxNonPreloadedChunks: 6,
   },
   {
     chunkPrefix: "SavedTorrentsDrawer",
     forbiddenChunks: SAVED_TORRENTS_DRAWER_FORBIDDEN_CHUNKS,
     forbiddenMarkers: [],
     maxClosureGzipKiB: 60,
+    maxNonPreloadedChunks: 14,
   },
   {
     chunkPrefix: "DownloadsQueueDrawer",
     forbiddenChunks: DOWNLOADS_QUEUE_DRAWER_FORBIDDEN_CHUNKS,
     forbiddenMarkers: [],
     maxClosureGzipKiB: 44,
+    maxNonPreloadedChunks: 10,
   },
   {
     chunkPrefix: "ResultsTable",
     forbiddenChunks: RESULTS_TABLE_FORBIDDEN_CHUNKS,
     forbiddenMarkers: RESULTS_TABLE_FORBIDDEN_MARKERS,
     maxClosureGzipKiB: 75,
+    maxNonPreloadedChunks: 14,
   },
 ];
 
@@ -219,6 +225,7 @@ export function checkLazyClosure({
   forbiddenChunks = [],
   forbiddenMarkers = [],
   maxClosureGzipKiB,
+  maxNonPreloadedChunks,
   manifest,
   assetsDir,
   preloadedBasenames = new Set(),
@@ -289,6 +296,15 @@ export function checkLazyClosure({
   ) {
     errors.push(
       `${chunkFile} non-preloaded static closure (${nonPreloadedGzipKiB.toFixed(2)} KiB gzip across ${nonPreloadedFiles.length} chunks) exceeds budget of ${maxClosureGzipKiB} KiB.`
+    );
+  }
+
+  if (
+    typeof maxNonPreloadedChunks === "number" &&
+    nonPreloadedFiles.length > maxNonPreloadedChunks
+  ) {
+    errors.push(
+      `${chunkFile} non-preloaded static closure spans ${nonPreloadedFiles.length} chunks, exceeding budget of ${maxNonPreloadedChunks} chunks.`
     );
   }
 
@@ -389,6 +405,18 @@ export function runBundleBudgetCheck(distDir = path.resolve("dist")) {
     );
   }
 
+  const totalJsChunks = fs.existsSync(assetsDir)
+    ? fs.readdirSync(assetsDir).filter((file) => file.endsWith(".js")).length
+    : 0;
+  console.log(
+    `Total JS chunks: ${totalJsChunks} (budget <= ${MAX_TOTAL_JS_CHUNKS})`
+  );
+  if (totalJsChunks > MAX_TOTAL_JS_CHUNKS) {
+    errors.push(
+      `Total JS chunk count (${totalJsChunks}) exceeds budget of ${MAX_TOTAL_JS_CHUNKS} chunks.`
+    );
+  }
+
   for (const rule of LAZY_CLOSURE_RULES) {
     const result = checkLazyClosure({
       ...rule,
@@ -397,14 +425,18 @@ export function runBundleBudgetCheck(distDir = path.resolve("dist")) {
       preloadedBasenames,
     });
     if (result.chunkFile) {
+      const chunkBudgetNote =
+        typeof rule.maxNonPreloadedChunks === "number"
+          ? `, <= ${rule.maxNonPreloadedChunks} chunks`
+          : "";
       console.log(
-        `  [lazy] ${rule.chunkPrefix} (${result.chunkFile}): ${result.nonPreloadedGzipKiB.toFixed(2)} KiB gzip non-preloaded across ${result.nonPreloadedFiles.length} chunks (budget <= ${rule.maxClosureGzipKiB} KiB)`
+        `  [lazy] ${rule.chunkPrefix} (${result.chunkFile}): ${result.nonPreloadedGzipKiB.toFixed(2)} KiB gzip non-preloaded across ${result.nonPreloadedFiles.length} chunks (budget <= ${rule.maxClosureGzipKiB} KiB${chunkBudgetNote})`
       );
     }
     errors.push(...result.errors);
   }
 
-  return { errors, totalGzipKiB, entryGzipKiB };
+  return { errors, totalGzipKiB, entryGzipKiB, totalJsChunks };
 }
 
 const isDirectExecution =

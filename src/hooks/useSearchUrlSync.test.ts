@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
 import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/lib/structuredSearch";
+import { readBootstrapUrlSearchState } from "@/lib/urlSearchStateDefaults";
 
 import {
   type SearchSyncStateSnapshot,
@@ -679,5 +680,87 @@ describe("useSearchUrlSync", () => {
     });
 
     expect(setUrlIndexerOverride).toHaveBeenCalledWith(null);
+  });
+
+  it("dispatches first search and records recent search with URL indexers and categories from readBootstrapUrlSearchState", () => {
+    const { state: bootstrapState } = readBootstrapUrlSearchState(
+      "?q=dune&indexers=1337x,nyaasi&cat=2000,2045"
+    );
+    const fetchDataJackett = vi.fn();
+    const addToRecentSearches = vi.fn();
+    const initialMountRanRef = { current: false };
+    const stateRef = {
+      current: makeSnapshot({
+        activeSearchQuery: bootstrapState.q,
+        indexerSelection: {
+          searchMode: "selected",
+          selectedIndexers: bootstrapState.indexers,
+        },
+        selectedCategories: bootstrapState.categories,
+      }),
+    };
+
+    const { rerender } = renderHook(
+      ({ indexersLoaded, indexers }) =>
+        useSearchUrlSync({
+          initialUrlState: bootstrapState,
+          stateRef,
+          initialMountRanRef,
+          searchFormRef: { current: null },
+          indexersLoaded,
+          indexers,
+          persistedIndexerSelection: {
+            searchMode: "all",
+            selectedIndexers: [],
+          },
+          addToRecentSearches,
+          fetchDataJackett,
+          resetSearch: vi.fn(),
+          setActiveSearchQuery: vi.fn(),
+          setSearchMode: vi.fn(),
+          setSelectedCategories: vi.fn(),
+          setSelectedIndexerFilters: vi.fn(),
+          setFilterInputState: vi.fn(),
+          setSortFieldState: vi.fn(),
+          setSortDirectionState: vi.fn(),
+          setQualityPresetState: vi.fn(),
+          setStructuredParamsState: vi.fn(),
+          setFacetFiltersState: vi.fn(),
+          setUrlIndexerOverride: vi.fn(),
+          setHasSearched: vi.fn(),
+          setResults: vi.fn(),
+          setError: vi.fn(),
+          setInfo: vi.fn(),
+        }),
+      {
+        initialProps: {
+          indexersLoaded: false,
+          indexers: [] as Array<{ id: string; site_link: string }>,
+        },
+      }
+    );
+
+    expect(fetchDataJackett).toHaveBeenCalledTimes(1);
+    expect(fetchDataJackett).toHaveBeenCalledWith("dune", {
+      categories: [2000, 2045],
+      structured: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+      mode: "search",
+      indexerSelectionOverride: {
+        searchMode: "selected",
+        selectedIndexers: ["1337x", "nyaasi"],
+      },
+    });
+
+    rerender({
+      indexersLoaded: true,
+      indexers: [
+        { id: "1337x", site_link: "https://1337x.to" },
+        { id: "nyaasi", site_link: "https://nyaa.si" },
+      ],
+    });
+    expect(addToRecentSearches).toHaveBeenCalledWith("dune", {
+      indexers: ["1337x", "nyaasi"],
+      categories: [2000, 2045],
+    });
   });
 });

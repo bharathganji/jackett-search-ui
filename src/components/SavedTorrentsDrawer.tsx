@@ -33,10 +33,13 @@ import {
   type LiveStatusBadge,
   resolveLiveDownloadStatus,
 } from "@/lib/downloadStatus";
-import type { QualityProfile } from "@/lib/qualityProfiles";
+import {
+  type QualityProfile,
+  resolveQualityProfile,
+} from "@/lib/qualityProfiles";
 import { filterAndSortSavedTorrents } from "@/lib/searchActionHelpers";
 import { getResultKey, parseSizeBytes } from "@/lib/searchUtils";
-import type { JackettSearchResult } from "@/types/search";
+import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
 const CompareTorrentsModal = lazy(() =>
   import("./CompareTorrentsModal").then((m) => ({
@@ -85,6 +88,8 @@ interface SavedTorrentsDrawerProps {
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   batchSending?: boolean | undefined;
   activeQualityProfile?: QualityProfile | undefined;
+  qualityPreset?: QualityPresetId | undefined;
+  customQualityProfiles?: readonly QualityProfile[] | undefined;
   restoreFocusTo?:
     RefObject<HTMLElement | null> | HTMLElement | null | undefined;
 }
@@ -109,8 +114,18 @@ export function SavedTorrentsDrawer({
   liveBadgeByHash,
   batchSending = false,
   activeQualityProfile,
+  qualityPreset,
+  customQualityProfiles,
   restoreFocusTo,
 }: SavedTorrentsDrawerProps) {
+  const resolvedQualityProfile = useMemo(
+    () =>
+      activeQualityProfile ??
+      (qualityPreset
+        ? resolveQualityProfile(qualityPreset, customQualityProfiles)
+        : undefined),
+    [activeQualityProfile, customQualityProfiles, qualityPreset]
+  );
   const titleId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const compareBtnRef = useRef<HTMLButtonElement>(null);
@@ -377,7 +392,7 @@ export function SavedTorrentsDrawer({
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}
             liveBadgeByHash={liveBadgeByHash}
-            activeQualityProfile={activeQualityProfile}
+            activeQualityProfile={resolvedQualityProfile}
             restoreFocusTo={[compareBtnRef, closeBtnRef]}
           />
         </Suspense>
@@ -405,7 +420,7 @@ export function SavedTorrentsDrawer({
             sentKeys={sentKeys}
             liveStatusByHash={liveStatusByHash}
             liveBadgeByHash={liveBadgeByHash}
-            activeQualityProfile={activeQualityProfile}
+            activeQualityProfile={resolvedQualityProfile}
             restoreFocusTo={inspectRestoreEl}
           />
         </Suspense>

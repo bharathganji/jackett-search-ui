@@ -240,6 +240,11 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
     upstreamHeaders.set("Content-Type", contentType);
   }
 
+  const ifNoneMatch = request.headers.get("If-None-Match")?.trim();
+  if (ifNoneMatch && method === "GET") {
+    upstreamHeaders.set("If-None-Match", ifNoneMatch);
+  }
+
   const isSseRoute = isSseSearchPath(route.upstreamPath);
   const proxyController = isSseRoute ? null : new AbortController();
   let timedOut = false;
@@ -294,7 +299,13 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
     }
   }
 
-  if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
+  const isGetNotModified = upstreamResponse.status === 304 && method === "GET";
+
+  if (
+    upstreamResponse.status >= 300 &&
+    upstreamResponse.status < 400 &&
+    !isGetNotModified
+  ) {
     const location = upstreamResponse.headers.get("Location")?.trim();
     if (
       route.upstreamPath === "/downloads/torrent" &&
@@ -346,6 +357,11 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
     responseHeaders.set("Retry-After", retryAfter);
   }
 
+  const etag = upstreamResponse.headers.get("ETag");
+  if (etag) {
+    responseHeaders.set("ETag", etag);
+  }
+
   for (const [headerName, defaultValue] of Object.entries(
     BASELINE_SECURITY_HEADERS
   )) {
@@ -364,6 +380,15 @@ export async function onRequest(context: ProxyContext): Promise<Response> {
   } else {
     const cacheControl = upstreamResponse.headers.get("Cache-Control");
     responseHeaders.set("Cache-Control", cacheControl ?? "no-store");
+  }
+
+  if (upstreamResponse.status === 304) {
+    void upstreamResponse.body?.cancel?.();
+    return new Response(null, {
+      status: 304,
+      statusText: upstreamResponse.statusText,
+      headers: responseHeaders,
+    });
   }
 
   return new Response(upstreamResponse.body, {

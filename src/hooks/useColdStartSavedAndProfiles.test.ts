@@ -18,10 +18,23 @@ describe("useColdStartSavedAndProfiles", () => {
       "jackett-saved-searches",
       JSON.stringify([{ id: "s1", name: "Dune", createdAt: 1, state }])
     );
+    window.localStorage.setItem(
+      "jackett-indexer-profiles",
+      JSON.stringify([
+        {
+          id: "p1",
+          name: "Initial",
+          indexerIds: ["idx0"],
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ])
+    );
 
     const { result } = renderHook(() => useColdStartSavedAndProfiles(false));
     expect(result.current.savedAndProfilesMounted).toBe(false);
     expect(result.current.savedSearchesState.savedSearches).toHaveLength(1);
+    expect(result.current.indexerProfilesState.profiles).toHaveLength(1);
 
     act(() => {
       result.current.mountSavedAndProfiles();
@@ -50,21 +63,37 @@ describe("useColdStartSavedAndProfiles", () => {
         result.current.savedSearchesState.importSavedSearches([], "merge")
       ).toBe(0);
 
+      const created = result.current.indexerProfilesState.createProfile(
+        "  Fast  ",
+        [" idx1 ", "idx1", ""]
+      );
+      expect(created).not.toBeNull();
+      expect(created?.name).toBe("Fast");
+      expect(created?.indexerIds).toEqual(["idx1"]);
+
       expect(
-        result.current.indexerProfilesState.createProfile("Fast", ["idx1"])
-      ).toBeNull();
+        result.current.indexerProfilesState.renameProfile("p1", "  Faster ")
+      ).toBe(true);
       expect(
-        result.current.indexerProfilesState.renameProfile("p1", "Faster")
-      ).toBe(false);
-      expect(
-        result.current.indexerProfilesState.updateProfile("p1", ["idx2"])
-      ).toBe(false);
+        result.current.indexerProfilesState.updateProfile("p1", [
+          "idx2",
+          "idx2",
+        ])
+      ).toBe(true);
       result.current.indexerProfilesState.deleteProfile("p1");
       expect(
         result.current.indexerProfilesState.importProfiles([], "replace")
       ).toBe(0);
     });
     expect(result.current.savedAndProfilesMounted).toBe(true);
+    // createProfile must not insert a temporary ID into coldProfiles
+    expect(result.current.indexerProfilesState.profiles).toHaveLength(1);
+    expect(result.current.indexerProfilesState.profiles[0]?.name).toBe(
+      "Faster"
+    );
+    expect(result.current.indexerProfilesState.profiles[0]?.indexerIds).toEqual(
+      ["idx2"]
+    );
 
     const liveSnapshot: SavedAndProfilesSnapshot = {
       savedSearchesState: {
@@ -136,5 +165,33 @@ describe("useColdStartSavedAndProfiles", () => {
     expect(result.current.savedSearchesState).toBe(
       liveSnapshot.savedSearchesState
     );
+  });
+
+  it("rejects invalid or unknown-ID cold-start profile mutations without mounting or queuing", () => {
+    const { result } = renderHook(() => useColdStartSavedAndProfiles(false));
+    expect(result.current.savedAndProfilesMounted).toBe(false);
+
+    act(() => {
+      expect(
+        result.current.indexerProfilesState.createProfile("   ", ["idx1"])
+      ).toBeNull();
+      expect(
+        result.current.indexerProfilesState.createProfile("Valid", ["", "  "])
+      ).toBeNull();
+      expect(
+        result.current.indexerProfilesState.renameProfile("missing", "New Name")
+      ).toBe(false);
+      expect(
+        result.current.indexerProfilesState.renameProfile("missing", "   ")
+      ).toBe(false);
+      expect(
+        result.current.indexerProfilesState.updateProfile("missing", ["idx1"])
+      ).toBe(false);
+      expect(
+        result.current.indexerProfilesState.updateProfile("missing", [])
+      ).toBe(false);
+    });
+
+    expect(result.current.savedAndProfilesMounted).toBe(false);
   });
 });

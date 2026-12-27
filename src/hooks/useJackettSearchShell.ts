@@ -197,8 +197,6 @@ export function useJackettSearchShell() {
 
   useHydrateUrlSearchState({
     hasQueryParams,
-    setUrlIndexerOverride,
-    setSelectedCategories,
     setSelectedIndexerFilters,
     setFilterInputState,
     setSortFieldState,

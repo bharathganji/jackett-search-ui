@@ -3,7 +3,6 @@ import { type MutableRefObject, useCallback, useEffect } from "react";
 import type { SearchPipelineHandle } from "@/components/lazy/SearchPipelineController";
 import { normalizeStructuredSearchParams } from "@/lib/structuredSearch";
 import type { SortDirection, SortField } from "@/lib/urlSearchStateDefaults";
-import type { IndexerSelectionState } from "@/types/indexer";
 import type {
   JackettSearchResult,
   QualityPresetId,
@@ -13,8 +12,6 @@ import type {
 
 interface HydrateUrlSearchStateHandlers {
   hasQueryParams: boolean;
-  setUrlIndexerOverride: (next: IndexerSelectionState | null) => void;
-  setSelectedCategories: (next: number[]) => void;
   setSelectedIndexerFilters: (next: string[]) => void;
   setFilterInputState: (next: string) => void;
   setSortFieldState: (next: SortField) => void;
@@ -25,15 +22,14 @@ interface HydrateUrlSearchStateHandlers {
 }
 
 /**
- * Lazily hydrates non-bootstrap URL query parameters (`indexers`, `categories`,
- * `fi`, `f`, `sort`, `dir`, `qualityPreset`, `facets`, `structured`) only when
- * `window.location.search` is non-empty so `useUrlSearchState.ts` stays out of
- * the cold-start landing bundle.
+ * Lazily hydrates non-bootstrap URL query parameters (`fi`, `f`, `sort`, `dir`,
+ * `qualityPreset`, `facets`, `structured`) only when `window.location.search` is
+ * non-empty so `useUrlSearchState.ts` stays out of the cold-start landing bundle.
+ * `indexers` and `cat` are parsed synchronously during bootstrap and are not
+ * overwritten here.
  */
 export function useHydrateUrlSearchState({
   hasQueryParams,
-  setUrlIndexerOverride,
-  setSelectedCategories,
   setSelectedIndexerFilters,
   setFilterInputState,
   setSortFieldState,
@@ -48,13 +44,6 @@ export function useHydrateUrlSearchState({
     void import("@/hooks/useUrlSearchState").then(({ parseUrlSearchState }) => {
       if (cancelled) return;
       const p = parseUrlSearchState(window.location.search);
-      if (p.indexers.length > 0) {
-        setUrlIndexerOverride({
-          selectedIndexers: p.indexers,
-          searchMode: "selected",
-        });
-      }
-      if (p.categories.length > 0) setSelectedCategories(p.categories);
       if (p.fi.length > 0) setSelectedIndexerFilters(p.fi);
       if (p.f) setFilterInputState(p.f);
       setSortFieldState(p.sort);
@@ -71,12 +60,10 @@ export function useHydrateUrlSearchState({
     setFacetFiltersState,
     setFilterInputState,
     setQualityPresetState,
-    setSelectedCategories,
     setSelectedIndexerFilters,
     setSortDirectionState,
     setSortFieldState,
     setStructuredParamsState,
-    setUrlIndexerOverride,
   ]);
 }
 

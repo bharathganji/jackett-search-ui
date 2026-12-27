@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { JackettSearchResult } from "@/types/search";
 
-import { collectAvailableFacets } from "./availableFacets";
+import {
+  type AvailableFacetOptions,
+  collectAvailableFacets,
+  stabilizeAvailableFacets,
+} from "./availableFacets";
 
 describe("collectAvailableFacets", () => {
   it("collects years, seasons, audio, languages, editions, release groups, freeleech, and tracker types", () => {
@@ -44,5 +48,56 @@ describe("collectAvailableFacets", () => {
     expect(summary.hasVideoFacets).toBe(true);
     expect(summary.hasTvResults).toBe(true);
     expect(summary.availableReleaseGroups).toContain("NTb");
+  });
+});
+
+describe("stabilizeAvailableFacets", () => {
+  const makeFacets = (
+    overrides: Partial<AvailableFacetOptions> = {}
+  ): AvailableFacetOptions => ({
+    availableYears: [2025, 2024],
+    hasFreeleech: true,
+    hasVideoFacets: true,
+    hasTvResults: false,
+    availableSeasons: [1, 2],
+    availableAudio: ["Atmos"],
+    availableLanguages: ["MULTi"],
+    availableAudioFlags: ["Atmos"],
+    availableEditions: ["Director's Cut"],
+    availableReleaseGroups: ["NTb", "FraMeSToR"],
+    hasTrackerTypes: true,
+    ...overrides,
+  });
+
+  it("returns next when prev is null", () => {
+    const next = makeFacets();
+    expect(stabilizeAvailableFacets(null, next)).toBe(next);
+  });
+
+  it("returns prev directly when all 11 fields and array contents match", () => {
+    const prev = makeFacets();
+    const next = makeFacets();
+    const stabilized = stabilizeAvailableFacets(prev, next);
+    expect(stabilized).toBe(prev);
+    expect(stabilized.availableYears).toBe(prev.availableYears);
+    expect(stabilized.availableReleaseGroups).toBe(prev.availableReleaseGroups);
+  });
+
+  it("reuses unchanged array references and replaces only changed fields", () => {
+    const prev = makeFacets();
+    const next = makeFacets({
+      availableYears: [2026, 2025, 2024],
+      hasTvResults: true,
+    });
+    const stabilized = stabilizeAvailableFacets(prev, next);
+    expect(stabilized).not.toBe(prev);
+    expect(stabilized.availableYears).toBe(next.availableYears);
+    expect(stabilized.hasTvResults).toBe(true);
+    expect(stabilized.availableSeasons).toBe(prev.availableSeasons);
+    expect(stabilized.availableAudio).toBe(prev.availableAudio);
+    expect(stabilized.availableLanguages).toBe(prev.availableLanguages);
+    expect(stabilized.availableAudioFlags).toBe(prev.availableAudioFlags);
+    expect(stabilized.availableEditions).toBe(prev.availableEditions);
+    expect(stabilized.availableReleaseGroups).toBe(prev.availableReleaseGroups);
   });
 });
