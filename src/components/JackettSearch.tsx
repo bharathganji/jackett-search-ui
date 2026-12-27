@@ -304,6 +304,7 @@ function JackettSearchShellView({ s }: { s: ShellState }) {
                 onRenameProfile={s.indexerProfilesState.renameProfile}
                 onDeleteProfile={s.indexerProfilesState.deleteProfile}
                 onProfileNotice={s.notifyInfo}
+                onPrepareProfiles={s.mountSavedAndProfiles}
               />
             </div>
           </div>

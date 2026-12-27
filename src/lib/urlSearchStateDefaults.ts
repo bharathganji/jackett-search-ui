@@ -4,6 +4,7 @@ import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
   normalizeStructuredSearchParams,
 } from "@/lib/structuredSearch";
+import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategoryConstants";
 import type {
   JackettSearchResult,
   QualityPresetId,
@@ -56,6 +57,28 @@ export function createDefaultUrlSearchState(): UrlSearchState {
   };
 }
 
+export function splitCsvParam(raw: string | null): string[] {
+  if (!raw) return [];
+  return Array.from(
+    new Set(
+      raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    )
+  );
+}
+
+export function parseCategoryIdsParam(raw: string | null): number[] {
+  return Array.from(
+    new Set(
+      splitCsvParam(raw)
+        .map((v) => Number(v))
+        .filter((n) => Number.isInteger(n) && n > 0)
+    )
+  ).slice(0, MAX_TORZNAB_CATEGORIES);
+}
+
 /**
  * Lightweight cold-start URL reader used by the landing shell so empty landing
  * URLs never pull the full URL parser/serializer into the entry bundle.
@@ -72,6 +95,8 @@ export function readBootstrapUrlSearchState(search: string): {
   const q = (params.get("q") ?? "").trim();
   const mode: SearchMode | undefined =
     params.get("mode") === "browse" ? "browse" : undefined;
+  const indexers = splitCsvParam(params.get("indexers"));
+  const categories = parseCategoryIdsParam(params.get("cat"));
   const structured = normalizeStructuredSearchParams({
     searchType:
       (params.get("type") as StructuredSearchParams["searchType"]) ?? "search",
@@ -90,6 +115,8 @@ export function readBootstrapUrlSearchState(search: string): {
       q,
       ...(mode ? { mode } : {}),
       ...(mode === "browse" ? { sort: "PublishDate" as SortField } : {}),
+      indexers,
+      categories,
       structured,
     },
   };

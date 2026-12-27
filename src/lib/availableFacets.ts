@@ -117,3 +117,77 @@ export function collectAvailableFacets(
     hasTrackerTypes: trackerTypes,
   };
 }
+
+function stabilizeArray<T>(prev: T[], next: T[]): T[] {
+  if (prev.length !== next.length) return next;
+  for (let i = 0; i < prev.length; i++) {
+    if (prev[i] !== next[i]) return next;
+  }
+  return prev;
+}
+
+export function stabilizeAvailableFacets(
+  prev: AvailableFacetOptions | null,
+  next: AvailableFacetOptions
+): AvailableFacetOptions {
+  if (!prev) return next;
+
+  const availableYears = stabilizeArray(
+    prev.availableYears,
+    next.availableYears
+  );
+  const availableSeasons = stabilizeArray(
+    prev.availableSeasons,
+    next.availableSeasons
+  );
+  const availableAudio = stabilizeArray(
+    prev.availableAudio,
+    next.availableAudio
+  );
+  const availableLanguages = stabilizeArray(
+    prev.availableLanguages,
+    next.availableLanguages
+  );
+  const availableAudioFlags = stabilizeArray(
+    prev.availableAudioFlags,
+    next.availableAudioFlags
+  );
+  const availableEditions = stabilizeArray(
+    prev.availableEditions,
+    next.availableEditions
+  );
+  const availableReleaseGroups = stabilizeArray(
+    prev.availableReleaseGroups,
+    next.availableReleaseGroups
+  );
+
+  if (
+    availableYears === prev.availableYears &&
+    next.hasFreeleech === prev.hasFreeleech &&
+    next.hasVideoFacets === prev.hasVideoFacets &&
+    next.hasTvResults === prev.hasTvResults &&
+    availableSeasons === prev.availableSeasons &&
+    availableAudio === prev.availableAudio &&
+    availableLanguages === prev.availableLanguages &&
+    availableAudioFlags === prev.availableAudioFlags &&
+    availableEditions === prev.availableEditions &&
+    availableReleaseGroups === prev.availableReleaseGroups &&
+    next.hasTrackerTypes === prev.hasTrackerTypes
+  ) {
+    return prev;
+  }
+
+  return {
+    availableYears,
+    hasFreeleech: next.hasFreeleech,
+    hasVideoFacets: next.hasVideoFacets,
+    hasTvResults: next.hasTvResults,
+    availableSeasons,
+    availableAudio,
+    availableLanguages,
+    availableAudioFlags,
+    availableEditions,
+    availableReleaseGroups,
+    hasTrackerTypes: next.hasTrackerTypes,
+  };
+}

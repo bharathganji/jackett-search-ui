@@ -69,6 +69,7 @@ interface IndexerSelectorProps {
   onRenameProfile?: (id: string, name: string) => boolean;
   onDeleteProfile?: (id: string) => void;
   onProfileNotice?: (message: string) => void;
+  onPrepareProfiles?: (() => void) | undefined;
   onIndexerTested?: ((result: IndexerTestResponse) => void) | undefined;
 }
 
@@ -85,6 +86,7 @@ export const IndexerSelector = memo(function IndexerSelector({
   onRenameProfile,
   onDeleteProfile,
   onProfileNotice,
+  onPrepareProfiles,
   onIndexerTested,
 }: IndexerSelectorProps) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -115,6 +117,7 @@ export const IndexerSelector = memo(function IndexerSelector({
   }, [announceAssertive, error]);
 
   const handleToggleExpand = () => {
+    onPrepareProfiles?.();
     setHasExpandedOnce(true);
     setIsExpanded((prev) => !prev);
   };
@@ -370,7 +373,10 @@ export const IndexerSelector = memo(function IndexerSelector({
                   saveProfileBtnRef={saveProfileBtnRef}
                   isProfileActive={isProfileActive}
                   onApplyProfile={handleApplyProfile}
-                  onStartSaveProfile={() => setSavingProfile(true)}
+                  onStartSaveProfile={() => {
+                    onPrepareProfiles?.();
+                    setSavingProfile(true);
+                  }}
                   onNewProfileNameChange={setNewProfileName}
                   onSaveProfileSubmit={handleSaveProfileSubmit}
                   onCancelSaveProfile={handleCancelSaveProfile}

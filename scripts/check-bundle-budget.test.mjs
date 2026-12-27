@@ -4,9 +4,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  MAX_TOTAL_JS_CHUNKS,
   checkLazyClosure,
   collectStaticImportClosure,
   findChunkByPrefix,
+  runBundleBudgetCheck,
 } from "./check-bundle-budget.mjs";
 
 const tempDirs = [];
@@ -153,5 +155,92 @@ describe("check-bundle-budget helpers", () => {
       preloadedBasenames: new Set(["vendor-pre.js"]),
     });
     expect(passResult.errors).toEqual([]);
+  });
+
+  it("enforces maxNonPreloadedChunks on lazy closures while ignoring preloaded chunks", () => {
+    const assetsDir = makeTempAssetsDir({
+      "vendor-pre.js": "export const v = 1;",
+      "Drawer-aaa.js": "export const a = 1;",
+      "helperA-bbb.js": "export const b = 2;",
+      "helperB-ccc.js": "export const c = 3;",
+    });
+    const manifest = {
+      "src/Drawer.tsx": {
+        file: "assets/Drawer-aaa.js",
+        imports: ["_vendor-pre.js", "_helperA-bbb.js", "_helperB-ccc.js"],
+      },
+      "_vendor-pre.js": { file: "assets/vendor-pre.js" },
+      "_helperA-bbb.js": { file: "assets/helperA-bbb.js" },
+      "_helperB-ccc.js": { file: "assets/helperB-ccc.js" },
+    };
+
+    const failResult = checkLazyClosure({
+      chunkPrefix: "Drawer",
+      forbiddenChunks: [],
+      maxClosureGzipKiB: 50,
+      maxNonPreloadedChunks: 2,
+      manifest,
+      assetsDir,
+      preloadedBasenames: new Set(["vendor-pre.js"]),
+    });
+    expect(failResult.nonPreloadedFiles).toHaveLength(3);
+    expect(failResult.errors).toEqual([
+      expect.stringContaining("spans 3 chunks, exceeding budget of 2 chunks"),
+    ]);
+
+    const passResult = checkLazyClosure({
+      chunkPrefix: "Drawer",
+      forbiddenChunks: [],
+      maxClosureGzipKiB: 50,
+      maxNonPreloadedChunks: 3,
+      manifest,
+      assetsDir,
+      preloadedBasenames: new Set(["vendor-pre.js"]),
+    });
+    expect(passResult.errors).toEqual([]);
+  });
+
+  it("fails runBundleBudgetCheck when total JS chunks exceed MAX_TOTAL_JS_CHUNKS", () => {
+    const distDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "bundle-budget-dist-")
+    );
+    tempDirs.push(distDir);
+    const assetsDir = path.join(distDir, "assets");
+    const viteDir = path.join(distDir, ".vite");
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.mkdirSync(viteDir, { recursive: true });
+
+    fs.writeFileSync(
+      path.join(distDir, "index.html"),
+      '<script type="module" src="/assets/index-111.js"></script>',
+      "utf8"
+    );
+    fs.writeFileSync(
+      path.join(assetsDir, "index-111.js"),
+      "export const entry = 1;",
+      "utf8"
+    );
+    for (let i = 0; i < MAX_TOTAL_JS_CHUNKS; i += 1) {
+      fs.writeFileSync(
+        path.join(assetsDir, `extra${i}-abc.js`),
+        `export const x = ${i};`,
+        "utf8"
+      );
+    }
+    fs.writeFileSync(
+      path.join(viteDir, "manifest.json"),
+      JSON.stringify({
+        "index.html": { file: "assets/index-111.js" },
+      }),
+      "utf8"
+    );
+
+    const { errors, totalJsChunks } = runBundleBudgetCheck(distDir);
+    expect(totalJsChunks).toBe(MAX_TOTAL_JS_CHUNKS + 1);
+    expect(errors).toContainEqual(
+      expect.stringContaining(
+        `Total JS chunk count (${MAX_TOTAL_JS_CHUNKS + 1}) exceeds budget of ${MAX_TOTAL_JS_CHUNKS} chunks.`
+      )
+    );
   });
 });

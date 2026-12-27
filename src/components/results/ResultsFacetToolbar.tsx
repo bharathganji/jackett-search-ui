@@ -185,7 +185,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
             ref={filterInputRef}
             placeholder="Fuzzy filter (e.g. '1080p', 'hevc', '-cam')..."
             value={filterInput}
-            onFocus={() => void prefetchFuzzySearch()}
+            onFocus={() => void prefetchFuzzySearch().catch(() => undefined)}
             onChange={(e) => onFilterInputChange(e.target.value)}
             aria-label="Fuzzy filter search results"
             className="h-10 pl-10 pr-12 text-sm bg-secondary/30 border-control-border rounded-full transition-all duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary shadow-sm"

@@ -137,9 +137,8 @@ export function useIndexerBatchTest({
 
   const cancelBatchTest = useCallback(() => {
     const controller = batchControllerRef.current;
-    if (!controller) return;
+    if (!controller || controller.signal.aborted) return;
     controller.abort();
-    batchControllerRef.current = null;
 
     const remainingIds = new Set(batchActiveIdsRef.current);
     batchActiveIdsRef.current.clear();
@@ -195,14 +194,26 @@ export function useIndexerBatchTest({
         concurrency: MAX_INDEXER_TEST_CONCURRENCY,
         signal: controller.signal,
         onIndexerStart: (indexer) => {
-          if (!mountedRef.current || controller.signal.aborted) return;
+          if (
+            !mountedRef.current ||
+            controller.signal.aborted ||
+            batchControllerRef.current !== controller
+          ) {
+            return;
+          }
           setTestStates((prev) => ({
             ...prev,
             [indexer.id]: { status: "testing" },
           }));
         },
         onIndexerResult: (entry) => {
-          if (!mountedRef.current || controller.signal.aborted) return;
+          if (
+            !mountedRef.current ||
+            controller.signal.aborted ||
+            batchControllerRef.current !== controller
+          ) {
+            return;
+          }
           batchActiveIdsRef.current.delete(entry.indexerId);
           setBatchActiveIds(new Set(batchActiveIdsRef.current));
           setTestStates((prev) => ({
@@ -220,16 +231,22 @@ export function useIndexerBatchTest({
           }
         },
         onProgress: (progress) => {
-          if (!mountedRef.current || controller.signal.aborted) return;
+          if (
+            !mountedRef.current ||
+            controller.signal.aborted ||
+            batchControllerRef.current !== controller
+          ) {
+            return;
+          }
           setBatchState({ status: "running", progress });
         },
       });
 
-      if (!mountedRef.current) return;
-
-      if (batchControllerRef.current === controller) {
-        batchControllerRef.current = null;
+      if (!mountedRef.current || batchControllerRef.current !== controller) {
+        return;
       }
+
+      batchControllerRef.current = null;
 
       const leftoverIds = new Set(batchActiveIdsRef.current);
       batchActiveIdsRef.current.clear();

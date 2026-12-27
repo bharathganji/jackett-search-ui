@@ -760,4 +760,52 @@ describe("IndexerSelector", () => {
 
     vi.restoreAllMocks();
   });
+
+  it("calls onPrepareProfiles on expand and save-profile start and closes save form on first optimistic submit", async () => {
+    const user = userEvent.setup();
+    const onPrepareProfiles = vi.fn();
+    const onCreateProfile = vi.fn((name: string, indexerIds: string[]) => ({
+      id: "pending-1",
+      name: name.trim(),
+      indexerIds,
+      createdAt: 1,
+      updatedAt: 1,
+    }));
+
+    render(
+      <IndexerSelector
+        indexers={[
+          { id: "1337x", name: "1337x", site_link: "https://1337x.to" },
+        ]}
+        loading={false}
+        error={null}
+        selectionState={{ searchMode: "selected", selectedIndexers: ["1337x"] }}
+        onSelectionChange={vi.fn()}
+        onRefetch={vi.fn()}
+        profiles={[]}
+        onCreateProfile={onCreateProfile}
+        onPrepareProfiles={onPrepareProfiles}
+      />
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /expand indexer selection/i })
+    );
+    expect(onPrepareProfiles).toHaveBeenCalledTimes(1);
+
+    const saveBtn = await screen.findByRole("button", {
+      name: /save profile/i,
+    });
+    await user.click(saveBtn);
+    expect(onPrepareProfiles).toHaveBeenCalledTimes(2);
+
+    const input = screen.getByLabelText(/new indexer profile name/i);
+    await user.type(input, "My Movies");
+    await user.click(screen.getByRole("button", { name: /^save$/i }));
+
+    expect(onCreateProfile).toHaveBeenCalledWith("My Movies", ["1337x"]);
+    expect(
+      screen.queryByLabelText(/new indexer profile name/i)
+    ).not.toBeInTheDocument();
+  });
 });

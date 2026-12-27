@@ -25,7 +25,7 @@ export function useColdStartSavedAndProfiles(initialMounted: boolean) {
   const [coldSavedSearches] = useState<SavedSearchRecipe[]>(() =>
     readColdStartSavedSearches()
   );
-  const [coldProfiles] = useState<IndexerProfile[]>(() =>
+  const [coldProfiles, setColdProfiles] = useState<IndexerProfile[]>(() =>
     readColdStartIndexerProfiles()
   );
   const pendingOpsRef = useRef<PendingSnapshotOp[]>([]);
@@ -108,22 +108,58 @@ export function useColdStartSavedAndProfiles(initialMounted: boolean) {
     () => ({
       profiles: coldProfiles,
       createProfile: (name: string, indexerIds: string[]) => {
-        enqueueOp((snap) =>
-          snap.indexerProfilesState.createProfile(name, indexerIds)
+        const trimmedName = name.trim();
+        const uniqueIds = Array.from(
+          new Set(indexerIds.map((id) => id.trim()).filter(Boolean))
         );
-        return null;
+        if (!trimmedName || uniqueIds.length === 0) {
+          return null;
+        }
+        enqueueOp((snap) =>
+          snap.indexerProfilesState.createProfile(trimmedName, uniqueIds)
+        );
+        const now = Date.now();
+        return {
+          id: `pending-profile-${now}-${Math.random().toString(36).slice(2, 8)}`,
+          name: trimmedName,
+          indexerIds: uniqueIds,
+          createdAt: now,
+          updatedAt: now,
+        };
       },
       renameProfile: (id: string, nextName: string) => {
-        enqueueOp((snap) =>
-          snap.indexerProfilesState.renameProfile(id, nextName)
+        const trimmedName = nextName.trim();
+        if (!trimmedName || !coldProfiles.some((p) => p.id === id)) {
+          return false;
+        }
+        const now = Date.now();
+        setColdProfiles((prev) =>
+          prev.map((p) =>
+            p.id === id ? { ...p, name: trimmedName, updatedAt: now } : p
+          )
         );
-        return false;
+        enqueueOp((snap) =>
+          snap.indexerProfilesState.renameProfile(id, trimmedName)
+        );
+        return true;
       },
       updateProfile: (id: string, indexerIds: string[]) => {
-        enqueueOp((snap) =>
-          snap.indexerProfilesState.updateProfile(id, indexerIds)
+        const uniqueIds = Array.from(
+          new Set(indexerIds.map((item) => item.trim()).filter(Boolean))
         );
-        return false;
+        if (uniqueIds.length === 0 || !coldProfiles.some((p) => p.id === id)) {
+          return false;
+        }
+        const now = Date.now();
+        setColdProfiles((prev) =>
+          prev.map((p) =>
+            p.id === id ? { ...p, indexerIds: uniqueIds, updatedAt: now } : p
+          )
+        );
+        enqueueOp((snap) =>
+          snap.indexerProfilesState.updateProfile(id, uniqueIds)
+        );
+        return true;
       },
       deleteProfile: (id: string) => {
         enqueueOp((snap) => snap.indexerProfilesState.deleteProfile(id));
