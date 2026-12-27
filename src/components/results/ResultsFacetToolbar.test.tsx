@@ -42,20 +42,26 @@ describe("ResultsFacetToolbar", () => {
 
     render(
       <ResultsFacetToolbar
-        filterInput="dune -cam"
-        onFilterInputChange={onFilterInputChange}
-        filterInputRef={{ current: null }}
-        isFiltering={false}
-        isAnyFilterActive={true}
-        onClearAllFilters={onClearAllFilters}
-        exclusions={["cam"]}
-        facets={DEFAULT_FACET_FILTERS}
-        onFacetsChange={onFacetsChange}
-        activeFacetCount={0}
-        facetCounts={sampleCounts}
-        showVideoFacetGroups={true}
-        hasFreeleech={true}
-        availableYears={[2024, 2023]}
+        filterState={{
+          filterInput: "dune -cam",
+          onFilterInputChange,
+          filterInputRef: { current: null },
+          isFiltering: false,
+          isAnyFilterActive: true,
+          onClearAllFilters,
+          exclusions: ["cam"],
+        }}
+        facetSelection={{
+          facets: DEFAULT_FACET_FILTERS,
+          onFacetsChange,
+          activeFacetCount: 0,
+          facetCounts: sampleCounts,
+        }}
+        availableOptions={{
+          showVideoFacetGroups: true,
+          hasFreeleech: true,
+          availableYears: [2024, 2023],
+        }}
       />
     );
 

@@ -3,7 +3,7 @@
  * Enforces per-file coverage floors from Vitest's json-summary output.
  *
  * Floors:
- * - src/**.{ts,tsx}: lines >= 45%, statements >= 45%
+ * - src/**.{ts,tsx}: lines >= 45%, statements >= 45%, functions >= 35%, branches >= 25%
  * - functions/**.ts: lines >= 80%, statements >= 80%, functions >= 80%, branches >= 70%
  */
 import fs from "node:fs";
@@ -14,6 +14,8 @@ const SUMMARY_PATH = path.resolve("coverage/coverage-summary.json");
 const SRC_THRESHOLDS = {
   lines: 45,
   statements: 45,
+  functions: 35,
+  branches: 25,
 };
 
 const FUNCTIONS_THRESHOLDS = {
@@ -86,5 +88,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `Per-file coverage check PASSED (${checkedSrc} src/ files >= 45% lines/stmts, ${checkedFunctions} functions/ files >= 80/80/80/70).`
+  `Per-file coverage check PASSED (${checkedSrc} src/ files >= 45/45/35/25 lines/stmts/funcs/branches, ${checkedFunctions} functions/ files >= 80/80/80/70).`
 );

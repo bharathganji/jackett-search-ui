@@ -5,7 +5,7 @@ import type { StructuredSearchParams } from "@/types/search";
 
 import { SmartQueryBanner } from "./SmartQueryBanner";
 
-export interface PendingMediaPaste {
+interface PendingMediaPaste {
   text: string;
   seq: number;
 }

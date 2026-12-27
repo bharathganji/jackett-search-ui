@@ -27,7 +27,7 @@ import type {
   ResultsTableProps,
 } from "./results/types";
 
-export interface ResultsPanelSearchGroup {
+interface ResultsPanelSearchGroup {
   loading: boolean;
   results: JackettSearchResult[];
   activeSearchQuery: string;
@@ -35,7 +35,7 @@ export interface ResultsPanelSearchGroup {
   browseLabel: string | undefined;
 }
 
-export interface ResultsPanelIndexersGroup {
+interface ResultsPanelIndexersGroup {
   indexers: Indexer[];
   indexerStatuses: Record<string, IndexerSearchStatus>;
   indexerSelection: IndexerSelectionState;
@@ -45,7 +45,7 @@ export interface ResultsPanelIndexersGroup {
   onRetryFailedIndexers: (failedIds: string[]) => void;
 }
 
-export interface ResultsPanelEmptyAndSuggestionsGroup {
+interface ResultsPanelEmptyAndSuggestionsGroup {
   onSuggestionClick: (q: string) => void;
   onBrowseLatest: () => void;
   onSearchAllIndexers: () => void;

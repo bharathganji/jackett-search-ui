@@ -6,6 +6,15 @@ import unusedImports from "eslint-plugin-unused-imports";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+import {
+  LEGACY_COMPLEXITY_ALLOWLIST,
+  LEGACY_COMPLEXITY_MAX,
+  LEGACY_FUNCTION_LINES_MAX,
+  STRICT_COMPLEXITY_MAX,
+  STRICT_FUNCTION_LINES_MAX,
+  toEslintFilePatterns,
+} from "./scripts/eslint-legacy-allowlist.mjs";
+
 export default tseslint.config(
   { ignores: ["dist", "coverage"] },
   {
@@ -84,10 +93,28 @@ export default tseslint.config(
         { max: 450, skipBlankLines: true, skipComments: true },
       ],
       "max-lines-per-function": [
-        "warn",
-        { max: 400, skipBlankLines: true, skipComments: true },
+        "error",
+        {
+          max: STRICT_FUNCTION_LINES_MAX,
+          skipBlankLines: true,
+          skipComments: true,
+        },
       ],
-      complexity: ["warn", { max: 85 }],
+      complexity: ["error", { max: STRICT_COMPLEXITY_MAX }],
+    },
+  },
+  {
+    files: toEslintFilePatterns(LEGACY_COMPLEXITY_ALLOWLIST),
+    rules: {
+      "max-lines-per-function": [
+        "error",
+        {
+          max: LEGACY_FUNCTION_LINES_MAX,
+          skipBlankLines: true,
+          skipComments: true,
+        },
+      ],
+      complexity: ["error", { max: LEGACY_COMPLEXITY_MAX }],
     },
   },
   {

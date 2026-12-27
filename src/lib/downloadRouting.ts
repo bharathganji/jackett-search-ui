@@ -53,7 +53,7 @@ export interface DownloadRoutingContext {
   routingRules: ClientRoutingRules;
 }
 
-export type ResolvedWireDestination = Pick<
+type ResolvedWireDestination = Pick<
   DownloadSendItem,
   | "category"
   | "tags"
@@ -163,6 +163,164 @@ function hasOverrideValue(override?: DownloadSendOverride): boolean {
   );
 }
 
+function resolveCategoryField(
+  client: DownloadClientInfo,
+  prefs: GlobalDownloadDestinationPrefs,
+  rule: DownloadRoutingRule | undefined,
+  override: DownloadSendOverride | undefined,
+  wire: ResolvedWireDestination
+): string | null {
+  if (!client.supports_categories) return null;
+  if (override?.category !== undefined) {
+    const clean = override.category.trim();
+    if (clean) wire.category = clean;
+    return clean || client.default_category || null;
+  }
+  if (rule?.category) {
+    const clean = rule.category.trim();
+    if (clean) wire.category = clean;
+    return clean || client.default_category || null;
+  }
+  if (prefs.category.trim()) {
+    const clean = prefs.category.trim();
+    wire.category = clean;
+    return clean;
+  }
+  return client.default_category || null;
+}
+
+function resolveTagsField(
+  client: DownloadClientInfo,
+  prefs: GlobalDownloadDestinationPrefs,
+  rule: DownloadRoutingRule | undefined,
+  override: DownloadSendOverride | undefined,
+  wire: ResolvedWireDestination
+): string[] {
+  if (!client.supports_tags) return [];
+  if (override?.tags !== undefined) {
+    wire.tags = override.tags;
+    return override.tags;
+  }
+  if (rule?.tags !== undefined) {
+    wire.tags = rule.tags;
+    return rule.tags;
+  }
+  if (Array.isArray(prefs.tags)) {
+    wire.tags = prefs.tags;
+    return prefs.tags;
+  }
+  return client.default_tags ?? [];
+}
+
+function resolvePausedField(
+  client: DownloadClientInfo,
+  prefs: GlobalDownloadDestinationPrefs,
+  rule: DownloadRoutingRule | undefined,
+  override: DownloadSendOverride | undefined,
+  wire: ResolvedWireDestination
+): boolean {
+  if (!client.supports_paused) return false;
+  if (override?.paused !== undefined && override.paused !== null) {
+    wire.paused = override.paused;
+    return override.paused;
+  }
+  if (rule?.paused !== undefined && rule.paused !== null) {
+    wire.paused = rule.paused;
+    return rule.paused;
+  }
+  if (prefs.paused !== null) {
+    wire.paused = prefs.paused;
+    return prefs.paused;
+  }
+  return client.default_paused;
+}
+
+function resolveSavePathFallback(
+  client: DownloadClientInfo,
+  category: string | null
+): string | null {
+  return (
+    (category && client.category_save_paths?.[category]) ||
+    client.default_save_path ||
+    null
+  );
+}
+
+function resolveSavePathField(
+  client: DownloadClientInfo,
+  prefs: GlobalDownloadDestinationPrefs,
+  rule: DownloadRoutingRule | undefined,
+  override: DownloadSendOverride | undefined,
+  category: string | null,
+  wire: ResolvedWireDestination
+): string | null {
+  if (!client.supports_save_path) return null;
+  if (override?.savePath !== undefined) {
+    const clean = override.savePath.trim();
+    if (clean) wire.save_path = clean;
+    return clean || resolveSavePathFallback(client, category);
+  }
+  if (rule?.savePath) {
+    const clean = rule.savePath.trim();
+    if (clean) wire.save_path = clean;
+    return clean || resolveSavePathFallback(client, category);
+  }
+  if (prefs.savePath.trim()) {
+    const clean = prefs.savePath.trim();
+    wire.save_path = clean;
+    return clean;
+  }
+  return resolveSavePathFallback(client, category);
+}
+
+function parseFiniteLimit(
+  value: number | null | undefined,
+  truncate: boolean
+): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return truncate ? Math.trunc(value) : value;
+}
+
+function resolveAdvancedOverrides(
+  client: DownloadClientInfo,
+  override: DownloadSendOverride | undefined,
+  wire: ResolvedWireDestination
+) {
+  let sequentialDownload = false;
+  let firstLastPiecePrio = false;
+  if (client.type !== "transmission") {
+    if (override?.sequentialDownload === true) {
+      sequentialDownload = true;
+      wire.sequential_download = true;
+    }
+    if (override?.firstLastPiecePrio === true) {
+      firstLastPiecePrio = true;
+      wire.first_last_piece_prio = true;
+    }
+  }
+
+  const ratioLimit = parseFiniteLimit(override?.ratioLimit, false);
+  if (ratioLimit !== null) wire.ratio_limit = ratioLimit;
+
+  const seedingTimeLimit = parseFiniteLimit(override?.seedingTimeLimit, true);
+  if (seedingTimeLimit !== null) wire.seeding_time_limit = seedingTimeLimit;
+
+  const downloadLimit = parseFiniteLimit(override?.downloadLimit, true);
+  if (downloadLimit !== null) wire.download_limit = downloadLimit;
+
+  const uploadLimit = parseFiniteLimit(override?.uploadLimit, true);
+  if (uploadLimit !== null) wire.upload_limit = uploadLimit;
+
+  return {
+    sequentialDownload,
+    firstLastPiecePrio,
+    ratioLimit,
+    seedingTimeLimit,
+    downloadLimit,
+    uploadLimit,
+  };
+}
+
 /**
  * Resolves both the effective display destination (for UI previews) and the
  * explicit wire payload fields (for DownloadSendItem) using strict precedence:
@@ -192,136 +350,18 @@ export function resolveItemDestination(params: {
       : "default";
 
   const wire: ResolvedWireDestination = {};
-
-  let category: string | null = null;
-  if (client.supports_categories) {
-    if (override?.category !== undefined) {
-      const clean = override.category.trim();
-      category = clean || client.default_category || null;
-      if (clean) wire.category = clean;
-    } else if (rule?.category) {
-      const clean = rule.category.trim();
-      category = clean || client.default_category || null;
-      if (clean) wire.category = clean;
-    } else if (prefs.category.trim()) {
-      const clean = prefs.category.trim();
-      category = clean;
-      wire.category = clean;
-    } else {
-      category = client.default_category || null;
-    }
-  }
-
-  let tags: string[] = [];
-  if (client.supports_tags) {
-    if (override?.tags !== undefined) {
-      tags = override.tags;
-      wire.tags = override.tags;
-    } else if (rule?.tags !== undefined) {
-      tags = rule.tags;
-      wire.tags = rule.tags;
-    } else if (Array.isArray(prefs.tags)) {
-      tags = prefs.tags;
-      wire.tags = prefs.tags;
-    } else {
-      tags = client.default_tags ?? [];
-    }
-  }
-
-  let paused = false;
-  if (client.supports_paused) {
-    if (override?.paused !== undefined && override.paused !== null) {
-      paused = override.paused;
-      wire.paused = override.paused;
-    } else if (rule?.paused !== undefined && rule.paused !== null) {
-      paused = rule.paused;
-      wire.paused = rule.paused;
-    } else if (prefs.paused !== null) {
-      paused = prefs.paused;
-      wire.paused = prefs.paused;
-    } else {
-      paused = client.default_paused;
-    }
-  }
-
-  let savePath: string | null = null;
-  if (client.supports_save_path) {
-    if (override?.savePath !== undefined) {
-      const clean = override.savePath.trim();
-      savePath =
-        clean ||
-        (category && client.category_save_paths?.[category]) ||
-        client.default_save_path ||
-        null;
-      if (clean) wire.save_path = clean;
-    } else if (rule?.savePath) {
-      const clean = rule.savePath.trim();
-      savePath =
-        clean ||
-        (category && client.category_save_paths?.[category]) ||
-        client.default_save_path ||
-        null;
-      if (clean) wire.save_path = clean;
-    } else if (prefs.savePath.trim()) {
-      const clean = prefs.savePath.trim();
-      savePath = clean;
-      wire.save_path = clean;
-    } else {
-      savePath =
-        (category && client.category_save_paths?.[category]) ||
-        client.default_save_path ||
-        null;
-    }
-  }
-
-  let sequentialDownload = false;
-  let firstLastPiecePrio = false;
-  if (client.type !== "transmission") {
-    if (override?.sequentialDownload === true) {
-      sequentialDownload = true;
-      wire.sequential_download = true;
-    }
-    if (override?.firstLastPiecePrio === true) {
-      firstLastPiecePrio = true;
-      wire.first_last_piece_prio = true;
-    }
-  }
-
-  let ratioLimit: number | null = null;
-  if (
-    typeof override?.ratioLimit === "number" &&
-    Number.isFinite(override.ratioLimit)
-  ) {
-    ratioLimit = override.ratioLimit;
-    wire.ratio_limit = override.ratioLimit;
-  }
-
-  let seedingTimeLimit: number | null = null;
-  if (
-    typeof override?.seedingTimeLimit === "number" &&
-    Number.isFinite(override.seedingTimeLimit)
-  ) {
-    seedingTimeLimit = Math.trunc(override.seedingTimeLimit);
-    wire.seeding_time_limit = seedingTimeLimit;
-  }
-
-  let downloadLimit: number | null = null;
-  if (
-    typeof override?.downloadLimit === "number" &&
-    Number.isFinite(override.downloadLimit)
-  ) {
-    downloadLimit = Math.trunc(override.downloadLimit);
-    wire.download_limit = downloadLimit;
-  }
-
-  let uploadLimit: number | null = null;
-  if (
-    typeof override?.uploadLimit === "number" &&
-    Number.isFinite(override.uploadLimit)
-  ) {
-    uploadLimit = Math.trunc(override.uploadLimit);
-    wire.upload_limit = uploadLimit;
-  }
+  const category = resolveCategoryField(client, prefs, rule, override, wire);
+  const tags = resolveTagsField(client, prefs, rule, override, wire);
+  const paused = resolvePausedField(client, prefs, rule, override, wire);
+  const savePath = resolveSavePathField(
+    client,
+    prefs,
+    rule,
+    override,
+    category,
+    wire
+  );
+  const advanced = resolveAdvancedOverrides(client, override, wire);
 
   return {
     parentGroupId,
@@ -332,12 +372,7 @@ export function resolveItemDestination(params: {
     tags,
     paused,
     savePath,
-    sequentialDownload,
-    firstLastPiecePrio,
-    ratioLimit,
-    seedingTimeLimit,
-    downloadLimit,
-    uploadLimit,
+    ...advanced,
     wire,
   };
 }

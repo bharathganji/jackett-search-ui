@@ -275,22 +275,26 @@ export function dispatchPipelineAction(
 }
 
 export function buildUrlStateFromSnapshot(
-  cur: SearchSyncStateSnapshot
+  cur: SearchSyncStateSnapshot,
+  overrides?: Partial<UrlSearchState>
 ): UrlSearchState {
+  const targetIndexers =
+    cur.indexerSelection.searchMode === "selected"
+      ? cur.indexerSelection.selectedIndexers
+      : [];
+  const rawMode =
+    overrides && "mode" in overrides ? overrides.mode : cur.searchMode;
   return {
-    q: cur.activeSearchQuery,
-    mode: cur.searchMode,
-    indexers:
-      cur.indexerSelection.searchMode === "selected"
-        ? cur.indexerSelection.selectedIndexers
-        : [],
-    categories: cur.selectedCategories,
-    fi: cur.selectedIndexerFilters,
-    f: cur.filterInput,
-    sort: cur.sortField,
-    dir: cur.sortDirection,
-    qualityPreset: cur.qualityPreset,
-    structured: cur.structuredParams,
-    facets: cur.facetFilters,
+    q: overrides?.q ?? cur.activeSearchQuery,
+    mode: rawMode === "browse" ? "browse" : undefined,
+    indexers: overrides?.indexers ?? targetIndexers,
+    categories: overrides?.categories ?? cur.selectedCategories,
+    fi: overrides?.fi ?? cur.selectedIndexerFilters,
+    f: overrides?.f ?? cur.filterInput,
+    sort: overrides?.sort ?? cur.sortField,
+    dir: overrides?.dir ?? cur.sortDirection,
+    qualityPreset: overrides?.qualityPreset ?? cur.qualityPreset,
+    structured: overrides?.structured ?? cur.structuredParams,
+    facets: overrides?.facets ?? cur.facetFilters,
   };
 }

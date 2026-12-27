@@ -8,6 +8,7 @@ import { readBootstrapUrlSearchState } from "@/lib/urlSearchStateDefaults";
 
 import {
   type SearchSyncStateSnapshot,
+  type UseSearchUrlSyncProps,
   useSearchUrlSync,
 } from "./useSearchUrlSync";
 
@@ -30,6 +31,66 @@ function makeSnapshot(
   };
 }
 
+function makeHookProps(
+  overrides: {
+    initialUrlState?: Partial<UseSearchUrlSyncProps["initialUrlState"]>;
+    refs?: Partial<UseSearchUrlSyncProps["refs"]>;
+    indexerContext?: Partial<UseSearchUrlSyncProps["indexerContext"]>;
+    callbacks?: Partial<UseSearchUrlSyncProps["callbacks"]>;
+    setters?: Partial<UseSearchUrlSyncProps["setters"]>;
+    suppressUrlWrites?: boolean;
+  } = {}
+): UseSearchUrlSyncProps {
+  return {
+    initialUrlState: {
+      q: "",
+      indexers: [],
+      categories: [],
+      fi: [],
+      f: "",
+      sort: "Seeders",
+      dir: "desc",
+      facets: DEFAULT_FACET_FILTERS,
+      ...overrides.initialUrlState,
+    },
+    refs: {
+      stateRef: { current: makeSnapshot() },
+      initialMountRanRef: { current: true },
+      searchFormRef: { current: null },
+      ...overrides.refs,
+    },
+    indexerContext: {
+      persistedIndexerSelection: { searchMode: "all", selectedIndexers: [] },
+      ...overrides.indexerContext,
+    },
+    callbacks: {
+      addToRecentSearches: vi.fn(),
+      fetchDataJackett: vi.fn(),
+      resetSearch: vi.fn(),
+      ...overrides.callbacks,
+    },
+    setters: {
+      setActiveSearchQuery: vi.fn(),
+      setSearchMode: vi.fn(),
+      setSelectedCategories: vi.fn(),
+      setSelectedIndexerFilters: vi.fn(),
+      setFilterInputState: vi.fn(),
+      setSortFieldState: vi.fn(),
+      setSortDirectionState: vi.fn(),
+      setQualityPresetState: vi.fn(),
+      setStructuredParamsState: vi.fn(),
+      setFacetFiltersState: vi.fn(),
+      setUrlIndexerOverride: vi.fn(),
+      setHasSearched: vi.fn(),
+      setResults: vi.fn(),
+      setError: vi.fn(),
+      setInfo: vi.fn(),
+      ...overrides.setters,
+    },
+    suppressUrlWrites: overrides.suppressUrlWrites,
+  };
+}
+
 describe("useSearchUrlSync", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -43,40 +104,12 @@ describe("useSearchUrlSync", () => {
     });
 
     const { result } = renderHook(() =>
-      useSearchUrlSync({
-        initialUrlState: {
-          q: "",
-          indexers: [],
-          categories: [],
-          fi: [],
-          f: "",
-          sort: "Seeders",
-          dir: "desc",
-          facets: DEFAULT_FACET_FILTERS,
-        },
-        stateRef,
-        initialMountRanRef: { current: true },
-        searchFormRef: { current: null },
-        persistedIndexerSelection: { searchMode: "all", selectedIndexers: [] },
-        addToRecentSearches: vi.fn(),
-        fetchDataJackett: vi.fn(),
-        resetSearch: vi.fn(),
-        setActiveSearchQuery: vi.fn(),
-        setSearchMode: vi.fn(),
-        setSelectedCategories: vi.fn(),
-        setSelectedIndexerFilters: vi.fn(),
-        setFilterInputState,
-        setSortFieldState: vi.fn(),
-        setSortDirectionState: vi.fn(),
-        setQualityPresetState: vi.fn(),
-        setStructuredParamsState: vi.fn(),
-        setFacetFiltersState: vi.fn(),
-        setUrlIndexerOverride: vi.fn(),
-        setHasSearched: vi.fn(),
-        setResults: vi.fn(),
-        setError: vi.fn(),
-        setInfo: vi.fn(),
-      })
+      useSearchUrlSync(
+        makeHookProps({
+          refs: { stateRef },
+          setters: { setFilterInputState },
+        })
+      )
     );
 
     act(() => {
@@ -96,47 +129,16 @@ describe("useSearchUrlSync", () => {
     const fetchDataJackett = vi.fn();
     const addToRecentSearches = vi.fn();
 
-    const baseProps = {
-      initialUrlState: {
-        q: "ubuntu",
-        indexers: [] as string[],
-        categories: [2000],
-        fi: [] as string[],
-        f: "",
-        sort: "Seeders" as const,
-        dir: "desc" as const,
-        facets: DEFAULT_FACET_FILTERS,
-      },
-      stateRef,
-      initialMountRanRef,
-      searchFormRef: { current: null },
-      persistedIndexerSelection: {
-        searchMode: "all" as const,
-        selectedIndexers: [] as string[],
-      },
-      addToRecentSearches,
-      fetchDataJackett,
-      resetSearch: vi.fn(),
-      setActiveSearchQuery: vi.fn(),
-      setSearchMode: vi.fn(),
-      setSelectedCategories: vi.fn(),
-      setSelectedIndexerFilters: vi.fn(),
-      setFilterInputState: vi.fn(),
-      setSortFieldState: vi.fn(),
-      setSortDirectionState: vi.fn(),
-      setQualityPresetState: vi.fn(),
-      setStructuredParamsState: vi.fn(),
-      setFacetFiltersState: vi.fn(),
-      setUrlIndexerOverride: vi.fn(),
-      setHasSearched: vi.fn(),
-      setResults: vi.fn(),
-      setError: vi.fn(),
-      setInfo: vi.fn(),
-    };
-
     const { rerender } = renderHook(
       ({ indexersLoaded, indexers }) =>
-        useSearchUrlSync({ ...baseProps, indexersLoaded, indexers }),
+        useSearchUrlSync(
+          makeHookProps({
+            initialUrlState: { q: "ubuntu", categories: [2000] },
+            refs: { stateRef, initialMountRanRef },
+            indexerContext: { indexersLoaded, indexers },
+            callbacks: { addToRecentSearches, fetchDataJackett },
+          })
+        ),
       {
         initialProps: {
           indexersLoaded: false,
@@ -172,45 +174,17 @@ describe("useSearchUrlSync", () => {
     };
     const { rerender: rerenderUrlSelected } = renderHook(
       ({ indexersLoaded, indexers }) =>
-        useSearchUrlSync({
-          initialUrlState: {
-            q: "ubuntu",
-            indexers: ["1337x"],
-            categories: [],
-            fi: [],
-            f: "",
-            sort: "Seeders",
-            dir: "desc",
-            facets: DEFAULT_FACET_FILTERS,
-          },
-          stateRef: urlStateRef,
-          initialMountRanRef: urlMountRef,
-          searchFormRef: { current: null },
-          indexersLoaded,
-          indexers,
-          persistedIndexerSelection: {
-            searchMode: "all",
-            selectedIndexers: [],
-          },
-          addToRecentSearches: addRecentUrl,
-          fetchDataJackett: fetchUrlSelected,
-          resetSearch: vi.fn(),
-          setActiveSearchQuery: vi.fn(),
-          setSearchMode: vi.fn(),
-          setSelectedCategories: vi.fn(),
-          setSelectedIndexerFilters: vi.fn(),
-          setFilterInputState: vi.fn(),
-          setSortFieldState: vi.fn(),
-          setSortDirectionState: vi.fn(),
-          setQualityPresetState: vi.fn(),
-          setStructuredParamsState: vi.fn(),
-          setFacetFiltersState: vi.fn(),
-          setUrlIndexerOverride: vi.fn(),
-          setHasSearched: vi.fn(),
-          setResults: vi.fn(),
-          setError: vi.fn(),
-          setInfo: vi.fn(),
-        }),
+        useSearchUrlSync(
+          makeHookProps({
+            initialUrlState: { q: "ubuntu", indexers: ["1337x"] },
+            refs: { stateRef: urlStateRef, initialMountRanRef: urlMountRef },
+            indexerContext: { indexersLoaded, indexers },
+            callbacks: {
+              addToRecentSearches: addRecentUrl,
+              fetchDataJackett: fetchUrlSelected,
+            },
+          })
+        ),
       {
         initialProps: {
           indexersLoaded: false,
@@ -248,45 +222,27 @@ describe("useSearchUrlSync", () => {
     };
     const { rerender: rerenderPersisted } = renderHook(
       ({ indexersLoaded, indexers }) =>
-        useSearchUrlSync({
-          initialUrlState: {
-            q: "ubuntu",
-            indexers: [],
-            categories: [],
-            fi: [],
-            f: "",
-            sort: "Seeders",
-            dir: "desc",
-            facets: DEFAULT_FACET_FILTERS,
-          },
-          stateRef: persistedStateRef,
-          initialMountRanRef: persistedMountRef,
-          searchFormRef: { current: null },
-          indexersLoaded,
-          indexers,
-          persistedIndexerSelection: {
-            searchMode: "selected",
-            selectedIndexers: ["1337x"],
-          },
-          addToRecentSearches: addRecentPersisted,
-          fetchDataJackett: fetchPersistedSelected,
-          resetSearch: vi.fn(),
-          setActiveSearchQuery: vi.fn(),
-          setSearchMode: vi.fn(),
-          setSelectedCategories: vi.fn(),
-          setSelectedIndexerFilters: vi.fn(),
-          setFilterInputState: vi.fn(),
-          setSortFieldState: vi.fn(),
-          setSortDirectionState: vi.fn(),
-          setQualityPresetState: vi.fn(),
-          setStructuredParamsState: vi.fn(),
-          setFacetFiltersState: vi.fn(),
-          setUrlIndexerOverride: vi.fn(),
-          setHasSearched: vi.fn(),
-          setResults: vi.fn(),
-          setError: vi.fn(),
-          setInfo: vi.fn(),
-        }),
+        useSearchUrlSync(
+          makeHookProps({
+            initialUrlState: { q: "ubuntu" },
+            refs: {
+              stateRef: persistedStateRef,
+              initialMountRanRef: persistedMountRef,
+            },
+            indexerContext: {
+              indexersLoaded,
+              indexers,
+              persistedIndexerSelection: {
+                searchMode: "selected",
+                selectedIndexers: ["1337x"],
+              },
+            },
+            callbacks: {
+              addToRecentSearches: addRecentPersisted,
+              fetchDataJackett: fetchPersistedSelected,
+            },
+          })
+        ),
       {
         initialProps: {
           indexersLoaded: false,
@@ -330,46 +286,24 @@ describe("useSearchUrlSync", () => {
 
       const { rerender } = renderHook(
         ({ indexersLoaded, indexers }) =>
-          useSearchUrlSync({
-            initialUrlState: {
-              q: "matrix",
-              indexers: invalidIds,
-              categories: [2000],
-              fi: [],
-              f: "",
-              sort: "Seeders",
-              dir: "desc",
-              facets: DEFAULT_FACET_FILTERS,
-            },
-            stateRef,
-            initialMountRanRef: fallbackMountRef,
-            searchFormRef: { current: null },
-            indexersLoaded,
-            indexers,
-            persistedIndexerSelection: {
-              searchMode: "all",
-              selectedIndexers: [],
-            },
-            addToRecentSearches,
-            fetchDataJackett,
-            getSearchGeneration: () => 1,
-            resetSearch,
-            setActiveSearchQuery: vi.fn(),
-            setSearchMode: vi.fn(),
-            setSelectedCategories: vi.fn(),
-            setSelectedIndexerFilters: vi.fn(),
-            setFilterInputState: vi.fn(),
-            setSortFieldState: vi.fn(),
-            setSortDirectionState: vi.fn(),
-            setQualityPresetState: vi.fn(),
-            setStructuredParamsState: vi.fn(),
-            setFacetFiltersState: vi.fn(),
-            setUrlIndexerOverride: vi.fn(),
-            setHasSearched: vi.fn(),
-            setResults: vi.fn(),
-            setError,
-            setInfo,
-          }),
+          useSearchUrlSync(
+            makeHookProps({
+              initialUrlState: {
+                q: "matrix",
+                indexers: invalidIds,
+                categories: [2000],
+              },
+              refs: { stateRef, initialMountRanRef: fallbackMountRef },
+              indexerContext: { indexersLoaded, indexers },
+              callbacks: {
+                addToRecentSearches,
+                fetchDataJackett,
+                getSearchGeneration: () => 1,
+                resetSearch,
+              },
+              setters: { setError, setInfo },
+            })
+          ),
         {
           initialProps: {
             indexersLoaded: false,
@@ -415,45 +349,23 @@ describe("useSearchUrlSync", () => {
     };
     const { rerender: rerenderPartial } = renderHook(
       ({ indexersLoaded, indexers }) =>
-        useSearchUrlSync({
-          initialUrlState: {
-            q: "matrix",
-            indexers: ["1337x", "removed-1"],
-            categories: [],
-            fi: [],
-            f: "",
-            sort: "Seeders",
-            dir: "desc",
-            facets: DEFAULT_FACET_FILTERS,
-          },
-          stateRef: partialStateRef,
-          initialMountRanRef: partialMountRef,
-          searchFormRef: { current: null },
-          indexersLoaded,
-          indexers,
-          persistedIndexerSelection: {
-            searchMode: "all",
-            selectedIndexers: [],
-          },
-          addToRecentSearches: addRecentPartial,
-          fetchDataJackett: fetchPartial,
-          resetSearch: vi.fn(),
-          setActiveSearchQuery: vi.fn(),
-          setSearchMode: vi.fn(),
-          setSelectedCategories: vi.fn(),
-          setSelectedIndexerFilters: vi.fn(),
-          setFilterInputState: vi.fn(),
-          setSortFieldState: vi.fn(),
-          setSortDirectionState: vi.fn(),
-          setQualityPresetState: vi.fn(),
-          setStructuredParamsState: vi.fn(),
-          setFacetFiltersState: vi.fn(),
-          setUrlIndexerOverride: vi.fn(),
-          setHasSearched: vi.fn(),
-          setResults: vi.fn(),
-          setError: vi.fn(),
-          setInfo: vi.fn(),
-        }),
+        useSearchUrlSync(
+          makeHookProps({
+            initialUrlState: {
+              q: "matrix",
+              indexers: ["1337x", "removed-1"],
+            },
+            refs: {
+              stateRef: partialStateRef,
+              initialMountRanRef: partialMountRef,
+            },
+            indexerContext: { indexersLoaded, indexers },
+            callbacks: {
+              addToRecentSearches: addRecentPartial,
+              fetchDataJackett: fetchPartial,
+            },
+          })
+        ),
       {
         initialProps: {
           indexersLoaded: false,
@@ -479,45 +391,17 @@ describe("useSearchUrlSync", () => {
     };
     const { rerender: rerenderEmpty } = renderHook(
       ({ indexersLoaded, indexers }) =>
-        useSearchUrlSync({
-          initialUrlState: {
-            q: "matrix",
-            indexers: ["1337x"],
-            categories: [],
-            fi: [],
-            f: "",
-            sort: "Seeders",
-            dir: "desc",
-            facets: DEFAULT_FACET_FILTERS,
-          },
-          stateRef: emptyStateRef,
-          initialMountRanRef: emptyMountRef,
-          searchFormRef: { current: null },
-          indexersLoaded,
-          indexers,
-          persistedIndexerSelection: {
-            searchMode: "all",
-            selectedIndexers: [],
-          },
-          addToRecentSearches: vi.fn(),
-          fetchDataJackett: fetchEmpty,
-          resetSearch: vi.fn(),
-          setActiveSearchQuery: vi.fn(),
-          setSearchMode: vi.fn(),
-          setSelectedCategories: vi.fn(),
-          setSelectedIndexerFilters: vi.fn(),
-          setFilterInputState: vi.fn(),
-          setSortFieldState: vi.fn(),
-          setSortDirectionState: vi.fn(),
-          setQualityPresetState: vi.fn(),
-          setStructuredParamsState: vi.fn(),
-          setFacetFiltersState: vi.fn(),
-          setUrlIndexerOverride: vi.fn(),
-          setHasSearched: vi.fn(),
-          setResults: vi.fn(),
-          setError: vi.fn(),
-          setInfo: vi.fn(),
-        }),
+        useSearchUrlSync(
+          makeHookProps({
+            initialUrlState: { q: "matrix", indexers: ["1337x"] },
+            refs: {
+              stateRef: emptyStateRef,
+              initialMountRanRef: emptyMountRef,
+            },
+            indexerContext: { indexersLoaded, indexers },
+            callbacks: { fetchDataJackett: fetchEmpty },
+          })
+        ),
       {
         initialProps: {
           indexersLoaded: false,
@@ -538,46 +422,20 @@ describe("useSearchUrlSync", () => {
     };
     const { rerender: rerenderCancelled } = renderHook(
       ({ indexersLoaded, indexers }) =>
-        useSearchUrlSync({
-          initialUrlState: {
-            q: "matrix",
-            indexers: ["removed-1"],
-            categories: [],
-            fi: [],
-            f: "",
-            sort: "Seeders",
-            dir: "desc",
-            facets: DEFAULT_FACET_FILTERS,
-          },
-          stateRef: cancelledStateRef,
-          initialMountRanRef: cancelledMountRef,
-          searchFormRef: { current: null },
-          indexersLoaded,
-          indexers,
-          persistedIndexerSelection: {
-            searchMode: "all",
-            selectedIndexers: [],
-          },
-          addToRecentSearches: vi.fn(),
-          fetchDataJackett: fetchCancelled,
-          getSearchGeneration: () => currentGen,
-          resetSearch: vi.fn(),
-          setActiveSearchQuery: vi.fn(),
-          setSearchMode: vi.fn(),
-          setSelectedCategories: vi.fn(),
-          setSelectedIndexerFilters: vi.fn(),
-          setFilterInputState: vi.fn(),
-          setSortFieldState: vi.fn(),
-          setSortDirectionState: vi.fn(),
-          setQualityPresetState: vi.fn(),
-          setStructuredParamsState: vi.fn(),
-          setFacetFiltersState: vi.fn(),
-          setUrlIndexerOverride: vi.fn(),
-          setHasSearched: vi.fn(),
-          setResults: vi.fn(),
-          setError: vi.fn(),
-          setInfo: vi.fn(),
-        }),
+        useSearchUrlSync(
+          makeHookProps({
+            initialUrlState: { q: "matrix", indexers: ["removed-1"] },
+            refs: {
+              stateRef: cancelledStateRef,
+              initialMountRanRef: cancelledMountRef,
+            },
+            indexerContext: { indexersLoaded, indexers },
+            callbacks: {
+              fetchDataJackett: fetchCancelled,
+              getSearchGeneration: () => currentGen,
+            },
+          })
+        ),
       {
         initialProps: {
           indexersLoaded: false,
@@ -609,43 +467,19 @@ describe("useSearchUrlSync", () => {
     const fetchDataJackett = vi.fn();
 
     const { result } = renderHook(() =>
-      useSearchUrlSync({
-        initialUrlState: {
-          q: "",
-          indexers: [],
-          categories: [],
-          fi: [],
-          f: "",
-          sort: "Seeders",
-          dir: "desc",
-          facets: DEFAULT_FACET_FILTERS,
-        },
-        stateRef,
-        initialMountRanRef: { current: true },
-        searchFormRef: { current: null },
-        persistedIndexerSelection: {
-          searchMode: "selected",
-          selectedIndexers: ["1337x"],
-        },
-        addToRecentSearches: vi.fn(),
-        fetchDataJackett,
-        resetSearch: vi.fn(),
-        setActiveSearchQuery: vi.fn(),
-        setSearchMode: vi.fn(),
-        setSelectedCategories: vi.fn(),
-        setSelectedIndexerFilters: vi.fn(),
-        setFilterInputState: vi.fn(),
-        setSortFieldState: vi.fn(),
-        setSortDirectionState: vi.fn(),
-        setQualityPresetState: vi.fn(),
-        setStructuredParamsState: vi.fn(),
-        setFacetFiltersState: vi.fn(),
-        setUrlIndexerOverride,
-        setHasSearched: vi.fn(),
-        setResults: vi.fn(),
-        setError: vi.fn(),
-        setInfo: vi.fn(),
-      })
+      useSearchUrlSync(
+        makeHookProps({
+          refs: { stateRef },
+          indexerContext: {
+            persistedIndexerSelection: {
+              searchMode: "selected",
+              selectedIndexers: ["1337x"],
+            },
+          },
+          callbacks: { fetchDataJackett },
+          setters: { setUrlIndexerOverride },
+        })
+      )
     );
 
     // Popstate to an active search URL with no `indexers` param
@@ -702,36 +536,14 @@ describe("useSearchUrlSync", () => {
 
     const { rerender } = renderHook(
       ({ indexersLoaded, indexers }) =>
-        useSearchUrlSync({
-          initialUrlState: bootstrapState,
-          stateRef,
-          initialMountRanRef,
-          searchFormRef: { current: null },
-          indexersLoaded,
-          indexers,
-          persistedIndexerSelection: {
-            searchMode: "all",
-            selectedIndexers: [],
-          },
-          addToRecentSearches,
-          fetchDataJackett,
-          resetSearch: vi.fn(),
-          setActiveSearchQuery: vi.fn(),
-          setSearchMode: vi.fn(),
-          setSelectedCategories: vi.fn(),
-          setSelectedIndexerFilters: vi.fn(),
-          setFilterInputState: vi.fn(),
-          setSortFieldState: vi.fn(),
-          setSortDirectionState: vi.fn(),
-          setQualityPresetState: vi.fn(),
-          setStructuredParamsState: vi.fn(),
-          setFacetFiltersState: vi.fn(),
-          setUrlIndexerOverride: vi.fn(),
-          setHasSearched: vi.fn(),
-          setResults: vi.fn(),
-          setError: vi.fn(),
-          setInfo: vi.fn(),
-        }),
+        useSearchUrlSync(
+          makeHookProps({
+            initialUrlState: bootstrapState,
+            refs: { stateRef, initialMountRanRef },
+            indexerContext: { indexersLoaded, indexers },
+            callbacks: { addToRecentSearches, fetchDataJackett },
+          })
+        ),
       {
         initialProps: {
           indexersLoaded: false,

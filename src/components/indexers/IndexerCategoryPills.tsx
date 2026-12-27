@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-export interface CategoryGroupCount {
+interface CategoryGroupCount {
   group: string;
   count: number;
 }

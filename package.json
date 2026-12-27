@@ -35,8 +35,9 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc -b && vite build",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "eslint . --max-warnings 0 && npm run check:eslint-allowlist",
     "lint:fix": "eslint . --fix",
+    "check:eslint-allowlist": "node scripts/check-eslint-allowlist.mjs",
     "check:dead-code": "knip",
     "format": "prettier --write \"src/**/*.{js,jsx,ts,tsx,json,css,md}\" \"functions/**/*.ts\" \"scripts/**/*.mjs\"",
     "format:check": "prettier --check \"src/**/*.{js,jsx,ts,tsx,json,css,md}\" \"functions/**/*.ts\" \"scripts/**/*.mjs\"",

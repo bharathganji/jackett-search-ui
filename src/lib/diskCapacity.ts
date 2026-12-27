@@ -1,4 +1,4 @@
-export type DiskCapacityLevel = "unknown" | "ok" | "tight" | "insufficient";
+type DiskCapacityLevel = "unknown" | "ok" | "tight" | "insufficient";
 
 export interface DiskCapacityAssessment {
   level: DiskCapacityLevel;

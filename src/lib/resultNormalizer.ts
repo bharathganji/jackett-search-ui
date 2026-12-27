@@ -38,6 +38,162 @@ function isValidMagnetUri(value: unknown): value is string {
   return typeof value === "string" && value.trim().startsWith("magnet:");
 }
 
+function parseYearField(record: Record<string, unknown>): number | null {
+  const rawYear =
+    record.Year !== undefined && record.Year !== null
+      ? record.Year
+      : record.year;
+  if (typeof rawYear === "number" && Number.isFinite(rawYear)) {
+    return rawYear;
+  }
+  if (typeof rawYear === "string" && rawYear.trim() !== "") {
+    const parsedYear = Number(rawYear.trim());
+    if (Number.isFinite(parsedYear)) {
+      return parsedYear;
+    }
+  }
+  return null;
+}
+
+function parsePositiveInt(value: unknown): number | null {
+  const parsed = parseFiniteNumber(value);
+  return parsed !== null && Number.isInteger(parsed) && parsed > 0
+    ? parsed
+    : null;
+}
+
+function parseNonNegativeInt(value: unknown): number | null {
+  const parsed = parseFiniteNumber(value);
+  return parsed !== null && Number.isInteger(parsed) && parsed >= 0
+    ? parsed
+    : null;
+}
+
+function parseUniqueStringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const items = Array.from(
+    new Set(
+      value
+        .filter(
+          (s): s is string => typeof s === "string" && s.trim().length > 0
+        )
+        .map((s) => s.trim())
+    )
+  );
+  return items.length > 0 ? items : undefined;
+}
+
+function parseValidHttpUrlOrNull(value: unknown): string | null {
+  return isValidHttpUrl(value) ? value.trim() : null;
+}
+
+function applyCoreMetadata(
+  normalized: JackettSearchResult,
+  record: Record<string, unknown>
+): void {
+  if (typeof record.Relevance === "number") {
+    normalized.Relevance = record.Relevance;
+  }
+  if (typeof record.PublishDate === "string" && record.PublishDate.trim()) {
+    const trimmed = record.PublishDate.trim();
+    normalized.PublishDate = Number.isNaN(Date.parse(trimmed)) ? null : trimmed;
+  }
+  if (record.Category !== undefined && record.Category !== null) {
+    normalized.Category = parseCategoryIds(record.Category);
+  }
+  if (typeof record.CategoryDesc === "string" && record.CategoryDesc.trim()) {
+    normalized.CategoryDesc = record.CategoryDesc.trim();
+  }
+  if (record.Grabs !== undefined && record.Grabs !== null) {
+    normalized.Grabs = parseFiniteNumber(record.Grabs);
+  }
+  if (
+    record.DownloadVolumeFactor !== undefined &&
+    record.DownloadVolumeFactor !== null
+  ) {
+    normalized.DownloadVolumeFactor = parseFiniteNumber(
+      record.DownloadVolumeFactor
+    );
+  }
+  if (
+    record.UploadVolumeFactor !== undefined &&
+    record.UploadVolumeFactor !== null
+  ) {
+    normalized.UploadVolumeFactor = parseFiniteNumber(
+      record.UploadVolumeFactor
+    );
+  }
+  if (record.MagnetUri !== undefined && record.MagnetUri !== null) {
+    normalized.MagnetUri = isValidMagnetUri(record.MagnetUri)
+      ? record.MagnetUri.trim()
+      : null;
+  }
+  if (record.DownloadLink !== undefined && record.DownloadLink !== null) {
+    normalized.DownloadLink = parseValidHttpUrlOrNull(record.DownloadLink);
+  }
+}
+
+function applyExternalIds(
+  normalized: JackettSearchResult,
+  record: Record<string, unknown>
+): void {
+  if (record.Imdb !== undefined && record.Imdb !== null) {
+    const isStrOrNum =
+      typeof record.Imdb === "number" || typeof record.Imdb === "string";
+    normalized.Imdb = isStrOrNum ? normalizeImdbId(record.Imdb) || null : null;
+  }
+  if (record.TMDb !== undefined && record.TMDb !== null) {
+    normalized.TMDb = parsePositiveInt(record.TMDb);
+  }
+  if (record.TVDBId !== undefined && record.TVDBId !== null) {
+    normalized.TVDBId = parsePositiveInt(record.TVDBId);
+  }
+  if (record.Poster !== undefined && record.Poster !== null) {
+    normalized.Poster = parseValidHttpUrlOrNull(record.Poster);
+  }
+}
+
+function applyLimitMetadata(
+  normalized: JackettSearchResult,
+  record: Record<string, unknown>
+): void {
+  if (record.Files !== undefined && record.Files !== null) {
+    normalized.Files = parseNonNegativeInt(record.Files);
+  }
+  if (record.MinimumRatio !== undefined && record.MinimumRatio !== null) {
+    const parsed = parseFiniteNumber(record.MinimumRatio);
+    normalized.MinimumRatio = parsed !== null && parsed >= 0 ? parsed : null;
+  }
+  if (record.MinimumSeedTime !== undefined && record.MinimumSeedTime !== null) {
+    const parsed = parseFiniteNumber(record.MinimumSeedTime);
+    normalized.MinimumSeedTime =
+      parsed !== null && parsed >= 0 ? Math.floor(parsed) : null;
+  }
+}
+
+function applyDescriptiveMetadata(
+  normalized: JackettSearchResult,
+  record: Record<string, unknown>
+): void {
+  if (typeof record.TrackerType === "string" && record.TrackerType.trim()) {
+    normalized.TrackerType = record.TrackerType.trim();
+  }
+  if (typeof record.Description === "string" && record.Description.trim()) {
+    normalized.Description = record.Description.trim();
+  }
+  const genres = parseUniqueStringList(record.Genres);
+  if (genres) {
+    normalized.Genres = genres;
+  }
+  const tags = parseUniqueStringList(record.Tags);
+  if (tags) {
+    normalized.Tags = tags;
+  }
+  if (record.Comments !== undefined && record.Comments !== null) {
+    normalized.Comments = parseValidHttpUrlOrNull(record.Comments);
+  }
+}
+
 /**
  * Normalizes a raw search result from the backend so both `Year` (PascalCase)
  * and `year` (lowercase) are accepted and coerced to `number | null`, and
@@ -53,20 +209,6 @@ export function normalizeSearchResult(
   const record = raw as Record<string, unknown>;
   if (typeof record.Title !== "string" || !record.Title.trim()) {
     return null;
-  }
-
-  const rawYear =
-    record.Year !== undefined && record.Year !== null
-      ? record.Year
-      : record.year;
-  let normalizedYear: number | null = null;
-  if (typeof rawYear === "number" && Number.isFinite(rawYear)) {
-    normalizedYear = rawYear;
-  } else if (typeof rawYear === "string" && rawYear.trim() !== "") {
-    const parsedYear = Number(rawYear.trim());
-    if (Number.isFinite(parsedYear)) {
-      normalizedYear = parsedYear;
-    }
   }
 
   const rawLeechers =
@@ -88,149 +230,14 @@ export function normalizeSearchResult(
         ? record.Size
         : 0,
     IndexerId: typeof record.IndexerId === "string" ? record.IndexerId : "",
-    Year: normalizedYear,
+    Year: parseYearField(record),
     Details: typeof record.Details === "string" ? record.Details : "",
   };
 
-  if (typeof record.Relevance === "number") {
-    normalized.Relevance = record.Relevance;
-  }
-
-  if (typeof record.PublishDate === "string" && record.PublishDate.trim()) {
-    const parsedDate = Date.parse(record.PublishDate.trim());
-    normalized.PublishDate = Number.isNaN(parsedDate)
-      ? null
-      : record.PublishDate.trim();
-  }
-
-  if (record.Category !== undefined && record.Category !== null) {
-    normalized.Category = parseCategoryIds(record.Category);
-  }
-
-  if (typeof record.CategoryDesc === "string" && record.CategoryDesc.trim()) {
-    normalized.CategoryDesc = record.CategoryDesc.trim();
-  }
-
-  if (record.Grabs !== undefined && record.Grabs !== null) {
-    normalized.Grabs = parseFiniteNumber(record.Grabs);
-  }
-
-  if (
-    record.DownloadVolumeFactor !== undefined &&
-    record.DownloadVolumeFactor !== null
-  ) {
-    normalized.DownloadVolumeFactor = parseFiniteNumber(
-      record.DownloadVolumeFactor
-    );
-  }
-
-  if (
-    record.UploadVolumeFactor !== undefined &&
-    record.UploadVolumeFactor !== null
-  ) {
-    normalized.UploadVolumeFactor = parseFiniteNumber(
-      record.UploadVolumeFactor
-    );
-  }
-
-  if (record.MagnetUri !== undefined && record.MagnetUri !== null) {
-    normalized.MagnetUri = isValidMagnetUri(record.MagnetUri)
-      ? record.MagnetUri.trim()
-      : null;
-  }
-
-  if (record.DownloadLink !== undefined && record.DownloadLink !== null) {
-    normalized.DownloadLink = isValidHttpUrl(record.DownloadLink)
-      ? record.DownloadLink.trim()
-      : null;
-  }
-
-  // Additive Jackett metadata fields
-  if (record.Imdb !== undefined && record.Imdb !== null) {
-    if (typeof record.Imdb === "number" || typeof record.Imdb === "string") {
-      const canonicalImdb = normalizeImdbId(record.Imdb);
-      normalized.Imdb = canonicalImdb || null;
-    } else {
-      normalized.Imdb = null;
-    }
-  }
-
-  if (record.TMDb !== undefined && record.TMDb !== null) {
-    const parsed = parseFiniteNumber(record.TMDb);
-    normalized.TMDb =
-      parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-  }
-
-  if (record.TVDBId !== undefined && record.TVDBId !== null) {
-    const parsed = parseFiniteNumber(record.TVDBId);
-    normalized.TVDBId =
-      parsed !== null && Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-  }
-
-  if (record.Poster !== undefined && record.Poster !== null) {
-    normalized.Poster = isValidHttpUrl(record.Poster)
-      ? record.Poster.trim()
-      : null;
-  }
-
-  if (record.Files !== undefined && record.Files !== null) {
-    const parsed = parseFiniteNumber(record.Files);
-    normalized.Files =
-      parsed !== null && Number.isInteger(parsed) && parsed >= 0
-        ? parsed
-        : null;
-  }
-
-  if (record.MinimumRatio !== undefined && record.MinimumRatio !== null) {
-    const parsed = parseFiniteNumber(record.MinimumRatio);
-    normalized.MinimumRatio = parsed !== null && parsed >= 0 ? parsed : null;
-  }
-
-  if (record.MinimumSeedTime !== undefined && record.MinimumSeedTime !== null) {
-    const parsed = parseFiniteNumber(record.MinimumSeedTime);
-    normalized.MinimumSeedTime =
-      parsed !== null && parsed >= 0 ? Math.floor(parsed) : null;
-  }
-
-  if (typeof record.TrackerType === "string" && record.TrackerType.trim()) {
-    normalized.TrackerType = record.TrackerType.trim();
-  }
-
-  if (typeof record.Description === "string" && record.Description.trim()) {
-    normalized.Description = record.Description.trim();
-  }
-
-  if (Array.isArray(record.Genres)) {
-    const genres = Array.from(
-      new Set(
-        record.Genres.filter(
-          (g): g is string => typeof g === "string" && g.trim().length > 0
-        ).map((g) => g.trim())
-      )
-    );
-    if (genres.length > 0) {
-      normalized.Genres = genres;
-    }
-  }
-
-  if (Array.isArray(record.Tags)) {
-    const tags = Array.from(
-      new Set(
-        record.Tags.filter(
-          (t): t is string => typeof t === "string" && t.trim().length > 0
-        ).map((t) => t.trim())
-      )
-    );
-    if (tags.length > 0) {
-      normalized.Tags = tags;
-    }
-  }
-
-  if (record.Comments !== undefined && record.Comments !== null) {
-    normalized.Comments = isValidHttpUrl(record.Comments)
-      ? record.Comments.trim()
-      : null;
-  }
+  applyCoreMetadata(normalized, record);
+  applyExternalIds(normalized, record);
+  applyLimitMetadata(normalized, record);
+  applyDescriptiveMetadata(normalized, record);
 
   return normalized;
 }

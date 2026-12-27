@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useRef } from "react";
 
 import { Loader2, Play, Search } from "lucide-react";
 
@@ -9,7 +9,6 @@ import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import { useIndexerBatchTest } from "@/hooks/useIndexerBatchTest";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { IndexerHealthOverride } from "@/hooks/useIndexers";
-import type { CapabilityFilterKey } from "@/lib/indexerCapabilities";
 
 import type {
   Indexer,
@@ -19,13 +18,9 @@ import type {
 import { IndexerCategoryPills } from "./indexers/IndexerCategoryPills";
 import { IndexerListGrid } from "./indexers/IndexerListGrid";
 import { IndexerMetadataFilterBar } from "./indexers/IndexerMetadataFilterBar";
+import { IndexerTagFilterBar } from "./indexers/IndexerTagFilterBar";
 import { SavedProfilesManager } from "./indexers/SavedProfilesManager";
-import {
-  type IndexerHealthFilter,
-  computeIndexerFilterOptions,
-  filterIndexersByBaseCriteria,
-  getIndexerHealthBucket,
-} from "./indexers/indexerUtils";
+import { useIndexerSelectorFilters } from "./indexers/useIndexerSelectorFilters";
 
 export interface IndexerSelectorPanelProps {
   indexers: Indexer[];
@@ -39,6 +34,143 @@ export interface IndexerSelectorPanelProps {
   onIndexerTested?: ((result: IndexerTestResponse) => void) | undefined;
 }
 
+interface SearchControlsRowProps {
+  filterInputRef: RefObject<HTMLInputElement | null>;
+  testFilteredBtnRef: RefObject<HTMLButtonElement | null>;
+  searchFilter: string;
+  onSearchFilterChange: (value: string) => void;
+  isFiltered: boolean;
+  filteredCount: number;
+  isBatchRunning: boolean;
+  onSelectAll: () => void;
+  onSelectNone: () => void;
+  onBatchTest: () => void;
+}
+
+function IndexerSearchControlsRow({
+  filterInputRef,
+  testFilteredBtnRef,
+  searchFilter,
+  onSearchFilterChange,
+  isFiltered,
+  filteredCount,
+  isBatchRunning,
+  onSelectAll,
+  onSelectNone,
+  onBatchTest,
+}: SearchControlsRowProps) {
+  return (
+    <div className="flex flex-col sm:flex-row gap-3">
+      <SearchInput
+        ref={filterInputRef}
+        label="Filter indexers"
+        placeholder="Filter indexers..."
+        value={searchFilter}
+        onChange={(e) => onSearchFilterChange(e.target.value)}
+        onClear={() => {
+          onSearchFilterChange("");
+          filterInputRef.current?.focus();
+        }}
+        clearLabel="Clear indexer filter"
+        className="flex-1"
+        leadingIcon={<Search className="h-4 w-4" />}
+        inputClassName="min-h-[44px] pl-10 pr-10 bg-secondary/30 border border-control-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent transition-all rounded-full shadow-sm"
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onSelectAll}
+          className="min-h-[44px] px-4 bg-secondary/50 border border-control-border hover:border-control-border-primary hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {isFiltered ? `Select Filtered (${filteredCount})` : "All"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onSelectNone}
+          className="min-h-[44px] px-4 bg-secondary/50 border border-control-border hover:border-control-border-primary hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {isFiltered ? "Deselect Filtered" : "None"}
+        </Button>
+        <Button
+          ref={testFilteredBtnRef}
+          type="button"
+          variant="outline"
+          size="sm"
+          pending={isBatchRunning}
+          ariaDisabled={filteredCount === 0}
+          onClick={onBatchTest}
+          className="min-h-[44px] px-4 border-control-border-primary bg-background hover:bg-primary/10 text-primary rounded-full transition-all font-semibold text-xs shadow-sm inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {isBatchRunning ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          <span>Test Filtered ({filteredCount})</span>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function IndexerFilterBarsSection({
+  filters,
+  onClearFilters,
+  batchState,
+  onCancelBatchTest,
+  testFilteredBtnRef,
+  filterInputRef,
+}: {
+  filters: ReturnType<typeof useIndexerSelectorFilters>;
+  onClearFilters: () => void;
+  batchState: ReturnType<typeof useIndexerHealthTests>["batchState"];
+  onCancelBatchTest: () => void;
+  testFilteredBtnRef: RefObject<HTMLButtonElement | null>;
+  filterInputRef: RefObject<HTMLInputElement | null>;
+}) {
+  return (
+    <>
+      <IndexerCategoryPills
+        categoryGroups={filters.categoryGroups}
+        selectedCategory={filters.selectedCategory}
+        onSelectCategory={filters.setSelectedCategory}
+      />
+
+      <IndexerTagFilterBar
+        tagCounts={filters.tagCounts}
+        selectedTag={filters.selectedTag}
+        onSelectTag={filters.setSelectedTag}
+      />
+
+      <IndexerMetadataFilterBar
+        typeOptions={filters.typeOptions}
+        languageOptions={filters.languageOptions}
+        capabilityOptions={filters.capabilityOptions}
+        healthCounts={filters.healthCounts.counts}
+        totalWithHealth={filters.healthCounts.totalWithHealth}
+        selectedType={filters.selectedType}
+        selectedLanguage={filters.selectedLanguage}
+        selectedCapability={filters.selectedCapability}
+        selectedHealth={filters.selectedHealth}
+        isFiltered={filters.isFiltered}
+        onSelectType={filters.setSelectedType}
+        onSelectLanguage={filters.setSelectedLanguage}
+        onSelectCapability={filters.setSelectedCapability}
+        onSelectHealth={filters.setSelectedHealth}
+        onClearFilters={onClearFilters}
+        batchState={batchState}
+        onCancelBatchTest={onCancelBatchTest}
+        testFilteredBtnRef={testFilteredBtnRef}
+        filterInputRef={filterInputRef}
+      />
+    </>
+  );
+}
+
 export function IndexerSelectorPanel({
   indexers,
   healthOverrides,
@@ -50,22 +182,13 @@ export function IndexerSelectorPanel({
   onDeleteProfile,
   onIndexerTested,
 }: IndexerSelectorPanelProps) {
-  const [searchFilter, setSearchFilter] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [selectedType, setSelectedType] = useState<string | null>(null);
-  const [selectedLanguage, setSelectedLanguage] = useState<string | null>(null);
-  const [selectedCapability, setSelectedCapability] =
-    useState<CapabilityFilterKey | null>(null);
-  const [selectedHealth, setSelectedHealth] =
-    useState<IndexerHealthFilter | null>(null);
-
   const filterInputRef = useRef<HTMLInputElement | null>(null);
   const testFilteredBtnRef = useRef<HTMLButtonElement | null>(null);
   const selectionStateRef = useRef(selectionState);
   selectionStateRef.current = selectionState;
   const { scheduleFocus } = useFocusRestoration();
 
+  const filters = useIndexerSelectorFilters(indexers, healthOverrides);
   const {
     testStates,
     batchState,
@@ -74,106 +197,6 @@ export function IndexerSelectorPanel({
     runBatchTest,
     cancelBatchTest,
   } = useIndexerBatchTest({ onIndexerTested });
-
-  const {
-    categoryGroups,
-    tagCounts,
-    typeOptions,
-    languageOptions,
-    capabilityOptions,
-  } = useMemo(() => computeIndexerFilterOptions(indexers), [indexers]);
-
-  const baselineHealth = useMemo(() => {
-    const counts: Record<IndexerHealthFilter, number> = {
-      healthy: 0,
-      error: 0,
-      cooldown: 0,
-      probing: 0,
-    };
-    let totalWithHealth = 0;
-    const byId = new Map<
-      string,
-      { indexer: Indexer; bucket: IndexerHealthFilter | null }
-    >();
-    for (const indexer of indexers) {
-      const bucket = getIndexerHealthBucket(indexer, undefined);
-      byId.set(indexer.id, { indexer, bucket });
-      if (bucket) {
-        counts[bucket] += 1;
-        totalWithHealth += 1;
-      }
-    }
-    return { counts, totalWithHealth, byId };
-  }, [indexers]);
-
-  const healthCounts = useMemo(() => {
-    const overrideEntries = healthOverrides
-      ? Object.entries(healthOverrides)
-      : [];
-    if (overrideEntries.length === 0)
-      return {
-        counts: baselineHealth.counts,
-        totalWithHealth: baselineHealth.totalWithHealth,
-      };
-    const counts: Record<IndexerHealthFilter, number> = {
-      ...baselineHealth.counts,
-    };
-    let totalWithHealth = baselineHealth.totalWithHealth;
-    for (const [id, override] of overrideEntries) {
-      const base = baselineHealth.byId.get(id);
-      if (!base) continue;
-      const nextBucket = getIndexerHealthBucket(base.indexer, override);
-      if (nextBucket === base.bucket) continue;
-      if (base.bucket) {
-        counts[base.bucket] -= 1;
-        totalWithHealth -= 1;
-      }
-      if (nextBucket) {
-        counts[nextBucket] += 1;
-        totalWithHealth += 1;
-      }
-    }
-    return { counts, totalWithHealth };
-  }, [baselineHealth, healthOverrides]);
-
-  const isFiltered =
-    searchFilter.trim().length > 0 ||
-    selectedCategory !== null ||
-    selectedTag !== null ||
-    selectedType !== null ||
-    selectedLanguage !== null ||
-    selectedCapability !== null ||
-    selectedHealth !== null;
-
-  const baseFilteredIndexers = useMemo(
-    () =>
-      filterIndexersByBaseCriteria(indexers, {
-        searchFilter,
-        selectedCategory,
-        selectedTag,
-        selectedType,
-        selectedLanguage,
-        selectedCapability,
-      }),
-    [
-      indexers,
-      searchFilter,
-      selectedCapability,
-      selectedCategory,
-      selectedLanguage,
-      selectedTag,
-      selectedType,
-    ]
-  );
-
-  const filteredIndexers = useMemo(() => {
-    if (!selectedHealth) return baseFilteredIndexers;
-    return baseFilteredIndexers.filter(
-      (indexer) =>
-        getIndexerHealthBucket(indexer, healthOverrides?.[indexer.id]) ===
-        selectedHealth
-    );
-  }, [baseFilteredIndexers, healthOverrides, selectedHealth]);
 
   const handleIndexerToggle = useCallback(
     (indexerId: string) => {
@@ -193,11 +216,11 @@ export function IndexerSelectorPanel({
   );
 
   const handleSelectAll = () => {
-    const newSelected = isFiltered
+    const newSelected = filters.isFiltered
       ? Array.from(
           new Set([
             ...selectionState.selectedIndexers,
-            ...filteredIndexers.map((i) => i.id),
+            ...filters.filteredIndexers.map((i) => i.id),
           ])
         )
       : indexers.map((i) => i.id);
@@ -209,13 +232,10 @@ export function IndexerSelectorPanel({
   };
 
   const handleSelectNone = () => {
-    let newSelected: string[] = [];
-    if (isFiltered) {
-      const filteredIds = new Set(filteredIndexers.map((i) => i.id));
-      newSelected = selectionState.selectedIndexers.filter(
-        (id) => !filteredIds.has(id)
-      );
-    }
+    const filteredIds = new Set(filters.filteredIndexers.map((i) => i.id));
+    const newSelected = filters.isFiltered
+      ? selectionState.selectedIndexers.filter((id) => !filteredIds.has(id))
+      : [];
 
     onSelectionChange({
       ...selectionState,
@@ -225,21 +245,13 @@ export function IndexerSelectorPanel({
   };
 
   const handleClearFilters = () => {
-    setSearchFilter("");
-    setSelectedCategory(null);
-    setSelectedTag(null);
-    setSelectedType(null);
-    setSelectedLanguage(null);
-    setSelectedCapability(null);
-    setSelectedHealth(null);
+    filters.clearFilters();
     scheduleFocus(filterInputRef);
   };
 
   const handleBatchTest = useCallback(() => {
-    void runBatchTest(filteredIndexers);
-  }, [filteredIndexers, runBatchTest]);
-
-  const isBatchRunning = batchState.status === "running";
+    void runBatchTest(filters.filteredIndexers);
+  }, [filters.filteredIndexers, runBatchTest]);
 
   return (
     <CardContent className="pt-6">
@@ -252,132 +264,21 @@ export function IndexerSelectorPanel({
           onDeleteProfile={onDeleteProfile}
         />
 
-        {/* Search and Controls */}
-        <div className="flex flex-col sm:flex-row gap-3">
-          <SearchInput
-            ref={filterInputRef}
-            label="Filter indexers"
-            placeholder="Filter indexers..."
-            value={searchFilter}
-            onChange={(e) => setSearchFilter(e.target.value)}
-            onClear={() => {
-              setSearchFilter("");
-              filterInputRef.current?.focus();
-            }}
-            clearLabel="Clear indexer filter"
-            className="flex-1"
-            leadingIcon={<Search className="h-4 w-4" />}
-            inputClassName="min-h-[44px] pl-10 pr-10 bg-secondary/30 border border-control-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline focus-visible:outline-2 focus-visible:outline-transparent transition-all rounded-full shadow-sm"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleSelectAll}
-              className="min-h-[44px] px-4 bg-secondary/50 border border-control-border hover:border-control-border-primary hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              {isFiltered
-                ? `Select Filtered (${filteredIndexers.length})`
-                : "All"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleSelectNone}
-              className="min-h-[44px] px-4 bg-secondary/50 border border-control-border hover:border-control-border-primary hover:bg-primary/5 rounded-full transition-all font-semibold text-xs shadow-sm focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              {isFiltered ? "Deselect Filtered" : "None"}
-            </Button>
-            <Button
-              ref={testFilteredBtnRef}
-              type="button"
-              variant="outline"
-              size="sm"
-              pending={isBatchRunning}
-              ariaDisabled={filteredIndexers.length === 0}
-              onClick={() => void handleBatchTest()}
-              className="min-h-[44px] px-4 border-control-border-primary bg-background hover:bg-primary/10 text-primary rounded-full transition-all font-semibold text-xs shadow-sm inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              {isBatchRunning ? (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>Test Filtered ({filteredIndexers.length})</span>
-            </Button>
-          </div>
-        </div>
-
-        <IndexerCategoryPills
-          categoryGroups={categoryGroups}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
+        <IndexerSearchControlsRow
+          filterInputRef={filterInputRef}
+          testFilteredBtnRef={testFilteredBtnRef}
+          searchFilter={filters.searchFilter}
+          onSearchFilterChange={filters.setSearchFilter}
+          isFiltered={filters.isFiltered}
+          filteredCount={filters.filteredIndexers.length}
+          isBatchRunning={batchState.status === "running"}
+          onSelectAll={handleSelectAll}
+          onSelectNone={handleSelectNone}
+          onBatchTest={handleBatchTest}
         />
 
-        {tagCounts.length > 0 && (
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">
-              Filter by Jackett tag:
-            </span>
-            <div
-              role="group"
-              aria-label="Filter indexers by Jackett tag"
-              className="flex flex-wrap gap-1.5"
-            >
-              <button
-                type="button"
-                aria-pressed={selectedTag === null}
-                onClick={() => setSelectedTag(null)}
-                className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                  selectedTag === null
-                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                    : "bg-secondary/40 text-foreground/80 border-control-border hover:border-control-border-primary hover:bg-primary/5"
-                }`}
-              >
-                All Tags
-              </button>
-              {tagCounts.map(({ tag, count }) => {
-                const active = selectedTag === tag;
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedTag(active ? null : tag)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                        : "bg-secondary/40 text-foreground/80 border-control-border hover:border-control-border-primary hover:bg-primary/5"
-                    }`}
-                  >
-                    {tag} ({count})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        <IndexerMetadataFilterBar
-          typeOptions={typeOptions}
-          languageOptions={languageOptions}
-          capabilityOptions={capabilityOptions}
-          healthCounts={healthCounts.counts}
-          totalWithHealth={healthCounts.totalWithHealth}
-          selectedType={selectedType}
-          selectedLanguage={selectedLanguage}
-          selectedCapability={selectedCapability}
-          selectedHealth={selectedHealth}
-          isFiltered={isFiltered}
-          onSelectType={setSelectedType}
-          onSelectLanguage={setSelectedLanguage}
-          onSelectCapability={setSelectedCapability}
-          onSelectHealth={setSelectedHealth}
+        <IndexerFilterBarsSection
+          filters={filters}
           onClearFilters={handleClearFilters}
           batchState={batchState}
           onCancelBatchTest={cancelBatchTest}
@@ -386,7 +287,7 @@ export function IndexerSelectorPanel({
         />
 
         <IndexerListGrid
-          filteredIndexers={filteredIndexers}
+          filteredIndexers={filters.filteredIndexers}
           selectedIndexers={selectionState.selectedIndexers}
           healthOverrides={healthOverrides}
           testStates={testStates}

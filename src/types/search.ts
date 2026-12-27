@@ -101,7 +101,7 @@ export interface StructuredFacetFilters {
   trackerType: TrackerTypeFilter | null;
 }
 
-export interface TorznabCategoryOption {
+interface TorznabCategoryOption {
   id: number;
   label: string;
 }
@@ -112,7 +112,7 @@ export interface TorznabCategoryGroup {
   subcategories: readonly TorznabCategoryOption[];
 }
 
-export type IndexerSearchStatusState =
+type IndexerSearchStatusState =
   "pending" | "complete" | "empty" | "failed" | "cancelled";
 
 export interface IndexerSearchStatus {

@@ -144,6 +144,63 @@ export const SearchPipelineController = memo(function SearchPipelineController({
     seedGroupedResults,
   });
 
+  const urlSyncRefs = useMemo(
+    () => ({ stateRef, initialMountRanRef, searchFormRef }),
+    [initialMountRanRef, searchFormRef, stateRef]
+  );
+
+  const urlSyncIndexerContext = useMemo(
+    () => ({ indexers, indexersLoaded, persistedIndexerSelection }),
+    [indexers, indexersLoaded, persistedIndexerSelection]
+  );
+
+  const urlSyncCallbacks = useMemo(
+    () => ({
+      addToRecentSearches,
+      fetchDataJackett,
+      getSearchGeneration,
+      resetSearch,
+    }),
+    [addToRecentSearches, fetchDataJackett, getSearchGeneration, resetSearch]
+  );
+
+  const urlSyncSetters = useMemo(
+    () => ({
+      setActiveSearchQuery,
+      setSearchMode,
+      setSelectedCategories,
+      setSelectedIndexerFilters,
+      setFilterInputState,
+      setSortFieldState,
+      setSortDirectionState,
+      setQualityPresetState,
+      setStructuredParamsState,
+      setFacetFiltersState,
+      setUrlIndexerOverride,
+      setHasSearched,
+      setResults,
+      setError,
+      setInfo,
+    }),
+    [
+      setActiveSearchQuery,
+      setError,
+      setFacetFiltersState,
+      setFilterInputState,
+      setHasSearched,
+      setInfo,
+      setQualityPresetState,
+      setResults,
+      setSearchMode,
+      setSelectedCategories,
+      setSelectedIndexerFilters,
+      setSortDirectionState,
+      setSortFieldState,
+      setStructuredParamsState,
+      setUrlIndexerOverride,
+    ]
+  );
+
   const {
     buildUrlState,
     writeUrlState,
@@ -156,31 +213,10 @@ export const SearchPipelineController = memo(function SearchPipelineController({
     handleCategoriesChange,
   } = useSearchUrlSync({
     initialUrlState,
-    stateRef,
-    initialMountRanRef,
-    searchFormRef,
-    indexers,
-    indexersLoaded,
-    persistedIndexerSelection,
-    addToRecentSearches,
-    fetchDataJackett,
-    getSearchGeneration,
-    resetSearch,
-    setActiveSearchQuery,
-    setSearchMode,
-    setSelectedCategories,
-    setSelectedIndexerFilters,
-    setFilterInputState,
-    setSortFieldState,
-    setSortDirectionState,
-    setQualityPresetState,
-    setStructuredParamsState,
-    setFacetFiltersState,
-    setUrlIndexerOverride,
-    setHasSearched,
-    setResults,
-    setError,
-    setInfo,
+    refs: urlSyncRefs,
+    indexerContext: urlSyncIndexerContext,
+    callbacks: urlSyncCallbacks,
+    setters: urlSyncSetters,
     suppressUrlWrites: isIncognito,
   });
 

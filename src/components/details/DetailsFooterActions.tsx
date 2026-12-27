@@ -23,7 +23,7 @@ import type {
 import { convertMinSeedTimeSecondsToMinutes } from "@/lib/torrentLimits";
 import type { JackettSearchResult } from "@/types/search";
 
-export interface SelectedFilesSummary {
+interface SelectedFilesSummary {
   selectedCount: number;
   totalCount: number;
   selectedBytes?: number | undefined;

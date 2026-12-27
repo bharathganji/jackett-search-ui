@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 import { Badge } from "./badge";
 
-export type StatusIndicatorTone = "success" | "warning" | "danger" | "info";
+type StatusIndicatorTone = "success" | "warning" | "danger" | "info";
 
 export interface StatusIndicatorProps {
   tone: StatusIndicatorTone;

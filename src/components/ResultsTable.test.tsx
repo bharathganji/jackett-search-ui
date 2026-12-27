@@ -388,6 +388,7 @@ describe("ResultsTable", () => {
     expect(statusRegion).toHaveTextContent("1 result shown");
 
     rafSpy.mockRestore();
+    vi.useRealTimers();
   });
 
   it("supports structured facet filters, Showing X of Y count, and EmptyFilterState recovery", async () => {
@@ -811,7 +812,7 @@ describe("ResultsTable", () => {
         }}
       />
     );
-    const sendingBtn = screen.getByRole("button", { name: /sending/i });
+    const sendingBtn = await screen.findByRole("button", { name: /sending/i });
     expect(sendingBtn).not.toBeDisabled();
     expect(sendingBtn).toHaveAttribute("aria-disabled", "true");
     expect(sendingBtn).toHaveAttribute("aria-busy", "true");

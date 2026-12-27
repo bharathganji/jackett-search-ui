@@ -148,6 +148,7 @@ describe("TorrentDetailsDrawer", () => {
     act(() => {
       vi.advanceTimersByTime(5000);
     });
+    vi.useRealTimers();
   });
 
   it("links TMDb to /tv/ for TV categories, renders Genres/Tags/Comments, and triggers Find all releases pivot", () => {

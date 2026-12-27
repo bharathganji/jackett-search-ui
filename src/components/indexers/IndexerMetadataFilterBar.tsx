@@ -14,18 +14,18 @@ import {
   type IndexerHealthFilter,
 } from "./indexerUtils";
 
-export interface TrackerTypeOption {
+interface TrackerTypeOption {
   value: string;
   label: string;
   count: number;
 }
 
-export interface LanguageOption {
+interface LanguageOption {
   value: string;
   count: number;
 }
 
-export interface CapabilityOption {
+interface CapabilityOption {
   value: CapabilityFilterKey;
   label: string;
   count: number;

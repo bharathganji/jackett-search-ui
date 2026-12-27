@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { selectVariants } from "./select-variants";
 
-export interface SelectProps
+interface SelectProps
   extends
     Omit<React.ComponentProps<"select">, "size">,
     VariantProps<typeof selectVariants> {}

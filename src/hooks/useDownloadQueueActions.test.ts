@@ -7,18 +7,11 @@ import { toast } from "@/lib/toast";
 
 import { useDownloadQueueActions } from "./useDownloadQueueActions";
 
-vi.mock("@/lib/toast", () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
-}));
-
 describe("useDownloadQueueActions", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    vi.mocked(toast.success).mockClear();
-    vi.mocked(toast.error).mockClear();
+    vi.spyOn(toast, "success").mockImplementation(() => 1);
+    vi.spyOn(toast, "error").mockImplementation(() => 1);
   });
 
   it("aborts in-flight torrent actions on clientId switch and suppresses stale toasts, failure resets, and refreshes", async () => {

@@ -20,10 +20,7 @@ import type { JackettSearchResult } from "@/types/search";
 import { SendLimitsFields } from "./SendLimitsFields";
 import { TagChipsInput } from "./TagChipsInput";
 
-export {
-  BatchRoutingPreviewControl,
-  type BatchRoutingPreviewControlProps,
-} from "./BatchRoutingPreviewControl";
+export { BatchRoutingPreviewControl } from "./BatchRoutingPreviewControl";
 
 function CategoryInput(props: {
   id?: string | undefined;

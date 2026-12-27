@@ -53,13 +53,13 @@ export interface JackettBackupPayload {
   downloadClientPrefs?: DownloadClientPrefs | undefined;
 }
 
-export interface ParsedBackupResult {
+interface ParsedBackupResult {
   ok: true;
   payload: JackettBackupPayload;
   warnings: string[];
 }
 
-export interface ParsedBackupError {
+interface ParsedBackupError {
   ok: false;
   error: string;
 }

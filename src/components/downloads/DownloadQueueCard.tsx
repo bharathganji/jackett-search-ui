@@ -1,23 +1,17 @@
-import { lazy, memo, useId, useRef, useState } from "react";
-
 import {
-  Activity,
-  AlertTriangle,
-  FileText,
-  FolderOpen,
-  Loader2,
-  Pause,
-  Play,
-  Radio,
-  RefreshCcw,
-  SlidersHorizontal,
-  Trash2,
-} from "lucide-react";
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { AlertTriangle } from "lucide-react";
+
 import { ErrorBanner } from "@/components/ui/error-banner";
-import { LazyDisclosurePanel } from "@/components/ui/lazy-disclosure-panel";
 import { SelectionCheckbox } from "@/components/ui/selection-checkbox";
 import { useRestoreFocusOnClose } from "@/hooks/useFocusRestoration";
 import type {
@@ -26,36 +20,23 @@ import type {
   DownloadTorrentItem,
   DownloadTorrentMetadataRequest,
 } from "@/lib/api";
-import { formatEta, formatTransferSpeed } from "@/lib/downloadQueueUtils";
-import { convertSizeToGB } from "@/lib/formatSize";
 
-import { InlineRemoveConfirm } from "./InlineRemoveConfirm";
-import { QueueCardBadges } from "./QueueCardBadges";
+import { QueueCardActionBar } from "./QueueCardActionBar";
+import { QueueCardDisclosurePanels } from "./QueueCardDisclosurePanels";
+import { QueueCardTelemetry } from "./QueueCardTelemetry";
 
-const QueueOrganizePopover = lazy(() =>
-  import("./QueueOrganizePopover").then((m) => ({
-    default: m.QueueOrganizePopover,
-  }))
-);
-const QueueTorrentDiagnosticsPanel = lazy(() =>
-  import("./QueueTorrentDiagnosticsPanel").then((m) => ({
-    default: m.QueueTorrentDiagnosticsPanel,
-  }))
-);
-const QueueTorrentFilesPanel = lazy(() =>
-  import("./QueueTorrentFilesPanel").then((m) => ({
-    default: m.QueueTorrentFilesPanel,
-  }))
-);
-
-export interface DownloadQueueCardProps {
-  item: DownloadTorrentItem;
-  index: number;
+export interface DownloadQueueCardClientContext {
   clientName: string;
   client?: DownloadClientInfo | undefined;
+}
+
+export interface DownloadQueueCardInteraction {
   isPending: boolean;
   isConfirmingRemove: boolean;
   isSelected?: boolean | undefined;
+}
+
+export interface DownloadQueueCardActions {
   onToggleSelect?: ((infoHash: string) => void) | undefined;
   onTogglePauseResume: (infoHash: string, isPaused: boolean) => void;
   onRecheck?: ((infoHash: string) => void) | undefined;
@@ -89,26 +70,37 @@ export interface DownloadQueueCardProps {
   ) => void;
 }
 
+export interface DownloadQueueCardProps {
+  item: DownloadTorrentItem;
+  index: number;
+  clientContext: DownloadQueueCardClientContext;
+  interaction: DownloadQueueCardInteraction;
+  actions: DownloadQueueCardActions;
+}
+
 export const DownloadQueueCard = memo(function DownloadQueueCard({
   item,
   index,
-  clientName,
-  client,
-  isPending,
-  isConfirmingRemove,
-  isSelected = false,
-  onToggleSelect,
-  onTogglePauseResume,
-  onRecheck,
-  onReannounce,
-  onPriorityAction,
-  onUpdateMetadata,
-  onRefreshQueue,
-  onToggleConfirmRemove,
-  onConfirmRemove,
-  onCancelRemove,
-  onRegisterRemoveButton,
+  clientContext,
+  interaction,
+  actions,
 }: DownloadQueueCardProps) {
+  const { clientName, client } = clientContext;
+  const { isPending, isConfirmingRemove, isSelected = false } = interaction;
+  const {
+    onToggleSelect,
+    onTogglePauseResume,
+    onRecheck,
+    onReannounce,
+    onPriorityAction,
+    onUpdateMetadata,
+    onRefreshQueue,
+    onToggleConfirmRemove,
+    onConfirmRemove,
+    onCancelRemove,
+    onRegisterRemoveButton,
+  } = actions;
+
   const confirmId = useId();
   const filesPanelId = useId();
   const diagnosticsPanelId = useId();
@@ -118,10 +110,32 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
   const [showOrganize, setShowOrganize] = useState(false);
   const organizeBtnRef = useRef<HTMLButtonElement>(null);
   useRestoreFocusOnClose(showOrganize, organizeBtnRef);
+
   const hashKey = item.info_hash.toLowerCase();
   const pct = Math.min(100, Math.max(0, Math.round(item.progress * 100)));
-  const eta = formatEta(item.eta);
   const isPaused = item.state === "paused";
+
+  const handleToggleFiles = useCallback(() => {
+    setShowFiles((v) => !v);
+    setShowDiagnostics(false);
+    setShowOrganize(false);
+  }, []);
+
+  const handleToggleDiagnostics = useCallback(() => {
+    setShowDiagnostics((v) => !v);
+    setShowFiles(false);
+    setShowOrganize(false);
+  }, []);
+
+  const handleToggleOrganize = useCallback(() => {
+    setShowOrganize((v) => !v);
+    setShowFiles(false);
+    setShowDiagnostics(false);
+  }, []);
+
+  const handleCloseOrganize = useCallback(() => {
+    setShowOrganize(false);
+  }, []);
 
   return (
     <div className="pb-3">
@@ -142,200 +156,33 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
                 className="-ml-1 -mt-0.5 shrink-0"
               />
             )}
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold text-foreground break-words leading-snug">
-                {item.name}
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-muted-foreground">
-                <Badge
-                  as="span"
-                  variant={
-                    item.state === "seeding"
-                      ? "successSoft"
-                      : item.state === "error"
-                        ? "warningSoft"
-                        : "info"
-                  }
-                  className="text-[10px] capitalize px-1.5 py-0"
-                >
-                  {item.state}
-                </Badge>
-                {item.size > 0 && (
-                  <span className="font-mono tabular-nums">
-                    {convertSizeToGB(item.size)}
-                  </span>
-                )}
-                {item.download_speed > 0 && (
-                  <span className="font-mono tabular-nums text-primary">
-                    ↓ {formatTransferSpeed(item.download_speed)}
-                  </span>
-                )}
-                {item.upload_speed > 0 && (
-                  <span className="font-mono tabular-nums text-badge-success">
-                    ↑ {formatTransferSpeed(item.upload_speed)}
-                  </span>
-                )}
-                {eta && (
-                  <span className="font-mono tabular-nums">ETA {eta}</span>
-                )}
-                {typeof item.ratio === "number" &&
-                  Number.isFinite(item.ratio) && (
-                    <span className="font-mono tabular-nums">
-                      Ratio {item.ratio.toFixed(2)}
-                    </span>
-                  )}
-                {(typeof item.num_seeds === "number" ||
-                  typeof item.num_leechs === "number") && (
-                  <span
-                    className="font-mono tabular-nums"
-                    title="Connected seeds / leechers"
-                  >
-                    S:{item.num_seeds ?? 0} L:{item.num_leechs ?? 0}
-                  </span>
-                )}
-                {item.category && (
-                  <span className="rounded bg-secondary px-1.5 py-0 text-[10px]">
-                    {item.category}
-                  </span>
-                )}
-                <QueueCardBadges item={item} />
-              </div>
-              {item.save_path && (
-                <p
-                  className="mt-1 flex items-center gap-1 text-[10px] font-mono text-muted-foreground/90 truncate"
-                  title={item.save_path}
-                >
-                  <FolderOpen
-                    className="h-3 w-3 shrink-0 opacity-75"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{item.save_path}</span>
-                </p>
-              )}
-            </div>
+            <QueueCardTelemetry item={item} />
           </div>
 
-          <div className="flex items-center gap-0.5 shrink-0">
-            <Button
-              type="button"
-              variant="ghost"
-              size="minIcon"
-              pending={isPending}
-              aria-label={
-                isPaused ? `Resume ${item.name}` : `Pause ${item.name}`
-              }
-              onClick={() => onTogglePauseResume(item.info_hash, isPaused)}
-              className="h-7 w-7 rounded-full"
-            >
-              {isPending ? (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-              ) : isPaused ? (
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-            </Button>
-            {onRecheck && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="minIcon"
-                pending={isPending}
-                aria-label={`Recheck ${item.name}`}
-                title="Force recheck"
-                onClick={() => onRecheck(item.info_hash)}
-                className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
-              >
-                <RefreshCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            )}
-            {onReannounce && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="minIcon"
-                pending={isPending}
-                aria-label={`Reannounce ${item.name}`}
-                title="Force reannounce to trackers"
-                onClick={() => onReannounce(item.info_hash)}
-                className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
-              >
-                <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant={showFiles ? "secondary" : "ghost"}
-              size="minIcon"
-              aria-label={`Manage files for ${item.name}`}
-              aria-expanded={showFiles}
-              aria-controls={showFiles ? filesPanelId : undefined}
-              title="Files & priorities"
-              onClick={() => {
-                setShowFiles((v) => !v);
-                setShowDiagnostics(false);
-                setShowOrganize(false);
-              }}
-              className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
-            >
-              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              variant={showDiagnostics ? "secondary" : "ghost"}
-              size="minIcon"
-              aria-label={`Trackers and swarm for ${item.name}`}
-              aria-expanded={showDiagnostics}
-              aria-controls={showDiagnostics ? diagnosticsPanelId : undefined}
-              title="Trackers & Swarm"
-              onClick={() => {
-                setShowDiagnostics((v) => !v);
-                setShowFiles(false);
-                setShowOrganize(false);
-              }}
-              className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
-            >
-              <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-            {onUpdateMetadata && (
-              <Button
-                ref={organizeBtnRef}
-                type="button"
-                variant={showOrganize ? "secondary" : "ghost"}
-                size="minIcon"
-                pending={isPending}
-                aria-label={`Organize ${item.name}`}
-                aria-expanded={showOrganize}
-                aria-controls={showOrganize ? organizePanelId : undefined}
-                title="Organize category, tags, location & priority"
-                onClick={() => {
-                  setShowOrganize((v) => !v);
-                  setShowFiles(false);
-                  setShowDiagnostics(false);
-                }}
-                className="h-7 w-7 rounded-full text-muted-foreground hover:text-foreground"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            )}
-            <Button
-              ref={(el) => onRegisterRemoveButton(hashKey, el)}
-              type="button"
-              variant="ghost"
-              size="minIcon"
-              pending={isPending}
-              aria-label={`Remove ${item.name}`}
-              aria-expanded={isConfirmingRemove}
-              aria-controls={isConfirmingRemove ? confirmId : undefined}
-              onClick={() => onToggleConfirmRemove(hashKey, isConfirmingRemove)}
-              className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          </div>
+          <QueueCardActionBar
+            item={item}
+            hashKey={hashKey}
+            isPaused={isPaused}
+            isPending={isPending}
+            isConfirmingRemove={isConfirmingRemove}
+            showFiles={showFiles}
+            showDiagnostics={showDiagnostics}
+            showOrganize={showOrganize}
+            hasOrganize={Boolean(onUpdateMetadata)}
+            confirmId={confirmId}
+            filesPanelId={filesPanelId}
+            diagnosticsPanelId={diagnosticsPanelId}
+            organizePanelId={organizePanelId}
+            organizeBtnRef={organizeBtnRef}
+            onTogglePauseResume={onTogglePauseResume}
+            onRecheck={onRecheck}
+            onReannounce={onReannounce}
+            onToggleFiles={handleToggleFiles}
+            onToggleDiagnostics={handleToggleDiagnostics}
+            onToggleOrganize={handleToggleOrganize}
+            onToggleConfirmRemove={onToggleConfirmRemove}
+            onRegisterRemoveButton={onRegisterRemoveButton}
+          />
         </div>
 
         {item.error_message && (
@@ -354,7 +201,6 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
           </ErrorBanner>
         )}
 
-        {/* Progress bar */}
         <div className="space-y-1">
           <div
             role="progressbar"
@@ -385,73 +231,86 @@ export const DownloadQueueCard = memo(function DownloadQueueCard({
           </div>
         </div>
 
-        {/* Per-torrent files & priorities panel */}
-        {showFiles && (
-          <LazyDisclosurePanel panelId={filesPanelId}>
-            <QueueTorrentFilesPanel
-              infoHash={item.info_hash}
-              clientId={client?.id}
-              onAfterUpdate={onRefreshQueue}
-            />
-          </LazyDisclosurePanel>
-        )}
-
-        {/* Per-torrent trackers & swarm diagnostics panel */}
-        {showDiagnostics && (
-          <LazyDisclosurePanel panelId={diagnosticsPanelId}>
-            <QueueTorrentDiagnosticsPanel
-              infoHash={item.info_hash}
-              clientId={client?.id}
-              onReannounce={onReannounce}
-            />
-          </LazyDisclosurePanel>
-        )}
-
-        {/* Inline organize & priority panel */}
-        {showOrganize && onUpdateMetadata && (
-          <LazyDisclosurePanel panelId={organizePanelId}>
-            <QueueOrganizePopover
-              client={client}
-              hashes={[item.info_hash]}
-              initialCategory={item.category}
-              initialTags={item.tags}
-              initialSavePath={item.save_path}
-              initialSequential={item.sequential_download}
-              initialFirstLastPiecePrio={item.first_last_piece_prio}
-              initialRatioLimit={item.ratio_limit}
-              initialSeedingTimeLimit={item.seeding_time_limit}
-              initialDownloadLimit={item.download_limit}
-              initialUploadLimit={item.upload_limit}
-              disabled={isPending}
-              onUpdateMetadata={onUpdateMetadata}
-              onPriorityAction={
-                onPriorityAction
-                  ? (action) => onPriorityAction(item.info_hash, action)
-                  : undefined
-              }
-              onClose={() => setShowOrganize(false)}
-            />
-          </LazyDisclosurePanel>
-        )}
-
-        {/* Explicit remove confirmation */}
-        {isConfirmingRemove && (
-          <InlineRemoveConfirm
-            id={confirmId}
-            prompt={`Remove this torrent from ${clientName}?`}
-            removeOnlyLabel="Remove torrent only"
-            deleteFilesLabel="Delete torrent & files"
-            disabled={isPending}
-            onRemoveOnly={() =>
-              onConfirmRemove(item.info_hash, hashKey, false, index)
-            }
-            onDeleteFiles={() =>
-              onConfirmRemove(item.info_hash, hashKey, true, index)
-            }
-            onCancel={() => onCancelRemove(hashKey)}
-          />
-        )}
+        <QueueCardDisclosurePanels
+          item={item}
+          index={index}
+          hashKey={hashKey}
+          clientName={clientName}
+          client={client}
+          isPending={isPending}
+          isConfirmingRemove={isConfirmingRemove}
+          showFiles={showFiles}
+          showDiagnostics={showDiagnostics}
+          showOrganize={showOrganize}
+          confirmId={confirmId}
+          filesPanelId={filesPanelId}
+          diagnosticsPanelId={diagnosticsPanelId}
+          organizePanelId={organizePanelId}
+          onRefreshQueue={onRefreshQueue}
+          onReannounce={onReannounce}
+          onPriorityAction={onPriorityAction}
+          onUpdateMetadata={onUpdateMetadata}
+          onCloseOrganize={handleCloseOrganize}
+          onConfirmRemove={onConfirmRemove}
+          onCancelRemove={onCancelRemove}
+        />
       </div>
     </div>
+  );
+});
+
+export interface QueueCardInteractionState {
+  actionPendingHashes: ReadonlySet<string>;
+  confirmRemoveHash: string | null;
+  selectedHashes: ReadonlySet<string>;
+}
+
+const EMPTY_HASH_SET: ReadonlySet<string> = new Set();
+
+const QueueCardInteractionContext = createContext<QueueCardInteractionState>({
+  actionPendingHashes: EMPTY_HASH_SET,
+  confirmRemoveHash: null,
+  selectedHashes: EMPTY_HASH_SET,
+});
+
+export function QueueCardInteractionProvider({
+  value,
+  children,
+}: {
+  value: QueueCardInteractionState;
+  children: React.ReactNode;
+}) {
+  return (
+    <QueueCardInteractionContext.Provider value={value}>
+      {children}
+    </QueueCardInteractionContext.Provider>
+  );
+}
+
+export const QueueCardAdapter = memo(function QueueCardAdapter({
+  item,
+  index,
+  clientContext,
+  actions,
+}: Omit<DownloadQueueCardProps, "interaction">) {
+  const { actionPendingHashes, confirmRemoveHash, selectedHashes } = useContext(
+    QueueCardInteractionContext
+  );
+  const hashKey = item.info_hash.toLowerCase();
+  const isPending = actionPendingHashes.has(hashKey);
+  const isConfirmingRemove = confirmRemoveHash === hashKey;
+  const isSelected = selectedHashes.has(hashKey);
+  const interaction = useMemo(
+    () => ({ isPending, isConfirmingRemove, isSelected }),
+    [isConfirmingRemove, isPending, isSelected]
+  );
+  return (
+    <DownloadQueueCard
+      item={item}
+      index={index}
+      clientContext={clientContext}
+      interaction={interaction}
+      actions={actions}
+    />
   );
 });

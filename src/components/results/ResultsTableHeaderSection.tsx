@@ -103,6 +103,89 @@ export function ResultsTableHeaderSection({
     ]
   );
 
+  const isFilteringCombined = filters.isFiltering || filtered.isFuzzyLoading;
+  const hasClientData = Boolean(
+    (downloads?.sentKeys && downloads.sentKeys.size > 0) ||
+    (liveInfoHashes && liveInfoHashes.size > 0)
+  );
+
+  const facetFilterState = useMemo(
+    () => ({
+      filterInput: filters.filterInput,
+      onFilterInputChange: filters.setFilterInput,
+      filterInputRef,
+      isFiltering: isFilteringCombined,
+      isAnyFilterActive,
+      onClearAllFilters: badgeActions.handleClearAllFilters,
+      exclusions,
+    }),
+    [
+      badgeActions.handleClearAllFilters,
+      exclusions,
+      filterInputRef,
+      filters.filterInput,
+      filters.setFilterInput,
+      isAnyFilterActive,
+      isFilteringCombined,
+    ]
+  );
+
+  const facetSelection = useMemo(
+    () => ({
+      facets: filters.facets,
+      onFacetsChange: filters.setFacets,
+      activeFacetCount,
+      facetCounts: filtered.facetCounts,
+    }),
+    [activeFacetCount, filtered.facetCounts, filters.facets, filters.setFacets]
+  );
+
+  const facetAvailableOptions = useMemo(
+    () => ({
+      showVideoFacetGroups,
+      showTvFacets: filtered.hasTvResults,
+      availableSeasons: filtered.availableSeasons,
+      availableAudio: filtered.availableAudio,
+      availableLanguages: filtered.availableLanguages,
+      availableAudioFlags: filtered.availableAudioFlags,
+      availableEditions: filtered.availableEditions,
+      availableReleaseGroups: filtered.availableReleaseGroups,
+      contextualFacets,
+      hasTrackerTypes: filtered.hasTrackerTypes,
+      hasFreeleech: filtered.hasFreeleech,
+      availableYears: filtered.availableYears,
+      hasClientData,
+    }),
+    [
+      contextualFacets,
+      filtered.availableAudio,
+      filtered.availableAudioFlags,
+      filtered.availableEditions,
+      filtered.availableLanguages,
+      filtered.availableReleaseGroups,
+      filtered.availableSeasons,
+      filtered.availableYears,
+      filtered.hasFreeleech,
+      filtered.hasTrackerTypes,
+      filtered.hasTvResults,
+      hasClientData,
+      showVideoFacetGroups,
+    ]
+  );
+
+  const facetVisibility = useMemo(
+    () => ({
+      hiddenInResultsCount: filtered.hiddenInResultsCount,
+      onRestoreHidden: qualityAndRules?.onRestoreHidden,
+      onBlockReleaseGroup: qualityAndRules?.onBlockReleaseGroup,
+    }),
+    [
+      filtered.hiddenInResultsCount,
+      qualityAndRules?.onBlockReleaseGroup,
+      qualityAndRules?.onRestoreHidden,
+    ]
+  );
+
   return (
     <CardHeader className="p-3 sm:p-5 sm:pb-4 border-b border-border/30">
       <div className="flex flex-col gap-3 sm:gap-3.5">
@@ -170,36 +253,10 @@ export function ResultsTableHeaderSection({
         )}
 
         <ResultsFacetToolbar
-          filterInput={filters.filterInput}
-          onFilterInputChange={filters.setFilterInput}
-          filterInputRef={filterInputRef}
-          isFiltering={filters.isFiltering || filtered.isFuzzyLoading}
-          isAnyFilterActive={isAnyFilterActive}
-          onClearAllFilters={badgeActions.handleClearAllFilters}
-          exclusions={exclusions}
-          facets={filters.facets}
-          onFacetsChange={filters.setFacets}
-          activeFacetCount={activeFacetCount}
-          facetCounts={filtered.facetCounts}
-          showVideoFacetGroups={showVideoFacetGroups}
-          showTvFacets={filtered.hasTvResults}
-          availableSeasons={filtered.availableSeasons}
-          availableAudio={filtered.availableAudio}
-          availableLanguages={filtered.availableLanguages}
-          availableAudioFlags={filtered.availableAudioFlags}
-          availableEditions={filtered.availableEditions}
-          availableReleaseGroups={filtered.availableReleaseGroups}
-          contextualFacets={contextualFacets}
-          hasTrackerTypes={filtered.hasTrackerTypes}
-          hasFreeleech={filtered.hasFreeleech}
-          availableYears={filtered.availableYears}
-          hasClientData={Boolean(
-            (downloads?.sentKeys && downloads.sentKeys.size > 0) ||
-            (liveInfoHashes && liveInfoHashes.size > 0)
-          )}
-          hiddenInResultsCount={filtered.hiddenInResultsCount}
-          onRestoreHidden={qualityAndRules?.onRestoreHidden}
-          onBlockReleaseGroup={qualityAndRules?.onBlockReleaseGroup}
+          filterState={facetFilterState}
+          facetSelection={facetSelection}
+          availableOptions={facetAvailableOptions}
+          visibility={facetVisibility}
         />
 
         {filtered.hasTvResults && (

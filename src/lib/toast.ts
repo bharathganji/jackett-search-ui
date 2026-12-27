@@ -8,13 +8,7 @@ import {
   subscribeToasts,
 } from "./toastBridge";
 
-export {
-  type ToastAction,
-  type ToastItem,
-  type ToastType,
-  getToastsSnapshot,
-  subscribeToasts,
-};
+export { type ToastAction, getToastsSnapshot, subscribeToasts };
 
 interface ToastTimerState {
   timer: ReturnType<typeof setTimeout> | null;

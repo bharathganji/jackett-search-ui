@@ -1,11 +1,8 @@
 import {
   type RefObject,
   Suspense,
-  createContext,
   lazy,
-  memo,
   useCallback,
-  useContext,
   useEffect,
   useId,
   useMemo,
@@ -30,8 +27,9 @@ import {
 } from "@/lib/downloadQueueUtils";
 
 import {
-  DownloadQueueCard,
-  type DownloadQueueCardProps,
+  QueueCardAdapter,
+  QueueCardInteractionProvider,
+  type QueueCardInteractionState,
 } from "./downloads/DownloadQueueCard";
 import { DownloadQueueHeader } from "./downloads/DownloadQueueHeader";
 import { DownloadQueueListBody } from "./downloads/DownloadQueueListBody";
@@ -51,42 +49,6 @@ const DownloadQueueAddPanel = lazy(() =>
     default: m.DownloadQueueAddPanel,
   }))
 );
-
-interface QueueCardInteractionState {
-  actionPendingHashes: ReadonlySet<string>;
-  confirmRemoveHash: string | null;
-  selectedHashes: ReadonlySet<string>;
-}
-
-const EMPTY_HASH_SET: ReadonlySet<string> = new Set();
-
-const QueueCardInteractionContext = createContext<QueueCardInteractionState>({
-  actionPendingHashes: EMPTY_HASH_SET,
-  confirmRemoveHash: null,
-  selectedHashes: EMPTY_HASH_SET,
-});
-
-type QueueCardAdapterProps = Omit<
-  DownloadQueueCardProps,
-  "isPending" | "isConfirmingRemove" | "isSelected"
->;
-
-const QueueCardAdapter = memo(function QueueCardAdapter(
-  props: QueueCardAdapterProps
-) {
-  const { actionPendingHashes, confirmRemoveHash, selectedHashes } = useContext(
-    QueueCardInteractionContext
-  );
-  const hashKey = props.item.info_hash.toLowerCase();
-  return (
-    <DownloadQueueCard
-      {...props}
-      isPending={actionPendingHashes.has(hashKey)}
-      isConfirmingRemove={confirmRemoveHash === hashKey}
-      isSelected={selectedHashes.has(hashKey)}
-    />
-  );
-});
 
 const computeTorrentItemKey = (_index: number, item: DownloadTorrentItem) =>
   item.info_hash;
@@ -316,29 +278,26 @@ export function DownloadsQueueDrawer({
     [actionPendingHashes, confirmRemoveHash, selectedHashes]
   );
 
-  const renderQueueItem = useCallback(
-    (index: number, item: DownloadTorrentItem) => (
-      <QueueCardAdapter
-        item={item}
-        index={index}
-        clientName={clientName}
-        client={activeClient}
-        onToggleSelect={handleToggleSelect}
-        onTogglePauseResume={handleTogglePauseResume}
-        onRecheck={handleRecheck}
-        onReannounce={handleReannounce}
-        onPriorityAction={handlePriorityAction}
-        onUpdateMetadata={onUpdateMetadata}
-        onRefreshQueue={onRefresh}
-        onToggleConfirmRemove={handleToggleConfirmRemove}
-        onConfirmRemove={handleConfirmRemove}
-        onCancelRemove={handleCancelRemove}
-        onRegisterRemoveButton={handleRegisterRemoveButton}
-      />
-    ),
+  const cardClientContext = useMemo(
+    () => ({ clientName, client: activeClient }),
+    [activeClient, clientName]
+  );
+
+  const cardActions = useMemo(
+    () => ({
+      onToggleSelect: handleToggleSelect,
+      onTogglePauseResume: handleTogglePauseResume,
+      onRecheck: handleRecheck,
+      onReannounce: handleReannounce,
+      onPriorityAction: handlePriorityAction,
+      onUpdateMetadata,
+      onRefreshQueue: onRefresh,
+      onToggleConfirmRemove: handleToggleConfirmRemove,
+      onConfirmRemove: handleConfirmRemove,
+      onCancelRemove: handleCancelRemove,
+      onRegisterRemoveButton: handleRegisterRemoveButton,
+    }),
     [
-      activeClient,
-      clientName,
       handleCancelRemove,
       handleConfirmRemove,
       handlePriorityAction,
@@ -351,6 +310,18 @@ export function DownloadsQueueDrawer({
       onRefresh,
       onUpdateMetadata,
     ]
+  );
+
+  const renderQueueItem = useCallback(
+    (index: number, item: DownloadTorrentItem) => (
+      <QueueCardAdapter
+        item={item}
+        index={index}
+        clientContext={cardClientContext}
+        actions={cardActions}
+      />
+    ),
+    [cardActions, cardClientContext]
   );
 
   return (
@@ -434,7 +405,7 @@ export function DownloadsQueueDrawer({
             value={activeTab}
             className="flex-1 min-h-0 flex flex-col p-4 gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           >
-            <QueueCardInteractionContext.Provider value={cardInteractionState}>
+            <QueueCardInteractionProvider value={cardInteractionState}>
               <DownloadQueueListBody
                 torrents={torrents}
                 visibleTorrents={visibleTorrents}
@@ -448,7 +419,7 @@ export function DownloadsQueueDrawer({
                 computeItemKey={computeTorrentItemKey}
                 renderQueueItem={renderQueueItem}
               />
-            </QueueCardInteractionContext.Provider>
+            </QueueCardInteractionProvider>
           </TabsPanel>
         </Tabs>
 

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { chipContainerVariants } from "./chip-variants";
 
-export interface ChipTrailingAction {
+interface ChipTrailingAction {
   label: string;
   icon: React.ReactNode;
   onClick?: () => void;

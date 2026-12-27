@@ -1,7 +1,7 @@
 import { memo } from "react";
 
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HeaderDownloadControls } from "@/components/HeaderDownloadControls";
 import {
@@ -17,24 +17,36 @@ import {
   type DownloadsSubsystemSnapshot,
 } from "./DownloadsSubsystemController";
 
-vi.mock("@/lib/downloadClientApi", () => ({
-  fetchDownloadClients: vi.fn().mockResolvedValue({
-    status: "ok",
-    clients: [],
-    default_client_id: null,
-  }),
-  fetchDownloadTorrents: vi.fn().mockResolvedValue({
-    notModified: false,
-    client_id: "",
-    torrents: [],
-    etag: null,
-  }),
-  sendToDownloadClient: vi.fn(),
-  performDownloadTorrentAction: vi.fn(),
-  MAX_DOWNLOAD_SEND_ITEMS: 50,
-}));
-
 describe("DownloadsSubsystemController", () => {
+  beforeEach(() => {
+    vi.spyOn(downloadClientApi, "fetchDownloadClients").mockResolvedValue({
+      status: "ok",
+      clients: [],
+      default_client_id: null,
+    });
+    vi.spyOn(downloadClientApi, "fetchDownloadTorrents").mockResolvedValue({
+      notModified: false,
+      client_id: "",
+      torrents: [],
+      etag: null,
+    });
+    vi.spyOn(downloadClientApi, "sendToDownloadClient").mockResolvedValue({
+      status: "ok",
+      client_id: "qb-main",
+      client_name: "qBittorrent",
+      message: "Sent",
+    });
+    vi.spyOn(
+      downloadClientApi,
+      "performDownloadTorrentAction"
+    ).mockResolvedValue({
+      status: "ok",
+      client_id: "qb-main",
+      action: "pause",
+      affected: 1,
+    });
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();

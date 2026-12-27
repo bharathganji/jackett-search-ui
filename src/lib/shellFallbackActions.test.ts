@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { toast } from "@/lib/toast";
 import type { JackettSearchResult } from "@/types/search";
 
 import {
@@ -8,13 +9,6 @@ import {
   copySingleFallback,
   exportMagnetsTxtFallback,
 } from "./shellFallbackActions";
-
-vi.mock("@/lib/toast", () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-  },
-}));
 
 describe("shellFallbackActions", () => {
   it("copies a single value via navigator.clipboard", async () => {
@@ -30,11 +24,11 @@ describe("shellFallbackActions", () => {
   });
 
   it("handles bulk copy and export with empty magnet lists gracefully", async () => {
+    const errorSpy = vi.spyOn(toast, "error").mockImplementation(() => 1);
     bulkCopyMagnetsFallback([]);
     exportMagnetsTxtFallback([]);
-    const { toast } = await import("@/lib/toast");
     await vi.waitFor(() => {
-      expect(toast.error).toHaveBeenCalledTimes(2);
+      expect(errorSpy).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -44,13 +38,15 @@ describe("shellFallbackActions", () => {
       value: { writeText },
       configurable: true,
     });
-    const createObjectURL = vi.fn().mockReturnValue("blob:mock-url");
-    const revokeObjectURL = vi.fn();
-    vi.stubGlobal("URL", {
-      ...URL,
-      createObjectURL,
-      revokeObjectURL,
-    });
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:mock-url");
+    const revokeObjectURL = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
 
     const item = {
       Title: "Dune.2021.1080p",
@@ -66,9 +62,9 @@ describe("shellFallbackActions", () => {
         "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
       );
       expect(createObjectURL).toHaveBeenCalled();
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1);
       expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
     });
-    vi.unstubAllGlobals();
   });
 
   it("imports backup payload and notifies info", async () => {
