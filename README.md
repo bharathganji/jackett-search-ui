@@ -57,11 +57,11 @@ A modern, responsive React-based UI for searching torrents using Jackett with re
    # VITE_JACKETT_API_URL=http://localhost:9889
    ```
 
-   For authenticated production deployments on **Cloudflare Pages**, never expose `APP_AUTH_TOKEN` as a `VITE_*` build variable. Instead, configure the server-side Pages Functions (routed via `public/_routes.json` for `/api/*` and `/mcp`) with these encrypted environment secrets in your Cloudflare Pages project settings:
+   For authenticated production deployments on **Cloudflare Pages**, never expose `APP_AUTH_TOKEN` as a `VITE_*` build variable. Instead, configure the server-side Pages Functions (routed via `public/_routes.json` for `/api/*`, `/mcp`, and `/mcp/`) with these encrypted environment secrets in your Cloudflare Pages project settings:
    - `JACKETT_API_URL`: Upstream `jackett-python` base URL (e.g., `https://your-jackett-python-endpoint.com`)
    - `APP_AUTH_TOKEN`: Server-side Bearer token injected by the `/api/*` Pages Function (`functions/api/[[path]].ts`)
 
-   In addition to `/api/*`, the Cloudflare Pages `/mcp` edge proxy (`functions/mcp.ts`, registered in `public/_routes.json`) forwards unauthenticated Streamable HTTP MCP requests (`GET`, `POST`, `DELETE`, `OPTIONS`) to `${JACKETT_API_URL}/mcp`. It intentionally never injects `APP_AUTH_TOKEN` and never forwards caller `Cookie` or `Authorization` headers to the upstream backend. When exposing `/mcp` through Cloudflare Pages, configure `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS` on `jackett-python` to include your Pages domain.
+   In addition to `/api/*`, the Cloudflare Pages `/mcp` edge proxy (`functions/mcp.ts`, routing both `/mcp` and `/mcp/` via `public/_routes.json`) forwards unauthenticated Streamable HTTP MCP requests (`GET`, `POST`, `DELETE`, `OPTIONS`) to `${JACKETT_API_URL}/mcp`. It forwards `CF-Connecting-IP` and `Content-Length` to the upstream MCP server while preserving the unauthenticated boundary (it never injects `APP_AUTH_TOKEN` and never forwards caller `Cookie` or `Authorization` headers). Non-`GET` MCP requests (`POST`, `DELETE`, `OPTIONS`) enforce a 35-second upstream timeout returning HTTP 504 JSON, while `GET` SSE streams remain untimed. When exposing `/mcp` through Cloudflare Pages, configure `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS`, and `MCP_TRUSTED_PROXY_IPS` on `jackett-python` so origin/host checks include your Pages domain and per-IP rate limiting honors `CF-Connecting-IP`.
 
    For more information about the Python endpoint, see: https://github.com/bharathganji/jackett-python/
 
