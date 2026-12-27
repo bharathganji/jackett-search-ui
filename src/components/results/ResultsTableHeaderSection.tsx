@@ -86,20 +86,96 @@ export function ResultsTableHeaderSection({
   downloads,
 }: ResultsTableHeaderSectionProps) {
   const saveSearchFormId = useId();
-  const contextualFacets = useMemo(
+  const isFilteringCombined = filters.isFiltering || filtered.isFuzzyLoading;
+  const hasClientData = Boolean(
+    (downloads?.sentKeys && downloads.sentKeys.size > 0) ||
+    (liveInfoHashes && liveInfoHashes.size > 0)
+  );
+
+  const facetFilterState = useMemo(
     () => ({
-      musicFormats: filtered.availableMusicFormats,
-      musicMedia: filtered.availableMusicMedia,
-      bookFormats: filtered.availableBookFormats,
-      genres: filtered.availableGenres,
-      tags: filtered.availableTags,
+      filterInput: filters.filterInput,
+      onFilterInputChange: filters.setFilterInput,
+      filterInputRef,
+      isFiltering: isFilteringCombined,
+      isAnyFilterActive,
+      onClearAllFilters: badgeActions.handleClearAllFilters,
+      exclusions,
     }),
     [
+      badgeActions.handleClearAllFilters,
+      exclusions,
+      filterInputRef,
+      filters.filterInput,
+      filters.setFilterInput,
+      isAnyFilterActive,
+      isFilteringCombined,
+    ]
+  );
+
+  const facetSelection = useMemo(
+    () => ({
+      facets: filters.facets,
+      onFacetsChange: filters.setFacets,
+      activeFacetCount,
+      facetCounts: filtered.facetCounts,
+    }),
+    [activeFacetCount, filtered.facetCounts, filters.facets, filters.setFacets]
+  );
+
+  const facetAvailableOptions = useMemo(
+    () => ({
+      showVideoFacetGroups,
+      showTvFacets: filtered.hasTvResults,
+      availableSeasons: filtered.availableSeasons,
+      availableAudio: filtered.availableAudio,
+      availableLanguages: filtered.availableLanguages,
+      availableAudioFlags: filtered.availableAudioFlags,
+      availableEditions: filtered.availableEditions,
+      availableReleaseGroups: filtered.availableReleaseGroups,
+      contextualFacets: {
+        musicFormats: filtered.availableMusicFormats,
+        musicMedia: filtered.availableMusicMedia,
+        bookFormats: filtered.availableBookFormats,
+        genres: filtered.availableGenres,
+        tags: filtered.availableTags,
+      },
+      hasTrackerTypes: filtered.hasTrackerTypes,
+      hasFreeleech: filtered.hasFreeleech,
+      availableYears: filtered.availableYears,
+      hasClientData,
+    }),
+    [
+      filtered.availableAudio,
+      filtered.availableAudioFlags,
+      filtered.availableBookFormats,
+      filtered.availableEditions,
+      filtered.availableGenres,
+      filtered.availableLanguages,
       filtered.availableMusicFormats,
       filtered.availableMusicMedia,
-      filtered.availableBookFormats,
-      filtered.availableGenres,
+      filtered.availableReleaseGroups,
+      filtered.availableSeasons,
       filtered.availableTags,
+      filtered.availableYears,
+      filtered.hasFreeleech,
+      filtered.hasTrackerTypes,
+      filtered.hasTvResults,
+      hasClientData,
+      showVideoFacetGroups,
+    ]
+  );
+
+  const facetVisibility = useMemo(
+    () => ({
+      hiddenInResultsCount: filtered.hiddenInResultsCount,
+      onRestoreHidden: qualityAndRules?.onRestoreHidden,
+      onBlockReleaseGroup: qualityAndRules?.onBlockReleaseGroup,
+    }),
+    [
+      filtered.hiddenInResultsCount,
+      qualityAndRules?.onBlockReleaseGroup,
+      qualityAndRules?.onRestoreHidden,
     ]
   );
 
@@ -170,36 +246,10 @@ export function ResultsTableHeaderSection({
         )}
 
         <ResultsFacetToolbar
-          filterInput={filters.filterInput}
-          onFilterInputChange={filters.setFilterInput}
-          filterInputRef={filterInputRef}
-          isFiltering={filters.isFiltering || filtered.isFuzzyLoading}
-          isAnyFilterActive={isAnyFilterActive}
-          onClearAllFilters={badgeActions.handleClearAllFilters}
-          exclusions={exclusions}
-          facets={filters.facets}
-          onFacetsChange={filters.setFacets}
-          activeFacetCount={activeFacetCount}
-          facetCounts={filtered.facetCounts}
-          showVideoFacetGroups={showVideoFacetGroups}
-          showTvFacets={filtered.hasTvResults}
-          availableSeasons={filtered.availableSeasons}
-          availableAudio={filtered.availableAudio}
-          availableLanguages={filtered.availableLanguages}
-          availableAudioFlags={filtered.availableAudioFlags}
-          availableEditions={filtered.availableEditions}
-          availableReleaseGroups={filtered.availableReleaseGroups}
-          contextualFacets={contextualFacets}
-          hasTrackerTypes={filtered.hasTrackerTypes}
-          hasFreeleech={filtered.hasFreeleech}
-          availableYears={filtered.availableYears}
-          hasClientData={Boolean(
-            (downloads?.sentKeys && downloads.sentKeys.size > 0) ||
-            (liveInfoHashes && liveInfoHashes.size > 0)
-          )}
-          hiddenInResultsCount={filtered.hiddenInResultsCount}
-          onRestoreHidden={qualityAndRules?.onRestoreHidden}
-          onBlockReleaseGroup={qualityAndRules?.onBlockReleaseGroup}
+          filterState={facetFilterState}
+          facetSelection={facetSelection}
+          availableOptions={facetAvailableOptions}
+          visibility={facetVisibility}
         />
 
         {filtered.hasTvResults && (

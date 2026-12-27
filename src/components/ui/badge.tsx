@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { badgeVariants } from "./badge-variants";
 
-export interface BadgeProps
+interface BadgeProps
   extends
     React.HTMLAttributes<HTMLElement>,
     VariantProps<typeof badgeVariants> {

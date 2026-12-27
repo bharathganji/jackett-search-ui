@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { Input } from "./input";
 
-export interface SearchInputProps extends Omit<
+interface SearchInputProps extends Omit<
   React.ComponentProps<typeof Input>,
   "value"
 > {

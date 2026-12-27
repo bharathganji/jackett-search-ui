@@ -2,7 +2,7 @@ import * as React from "react";
 
 import { Button, type ButtonProps } from "./button";
 
-export interface ToggleButtonProps extends Omit<
+interface ToggleButtonProps extends Omit<
   ButtonProps,
   "type" | "aria-pressed" | "aria-label"
 > {

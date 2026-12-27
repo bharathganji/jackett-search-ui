@@ -1,22 +1,20 @@
-import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
-import type { SearchFormHandle } from "@/components/SearchForm";
-import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
+import { buildUrlStateFromSnapshot } from "@/lib/searchActionHelpers";
+import { hasStructuredMediaId } from "@/lib/structuredSearch";
+import type { QualityPresetId, StructuredFacetFilters } from "@/types/search";
+
 import {
-  hasStructuredMediaId,
-  normalizeStructuredSearchParams,
-} from "@/lib/structuredSearch";
-import { hasActiveStructuredParams } from "@/lib/structuredSearchDisplay";
-import type {
-  JackettSearchResult,
-  QualityPresetId,
-  SearchMode,
-  StructuredFacetFilters,
-  StructuredSearchParams,
-} from "@/types/search";
-
-import type { Indexer, IndexerSelectionState } from "../types/indexer";
-import type { RecentSearchMeta } from "./useRecentSearches";
+  type PendingOptimisticDispatch,
+  type SearchSyncStateSnapshot,
+  type SearchUrlSyncCallbacks,
+  type SearchUrlSyncIndexerContext,
+  type SearchUrlSyncRefs,
+  type SearchUrlSyncSetters,
+  applyPopStateRestoration,
+  buildSyncRecentMeta,
+  resolveInitialUrlDispatchPlan,
+} from "./searchUrlSyncHelpers";
 import {
   type SortDirection,
   type SortField,
@@ -24,176 +22,90 @@ import {
   useUrlSearchState,
 } from "./useUrlSearchState";
 
-export interface SearchSyncStateSnapshot {
-  activeSearchQuery: string;
-  searchMode: SearchMode;
-  indexerSelection: IndexerSelectionState;
-  selectedCategories: number[];
-  selectedIndexerFilters: string[];
-  filterInput: string;
-  sortField: SortField;
-  sortDirection: SortDirection;
-  qualityPreset: QualityPresetId;
-  structuredParams: StructuredSearchParams;
-  facetFilters: StructuredFacetFilters;
-}
+export type { SearchSyncStateSnapshot };
 
-interface UseSearchUrlSyncProps {
+export interface UseSearchUrlSyncProps {
   initialUrlState: UrlSearchState;
-  stateRef: MutableRefObject<SearchSyncStateSnapshot>;
-  initialMountRanRef: MutableRefObject<boolean>;
-  searchFormRef: MutableRefObject<SearchFormHandle | null>;
-  indexers?: Indexer[];
-  indexersLoaded?: boolean;
-  persistedIndexerSelection: IndexerSelectionState;
-  addToRecentSearches: (query: string, meta?: RecentSearchMeta) => void;
-  fetchDataJackett: (
-    query: string,
-    options?: {
-      categories?: number[];
-      indexerSelectionOverride?: IndexerSelectionState;
-      structured?: StructuredSearchParams | undefined;
-      mode?: SearchMode | undefined;
-    }
-  ) => void;
-  getSearchGeneration?: (() => number) | undefined;
-  resetSearch: () => void;
-  setActiveSearchQuery: (q: string) => void;
-  setSearchMode: (mode: SearchMode) => void;
-  setSelectedCategories: (cats: number[]) => void;
-  setSelectedIndexerFilters: (fi: string[]) => void;
-  setFilterInputState: (f: string) => void;
-  setSortFieldState: (sort: SortField) => void;
-  setSortDirectionState: (dir: SortDirection) => void;
-  setQualityPresetState: (preset: QualityPresetId) => void;
-  setStructuredParamsState: (structured: StructuredSearchParams) => void;
-  setFacetFiltersState: (facets: StructuredFacetFilters) => void;
-  setUrlIndexerOverride: (sel: IndexerSelectionState | null) => void;
-  setHasSearched: (v: boolean) => void;
-  setResults: (results: JackettSearchResult[]) => void;
-  setError: (error: string | null) => void;
-  setInfo: (info: string | null) => void;
+  refs: SearchUrlSyncRefs;
+  indexerContext: SearchUrlSyncIndexerContext;
+  callbacks: SearchUrlSyncCallbacks;
+  setters: SearchUrlSyncSetters;
   suppressUrlWrites?: boolean | undefined;
 }
 
 export function useSearchUrlSync({
   initialUrlState,
-  stateRef,
-  initialMountRanRef,
-  searchFormRef,
-  indexers = [],
-  indexersLoaded = true,
-  persistedIndexerSelection,
-  addToRecentSearches,
-  fetchDataJackett,
-  getSearchGeneration,
-  resetSearch,
-  setActiveSearchQuery,
-  setSearchMode,
-  setSelectedCategories,
-  setSelectedIndexerFilters,
-  setFilterInputState,
-  setSortFieldState,
-  setSortDirectionState,
-  setQualityPresetState,
-  setStructuredParamsState,
-  setFacetFiltersState,
-  setUrlIndexerOverride,
-  setHasSearched,
-  setResults,
-  setError,
-  setInfo,
+  refs,
+  indexerContext,
+  callbacks,
+  setters,
   suppressUrlWrites = false,
 }: UseSearchUrlSyncProps) {
-  const pendingOptimisticDispatchRef = useRef<{
-    requestedIds: string[];
-    query: string;
-    categories: number[];
-    structured: StructuredSearchParams;
-    mode: SearchMode;
-    shouldRecordRecent: boolean;
-    generation: number | undefined;
-  } | null>(null);
+  const { stateRef, initialMountRanRef, searchFormRef } = refs;
+  const {
+    indexers = [],
+    indexersLoaded = true,
+    persistedIndexerSelection,
+  } = indexerContext;
+  const {
+    addToRecentSearches,
+    fetchDataJackett,
+    getSearchGeneration,
+    resetSearch,
+  } = callbacks;
+  const {
+    setActiveSearchQuery,
+    setSearchMode,
+    setSelectedCategories,
+    setSelectedIndexerFilters,
+    setFilterInputState,
+    setSortFieldState,
+    setSortDirectionState,
+    setQualityPresetState,
+    setStructuredParamsState,
+    setFacetFiltersState,
+    setUrlIndexerOverride,
+    setHasSearched,
+    setResults,
+    setError,
+    setInfo,
+  } = setters;
+
+  const pendingOptimisticDispatchRef = useRef<PendingOptimisticDispatch | null>(
+    null
+  );
 
   const buildUrlState = useCallback(
-    (overrides?: Partial<UrlSearchState>): UrlSearchState => {
-      const s = stateRef.current;
-      const targetIndexers =
-        s.indexerSelection.searchMode === "selected"
-          ? s.indexerSelection.selectedIndexers
-          : [];
-      return {
-        q: overrides?.q ?? s.activeSearchQuery,
-        mode:
-          overrides && "mode" in overrides
-            ? overrides.mode
-            : s.searchMode === "browse"
-              ? "browse"
-              : undefined,
-        indexers: overrides?.indexers ?? targetIndexers,
-        categories: overrides?.categories ?? s.selectedCategories,
-        fi: overrides?.fi ?? s.selectedIndexerFilters,
-        f: overrides?.f ?? s.filterInput,
-        sort: overrides?.sort ?? s.sortField,
-        dir: overrides?.dir ?? s.sortDirection,
-        qualityPreset: overrides?.qualityPreset ?? s.qualityPreset,
-        structured: overrides?.structured ?? s.structuredParams,
-        facets: overrides?.facets ?? s.facetFilters,
-      };
-    },
+    (overrides?: Partial<UrlSearchState>): UrlSearchState =>
+      buildUrlStateFromSnapshot(stateRef.current, overrides),
     [stateRef]
   );
 
   const handlePopState = useCallback(
     (restored: UrlSearchState) => {
-      initialMountRanRef.current = true;
       pendingOptimisticDispatchRef.current = null;
-      resetSearch();
-      const restoredStructured = normalizeStructuredSearchParams(
-        restored.structured
+      applyPopStateRestoration(
+        restored,
+        { stateRef, initialMountRanRef, searchFormRef },
+        {
+          setActiveSearchQuery,
+          setSearchMode,
+          setSelectedCategories,
+          setSelectedIndexerFilters,
+          setFilterInputState,
+          setSortFieldState,
+          setSortDirectionState,
+          setQualityPresetState,
+          setStructuredParamsState,
+          setFacetFiltersState,
+          setUrlIndexerOverride,
+          setHasSearched,
+          setResults,
+          setError,
+          setInfo,
+        },
+        { fetchDataJackett, resetSearch }
       );
-      setActiveSearchQuery(restored.q);
-      setSearchMode(restored.mode === "browse" ? "browse" : "search");
-      searchFormRef.current?.setQuery(restored.q);
-      setSelectedCategories(restored.categories);
-      setSelectedIndexerFilters(restored.fi);
-      setFilterInputState(restored.f);
-      setSortFieldState(restored.sort);
-      setSortDirectionState(restored.dir);
-      setQualityPresetState(restored.qualityPreset ?? DEFAULT_QUALITY_PRESET);
-      setStructuredParamsState(restoredStructured);
-      setFacetFiltersState(restored.facets);
-
-      const hasRestoredSearch = Boolean(
-        restored.q.trim() ||
-        hasStructuredMediaId(restoredStructured) ||
-        restored.mode === "browse"
-      );
-      const overrideSel: IndexerSelectionState | null =
-        restored.indexers.length > 0
-          ? { selectedIndexers: restored.indexers, searchMode: "selected" }
-          : hasRestoredSearch
-            ? { selectedIndexers: [], searchMode: "all" }
-            : null;
-      setUrlIndexerOverride(overrideSel);
-
-      if (hasRestoredSearch) {
-        setHasSearched(true);
-        fetchDataJackett(restored.q, {
-          categories: restored.categories,
-          structured: restoredStructured,
-          mode: restored.mode === "browse" ? "browse" : "search",
-          indexerSelectionOverride: overrideSel ?? {
-            selectedIndexers: [],
-            searchMode: "all",
-          },
-        });
-      } else {
-        setHasSearched(false);
-        setResults([]);
-        setError(null);
-        setInfo(null);
-      }
     },
     [
       fetchDataJackett,
@@ -201,7 +113,6 @@ export function useSearchUrlSync({
       resetSearch,
       searchFormRef,
       setActiveSearchQuery,
-      setSearchMode,
       setError,
       setFacetFiltersState,
       setFilterInputState,
@@ -209,12 +120,14 @@ export function useSearchUrlSync({
       setInfo,
       setQualityPresetState,
       setResults,
+      setSearchMode,
       setSelectedCategories,
       setSelectedIndexerFilters,
       setSortDirectionState,
       setSortFieldState,
       setStructuredParamsState,
       setUrlIndexerOverride,
+      stateRef,
     ]
   );
 
@@ -227,83 +140,46 @@ export function useSearchUrlSync({
   // Dispatches optimistically in parallel with GET /api/indexers and reconciles after load.
   useEffect(() => {
     if (initialMountRanRef.current) return;
-    const initialStructured = normalizeStructuredSearchParams(
-      initialUrlState.structured
-    );
-    const isInitialBrowse = initialUrlState.mode === "browse";
-    const hasInitialSearch = Boolean(
-      initialUrlState.q.trim() ||
-      hasStructuredMediaId(initialStructured) ||
-      isInitialBrowse
-    );
-
-    if (!hasInitialSearch) {
-      initialMountRanRef.current = true;
-      return;
-    }
-
     initialMountRanRef.current = true;
 
-    const liveIds =
-      indexersLoaded && indexers.length > 0
-        ? new Set(indexers.map((idx) => idx.id))
-        : null;
-
-    const candidateIds =
-      initialUrlState.indexers.length > 0
-        ? initialUrlState.indexers
-        : persistedIndexerSelection.searchMode === "selected"
-          ? persistedIndexerSelection.selectedIndexers
-          : [];
-    const validIds = liveIds
-      ? candidateIds.filter((id) => liveIds.has(id))
-      : candidateIds;
-    const effectiveSelection: IndexerSelectionState =
-      validIds.length > 0
-        ? { selectedIndexers: validIds, searchMode: "selected" }
-        : { selectedIndexers: [], searchMode: "all" };
-
-    const trimmedQuery = initialUrlState.q.trim();
-    const initialMode: SearchMode = isInitialBrowse ? "browse" : "search";
-    const shouldRecordRecent = Boolean(
-      trimmedQuery || hasStructuredMediaId(initialStructured)
+    const plan = resolveInitialUrlDispatchPlan(
+      initialUrlState,
+      persistedIndexerSelection,
+      indexers,
+      indexersLoaded
     );
-    const isOptimisticSelected =
-      !indexersLoaded &&
-      effectiveSelection.searchMode === "selected" &&
-      effectiveSelection.selectedIndexers.length > 0;
+    if (!plan) return;
 
-    if (!isOptimisticSelected && shouldRecordRecent) {
+    if (!plan.isOptimisticSelected && plan.shouldRecordRecent) {
       const targetIndexers =
-        effectiveSelection.searchMode === "selected"
-          ? effectiveSelection.selectedIndexers
+        plan.effectiveSelection.searchMode === "selected"
+          ? plan.effectiveSelection.selectedIndexers
           : [];
-      addToRecentSearches(trimmedQuery, {
-        ...(initialUrlState.categories.length > 0
-          ? { categories: initialUrlState.categories }
-          : {}),
-        ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
-        ...(hasActiveStructuredParams(initialStructured)
-          ? { structured: initialStructured }
-          : {}),
-      });
+      addToRecentSearches(
+        plan.trimmedQuery,
+        buildSyncRecentMeta(
+          initialUrlState.categories,
+          targetIndexers,
+          plan.initialStructured
+        )
+      );
     }
 
-    fetchDataJackett(trimmedQuery, {
+    fetchDataJackett(plan.trimmedQuery, {
       categories: initialUrlState.categories,
-      structured: initialStructured,
-      mode: initialMode,
-      indexerSelectionOverride: effectiveSelection,
+      structured: plan.initialStructured,
+      mode: plan.initialMode,
+      indexerSelectionOverride: plan.effectiveSelection,
     });
 
-    if (isOptimisticSelected) {
+    if (plan.isOptimisticSelected) {
       pendingOptimisticDispatchRef.current = {
-        requestedIds: [...effectiveSelection.selectedIndexers],
-        query: trimmedQuery,
+        requestedIds: [...plan.effectiveSelection.selectedIndexers],
+        query: plan.trimmedQuery,
         categories: initialUrlState.categories,
-        structured: initialStructured,
-        mode: initialMode,
-        shouldRecordRecent,
+        structured: plan.initialStructured,
+        mode: plan.initialMode,
+        shouldRecordRecent: plan.shouldRecordRecent,
         generation: getSearchGeneration?.(),
       };
     }
@@ -342,15 +218,14 @@ export function useSearchUrlSync({
 
     const recordRecent = (targetIndexers: string[]) => {
       if (!pending.shouldRecordRecent) return;
-      addToRecentSearches(pending.query, {
-        ...(pending.categories.length > 0
-          ? { categories: pending.categories }
-          : {}),
-        ...(targetIndexers.length > 0 ? { indexers: targetIndexers } : {}),
-        ...(hasActiveStructuredParams(pending.structured)
-          ? { structured: pending.structured }
-          : {}),
-      });
+      addToRecentSearches(
+        pending.query,
+        buildSyncRecentMeta(
+          pending.categories,
+          targetIndexers,
+          pending.structured
+        )
+      );
     };
 
     if (indexers.length === 0) {

@@ -9,12 +9,17 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { prefetchFuzzySearch } from "@/hooks/useFilteredResults";
 import type { JackettSearchResult } from "@/types/search";
 
 import { LiveAnnouncerProvider } from "./LiveAnnouncer";
 import { ResultsTable } from "./ResultsTable";
+
+beforeAll(async () => {
+  await prefetchFuzzySearch();
+});
 
 // Mock react-virtuoso so all rows render synchronously in jsdom
 vi.mock("react-virtuoso", () => ({
@@ -388,6 +393,7 @@ describe("ResultsTable", () => {
     expect(statusRegion).toHaveTextContent("1 result shown");
 
     rafSpy.mockRestore();
+    vi.useRealTimers();
   });
 
   it("supports structured facet filters, Showing X of Y count, and EmptyFilterState recovery", async () => {
@@ -811,7 +817,7 @@ describe("ResultsTable", () => {
         }}
       />
     );
-    const sendingBtn = screen.getByRole("button", { name: /sending/i });
+    const sendingBtn = await screen.findByRole("button", { name: /sending/i });
     expect(sendingBtn).not.toBeDisabled();
     expect(sendingBtn).toHaveAttribute("aria-disabled", "true");
     expect(sendingBtn).toHaveAttribute("aria-busy", "true");

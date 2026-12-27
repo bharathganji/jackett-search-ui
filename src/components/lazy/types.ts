@@ -45,7 +45,7 @@ export interface SearchPipelineHandle {
   handleClearSearch: (options?: ClearSearchOptions) => void;
 }
 
-export interface SearchPipelineLifecycleGroup {
+interface SearchPipelineLifecycleGroup {
   initialUrlState: UrlSearchState;
   stateRef: MutableRefObject<SearchSyncStateSnapshot>;
   initialMountRanRef: MutableRefObject<boolean>;
@@ -59,7 +59,7 @@ export interface SearchPipelineLifecycleGroup {
   isIncognito?: boolean | undefined;
 }
 
-export interface SearchPipelineSearchStateGroup {
+interface SearchPipelineSearchStateGroup {
   results: JackettSearchResult[];
   setResults: Dispatch<SetStateAction<JackettSearchResult[]>>;
   loading: boolean;
@@ -75,7 +75,7 @@ export interface SearchPipelineSearchStateGroup {
   setSearchMode: Dispatch<SetStateAction<SearchMode>>;
 }
 
-export interface SearchPipelineIndexerStateGroup {
+interface SearchPipelineIndexerStateGroup {
   indexers: Indexer[];
   indexersLoaded: boolean;
   indexerSelection: IndexerSelectionState;
@@ -89,7 +89,7 @@ export interface SearchPipelineIndexerStateGroup {
   setSelectedIndexerFilters: Dispatch<SetStateAction<string[]>>;
 }
 
-export interface SearchPipelineFilterSortGroup {
+interface SearchPipelineFilterSortGroup {
   filterInput: string;
   setFilterInputState: Dispatch<SetStateAction<string>>;
   sortField: SortField;
@@ -104,7 +104,7 @@ export interface SearchPipelineFilterSortGroup {
   setFacetFiltersState: Dispatch<SetStateAction<StructuredFacetFilters>>;
 }
 
-export interface SearchPipelineSavedAndRecentGroup {
+interface SearchPipelineSavedAndRecentGroup {
   addToRecentSearches: (
     query: string,
     meta?: { categories?: number[]; structured?: StructuredSearchParams }

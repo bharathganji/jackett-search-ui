@@ -5,7 +5,7 @@ import {
   sendToDownloadClient,
 } from "@/lib/api";
 
-export interface RejectedRawLink {
+interface RejectedRawLink {
   line: string;
   reason: string;
 }

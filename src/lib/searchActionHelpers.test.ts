@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityPresets";
 import { DEFAULT_STRUCTURED_SEARCH_PARAMS } from "@/lib/structuredSearch";
 import type { Indexer } from "@/types/indexer";
 
 import {
   buildRecentSearchMeta,
+  buildUrlStateFromSnapshot,
   resolveValidIndexerSelection,
   shouldFocusSearchOnKeyDown,
   shouldToggleIncognitoOnKeyDown,
@@ -148,6 +151,70 @@ describe("searchActionHelpers", () => {
       const result = resolveValidIndexerSelection([], ["nyaa"], ["nyaa"]);
       expect(result.validTargetIndexers).toEqual(["nyaa"]);
       expect(result.validFi).toEqual(["nyaa"]);
+    });
+  });
+
+  describe("buildUrlStateFromSnapshot", () => {
+    const baseSnapshot = {
+      activeSearchQuery: "dune",
+      searchMode: "search" as const,
+      indexerSelection: {
+        searchMode: "selected" as const,
+        selectedIndexers: ["1337x"],
+      },
+      selectedCategories: [2000],
+      selectedIndexerFilters: ["1337x"],
+      filterInput: "1080p",
+      sortField: "Seeders" as const,
+      sortDirection: "desc" as const,
+      qualityPreset: DEFAULT_QUALITY_PRESET,
+      structuredParams: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+      facetFilters: DEFAULT_FACET_FILTERS,
+    };
+
+    it("produces canonical UrlSearchState with mode undefined for search mode", () => {
+      const urlState = buildUrlStateFromSnapshot(baseSnapshot);
+      expect(urlState).toEqual({
+        q: "dune",
+        mode: undefined,
+        indexers: ["1337x"],
+        categories: [2000],
+        fi: ["1337x"],
+        f: "1080p",
+        sort: "Seeders",
+        dir: "desc",
+        qualityPreset: DEFAULT_QUALITY_PRESET,
+        structured: DEFAULT_STRUCTURED_SEARCH_PARAMS,
+        facets: DEFAULT_FACET_FILTERS,
+      });
+    });
+
+    it("produces canonical UrlSearchState with mode 'browse' for browse mode", () => {
+      const urlState = buildUrlStateFromSnapshot({
+        ...baseSnapshot,
+        searchMode: "browse",
+        indexerSelection: { searchMode: "all", selectedIndexers: ["1337x"] },
+      });
+      expect(urlState.mode).toBe("browse");
+      expect(urlState.indexers).toEqual([]);
+    });
+
+    it("applies overrides and canonicalizes mode override to browse or undefined", () => {
+      const overriddenSearch = buildUrlStateFromSnapshot(
+        { ...baseSnapshot, searchMode: "browse" },
+        { mode: "search", sort: "Size", dir: "asc", fi: [] }
+      );
+      expect(overriddenSearch.mode).toBeUndefined();
+      expect(overriddenSearch.sort).toBe("Size");
+      expect(overriddenSearch.dir).toBe("asc");
+      expect(overriddenSearch.fi).toEqual([]);
+
+      const overriddenBrowse = buildUrlStateFromSnapshot(baseSnapshot, {
+        mode: "browse",
+        q: "",
+      });
+      expect(overriddenBrowse.mode).toBe("browse");
+      expect(overriddenBrowse.q).toBe("");
     });
   });
 });

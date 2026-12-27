@@ -88,17 +88,19 @@ export interface ClearSearchOptions {
   focusSearch?: boolean | undefined;
 }
 
-export function shouldFocusSearchOnKeyDown(event: KeyboardEvent): boolean {
-  if (event.isComposing) return false;
+function isEditableKeyTarget(event: KeyboardEvent): boolean {
+  if (event.isComposing) return true;
   const target = event.target;
-  if (
+  return (
     target instanceof HTMLInputElement ||
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement ||
     (target instanceof HTMLElement && target.isContentEditable)
-  ) {
-    return false;
-  }
+  );
+}
+
+export function shouldFocusSearchOnKeyDown(event: KeyboardEvent): boolean {
+  if (isEditableKeyTarget(event)) return false;
   return (
     (event.ctrlKey || event.metaKey) &&
     !event.altKey &&
@@ -108,16 +110,7 @@ export function shouldFocusSearchOnKeyDown(event: KeyboardEvent): boolean {
 }
 
 export function shouldToggleIncognitoOnKeyDown(event: KeyboardEvent): boolean {
-  if (event.isComposing) return false;
-  const target = event.target;
-  if (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
-  ) {
-    return false;
-  }
+  if (isEditableKeyTarget(event)) return false;
   return (
     event.altKey &&
     event.shiftKey &&
@@ -275,11 +268,14 @@ export function dispatchPipelineAction(
 }
 
 export function buildUrlStateFromSnapshot(
-  cur: SearchSyncStateSnapshot
+  cur: SearchSyncStateSnapshot,
+  overrides?: Partial<UrlSearchState>
 ): UrlSearchState {
-  return {
+  const rawMode =
+    overrides && "mode" in overrides ? overrides.mode : cur.searchMode;
+  const base: UrlSearchState = {
     q: cur.activeSearchQuery,
-    mode: cur.searchMode,
+    mode: rawMode === "browse" ? "browse" : undefined,
     indexers:
       cur.indexerSelection.searchMode === "selected"
         ? cur.indexerSelection.selectedIndexers
@@ -293,4 +289,12 @@ export function buildUrlStateFromSnapshot(
     structured: cur.structuredParams,
     facets: cur.facetFilters,
   };
+  if (overrides) {
+    for (const [k, v] of Object.entries(overrides)) {
+      if (k !== "mode" && v !== undefined) {
+        (base as unknown as Record<string, unknown>)[k] = v;
+      }
+    }
+  }
+  return base;
 }

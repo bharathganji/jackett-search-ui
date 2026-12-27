@@ -44,26 +44,19 @@ describe("ResultsTable unmount timer safety", () => {
     fireEvent.change(nameInput, { target: { value: "Ubuntu ISOs" } });
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
-    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+    const timersBeforeSave = vi.getTimerCount();
     fireEvent.click(screen.getByRole("button", { name: /Save recipe/i }));
 
     expect(onSaveSearch).toHaveBeenCalledWith("Ubuntu ISOs");
     expect(screen.getByText("Saved")).toBeInTheDocument();
-
-    const saveTimerCallIndex = setTimeoutSpy.mock.calls.findIndex(
-      ([, delay]) => delay === 1600
-    );
-    expect(saveTimerCallIndex).toBeGreaterThanOrEqual(0);
-    const saveTimerId = setTimeoutSpy.mock.results[saveTimerCallIndex]?.value;
+    expect(vi.getTimerCount()).toBeGreaterThanOrEqual(timersBeforeSave + 1);
 
     unmount();
 
-    expect(clearTimeoutSpy).toHaveBeenCalledWith(saveTimerId);
+    expect(vi.getTimerCount()).toBe(0);
     act(() => {
       vi.advanceTimersByTime(5000);
     });
-    setTimeoutSpy.mockRestore();
-    clearTimeoutSpy.mockRestore();
+    vi.useRealTimers();
   });
 });

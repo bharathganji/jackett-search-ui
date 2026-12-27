@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 import { InlineFieldError } from "./inline-field-error";
 
-export interface FormFieldRenderProps {
+interface FormFieldRenderProps {
   id: string;
   describedBy: string | undefined;
   invalid: boolean;

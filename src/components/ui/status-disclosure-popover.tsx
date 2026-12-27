@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/popover-dialog";
 import { cn } from "@/lib/utils";
 
-export interface StatusDisclosureAction {
+interface StatusDisclosureAction {
   label: string;
   onClick: () => void;
   icon?: ReactNode | undefined;

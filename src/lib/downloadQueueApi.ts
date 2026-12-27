@@ -58,7 +58,7 @@ export interface DownloadTorrentMetadataResponse {
 export type DownloadTorrentTrackerStatus =
   "disabled" | "not_contacted" | "working" | "updating" | "error" | "unknown";
 
-export interface DownloadTorrentTrackerItem {
+interface DownloadTorrentTrackerItem {
   url: string;
   tier: number | null;
   status: DownloadTorrentTrackerStatus;

@@ -12,7 +12,7 @@ export interface TorrentInspectFileItem {
   size: number;
 }
 
-export interface TorrentInspectExtensionItem {
+interface TorrentInspectExtensionItem {
   extension: string;
   count: number;
   size: number;

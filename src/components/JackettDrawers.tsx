@@ -1,9 +1,7 @@
-import { type RefObject, Suspense, memo, useCallback } from "react";
+import { Suspense, memo, useCallback } from "react";
 
-import type {
-  DownloadClientsSnapshot,
-  DownloadQueueSnapshot,
-} from "@/components/lazy/DownloadsSubsystemController";
+import type { DownloadQueueSnapshot } from "@/components/lazy/DownloadsSubsystemController";
+import type { StudioAndListsSnapshot } from "@/components/lazy/StudioAndListsController";
 import {
   useDownloadBadges,
   useDownloadClientsState,
@@ -18,10 +16,7 @@ import {
 } from "@/contexts/StudioContext";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
-import type { SavedTorrent } from "@/hooks/useSavedTorrents";
 import type { JackettBackupPayload } from "@/lib/backupUtils";
-import type { DownloadRoutingContext } from "@/lib/downloadRouting";
-import type { QualityProfile } from "@/lib/qualityProfiles";
 import type { JackettSearchResult, QualityPresetId } from "@/types/search";
 
 import {
@@ -32,99 +27,127 @@ import {
 } from "./jackettLazyChunks";
 
 const EMPTY_SET = new Set<string>();
-const EMPTY_SAVED: SavedTorrent[] = [];
+const EMPTY_ARR: never[] = [];
+const EMPTY_OBJ: Record<string, never> = {};
 const NOOP = () => {};
+const NOOP_ASYNC = async () => {};
 const NOOP_QUEUE_ACTION = async () => false;
 
-interface SavedDrawerBridgeProps {
-  open: boolean;
-  onClose: () => void;
-  savedTorrents: SavedTorrent[];
-  onRemove: (key: string) => void;
-  onClearAll: () => void;
-  onUpdateMeta?:
-    | ((
-        key: string,
-        meta: { collection?: string | undefined; tags?: string[] | undefined }
-      ) => void)
-    | undefined;
-  onCopySingle: (type: "magnet" | "source", content: string) => void;
-  onCopyAllMagnets: (items: JackettSearchResult[]) => void;
-  onExportTxt: (items: JackettSearchResult[], filename?: string) => void;
-  onSendToClient: DownloadClientsSnapshot["sendSingle"] | undefined;
-  onBulkSendToClient: DownloadClientsSnapshot["sendBatch"] | undefined;
-  activeClientName: string | undefined;
-  downloadRouting: DownloadRoutingContext | undefined;
-  sendingKeys: Set<string>;
-  sentKeys: Set<string>;
-  batchSending: boolean;
-  qualityPreset: QualityPresetId;
-  customQualityProfiles: readonly QualityProfile[] | undefined;
-  restoreFocusTo: RefObject<HTMLButtonElement | null> | null;
-}
+type DownloadClientsState = NonNullable<
+  ReturnType<typeof useDownloadClientsState>
+>["downloadClientsState"];
 
-const SavedTorrentsDrawerBridge = memo(function SavedTorrentsDrawerBridge(
-  props: SavedDrawerBridgeProps
-) {
+function SavedTorrentsDrawerBridge({
+  p,
+  s,
+  u,
+}: {
+  p: JackettDrawersProps;
+  s: StudioAndListsSnapshot | null;
+  u: NonNullable<ReturnType<typeof useStudioUi>>;
+}) {
+  const studioActions = useStudioActions();
+  const clientsSlice = useDownloadClientsState();
   const badges = useDownloadBadges();
-  return (
-    <Suspense fallback={null}>
-      <SavedTorrentsDrawer
-        {...props}
-        liveBadgeByHash={badges?.liveBadgeByHash}
-      />
-    </Suspense>
-  );
-});
+  const saved: Partial<StudioAndListsSnapshot["savedTorrentsState"]> =
+    s?.savedTorrentsState ?? EMPTY_OBJ;
+  const dc: Partial<DownloadClientsState> =
+    clientsSlice?.downloadClientsState ?? EMPTY_OBJ;
 
-interface DownloadsQueueDrawerBridgeProps {
-  open: boolean;
-  onClose: () => void;
-  clientName: string;
-  activeClient: DownloadClientsSnapshot["activeClient"] | undefined;
-  clients: DownloadClientsSnapshot["clients"] | undefined;
-  selectedClientId: DownloadClientsSnapshot["selectedClientId"] | undefined;
-  onSelectClient: DownloadClientsSnapshot["setSelectedClientId"] | undefined;
-  restoreFocusTo: RefObject<HTMLButtonElement | null> | null;
+  return (
+    <SavedTorrentsDrawer
+      open
+      onClose={studioActions?.closeSavedDrawer ?? NOOP}
+      savedTorrents={saved.savedTorrents ?? EMPTY_ARR}
+      onRemove={saved.removeSaved ?? NOOP}
+      onClearAll={saved.clearSaved ?? NOOP}
+      onUpdateMeta={saved.updateSavedMeta}
+      onCopySingle={p.onCopy}
+      onCopyAllMagnets={p.onBulkCopyMagnets}
+      onExportTxt={p.onExportMagnetsTxt}
+      qualityPreset={p.qualityPreset}
+      customQualityProfiles={s?.studio.qualityProfilesState.customProfiles}
+      onSendToClient={dc.hasRemoteClient ? dc.sendSingle : undefined}
+      onBulkSendToClient={dc.hasRemoteClient ? dc.sendBatch : undefined}
+      activeClientName={dc.activeClient?.name}
+      downloadRouting={clientsSlice?.downloadRouting}
+      sendingKeys={dc.sendingKeys ?? EMPTY_SET}
+      sentKeys={dc.sentKeys ?? EMPTY_SET}
+      liveBadgeByHash={badges?.liveBadgeByHash}
+      batchSending={dc.batchSending ?? false}
+      restoreFocusTo={u.savedButtonRef}
+    />
+  );
 }
 
-const DownloadsQueueDrawerBridge = memo(function DownloadsQueueDrawerBridge({
-  open,
-  onClose,
-  clientName,
-  activeClient,
-  clients,
-  selectedClientId,
-  onSelectClient,
-  restoreFocusTo,
-}: DownloadsQueueDrawerBridgeProps) {
-  const queueState: DownloadQueueSnapshot | null = useDownloadQueueState();
+function DownloadsQueueDrawerBridge({
+  u,
+}: {
+  u: NonNullable<ReturnType<typeof useDownloadsUi>>;
+}) {
+  const clientsSlice = useDownloadClientsState();
+  const downloadsActions = useDownloadsActions();
+  const q: Partial<DownloadQueueSnapshot> =
+    useDownloadQueueState() ?? EMPTY_OBJ;
+  const dc: Partial<DownloadClientsState> =
+    clientsSlice?.downloadClientsState ?? EMPTY_OBJ;
+
   return (
-    <Suspense fallback={null}>
-      <DownloadsQueueDrawer
-        open={open}
-        onClose={onClose}
-        clientName={clientName}
-        activeClient={activeClient ?? undefined}
-        clients={clients}
-        selectedClientId={selectedClientId}
-        onSelectClient={onSelectClient}
-        torrents={queueState?.torrents ?? []}
-        telemetry={queueState?.telemetry}
-        altSpeedPending={queueState?.altSpeedPending}
-        loading={queueState?.loading ?? false}
-        error={queueState?.error ?? null}
-        actionPendingHashes={queueState?.actionPendingHashes ?? EMPTY_SET}
-        onRefresh={queueState?.refresh ?? NOOP}
-        onAction={queueState?.performAction ?? NOOP_QUEUE_ACTION}
-        onBulkAction={queueState?.performBulkAction}
-        onUpdateMetadata={queueState?.updateMetadata}
-        onToggleAltSpeed={queueState?.toggleAltSpeed}
-        restoreFocusTo={restoreFocusTo}
-      />
-    </Suspense>
+    <DownloadsQueueDrawer
+      open
+      onClose={downloadsActions?.closeDownloadsDrawer ?? NOOP}
+      clientName={dc.activeClient?.name ?? "Download client"}
+      activeClient={dc.activeClient ?? undefined}
+      clients={dc.clients}
+      selectedClientId={dc.selectedClientId}
+      onSelectClient={dc.setSelectedClientId}
+      torrents={q.torrents ?? EMPTY_ARR}
+      telemetry={q.telemetry}
+      altSpeedPending={q.altSpeedPending}
+      loading={q.loading ?? false}
+      error={q.error ?? null}
+      actionPendingHashes={q.actionPendingHashes ?? EMPTY_SET}
+      onRefresh={q.refresh ?? NOOP_ASYNC}
+      onAction={q.performAction ?? NOOP_QUEUE_ACTION}
+      onBulkAction={q.performBulkAction}
+      onUpdateMetadata={q.updateMetadata}
+      onToggleAltSpeed={q.toggleAltSpeed}
+      restoreFocusTo={u.downloadsButtonRef}
+    />
   );
-});
+}
+
+function BackupModalBridge({
+  p,
+  s,
+  u,
+}: {
+  p: JackettDrawersProps;
+  s: StudioAndListsSnapshot | null;
+  u: NonNullable<ReturnType<typeof useStudioUi>>;
+}) {
+  const studioActions = useStudioActions();
+  const clientsSlice = useDownloadClientsState();
+
+  return (
+    <BackupModal
+      open
+      onClose={studioActions?.closeBackupModal ?? NOOP}
+      indexerProfiles={p.indexerProfiles}
+      savedSearches={p.savedSearches}
+      savedTorrents={s?.savedTorrentsState.savedTorrents ?? EMPTY_ARR}
+      hiddenReleases={s?.hiddenReleasesState.hiddenReleases ?? EMPTY_ARR}
+      customQualityProfiles={s?.studio.qualityProfilesState.customProfiles}
+      releaseRules={s?.studio.releaseRulesState.rules}
+      downloadClientPrefs={
+        clientsSlice?.downloadClientsState.downloadClientPrefs
+      }
+      qualityPreset={p.qualityPreset}
+      onImport={p.onImportBackup}
+      restoreFocusTo={u.backupButtonRef}
+    />
+  );
+}
 
 interface JackettDrawersProps {
   onCopy: (type: "magnet" | "source", content: string) => void;
@@ -142,139 +165,61 @@ interface JackettDrawersProps {
   onNotifyInfo: (msg: string) => void;
 }
 
-export const JackettDrawers = memo(function JackettDrawers({
-  onCopy,
-  onBulkCopyMagnets,
-  onExportMagnetsTxt,
-  indexerProfiles,
-  savedSearches,
-  qualityPreset,
-  onSelectQualityPreset,
-  studioResults,
-  onImportBackup,
-  onNotifyInfo,
-}: JackettDrawersProps) {
+export const JackettDrawers = memo(function JackettDrawers(
+  props: JackettDrawersProps
+) {
   const studioSnapshot = useStudioSnapshot();
   const studioUi = useStudioUi();
-  const studioActions = useStudioActions();
-  const clientsSlice = useDownloadClientsState();
   const downloadsUi = useDownloadsUi();
-  const downloadsActions = useDownloadsActions();
-
-  const savedDrawerOpen = studioUi?.savedDrawerOpen ?? false;
-  const backupModalOpen = studioUi?.backupModalOpen ?? false;
-  const downloadsDrawerOpen = downloadsUi?.isDownloadsDrawerOpen ?? false;
   const studio = studioSnapshot?.studio;
-  const studioModalOpen = studio?.studioModalOpen ?? false;
-
-  const savedTorrentsState = studioSnapshot?.savedTorrentsState;
   const hiddenReleasesState = studioSnapshot?.hiddenReleasesState;
-  const downloadClientsState = clientsSlice?.downloadClientsState;
-
-  const sendSingle = downloadClientsState?.hasRemoteClient
-    ? downloadClientsState.sendSingle
-    : undefined;
-  const sendBatch = downloadClientsState?.hasRemoteClient
-    ? downloadClientsState.sendBatch
-    : undefined;
+  const { onNotifyInfo } = props;
 
   const handleClearAllHidden = useCallback(() => {
     hiddenReleasesState?.clearHidden();
     onNotifyInfo("Cleared all hidden releases");
   }, [hiddenReleasesState, onNotifyInfo]);
 
+  const qp = studio?.qualityProfilesState;
+  const rr = studio?.releaseRulesState;
+
   return (
-    <>
-      {savedDrawerOpen && (
-        <SavedTorrentsDrawerBridge
-          open={savedDrawerOpen}
-          onClose={studioActions?.closeSavedDrawer ?? NOOP}
-          savedTorrents={savedTorrentsState?.savedTorrents ?? EMPTY_SAVED}
-          onRemove={savedTorrentsState?.removeSaved ?? NOOP}
-          onClearAll={savedTorrentsState?.clearSaved ?? NOOP}
-          onUpdateMeta={savedTorrentsState?.updateSavedMeta}
-          onCopySingle={onCopy}
-          onCopyAllMagnets={onBulkCopyMagnets}
-          onExportTxt={onExportMagnetsTxt}
-          onSendToClient={sendSingle}
-          onBulkSendToClient={sendBatch}
-          activeClientName={downloadClientsState?.activeClient?.name}
-          downloadRouting={clientsSlice?.downloadRouting}
-          sendingKeys={downloadClientsState?.sendingKeys ?? EMPTY_SET}
-          sentKeys={downloadClientsState?.sentKeys ?? EMPTY_SET}
-          batchSending={downloadClientsState?.batchSending ?? false}
-          qualityPreset={qualityPreset}
-          customQualityProfiles={studio?.qualityProfilesState.customProfiles}
-          restoreFocusTo={studioUi?.savedButtonRef ?? null}
+    <Suspense fallback={null}>
+      {studioUi?.savedDrawerOpen && (
+        <SavedTorrentsDrawerBridge p={props} s={studioSnapshot} u={studioUi} />
+      )}
+      {downloadsUi?.isDownloadsDrawerOpen && (
+        <DownloadsQueueDrawerBridge u={downloadsUi} />
+      )}
+      {studioUi?.backupModalOpen && (
+        <BackupModalBridge p={props} s={studioSnapshot} u={studioUi} />
+      )}
+      {studio?.studioModalOpen && hiddenReleasesState && qp && rr && (
+        <QualityRulesStudioModal
+          open
+          initialTab={studio.studioInitialTab}
+          onClose={studio.closeStudio}
+          results={props.studioResults}
+          allProfiles={qp.allProfiles}
+          customProfileCount={qp.customProfiles.length}
+          activeProfileId={props.qualityPreset}
+          onSelectActiveProfile={props.onSelectQualityPreset}
+          onDuplicateProfile={qp.duplicateProfile}
+          onUpdateProfile={qp.updateProfile}
+          onDeleteProfile={qp.deleteProfile}
+          blockedGroups={rr.rules.blockedGroups}
+          blockedKeywords={rr.rules.blockedKeywords}
+          bypassRules={rr.bypassRules}
+          onToggleBypassRules={rr.toggleBypassRules}
+          onAddBlockedGroup={rr.addBlockedGroup}
+          onRemoveBlockedGroup={rr.removeBlockedGroup}
+          onAddBlockedKeyword={rr.addBlockedKeyword}
+          onRemoveBlockedKeyword={rr.removeBlockedKeyword}
+          hiddenReleases={hiddenReleasesState.hiddenReleases}
+          onUnhideKeys={hiddenReleasesState.unhideKeys}
+          onClearAllHidden={handleClearAllHidden}
         />
       )}
-
-      {downloadsDrawerOpen && (
-        <DownloadsQueueDrawerBridge
-          open={downloadsDrawerOpen}
-          onClose={downloadsActions?.closeDownloadsDrawer ?? NOOP}
-          clientName={
-            downloadClientsState?.activeClient?.name ?? "Download client"
-          }
-          activeClient={downloadClientsState?.activeClient ?? undefined}
-          clients={downloadClientsState?.clients}
-          selectedClientId={downloadClientsState?.selectedClientId}
-          onSelectClient={downloadClientsState?.setSelectedClientId}
-          restoreFocusTo={downloadsUi?.downloadsButtonRef ?? null}
-        />
-      )}
-
-      {backupModalOpen && (
-        <Suspense fallback={null}>
-          <BackupModal
-            open={backupModalOpen}
-            onClose={studioActions?.closeBackupModal ?? NOOP}
-            indexerProfiles={indexerProfiles}
-            savedSearches={savedSearches}
-            savedTorrents={savedTorrentsState?.savedTorrents ?? []}
-            hiddenReleases={hiddenReleasesState?.hiddenReleases ?? []}
-            customQualityProfiles={studio?.qualityProfilesState.customProfiles}
-            releaseRules={studio?.releaseRulesState.rules}
-            downloadClientPrefs={downloadClientsState?.downloadClientPrefs}
-            qualityPreset={qualityPreset}
-            onImport={onImportBackup}
-            restoreFocusTo={studioUi?.backupButtonRef ?? null}
-          />
-        </Suspense>
-      )}
-
-      {studioModalOpen && studio && hiddenReleasesState && (
-        <Suspense fallback={null}>
-          <QualityRulesStudioModal
-            open={studioModalOpen}
-            initialTab={studio.studioInitialTab}
-            onClose={studio.closeStudio}
-            results={studioResults}
-            allProfiles={studio.qualityProfilesState.allProfiles}
-            customProfileCount={
-              studio.qualityProfilesState.customProfiles.length
-            }
-            activeProfileId={qualityPreset}
-            onSelectActiveProfile={onSelectQualityPreset}
-            onDuplicateProfile={studio.qualityProfilesState.duplicateProfile}
-            onUpdateProfile={studio.qualityProfilesState.updateProfile}
-            onDeleteProfile={studio.qualityProfilesState.deleteProfile}
-            blockedGroups={studio.releaseRulesState.rules.blockedGroups}
-            blockedKeywords={studio.releaseRulesState.rules.blockedKeywords}
-            bypassRules={studio.releaseRulesState.bypassRules}
-            onToggleBypassRules={studio.releaseRulesState.toggleBypassRules}
-            onAddBlockedGroup={studio.releaseRulesState.addBlockedGroup}
-            onRemoveBlockedGroup={studio.releaseRulesState.removeBlockedGroup}
-            onAddBlockedKeyword={studio.releaseRulesState.addBlockedKeyword}
-            onRemoveBlockedKeyword={
-              studio.releaseRulesState.removeBlockedKeyword
-            }
-            hiddenReleases={hiddenReleasesState.hiddenReleases}
-            onUnhideKeys={hiddenReleasesState.unhideKeys}
-            onClearAllHidden={handleClearAllHidden}
-          />
-        </Suspense>
-      )}
-    </>
+    </Suspense>
   );
 });

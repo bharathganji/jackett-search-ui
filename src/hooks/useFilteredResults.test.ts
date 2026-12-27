@@ -1,7 +1,10 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import * as availableFacetsMod from "@/lib/availableFacets";
+import * as facetCountsMod from "@/lib/facetCounts";
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
+import * as facetMatching from "@/lib/facetMatching";
 import { BUILT_IN_QUALITY_PROFILES } from "@/lib/qualityProfiles";
 import type { JackettSearchResult } from "@/types/search";
 
@@ -193,10 +196,7 @@ describe("useFilteredResults", () => {
     vi.restoreAllMocks();
   });
 
-  it("hoists prepareFacetFilters to once per filter pass and defers computeFacetCounts and collectAvailableFacets while streaming", async () => {
-    const facetMatching = await import("@/lib/facetMatching");
-    const facetCountsMod = await import("@/lib/facetCounts");
-    const availableFacetsMod = await import("@/lib/availableFacets");
+  it("hoists prepareFacetFilters to once per filter pass and defers computeFacetCounts and collectAvailableFacets while streaming", () => {
     const prepSpy = vi.spyOn(facetMatching, "prepareFacetFilters");
     const countsSpy = vi.spyOn(facetCountsMod, "computeFacetCounts");
     const availableSpy = vi.spyOn(availableFacetsMod, "collectAvailableFacets");

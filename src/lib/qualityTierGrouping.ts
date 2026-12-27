@@ -21,7 +21,7 @@ const QUALITY_TIER_LABELS: Record<QualityTierId, string> = {
 
 export const GROUP_BY_QUALITY_STORAGE_KEY = "jackett_group_by_quality";
 
-export interface QualityTierHeaderRow {
+interface QualityTierHeaderRow {
   kind: "tier-header";
   key: string;
   tier: QualityTierId;
@@ -33,7 +33,7 @@ export interface QualityTierHeaderRow {
   collapsed: boolean;
 }
 
-export interface QualityTierResultRow {
+interface QualityTierResultRow {
   kind: "result";
   key: string;
   tier: QualityTierId;

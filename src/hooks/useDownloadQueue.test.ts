@@ -5,14 +5,6 @@ import type { DownloadTorrentItem } from "@/lib/api";
 
 import { useDownloadQueue } from "./useDownloadQueue";
 
-vi.mock("@/lib/toast", () => ({
-  toast: {
-    success: vi.fn(),
-    error: vi.fn(),
-    info: vi.fn(),
-  },
-}));
-
 const torrentA: DownloadTorrentItem = {
   info_hash: "aaa111",
   name: "Dune.Part.Two",

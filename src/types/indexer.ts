@@ -1,6 +1,6 @@
-export type IndexerCircuitState = "closed" | "open" | "half_open";
+type IndexerCircuitState = "closed" | "open" | "half_open";
 
-export interface IndexerSubcategory {
+interface IndexerSubcategory {
   id: number;
   name: string;
   group: string;

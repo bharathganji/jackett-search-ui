@@ -38,11 +38,6 @@ export interface DownloadClientInfo {
   supports_save_path: boolean;
 }
 
-export interface DownloadClientsResponse {
-  clients: DownloadClientInfo[];
-  default_client_id: string | null;
-}
-
 export type DownloadClientsFetchResult =
   | {
       status: "ok";
@@ -149,7 +144,7 @@ export interface DownloadTorrentItem {
   upload_limit?: number | null;
 }
 
-export interface DownloadTorrentsResponse {
+interface DownloadTorrentsResponse {
   notModified?: false;
   client_id: string;
   torrents: DownloadTorrentItem[];
@@ -160,7 +155,7 @@ export interface DownloadTorrentsResponse {
   alt_speed_enabled?: boolean | null;
 }
 
-export interface DownloadTorrentsNotModifiedResponse {
+interface DownloadTorrentsNotModifiedResponse {
   notModified: true;
   client_id: string;
   etag: string | null;

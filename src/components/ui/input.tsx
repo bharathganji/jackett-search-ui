@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { inputVariants } from "./input-variants";
 
-export interface InputProps
+interface InputProps
   extends
     Omit<React.ComponentProps<"input">, "size">,
     VariantProps<typeof inputVariants> {}

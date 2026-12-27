@@ -38,7 +38,6 @@ export {
   normalizeLastCheckError,
   normalizeLastSeenKeys,
   normalizeTags,
-  type SavedSearchCheckStatus,
   type SavedSearchRecipe,
 };
 

@@ -2,8 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-export type ErrorBannerAnnounceMode =
-  "inline-alert" | "inline-status" | "visual-only";
+type ErrorBannerAnnounceMode = "inline-alert" | "inline-status" | "visual-only";
 
 export interface ErrorBannerProps {
   announceMode: ErrorBannerAnnounceMode;

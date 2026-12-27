@@ -6,44 +6,37 @@ import * as api from "@/lib/api";
 
 import { QueueTorrentDiagnosticsPanel } from "./QueueTorrentDiagnosticsPanel";
 
-vi.mock("@/lib/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof api>();
-  return {
-    ...actual,
-    fetchDownloadTorrentDiagnostics: vi.fn(),
-  };
-});
-
 describe("QueueTorrentDiagnosticsPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("loads and renders swarm totals, trackers, and reannounce refresh", async () => {
-    const fetchMock = vi.mocked(api.fetchDownloadTorrentDiagnostics);
-    fetchMock.mockResolvedValue({
-      client_id: "qb-1",
-      info_hash: "abc123",
-      num_seeds: 12,
-      num_leeches: 3,
-      peers_connected: 15,
-      peers_sending_to_us: 10,
-      peers_getting_from_us: 5,
-      seeding_time: 7200,
-      trackers: [
-        {
-          url: "https://tracker.example.org/announce",
-          status: "working",
-          tier: 0,
-          num_peers: 15,
-          num_seeds: 12,
-          num_leeches: 3,
-          num_downloaded: 100,
-          message: "OK",
-          next_announce: null,
-        },
-      ],
-    });
+    const fetchMock = vi
+      .spyOn(api, "fetchDownloadTorrentDiagnostics")
+      .mockResolvedValue({
+        client_id: "qb-1",
+        info_hash: "abc123",
+        num_seeds: 12,
+        num_leeches: 3,
+        peers_connected: 15,
+        peers_sending_to_us: 10,
+        peers_getting_from_us: 5,
+        seeding_time: 7200,
+        trackers: [
+          {
+            url: "https://tracker.example.org/announce",
+            status: "working",
+            tier: 0,
+            num_peers: 15,
+            num_seeds: 12,
+            num_leeches: 3,
+            num_downloaded: 100,
+            message: "OK",
+            next_announce: null,
+          },
+        ],
+      });
 
     const onReannounce = vi.fn().mockResolvedValue(true);
 
@@ -81,7 +74,7 @@ describe("QueueTorrentDiagnosticsPanel", () => {
   });
 
   it("renders error alert when diagnostics request fails", async () => {
-    vi.mocked(api.fetchDownloadTorrentDiagnostics).mockRejectedValue(
+    vi.spyOn(api, "fetchDownloadTorrentDiagnostics").mockRejectedValue(
       new Error("Client offline")
     );
 

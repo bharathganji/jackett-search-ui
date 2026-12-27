@@ -148,6 +148,7 @@ describe("TorrentDetailsDrawer", () => {
     act(() => {
       vi.advanceTimersByTime(5000);
     });
+    vi.useRealTimers();
   });
 
   it("links TMDb to /tv/ for TV categories, renders Genres/Tags/Comments, and triggers Find all releases pivot", () => {
@@ -301,7 +302,9 @@ describe("TorrentDetailsDrawer", () => {
     fireEvent.change(screen.getByLabelText(/Filter torrent files/i), {
       target: { value: "codec" },
     });
-    expect(screen.queryByText("movie.mkv")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText("movie.mkv")).not.toBeInTheDocument();
+    });
     expect(screen.getByText("codec_installer.exe")).toBeInTheDocument();
 
     // Switching back to Overview and then Files uses session cache (no 2nd fetch)
