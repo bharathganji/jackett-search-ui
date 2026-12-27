@@ -22,6 +22,17 @@ export function sanitizeCsvCell(value: unknown): string {
   return text;
 }
 
+function formatEpisodeValue(
+  episodeStart: number | null,
+  episodeEnd: number | null
+): string | number | null {
+  if (episodeStart === null) return null;
+  if (episodeEnd !== null && episodeEnd !== episodeStart) {
+    return `${episodeStart}-${episodeEnd}`;
+  }
+  return episodeStart;
+}
+
 const CSV_HEADERS = [
   "Title",
   "Indexer",
@@ -34,6 +45,9 @@ const CSV_HEADERS = [
   "Codec",
   "Source",
   "HDR",
+  "Audio",
+  "Season",
+  "Episode",
   "ReleaseGroup",
   "Freeleech",
   "InfoHash",
@@ -47,6 +61,7 @@ export function buildResultsCsv(items: readonly JackettSearchResult[]): string {
   for (const item of items) {
     const parsed = getParsedRelease(item);
     const sizeBytes = parseSizeBytes(item.Size);
+    const episode = formatEpisodeValue(parsed.episodeStart, parsed.episodeEnd);
     const row = [
       item.Title,
       item.IndexerId,
@@ -59,6 +74,9 @@ export function buildResultsCsv(items: readonly JackettSearchResult[]): string {
       parsed.videoCodec ?? "",
       parsed.source ?? "",
       parsed.hdr.join(" "),
+      parsed.audio ?? "",
+      parsed.seasonNumber ?? "",
+      episode ?? "",
       parsed.releaseGroup ?? "",
       item.DownloadVolumeFactor === 0 ? "true" : "false",
       item.InfoHash ?? "",
@@ -77,6 +95,7 @@ export function buildResultsJson(
   const payload = items.map((item) => {
     const parsed = getParsedRelease(item);
     const sizeBytes = parseSizeBytes(item.Size);
+    const episode = formatEpisodeValue(parsed.episodeStart, parsed.episodeEnd);
     return {
       title: item.Title,
       indexer: item.IndexerId,
@@ -89,6 +108,9 @@ export function buildResultsJson(
       codec: parsed.videoCodec,
       source: parsed.source,
       hdr: parsed.hdr,
+      audio: parsed.audio,
+      season: parsed.seasonNumber,
+      episode,
       releaseGroup: parsed.releaseGroup,
       freeleech: item.DownloadVolumeFactor === 0,
       infoHash: item.InfoHash ?? null,

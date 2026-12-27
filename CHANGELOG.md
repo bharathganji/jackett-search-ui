@@ -1,3 +1,9 @@
+## [1.29.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.28.3...v1.29.0) (2026-12-27)
+
+### Features
+
+* implement Wave 3 product features and Cloudflare Pages /mcp edge proxy ([#91](https://github.com/bharathganji/jackett-search-ui/issues/91)) ([2f2c704](https://github.com/bharathganji/jackett-search-ui/commit/2f2c70483fbc37ca28ce7f2a25424fe1ffa1c4af))
+
 ## [1.28.3](https://github.com/bharathganji/jackett-search-ui/compare/v1.28.2...v1.28.3) (2026-12-27)
 
 ### Bug Fixes
