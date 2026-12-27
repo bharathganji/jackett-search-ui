@@ -41,6 +41,7 @@ function isProductionModule(relPath) {
 
 const EXTERNAL_TEST_MAP = new Map([
   ["functions/api/[[path]].ts", "src/lib/apiProxy.test.ts"],
+  ["functions/mcp.ts", "src/lib/mcpProxy.test.ts"],
 ]);
 
 function hasSiblingTest(relPath) {
