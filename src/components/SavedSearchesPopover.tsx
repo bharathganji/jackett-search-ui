@@ -9,6 +9,7 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
+import type { WatchlistControllerState } from "@/hooks/useWatchlistAutoPolling";
 import type {
   RecordSavedSearchCheckFn,
   RecordSavedSearchChecksBatchFn,
@@ -29,6 +30,8 @@ interface SavedSearchesPopoverProps {
   onDeleteSavedSearch: (id: string) => void;
   onRecordSavedSearchCheck?: RecordSavedSearchCheckFn | undefined;
   onRecordSavedSearchChecksBatch?: RecordSavedSearchChecksBatchFn | undefined;
+  watchlist?: WatchlistControllerState | undefined;
+  onPrepareSavedSearches?: (() => void) | undefined;
   canUpdateCurrentFilters?: boolean | undefined;
   onGetCurrentSearchState?: (() => UrlSearchState) | undefined;
 }
@@ -40,11 +43,13 @@ export function SavedSearchesPopover({
   onDeleteSavedSearch,
   onRecordSavedSearchCheck,
   onRecordSavedSearchChecksBatch,
+  watchlist,
+  onPrepareSavedSearches,
   canUpdateCurrentFilters,
   onGetCurrentSearchState,
 }: SavedSearchesPopoverProps) {
   const [open, setOpen] = useState(false);
-  const [batchProgress, setBatchProgress] = useState({
+  const [localBatchProgress, setLocalBatchProgress] = useState({
     running: false,
     completed: 0,
     total: 0,
@@ -57,13 +62,20 @@ export function SavedSearchesPopover({
     0
   );
 
+  const batchProgress = watchlist ?? localBatchProgress;
+
   const handlePreload = () => {
     void loadSavedSearchesPopoverBody();
   };
 
+  const handleToggleOpen = () => {
+    onPrepareSavedSearches?.();
+    setOpen((prev) => !prev);
+  };
+
   const handleBatchProgressChange = useCallback(
     (next: { running: boolean; completed: number; total: number }) => {
-      setBatchProgress((prev) =>
+      setLocalBatchProgress((prev) =>
         prev.running === next.running &&
         prev.completed === next.completed &&
         prev.total === next.total
@@ -84,7 +96,7 @@ export function SavedSearchesPopover({
         size="sm"
         onMouseEnter={handlePreload}
         onFocus={handlePreload}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={handleToggleOpen}
         className="relative h-9 px-3 rounded-full border-control-border bg-background hover:bg-primary/5 hover:border-control-border-primary gap-1.5 shadow-sm"
       >
         <BookmarkCheck
@@ -128,7 +140,7 @@ export function SavedSearchesPopover({
 
       <LazyPopoverDialog
         open={open}
-        keepMounted={batchProgress.running}
+        keepMounted={!watchlist && batchProgress.running}
         onClose={() => setOpen(false)}
         triggerRef={triggerRef}
         id={popoverId}
@@ -147,6 +159,7 @@ export function SavedSearchesPopover({
           onDeleteSavedSearch={onDeleteSavedSearch}
           onRecordSavedSearchCheck={onRecordSavedSearchCheck}
           onRecordSavedSearchChecksBatch={onRecordSavedSearchChecksBatch}
+          watchlist={watchlist}
           onBatchProgressChange={handleBatchProgressChange}
           canUpdateCurrentFilters={canUpdateCurrentFilters}
           onGetCurrentSearchState={onGetCurrentSearchState}

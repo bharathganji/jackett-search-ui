@@ -53,6 +53,10 @@ describe("useUrlSearchState serialization and parsing", () => {
         season: "",
         ep: "",
         year: "",
+        artist: "",
+        album: "",
+        author: "",
+        title: "",
       },
       facets: {
         ...DEFAULT_FACET_FILTERS,

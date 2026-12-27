@@ -1,4 +1,9 @@
 import type { IndexerHealthOverride } from "@/hooks/useIndexers";
+import {
+  CAPABILITY_FILTER_OPTIONS,
+  type CapabilityFilterKey,
+  indexerMatchesCapability,
+} from "@/lib/indexerCapabilities";
 import type { Indexer } from "@/types/indexer";
 
 export const sortGroups = (groups: Iterable<string>): string[] =>
@@ -122,4 +127,102 @@ export function getIndexerHealthBucket(
   if (badge.label === "Probing") return "probing";
   if (badge.label.startsWith("Cooldown")) return "cooldown";
   return null;
+}
+
+function formatTrackerTypeLabel(type: string): string {
+  return type ? type.charAt(0).toUpperCase() + type.slice(1) : type;
+}
+
+export function computeIndexerFilterOptions(indexers: Indexer[]) {
+  const categoryCounts = new Map<string, number>();
+  const tagMap = new Map<string, number>();
+  const typeMap = new Map<string, number>();
+  const langMap = new Map<string, number>();
+  for (const indexer of indexers) {
+    for (const group of getIndexerGroups(indexer)) {
+      categoryCounts.set(group, (categoryCounts.get(group) ?? 0) + 1);
+    }
+    for (const rawTag of indexer.tags ?? []) {
+      const tag = rawTag.trim();
+      if (tag) tagMap.set(tag, (tagMap.get(tag) ?? 0) + 1);
+    }
+    const type = indexer.type?.trim().toLowerCase();
+    if (type) typeMap.set(type, (typeMap.get(type) ?? 0) + 1);
+    const lang = indexer.language?.trim();
+    if (lang) langMap.set(lang, (langMap.get(lang) ?? 0) + 1);
+  }
+  const categoryGroups = sortGroups(categoryCounts.keys()).map((group) => ({
+    group,
+    count: categoryCounts.get(group) ?? 0,
+  }));
+  const tagCounts = Array.from(tagMap, ([tag, count]) => ({ tag, count })).sort(
+    (a, b) => b.count - a.count || a.tag.localeCompare(b.tag)
+  );
+  const typeOptions = Array.from(typeMap, ([value, count]) => ({
+    value,
+    label: formatTrackerTypeLabel(value),
+    count,
+  })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  const languageOptions = Array.from(langMap, ([value, count]) => ({
+    value,
+    count,
+  })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  const capabilityOptions = CAPABILITY_FILTER_OPTIONS.map((opt) => ({
+    value: opt.key,
+    label: opt.label,
+    count: indexers.filter((idx) => indexerMatchesCapability(idx, opt.key))
+      .length,
+  })).filter((opt) => opt.count > 0);
+  return {
+    categoryGroups,
+    tagCounts,
+    typeOptions,
+    languageOptions,
+    capabilityOptions,
+  };
+}
+
+export function filterIndexersByBaseCriteria(
+  indexers: Indexer[],
+  criteria: {
+    searchFilter: string;
+    selectedCategory: string | null;
+    selectedTag: string | null;
+    selectedType: string | null;
+    selectedLanguage: string | null;
+    selectedCapability: CapabilityFilterKey | null;
+  }
+): Indexer[] {
+  const query = criteria.searchFilter.trim().toLowerCase();
+  const tagLower = criteria.selectedTag?.toLowerCase() ?? null;
+  const typeLower = criteria.selectedType?.toLowerCase() ?? null;
+  return indexers.filter((indexer) => {
+    const displayName = (indexer.name || "").toLowerCase();
+    const matchesText =
+      !query ||
+      indexer.id.toLowerCase().includes(query) ||
+      displayName.includes(query);
+    const matchesCategory =
+      !criteria.selectedCategory ||
+      getIndexerGroups(indexer).includes(criteria.selectedCategory);
+    const matchesTag =
+      !tagLower ||
+      Boolean(indexer.tags?.some((t) => t.trim().toLowerCase() === tagLower));
+    const matchesType =
+      !typeLower || indexer.type?.trim().toLowerCase() === typeLower;
+    const matchesLanguage =
+      !criteria.selectedLanguage ||
+      indexer.language?.trim() === criteria.selectedLanguage;
+    const matchesCapability =
+      !criteria.selectedCapability ||
+      indexerMatchesCapability(indexer, criteria.selectedCapability);
+    return (
+      matchesText &&
+      matchesCategory &&
+      matchesTag &&
+      matchesType &&
+      matchesLanguage &&
+      matchesCapability
+    );
+  });
 }

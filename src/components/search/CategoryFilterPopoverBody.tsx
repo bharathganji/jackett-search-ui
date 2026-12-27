@@ -1,11 +1,18 @@
-import { type RefObject, useMemo, useState } from "react";
+import { type RefObject, useMemo, useRef, useState } from "react";
 
+import { X } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   type DynamicCategoryGroup,
+  buildCategoryLabelMap,
   buildDynamicCategoryGroups,
 } from "@/lib/indexerApi";
-import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategories";
+import {
+  MAX_TORZNAB_CATEGORIES,
+  getTorznabCategoryLabel,
+} from "@/lib/torznabCategories";
 import type { Indexer } from "@/types/indexer";
 
 export interface CategoryFilterPopoverBodyProps {
@@ -148,5 +155,80 @@ export function CategoryFilterPopoverBody({
         )}
       </div>
     </>
+  );
+}
+
+interface ActiveCategoryChipsProps {
+  selectedCategories: number[];
+  onRemoveChip: (
+    catId: number,
+    index: number,
+    chipRefs: Array<HTMLButtonElement | null>
+  ) => void;
+  onClearAll: () => void;
+  indexers?: Indexer[] | undefined;
+}
+
+export function ActiveCategoryChips({
+  selectedCategories,
+  onRemoveChip,
+  onClearAll,
+  indexers,
+}: ActiveCategoryChipsProps) {
+  const activeCatChipRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  activeCatChipRefs.current.length = selectedCategories.length;
+
+  const categoryLabelMap = useMemo(
+    () => buildCategoryLabelMap(indexers),
+    [indexers]
+  );
+
+  if (selectedCategories.length === 0) return null;
+
+  return (
+    <div
+      role="group"
+      aria-label="Active search categories"
+      className="flex flex-wrap items-center gap-1.5 px-1"
+    >
+      {selectedCategories.map((catId, index) => {
+        const label = getTorznabCategoryLabel(catId, categoryLabelMap);
+        return (
+          <span
+            key={catId}
+            className="inline-flex items-center gap-1 rounded-full bg-badge-info text-badge-info-foreground border border-badge-info-border pl-2.5 pr-1 py-0.5 text-xs font-semibold"
+          >
+            <span>
+              {label} ({catId})
+            </span>
+            <Button
+              ref={(el) => {
+                activeCatChipRefs.current[index] = el;
+              }}
+              type="button"
+              variant="ghost"
+              size="minIcon"
+              aria-label={`Remove category ${label}`}
+              onClick={() =>
+                onRemoveChip(catId, index, activeCatChipRefs.current)
+              }
+              className="rounded-full text-badge-info-foreground hover:bg-badge-info-border/30 hover:text-badge-info-foreground"
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+            </Button>
+          </span>
+        );
+      })}
+
+      {selectedCategories.length >= 2 && (
+        <button
+          type="button"
+          onClick={onClearAll}
+          className="text-xs font-semibold text-muted-foreground hover:text-destructive px-2 py-0.5 rounded-full transition-colors"
+        >
+          Clear all
+        </button>
+      )}
+    </div>
   );
 }

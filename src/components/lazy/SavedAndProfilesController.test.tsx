@@ -6,7 +6,9 @@ import { SavedAndProfilesController } from "./SavedAndProfilesController";
 describe("SavedAndProfilesController", () => {
   it("publishes savedSearchesState and indexerProfilesState on mount", () => {
     const onPublish = vi.fn();
-    render(<SavedAndProfilesController onPublish={onPublish} />);
+    render(
+      <SavedAndProfilesController isIncognito={false} onPublish={onPublish} />
+    );
 
     expect(onPublish).toHaveBeenCalledTimes(1);
     const snapshot = onPublish.mock.calls[0]?.[0];

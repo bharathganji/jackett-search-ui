@@ -241,7 +241,9 @@ describe("SavedTorrentsDrawer", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: /default → movies/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /default → movies/i })
+    );
     await user.click(screen.getByLabelText(/start all paused/i));
 
     await user.click(

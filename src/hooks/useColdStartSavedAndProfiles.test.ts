@@ -114,6 +114,20 @@ describe("useColdStartSavedAndProfiles", () => {
         deleteProfile: vi.fn(),
         importProfiles: vi.fn(),
       },
+      watchlistState: {
+        running: false,
+        completed: 0,
+        total: 0,
+        errorsById: {},
+        runBatch: vi.fn().mockResolvedValue(null),
+        cancel: vi.fn(),
+        autoCheckInterval: "off",
+        setAutoCheckInterval: vi.fn(),
+        browserAlertsEnabled: false,
+        notificationPermission: "default",
+        toggleBrowserAlerts: vi.fn().mockResolvedValue(undefined),
+        isIncognito: false,
+      },
     };
 
     act(() => {

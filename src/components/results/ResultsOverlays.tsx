@@ -64,6 +64,8 @@ interface ResultsOverlaysProps {
   liveBadgeByHash?: ReadonlyMap<string, LiveStatusBadge> | undefined;
   onPivotMediaSearch?: ((params: StructuredSearchParams) => void) | undefined;
   onFilterReleaseGroup?: ((group: string) => void) | undefined;
+  onFilterGenre?: ((genre: string) => void) | undefined;
+  onFilterTag?: ((tag: string) => void) | undefined;
   activeQualityProfile?: QualityProfile | undefined;
   onRemoveCompareItem?: ((key: string) => void) | undefined;
 }
@@ -93,6 +95,8 @@ export function ResultsOverlays({
   liveBadgeByHash,
   onPivotMediaSearch,
   onFilterReleaseGroup,
+  onFilterGenre,
+  onFilterTag,
   activeQualityProfile,
   onRemoveCompareItem,
 }: ResultsOverlaysProps) {
@@ -119,6 +123,8 @@ export function ResultsOverlays({
             liveBadgeByHash={effectiveLiveBadgeByHash}
             onPivotMediaSearch={onPivotMediaSearch}
             onFilterReleaseGroup={onFilterReleaseGroup}
+            onFilterGenre={onFilterGenre}
+            onFilterTag={onFilterTag}
             activeQualityProfile={activeQualityProfile}
             restoreFocusTo={drawerRestoreEl}
           />

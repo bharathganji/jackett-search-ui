@@ -5,7 +5,9 @@ import type { SavedSearchMetaInput } from "@/hooks/useSavedSearches";
 import {
   toggleBadgeInFacets,
   toggleExclusionTerm,
+  toggleGenreInFacets,
   toggleReleaseGroupInFacets,
+  toggleTagInFacets,
 } from "@/lib/badgeFilterActions";
 import { DEFAULT_FACET_FILTERS } from "@/lib/facetDefaults";
 import type { RowDensity, StructuredFacetFilters } from "@/types/search";
@@ -96,6 +98,20 @@ export function useResultsBadgeActions({
   const handleFilterReleaseGroup = useCallback(
     (group: string) => {
       setFacets((prev) => toggleReleaseGroupInFacets(prev, group));
+    },
+    [setFacets]
+  );
+
+  const handleFilterGenre = useCallback(
+    (genre: string) => {
+      setFacets((prev) => toggleGenreInFacets(prev, genre));
+    },
+    [setFacets]
+  );
+
+  const handleFilterTag = useCallback(
+    (tag: string) => {
+      setFacets((prev) => toggleTagInFacets(prev, tag));
     },
     [setFacets]
   );
@@ -230,6 +246,8 @@ export function useResultsBadgeActions({
     handleBadgeClick,
     handleReleaseGroupClick,
     handleFilterReleaseGroup,
+    handleFilterGenre,
+    handleFilterTag,
     handleIndexerClick,
     handleClearAllFilters,
     handleClearTextFilter,

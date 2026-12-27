@@ -9,6 +9,7 @@ import type {
   UpdateSavedSearchPatch,
 } from "@/hooks/useSavedSearches";
 import type { UrlSearchState } from "@/hooks/useUrlSearchState";
+import type { WatchlistControllerState } from "@/hooks/useWatchlistAutoPolling";
 import type {
   RecordSavedSearchCheckFn,
   RecordSavedSearchChecksBatchFn,
@@ -78,6 +79,8 @@ interface HeaderProps extends HeaderDownloadControlsProps {
   onDeleteSavedSearch?: (id: string) => void;
   onRecordSavedSearchCheck?: RecordSavedSearchCheckFn;
   onRecordSavedSearchChecksBatch?: RecordSavedSearchChecksBatchFn;
+  watchlist?: WatchlistControllerState | undefined;
+  onPrepareSavedSearches?: (() => void) | undefined;
   canUpdateCurrentFilters?: boolean;
   onGetCurrentSearchState?: () => UrlSearchState;
   onOpenBackup?: () => void;
@@ -100,6 +103,8 @@ export const Header = memo(function Header({
   onDeleteSavedSearch,
   onRecordSavedSearchCheck,
   onRecordSavedSearchChecksBatch,
+  watchlist,
+  onPrepareSavedSearches,
   canUpdateCurrentFilters,
   onGetCurrentSearchState,
   onOpenBackup,
@@ -232,6 +237,8 @@ export const Header = memo(function Header({
               onDeleteSavedSearch={onDeleteSavedSearch}
               onRecordSavedSearchCheck={onRecordSavedSearchCheck}
               onRecordSavedSearchChecksBatch={onRecordSavedSearchChecksBatch}
+              watchlist={watchlist}
+              onPrepareSavedSearches={onPrepareSavedSearches}
               canUpdateCurrentFilters={canUpdateCurrentFilters}
               onGetCurrentSearchState={onGetCurrentSearchState}
             />

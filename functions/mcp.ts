@@ -1,0 +1,187 @@
+/**
+ * Cloudflare Pages Function proxying Streamable HTTP MCP traffic on `/mcp`
+ * to `${JACKETT_API_URL}/mcp`.
+ *
+ * Intentionally unauthenticated at the edge: never reads or injects
+ * `APP_AUTH_TOKEN` and never forwards caller `Cookie` or `Authorization`
+ * headers to the upstream backend.
+ */
+
+export interface McpProxyEnv {
+  JACKETT_API_URL?: string;
+}
+
+export interface McpProxyContext {
+  request: Request;
+  env: McpProxyEnv;
+}
+
+const ALLOWED_METHODS = new Set(["GET", "POST", "DELETE", "OPTIONS"]);
+const ALLOW_HEADER_VALUE = "GET, POST, DELETE, OPTIONS";
+
+const FORWARDED_REQUEST_HEADERS = [
+  "Accept",
+  "Content-Type",
+  "Origin",
+  "Mcp-Session-Id",
+  "MCP-Protocol-Version",
+  "Last-Event-ID",
+  "Access-Control-Request-Method",
+  "Access-Control-Request-Headers",
+] as const;
+
+const FORWARDED_RESPONSE_HEADERS = [
+  "Content-Type",
+  "Mcp-Session-Id",
+  "Retry-After",
+  "Allow",
+  "Vary",
+  "Access-Control-Allow-Origin",
+  "Access-Control-Allow-Methods",
+  "Access-Control-Allow-Headers",
+  "Access-Control-Expose-Headers",
+  "Access-Control-Allow-Credentials",
+  "Access-Control-Max-Age",
+] as const;
+
+const BASELINE_SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
+}
+
+function jsonError(
+  status: number,
+  detail: string,
+  extraHeaders?: Record<string, string>
+): Response {
+  return new Response(JSON.stringify({ detail }), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...BASELINE_SECURITY_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+export async function onRequest(context: McpProxyContext): Promise<Response> {
+  const { request, env } = context;
+
+  const upstreamBase = (env.JACKETT_API_URL ?? "").trim().replace(/\/+$/, "");
+  if (!upstreamBase) {
+    return jsonError(
+      503,
+      "MCP proxy is not configured: JACKETT_API_URL must be set on the server"
+    );
+  }
+
+  const method = request.method.toUpperCase();
+  if (!ALLOWED_METHODS.has(method)) {
+    return jsonError(405, "Method not allowed", {
+      Allow: ALLOW_HEADER_VALUE,
+    });
+  }
+
+  let upstreamUrl: URL;
+  try {
+    const incomingUrl = new URL(request.url);
+    upstreamUrl = new URL(`${upstreamBase}/mcp${incomingUrl.search}`);
+    if (upstreamUrl.protocol !== "http:" && upstreamUrl.protocol !== "https:") {
+      return jsonError(503, "MCP proxy upstream URL is invalid");
+    }
+  } catch {
+    return jsonError(503, "MCP proxy upstream URL is invalid");
+  }
+
+  const upstreamHeaders = new Headers();
+  for (const headerName of FORWARDED_REQUEST_HEADERS) {
+    const value = request.headers.get(headerName);
+    if (value !== null && value !== "") {
+      upstreamHeaders.set(headerName, value);
+    }
+  }
+
+  const init: RequestInit = {
+    method,
+    headers: upstreamHeaders,
+    redirect: "manual",
+    signal: request.signal,
+  };
+
+  if (method === "POST") {
+    init.body = request.body;
+  }
+
+  let upstreamResponse: Response;
+  try {
+    upstreamResponse = await fetch(upstreamUrl.toString(), init);
+  } catch (error) {
+    if (request.signal?.aborted || isAbortError(error)) {
+      return jsonError(499, "Request cancelled");
+    }
+    return jsonError(502, "MCP proxy could not reach upstream service");
+  }
+
+  if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
+    return jsonError(
+      502,
+      "Upstream MCP server returned an unexpected redirect"
+    );
+  }
+
+  const responseHeaders = new Headers();
+  for (const headerName of FORWARDED_RESPONSE_HEADERS) {
+    const value = upstreamResponse.headers.get(headerName);
+    if (value !== null) {
+      responseHeaders.set(headerName, value);
+    }
+  }
+
+  for (const [headerName, defaultValue] of Object.entries(
+    BASELINE_SECURITY_HEADERS
+  )) {
+    responseHeaders.set(
+      headerName,
+      upstreamResponse.headers.get(headerName) ?? defaultValue
+    );
+  }
+
+  const upstreamContentType = upstreamResponse.headers.get("Content-Type");
+  const isEventStream = upstreamContentType
+    ?.toLowerCase()
+    .includes("text/event-stream");
+
+  if (isEventStream) {
+    responseHeaders.set("Cache-Control", "no-cache, no-transform");
+    responseHeaders.set("X-Accel-Buffering", "no");
+  } else {
+    const cacheControl = upstreamResponse.headers.get("Cache-Control");
+    responseHeaders.set("Cache-Control", cacheControl ?? "no-store");
+  }
+
+  if (upstreamResponse.status === 204) {
+    void upstreamResponse.body?.cancel?.();
+    return new Response(null, {
+      status: 204,
+      statusText: upstreamResponse.statusText,
+      headers: responseHeaders,
+    });
+  }
+
+  return new Response(upstreamResponse.body, {
+    status: upstreamResponse.status,
+    statusText: upstreamResponse.statusText,
+    headers: responseHeaders,
+  });
+}

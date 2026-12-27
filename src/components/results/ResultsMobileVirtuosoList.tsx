@@ -1,5 +1,6 @@
 import { type RefObject, memo, useCallback, useContext } from "react";
 
+import { ChevronDown } from "lucide-react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 
 import type { LiveStatusBadge } from "@/lib/downloadStatus";
@@ -7,10 +8,16 @@ import type {
   PreparedQualityProfileTerms,
   QualityProfile,
 } from "@/lib/qualityProfiles";
+import {
+  type GroupedDisplayRow,
+  type QualityTierId,
+  formatTierSizeRange,
+} from "@/lib/qualityTierGrouping";
 import { getResultKey, getRowId } from "@/lib/resultNormalizer";
 import type { JackettSearchResult } from "@/types/search";
 
 import { ResultsMobileCard } from "./ResultsMobileCard";
+import type { DesktopTableItem } from "./ResultsVirtuosoAdapters";
 import { RowInteractionContext } from "./rowInteractionContext";
 
 interface MobileCardAdapterProps {
@@ -63,9 +70,11 @@ export const MobileCardAdapter = memo(function MobileCardAdapter(
 export interface ResultsMobileVirtuosoListProps {
   mobileVirtuosoRef: RefObject<VirtuosoHandle | null>;
   sortedResults: JackettSearchResult[];
+  groupedDisplayRows?: GroupedDisplayRow[] | undefined;
+  onToggleTierCollapse?: ((tier: QualityTierId) => void) | undefined;
   rowKeys: string[];
   handleAtTopStateChange: (atTop: boolean) => void;
-  computeItemKey: (index: number, result: JackettSearchResult) => string;
+  computeItemKey: (index: number, item: JackettSearchResult) => string;
   onRowCopy: (type: "magnet" | "source", content: string, id: string) => void;
   searchQuery: string;
   deferredFilter: string;
@@ -94,6 +103,8 @@ export const ResultsMobileVirtuosoList = memo(
   function ResultsMobileVirtuosoList({
     mobileVirtuosoRef,
     sortedResults,
+    groupedDisplayRows,
+    onToggleTierCollapse,
     rowKeys,
     handleAtTopStateChange,
     computeItemKey,
@@ -117,16 +128,50 @@ export const ResultsMobileVirtuosoList = memo(
     bestMatchProfile,
     preparedProfileTerms,
   }: ResultsMobileVirtuosoListProps) {
+    const items: DesktopTableItem[] = groupedDisplayRows ?? sortedResults;
+
     const renderMobileItemContent = useCallback(
-      (index: number, result: JackettSearchResult) => {
-        if (!result) return null;
-        const rowId = rowKeys[index] ?? getRowId(result);
+      (index: number, item: DesktopTableItem) => {
+        if (!item) return null;
+        if ("kind" in item && item.kind === "tier-header") {
+          const sizeRange = formatTierSizeRange(item.minBytes, item.maxBytes);
+          return (
+            <button
+              type="button"
+              aria-expanded={!item.collapsed}
+              onClick={() => onToggleTierCollapse?.(item.tier)}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-secondary/50 border-b border-control-border text-left"
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-muted-foreground shrink-0 transition-transform ${
+                    item.collapsed ? "-rotate-90" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                  {item.label}
+                </span>
+                <span className="text-[11px] font-mono text-muted-foreground">
+                  ({item.count})
+                </span>
+              </span>
+              <span className="text-[10px] font-mono text-muted-foreground tabular-nums shrink-0">
+                {item.topSeeders} seeds{sizeRange ? ` · ${sizeRange}` : ""}
+              </span>
+            </button>
+          );
+        }
+        const result = "kind" in item ? item.result : item;
+        const effectiveIndex = "kind" in item ? item.resultIndex : index;
+        const rowId =
+          "kind" in item ? item.rowId : (rowKeys[index] ?? getRowId(result));
         const resultKey = getResultKey(result);
         const liveStatus = resolveLiveStatus(result);
         return (
           <MobileCardAdapter
             result={result}
-            rowIndex={index}
+            rowIndex={effectiveIndex}
             rowId={rowId}
             onCopy={onRowCopy}
             searchQuery={searchQuery}
@@ -163,6 +208,7 @@ export const ResultsMobileVirtuosoList = memo(
         onSendToClient,
         onToggleRowSelect,
         onToggleSave,
+        onToggleTierCollapse,
         preparedProfileTerms,
         resolveLiveStatus,
         rowKeys,
@@ -178,10 +224,12 @@ export const ResultsMobileVirtuosoList = memo(
       <Virtuoso
         ref={mobileVirtuosoRef}
         className="h-full scrollbar-thin scrollbar-thumb-primary/20"
-        data={sortedResults}
+        data={items}
         overscan={200}
         atTopStateChange={handleAtTopStateChange}
-        computeItemKey={computeItemKey}
+        computeItemKey={(index, item) =>
+          "kind" in item ? item.key : computeItemKey(index, item)
+        }
         itemContent={renderMobileItemContent}
       />
     );

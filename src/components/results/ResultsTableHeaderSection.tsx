@@ -1,4 +1,4 @@
-import { type RefObject, Suspense, lazy, useId } from "react";
+import { type RefObject, Suspense, lazy, useId, useMemo } from "react";
 
 import { CardHeader } from "@/components/ui/card";
 import type { useControlledResultsFilters } from "@/hooks/useControlledResultsFilters";
@@ -49,6 +49,8 @@ export interface ResultsTableHeaderSectionProps {
   shortcutsBtnRef: RefObject<HTMLButtonElement | null>;
   onOpenShortcuts: () => void;
   onStageMissingEpisodes: (items: JackettSearchResult[]) => void;
+  groupByQuality?: boolean | undefined;
+  onToggleGroupByQuality?: (() => void) | undefined;
   qualityAndRules?: ResultsQualityAndRulesGroup | undefined;
   savedAndExport?: ResultsSavedAndExportGroup | undefined;
   downloads?: ResultsDownloadsGroup | undefined;
@@ -77,11 +79,29 @@ export function ResultsTableHeaderSection({
   shortcutsBtnRef,
   onOpenShortcuts,
   onStageMissingEpisodes,
+  groupByQuality,
+  onToggleGroupByQuality,
   qualityAndRules,
   savedAndExport,
   downloads,
 }: ResultsTableHeaderSectionProps) {
   const saveSearchFormId = useId();
+  const contextualFacets = useMemo(
+    () => ({
+      musicFormats: filtered.availableMusicFormats,
+      musicMedia: filtered.availableMusicMedia,
+      bookFormats: filtered.availableBookFormats,
+      genres: filtered.availableGenres,
+      tags: filtered.availableTags,
+    }),
+    [
+      filtered.availableMusicFormats,
+      filtered.availableMusicMedia,
+      filtered.availableBookFormats,
+      filtered.availableGenres,
+      filtered.availableTags,
+    ]
+  );
 
   return (
     <CardHeader className="p-3 sm:p-5 sm:pb-4 border-b border-border/30">
@@ -128,6 +148,8 @@ export function ResultsTableHeaderSection({
           onMarkSavedSearchSeen={badgeActions.handleMarkSavedSearchSeen}
           rowDensity={badgeActions.rowDensity}
           onToggleRowDensity={badgeActions.toggleRowDensity}
+          groupByQuality={groupByQuality}
+          onToggleGroupByQuality={onToggleGroupByQuality}
         />
 
         {badgeActions.savingSearch && savedAndExport?.onSaveSearch && (
@@ -167,6 +189,7 @@ export function ResultsTableHeaderSection({
           availableAudioFlags={filtered.availableAudioFlags}
           availableEditions={filtered.availableEditions}
           availableReleaseGroups={filtered.availableReleaseGroups}
+          contextualFacets={contextualFacets}
           hasTrackerTypes={filtered.hasTrackerTypes}
           hasFreeleech={filtered.hasFreeleech}
           availableYears={filtered.availableYears}

@@ -57,6 +57,10 @@ describe("structuredSearch", () => {
       season: "1",
       ep: "5",
       year: "2024",
+      artist: "",
+      album: "",
+      author: "",
+      title: "",
     });
 
     expect(hasStructuredMediaId(DEFAULT_STRUCTURED_SEARCH_PARAMS)).toBe(false);

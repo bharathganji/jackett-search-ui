@@ -180,6 +180,11 @@ export function sanitizeFacets(raw: unknown): StructuredFacetFilters {
     tvMode,
     audio: asStrings(record.audio),
     releaseGroups,
+    musicFormats: asStrings(record.musicFormats),
+    musicMedia: asStrings(record.musicMedia),
+    bookFormats: asStrings(record.bookFormats),
+    genres: asStrings(record.genres).map((g) => g.slice(0, 40)),
+    tags: asStrings(record.tags).map((t) => t.slice(0, 40)),
     publishAge:
       typeof record.publishAge === "string" &&
       VALID_PUBLISH_AGES.has(record.publishAge as PublishAgePreset)
@@ -296,5 +301,6 @@ export function normalizeSavedSearchRecipe(
     ...(lastUnseenCount !== undefined ? { lastUnseenCount } : {}),
     ...(lastCheckStatus !== undefined ? { lastCheckStatus } : {}),
     ...(lastCheckError !== undefined ? { lastCheckError } : {}),
+    ...(record.autoCheck === false ? { autoCheck: false } : {}),
   };
 }

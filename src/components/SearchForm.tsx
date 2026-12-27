@@ -21,27 +21,27 @@ import {
   useLazySearchSuggestions,
   useSmartQueryTrigger,
 } from "@/hooks/useLazySearchSuggestions";
-import {
-  type RecentSearchEntry,
-  useRecentSearches,
-} from "@/hooks/useRecentSearches";
-import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import { useRecentSearches } from "@/hooks/useRecentSearches";
 import { toggleTorznabCategoryId } from "@/lib/searchActionHelpers";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
   hasStructuredMediaId,
 } from "@/lib/structuredSearch";
 import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategoryConstants";
-import type { Indexer } from "@/types/indexer";
-import type { StructuredSearchParams } from "@/types/search";
 
-import {
-  ActiveCategoryChips,
-  CategoryFilterPopover,
-} from "./search/CategoryFilterPopover";
+import { CategoryFilterPopover } from "./search/CategoryFilterPopover";
 import { SearchSubmitButton } from "./search/SearchSubmitButton";
 import type { SuggestionItem } from "./search/SearchSuggestionsGrid";
-import { StructuredSearchControls } from "./search/StructuredSearchControls";
+import {
+  type SearchFormProps,
+  StructuredSearchControls,
+} from "./search/StructuredSearchControls";
+
+const ActiveCategoryChips = lazy(() =>
+  import("./search/CategoryFilterPopoverBody").then((m) => ({
+    default: m.ActiveCategoryChips,
+  }))
+);
 
 const SmartQueryController = lazy(() =>
   import("./search/SmartQueryController").then((m) => ({
@@ -60,26 +60,6 @@ export interface SearchFormHandle {
   setQuery: (value: string) => void;
 }
 
-interface SearchFormProps {
-  onSubmit: (query: string) => void;
-  onBrowseLatest?: (() => void) | undefined;
-  onCancel: () => void;
-  loading: boolean;
-  initialValue?: string;
-  indexers?: Indexer[] | undefined;
-  selectedCategories?: number[];
-  onCategoriesChange?: (categories: number[]) => void;
-  structuredParams?: StructuredSearchParams | undefined;
-  onStructuredParamsChange?:
-    ((next: StructuredSearchParams) => void) | undefined;
-  savedSearches?: SavedSearchRecipe[] | undefined;
-  onApplySavedSearch?: ((recipe: SavedSearchRecipe) => void) | undefined;
-  onDeleteSavedSearch?: ((id: string) => void) | undefined;
-  onReplayRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
-  onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
-  onInputFocus?: (() => void) | undefined;
-}
-
 export const SearchForm = memo(
   forwardRef<SearchFormHandle, SearchFormProps>(
     (
@@ -90,6 +70,8 @@ export const SearchForm = memo(
         loading,
         initialValue = "",
         indexers,
+        selectionState,
+        onSelectionChange,
         selectedCategories = [],
         onCategoriesChange,
         structuredParams = DEFAULT_STRUCTURED_SEARCH_PARAMS,
@@ -164,9 +146,8 @@ export const SearchForm = memo(
         if (
           suggestions.length + recentEntries.length + savedSearches.length >
           0
-        ) {
+        )
           void loadSearchSuggestionsGrid();
-        }
       };
 
       const closeDropdown = useCallback(() => {
@@ -467,16 +448,21 @@ export const SearchForm = memo(
             <StructuredSearchControls
               value={structuredParams}
               onChange={onStructuredParamsChange}
+              indexers={indexers}
+              selectionState={selectionState}
+              onSelectionChange={onSelectionChange}
             />
           )}
 
-          {onCategoriesChange && (
-            <ActiveCategoryChips
-              selectedCategories={selectedCategories}
-              indexers={indexers}
-              onRemoveChip={handleRemoveCategoryChip}
-              onClearAll={() => handleClearCategories()}
-            />
+          {onCategoriesChange && selectedCategories.length > 0 && (
+            <Suspense fallback={null}>
+              <ActiveCategoryChips
+                selectedCategories={selectedCategories}
+                indexers={indexers}
+                onRemoveChip={handleRemoveCategoryChip}
+                onClearAll={() => handleClearCategories()}
+              />
+            </Suspense>
           )}
         </div>
       );

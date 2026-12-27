@@ -1,17 +1,10 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, Suspense, lazy, useEffect, useState } from "react";
 
-import {
-  Copy,
-  Download,
-  HardDriveDownload,
-  Loader2,
-  Scale,
-  Trash2,
-} from "lucide-react";
+import { Copy, HardDriveDownload, Loader2, Scale, Trash2 } from "lucide-react";
 
 import { DiskCapacityBanner } from "@/components/downloads/DiskCapacityBanner";
-import { BatchRoutingPreviewControl } from "@/components/downloads/SendDestinationOverride";
 import { Button } from "@/components/ui/button";
+import { ExportMenuButton } from "@/components/ui/export-menu-button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useDownloadFreeSpace } from "@/contexts/DownloadsContext";
@@ -24,6 +17,12 @@ import type {
 } from "@/lib/downloadRouting";
 import { getResultKey } from "@/lib/searchUtils";
 import type { JackettSearchResult } from "@/types/search";
+
+const BatchRoutingPreviewControl = lazy(() =>
+  import("@/components/downloads/BatchRoutingPreviewControl").then((m) => ({
+    default: m.BatchRoutingPreviewControl,
+  }))
+);
 
 export type SavedSortMode = "newest" | "seeders" | "size" | "title";
 
@@ -54,6 +53,10 @@ interface SavedTorrentsToolbarProps {
   onOpenCompare: () => void;
   onCopyAllMagnets: (items: JackettSearchResult[]) => void;
   onExportTxt: (items: JackettSearchResult[], filename?: string) => void;
+  onExportCsv?:
+    ((items: JackettSearchResult[], filename?: string) => void) | undefined;
+  onExportJson?:
+    ((items: JackettSearchResult[], filename?: string) => void) | undefined;
   onClearAll: () => void;
 }
 
@@ -79,6 +82,8 @@ export function SavedTorrentsToolbar({
   onOpenCompare,
   onCopyAllMagnets,
   onExportTxt,
+  onExportCsv,
+  onExportJson,
   onClearAll,
 }: SavedTorrentsToolbarProps) {
   const [confirmingLowSpace, setConfirmingLowSpace] = useState(false);
@@ -162,16 +167,18 @@ export function SavedTorrentsToolbar({
               </Button>
             )}
             {downloadRouting && visibleTorrents.length > 0 && (
-              <BatchRoutingPreviewControl
-                results={visibleTorrents}
-                activeClient={downloadRouting.activeClient}
-                prefs={downloadRouting.prefs}
-                routingRules={downloadRouting.routingRules}
-                batchOverride={batchOverride}
-                onBatchOverrideChange={onBatchOverrideChange}
-                align="left"
-                placement="auto"
-              />
+              <Suspense fallback={null}>
+                <BatchRoutingPreviewControl
+                  results={visibleTorrents}
+                  activeClient={downloadRouting.activeClient}
+                  prefs={downloadRouting.prefs}
+                  routingRules={downloadRouting.routingRules}
+                  batchOverride={batchOverride}
+                  onBatchOverrideChange={onBatchOverrideChange}
+                  align="left"
+                  placement="auto"
+                />
+              </Suspense>
             )}
             {visibleTorrents.length > 0 && (
               <DiskCapacityBanner assessment={capacityAssessment} compact />
@@ -201,18 +208,32 @@ export function SavedTorrentsToolbar({
           <Copy className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
           Copy all magnets
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="rounded-full h-8 px-3 text-xs font-semibold"
-          onClick={() =>
+        <ExportMenuButton
+          disabled={visibleTorrents.length === 0}
+          onExportTxt={() =>
             onExportTxt(visibleTorrents, "jackett-saved-magnets.txt")
           }
-        >
-          <Download className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-          Export .txt
-        </Button>
+          onExportCsv={() => {
+            if (onExportCsv) {
+              onExportCsv(visibleTorrents, "jackett-saved-results.csv");
+              return;
+            }
+            void import("@/lib/structuredExport").then((m) =>
+              m.exportResultsCsv(visibleTorrents, "jackett-saved-results.csv")
+            );
+          }}
+          onExportJson={() => {
+            if (onExportJson) {
+              onExportJson(visibleTorrents, "jackett-saved-results.json");
+              return;
+            }
+            void import("@/lib/structuredExport").then((m) =>
+              m.exportResultsJson(visibleTorrents, "jackett-saved-results.json")
+            );
+          }}
+          placement="bottom"
+          align="left"
+        />
         <Button
           type="button"
           variant="ghost"

@@ -24,6 +24,7 @@ import type {
   PreparedQualityProfileTerms,
   QualityProfile,
 } from "@/lib/qualityProfiles";
+import type { GroupedDisplayRow } from "@/lib/qualityTierGrouping";
 import { getRowId } from "@/lib/resultNormalizer";
 import type { JackettSearchResult, RowDensity } from "@/types/search";
 
@@ -34,6 +35,16 @@ import {
   RowInteractionContext,
   type RowInteractionState,
 } from "./rowInteractionContext";
+
+export type DesktopTableItem = JackettSearchResult | GroupedDisplayRow;
+
+function isGroupedDisplayRow(
+  item: DesktopTableItem
+): item is GroupedDisplayRow {
+  return (
+    "kind" in item && (item.kind === "tier-header" || item.kind === "result")
+  );
+}
 
 export interface TableContext {
   rowKeys: string[];
@@ -161,7 +172,7 @@ const TableHeadWithMeasure = forwardRef<
   );
 });
 
-const TABLE_COMPONENTS: TableComponents<JackettSearchResult, TableContext> = {
+const TABLE_COMPONENTS: TableComponents<DesktopTableItem, TableContext> = {
   Table: ({ style, ...props }) => (
     <table
       {...props}
@@ -174,14 +185,30 @@ const TABLE_COMPONENTS: TableComponents<JackettSearchResult, TableContext> = {
   TableRow: ({ item, context, ...props }) => {
     const activeRowIndex = useContext(ActiveRowIndexContext);
     const { selectedKeys } = useContext(RowInteractionContext);
+
+    if (item && isGroupedDisplayRow(item) && item.kind === "tier-header") {
+      return (
+        <tr
+          {...props}
+          data-quality-tier={item.tier}
+          className="border-b border-border/70 bg-secondary/40"
+        />
+      );
+    }
+
     const dataIndex = (props as Record<string, unknown>)["data-index"];
-    const rowIdx = typeof dataIndex === "number" ? dataIndex : -1;
+    const fallbackIdx = typeof dataIndex === "number" ? dataIndex : -1;
+    const rowIdx =
+      item && isGroupedDisplayRow(item) ? item.resultIndex : fallbackIdx;
     const isActive =
       activeRowIndex !== null &&
       activeRowIndex !== undefined &&
       rowIdx === activeRowIndex;
     const rowKey = item
-      ? ((rowIdx >= 0 ? context?.rowKeys[rowIdx] : undefined) ?? getRowId(item))
+      ? isGroupedDisplayRow(item)
+        ? item.rowId
+        : ((rowIdx >= 0 ? context?.rowKeys[rowIdx] : undefined) ??
+          getRowId(item))
       : "";
     const isSelected = Boolean(rowKey && selectedKeys.has(rowKey));
 
@@ -211,15 +238,12 @@ const TABLE_COMPONENTS: TableComponents<JackettSearchResult, TableContext> = {
 
 interface MemoizedDesktopVirtuosoTableProps {
   tableVirtuosoRef: RefObject<TableVirtuosoHandle | null>;
-  sortedResults: JackettSearchResult[];
+  sortedResults: DesktopTableItem[];
   tableContext: TableContext;
   handleAtTopStateChange: (atTop: boolean) => void;
-  computeItemKey: (index: number, result: JackettSearchResult) => string;
+  computeItemKey: (index: number, item: DesktopTableItem) => string;
   renderTableHeader: () => ReactNode;
-  renderDesktopRowContent: (
-    index: number,
-    result: JackettSearchResult
-  ) => ReactNode;
+  renderDesktopRowContent: (index: number, item: DesktopTableItem) => ReactNode;
 }
 
 export const MemoizedDesktopVirtuosoTable = memo(

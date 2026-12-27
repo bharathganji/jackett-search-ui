@@ -224,6 +224,8 @@ function JackettSearchShellView({ s }: { s: ShellState }) {
             onRecordSavedSearchChecksBatch={
               s.savedSearchesState.recordSavedSearchChecksBatch
             }
+            watchlist={s.watchlistState}
+            onPrepareSavedSearches={s.mountSavedAndProfiles}
             canUpdateCurrentFilters={isSearchActive}
             onGetCurrentSearchState={s.buildCurrentUrlState}
             onOpenBackup={handleOpenBackup}
@@ -246,6 +248,8 @@ function JackettSearchShellView({ s }: { s: ShellState }) {
               ref={s.searchFormRef}
               initialValue={s.initialUrlState.q}
               indexers={s.indexersState.indexers}
+              selectionState={s.indexerSelection}
+              onSelectionChange={s.setIndexerSelection}
               onSubmit={s.handleSubmitQuery}
               onBrowseLatest={s.handleBrowseWithPreload}
               onCancel={s.handleCancelSearch}
@@ -351,7 +355,10 @@ function JackettSearchShellView({ s }: { s: ShellState }) {
 
       {s.savedAndProfilesMounted && (
         <Suspense fallback={null}>
-          <SavedAndProfilesController onPublish={s.publishSavedAndProfiles} />
+          <SavedAndProfilesController
+            isIncognito={s.isIncognito}
+            onPublish={s.publishSavedAndProfiles}
+          />
         </Suspense>
       )}
 

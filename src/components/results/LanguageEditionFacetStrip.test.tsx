@@ -24,6 +24,11 @@ const BASE_COUNTS: FacetMatchCounts = {
   audioFlags: { DUAL: 3, MULTI: 1 },
   editions: { REPACK: 2, Extended: 5 },
   releaseGroups: {},
+  musicFormats: {},
+  musicMedia: {},
+  bookFormats: {},
+  genres: {},
+  tags: {},
   publishAge: { "24h": 0, "7d": 0, "30d": 0, "1y": 0 },
   trackerType: { public: 0, private: 0 },
 };

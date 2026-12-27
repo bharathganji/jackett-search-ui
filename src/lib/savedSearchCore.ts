@@ -26,6 +26,7 @@ export interface SavedSearchRecipe {
   lastUnseenCount?: number | undefined;
   lastCheckStatus?: SavedSearchCheckStatus | undefined;
   lastCheckError?: string | undefined;
+  autoCheck?: boolean | undefined;
 }
 
 export function normalizeCollection(raw: unknown): string | undefined {

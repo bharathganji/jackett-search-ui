@@ -119,6 +119,10 @@ export function parseUrlSearchState(search: string): UrlSearchState {
     season: params.get("season") ?? "",
     ep: params.get("ep") ?? "",
     year: params.get("syear") ?? "",
+    artist: params.get("artist") ?? "",
+    album: params.get("album") ?? "",
+    author: params.get("author") ?? "",
+    title: params.get("stitle") ?? "",
   });
 
   const hideDead = params.get("dead") === "1";
@@ -186,9 +190,14 @@ export function parseUrlSearchState(search: string): UrlSearchState {
     VALID_AUDIO.has(a)
   );
 
-  const releaseGroups = splitCsvParam(params.get("grp")).map((g) =>
-    g.slice(0, 40)
-  );
+  const splitMax = (key: string, max: number) =>
+    splitCsvParam(params.get(key)).map((v) => v.slice(0, max));
+  const releaseGroups = splitMax("grp", 40);
+  const musicFormats = splitMax("mfmt", 24);
+  const musicMedia = splitMax("mmed", 24);
+  const bookFormats = splitMax("bfmt", 24);
+  const genres = splitMax("fg", 40);
+  const tags = splitMax("ft", 40);
 
   const rawAge = params.get("age") as PublishAgePreset | null;
   const publishAge: PublishAgePreset | null =
@@ -227,6 +236,11 @@ export function parseUrlSearchState(search: string): UrlSearchState {
       tvMode,
       audio,
       releaseGroups,
+      musicFormats,
+      musicMedia,
+      bookFormats,
+      genres,
+      tags,
       publishAge,
       trackerType,
     },
@@ -266,6 +280,10 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
   if (structured.year) {
     params.set("syear", structured.year);
   }
+  if (structured.artist) params.set("artist", structured.artist);
+  if (structured.album) params.set("album", structured.album);
+  if (structured.author) params.set("author", structured.author);
+  if (structured.title) params.set("stitle", structured.title);
 
   if (state.indexers.length > 0) {
     params.set("indexers", state.indexers.join(","));
@@ -361,8 +379,15 @@ export function serializeUrlSearchState(state: UrlSearchState): string {
   if (state.facets.audio && state.facets.audio.length > 0) {
     params.set("audio", state.facets.audio.join(","));
   }
-  if (state.facets.releaseGroups && state.facets.releaseGroups.length > 0) {
-    params.set("grp", state.facets.releaseGroups.join(","));
+  for (const [key, list] of [
+    ["grp", state.facets.releaseGroups],
+    ["mfmt", state.facets.musicFormats],
+    ["mmed", state.facets.musicMedia],
+    ["bfmt", state.facets.bookFormats],
+    ["fg", state.facets.genres],
+    ["ft", state.facets.tags],
+  ] as const) {
+    if (list?.length) params.set(key, list.join(","));
   }
   if (state.facets.publishAge) {
     params.set("age", state.facets.publishAge);

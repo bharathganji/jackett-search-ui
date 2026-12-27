@@ -31,6 +31,7 @@ export interface UpdateSavedSearchPatch {
   collection?: string | undefined;
   tags?: string[] | undefined;
   state?: UrlSearchState | undefined;
+  autoCheck?: boolean | undefined;
 }
 
 const sanitizeSavedSearchesList = sanitizeSavedSearchesLight;
@@ -161,6 +162,8 @@ export function useSavedSearches() {
             patch.state !== undefined
               ? cloneUrlSearchState(patch.state)
               : recipe.state;
+          const nextAutoCheck =
+            patch.autoCheck !== undefined ? patch.autoCheck : recipe.autoCheck;
 
           const next: SavedSearchRecipe = {
             id: recipe.id,
@@ -184,6 +187,7 @@ export function useSavedSearches() {
             ...(recipe.lastCheckError !== undefined
               ? { lastCheckError: recipe.lastCheckError }
               : {}),
+            ...(nextAutoCheck === false ? { autoCheck: false } : {}),
           };
           updatedRecipe = next;
           return next;

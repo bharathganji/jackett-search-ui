@@ -1,4 +1,7 @@
-import type { JackettSearchResult } from "../types/search";
+import type {
+  JackettSearchResult,
+  StructuredFacetFilters,
+} from "../types/search";
 import { registerRelevanceClone } from "./resultAliasRegistry";
 import {
   type ProcessedTerm,
@@ -60,6 +63,48 @@ export function resetEmptyFilterCache(): void {
   lastEmptyFilterScoring = null;
   lastEmptyFilterTerms = [];
   lastEmptyFilterScored = [];
+}
+
+const FACET_LIST_KEYS = [
+  "qualities",
+  "codecs",
+  "sources",
+  "hdr",
+  "seasons",
+  "episodes",
+  "audio",
+  "languages",
+  "audioFlags",
+  "editions",
+  "releaseGroups",
+  "musicFormats",
+  "musicMedia",
+  "bookFormats",
+  "genres",
+  "tags",
+] as const;
+
+export function countActiveFacetFilters(
+  facets: StructuredFacetFilters
+): number {
+  let count =
+    Number(facets.hideDead) +
+    Number(facets.minSeeders !== null) +
+    Number(facets.sizePreset !== null) +
+    Number(facets.year !== null) +
+    Number(facets.freeleechOnly) +
+    Number(Boolean(facets.tvMode)) +
+    Number(Boolean(facets.publishAge)) +
+    Number(Boolean(facets.trackerType)) +
+    Number(Boolean(facets.hideInClient)) +
+    Number(facets.minGB != null) +
+    Number(facets.maxGB != null);
+  for (const key of FACET_LIST_KEYS) count += facets[key]?.length ?? 0;
+  return count;
+}
+
+export function hasActiveFacetFilters(facets: StructuredFacetFilters): boolean {
+  return countActiveFacetFilters(facets) > 0;
 }
 
 /**

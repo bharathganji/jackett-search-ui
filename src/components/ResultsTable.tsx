@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useMemo, useRef } from "react";
+import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 
 import type { TableVirtuosoHandle } from "react-virtuoso";
 
@@ -19,6 +19,11 @@ import {
 } from "@/lib/downloadStatus";
 import { countActiveFacetFilters } from "@/lib/facetMatching";
 import { DEFAULT_QUALITY_PRESET } from "@/lib/qualityProfiles";
+import {
+  GROUP_BY_QUALITY_STORAGE_KEY,
+  type QualityTierId,
+  buildQualityTierDisplay,
+} from "@/lib/qualityTierGrouping";
 import { parseFilterQuery } from "@/lib/searchScoring";
 import type { JackettSearchResult } from "@/types/search";
 
@@ -132,6 +137,52 @@ export const ResultsTable = memo(function ResultsTable({
     unseenKeys: savedAndExport?.unseenKeys,
   });
   const { sortedResults, totalResults } = filtered;
+  const [groupByQuality, setGroupByQuality] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(GROUP_BY_QUALITY_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [collapsedTiers, setCollapsedTiers] = useState<Set<QualityTierId>>(
+    () => new Set()
+  );
+
+  const handleToggleGroupByQuality = useCallback(() => {
+    setGroupByQuality((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(GROUP_BY_QUALITY_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleTierCollapse = useCallback((tier: QualityTierId) => {
+    setCollapsedTiers((prev) => {
+      const next = new Set(prev);
+      if (next.has(tier)) {
+        next.delete(tier);
+      } else {
+        next.add(tier);
+      }
+      return next;
+    });
+  }, []);
+
+  const groupedDisplay = useMemo(
+    () =>
+      groupByQuality
+        ? buildQualityTierDisplay(sortedResults, collapsedTiers)
+        : null,
+    [collapsedTiers, groupByQuality, sortedResults]
+  );
+  const effectiveVisibleResults = groupedDisplay
+    ? groupedDisplay.visibleResults
+    : sortedResults;
+
   const { handleOpenShortcuts: openShortcutsOverlay } = overlays;
   const handleOpenShortcuts = useCallback(() => {
     openShortcutsOverlay(shortcutsBtnRef.current);
@@ -162,7 +213,7 @@ export const ResultsTable = memo(function ResultsTable({
     facets.hdr.length > 0;
 
   const selection = useResultsSelection({
-    sortedResults,
+    sortedResults: effectiveVisibleResults,
     searchQuery,
     announcePolite,
     restoreFocus,
@@ -202,7 +253,7 @@ export const ResultsTable = memo(function ResultsTable({
 
   const { activeRowIndex, setActiveRowIndex } = useResultsKeyboardNav({
     resultsCount: results.length,
-    sortedResults,
+    sortedResults: effectiveVisibleResults,
     rowKeys,
     searchQuery,
     isMobile,
@@ -264,6 +315,8 @@ export const ResultsTable = memo(function ResultsTable({
           shortcutsBtnRef={shortcutsBtnRef}
           onOpenShortcuts={handleOpenShortcuts}
           onStageMissingEpisodes={handleStageMissingEpisodes}
+          groupByQuality={groupByQuality}
+          onToggleGroupByQuality={handleToggleGroupByQuality}
           qualityAndRules={qualityAndRules}
           savedAndExport={savedAndExport}
           downloads={downloads}
@@ -271,7 +324,7 @@ export const ResultsTable = memo(function ResultsTable({
 
         <ResultsTableContentSection
           resultsCount={results.length}
-          sortedResults={sortedResults}
+          sortedResults={effectiveVisibleResults}
           searchQuery={searchQuery}
           selectedIndexerFilterCount={selectedIndexerFilters.length}
           activeFacetCount={activeFacetCount}
@@ -290,6 +343,10 @@ export const ResultsTable = memo(function ResultsTable({
             onBulkSendToClient ? handleBulkSendToClient : undefined
           }
           announcePolite={announcePolite}
+          groupByQuality={groupByQuality}
+          onToggleGroupByQuality={handleToggleGroupByQuality}
+          groupedDisplayRows={groupedDisplay?.displayRows}
+          onToggleTierCollapse={handleToggleTierCollapse}
           qualityAndRules={qualityAndRules}
           savedAndExport={savedAndExport}
           downloads={downloads}
@@ -323,6 +380,8 @@ export const ResultsTable = memo(function ResultsTable({
         liveBadgeByHash={downloads?.liveBadgeByHash}
         onPivotMediaSearch={filterSort?.onPivotMediaSearch}
         onFilterReleaseGroup={badgeActions.handleFilterReleaseGroup}
+        onFilterGenre={badgeActions.handleFilterGenre}
+        onFilterTag={badgeActions.handleFilterTag}
         activeQualityProfile={filtered.activeQualityProfile}
         onRemoveCompareItem={(key) => deselectResults(new Set([key]))}
       />

@@ -10,6 +10,7 @@ import {
   useId,
   useMemo,
   useRef,
+  useState,
 } from "react";
 
 import { ModalDialog } from "@/components/ui/modal-dialog";
@@ -42,6 +43,12 @@ import { useDownloadsQueueFilters } from "./downloads/useDownloadsQueueFilters";
 const DownloadQueueBulkBar = lazy(() =>
   import("./downloads/DownloadQueueBulkBar").then((m) => ({
     default: m.DownloadQueueBulkBar,
+  }))
+);
+
+const DownloadQueueAddPanel = lazy(() =>
+  import("./downloads/DownloadQueueAddPanel").then((m) => ({
+    default: m.DownloadQueueAddPanel,
   }))
 );
 
@@ -297,6 +304,9 @@ export function DownloadsQueueDrawer({
     onBulkAction,
   });
 
+  const [addPanelOpen, setAddPanelOpen] = useState(false);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+
   const cardInteractionState = useMemo<QueueCardInteractionState>(
     () => ({
       actionPendingHashes,
@@ -364,8 +374,15 @@ export function DownloadsQueueDrawer({
           torrentCount={torrents.length}
           loading={loading}
           onRefresh={onRefresh}
-          onClose={handleClose}
+          onClose={() => {
+            setAddPanelOpen(false);
+            handleClose();
+          }}
           closeBtnRef={closeBtnRef}
+          canAdd={Boolean(activeClient)}
+          addPanelOpen={addPanelOpen}
+          onToggleAddPanel={() => setAddPanelOpen((prev) => !prev)}
+          addBtnRef={addBtnRef}
         />
 
         {/* Telemetry & Alt-Speed Bar */}
@@ -374,6 +391,19 @@ export function DownloadsQueueDrawer({
           altSpeedPending={altSpeedPending}
           onToggleAltSpeed={onToggleAltSpeed}
         />
+
+        {addPanelOpen && activeClient && (
+          <Suspense fallback={null}>
+            <DownloadQueueAddPanel
+              activeClient={activeClient}
+              onClose={() => {
+                setAddPanelOpen(false);
+                addBtnRef.current?.focus();
+              }}
+              onAdded={onRefresh}
+            />
+          </Suspense>
+        )}
 
         {/* Filter Tabs, Search/Sort Controls & Body */}
         <Tabs
