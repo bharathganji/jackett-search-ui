@@ -24,16 +24,11 @@ export function isResultInClient(
   context?: FacetMatchContext
 ): boolean {
   if (!context) return false;
-  if (context.liveInfoHashes) {
-    const hash = result.InfoHash?.trim().toLowerCase();
-    if (hash && context.liveInfoHashes.has(hash)) {
-      return true;
-    }
-  }
-  if (context.sentKeys && context.sentKeys.has(getResultKey(result))) {
-    return true;
-  }
-  return false;
+  const hash = result.InfoHash?.trim().toLowerCase();
+  return Boolean(
+    (hash && context.liveInfoHashes?.has(hash)) ||
+    context.sentKeys?.has(getResultKey(result))
+  );
 }
 
 const PUBLISH_AGE_MS: Record<PublishAgePreset, number> = {
@@ -131,51 +126,35 @@ export function getResultFacetMetadata(
         : "gt10";
 
   const parsed = getParsedRelease(canonical);
-  const qualities = new Set<string>();
-  if (parsed.resolution) {
-    qualities.add(parsed.resolution);
-  }
-
-  const codecs = new Set<string>();
-  if (parsed.videoCodec) {
-    codecs.add(parsed.videoCodec);
-  }
-  if (parsed.source === "REMUX") {
-    codecs.add("REMUX");
-  }
+  const qualities = new Set<string>(
+    parsed.resolution ? [parsed.resolution] : []
+  );
+  const codecs = new Set<string>(parsed.videoCodec ? [parsed.videoCodec] : []);
+  if (parsed.source === "REMUX") codecs.add("REMUX");
 
   const year = getEffectiveResultYear(canonical);
   const mirrors = getResultMirrors(canonical);
-  let hasFreeleech = false;
-  for (let i = 0; i < mirrors.length; i++) {
-    if (mirrors[i]?.DownloadVolumeFactor === 0) {
-      hasFreeleech = true;
-      break;
-    }
-  }
-
-  let publishTimestamp: number | null = null;
-  if (canonical.PublishDate) {
-    const parsedTs = Date.parse(canonical.PublishDate);
-    if (!Number.isNaN(parsedTs)) {
-      publishTimestamp = parsedTs;
-    }
-  }
+  const hasFreeleech = mirrors.some((m) => m.DownloadVolumeFactor === 0);
+  const parsedTs = canonical.PublishDate
+    ? Date.parse(canonical.PublishDate)
+    : Number.NaN;
+  const publishTimestamp = Number.isNaN(parsedTs) ? null : parsedTs;
 
   const trackerType = normalizeMirrorTrackerType(canonical.TrackerType);
   const genreMap = new Map<string, string>();
   const tagMap = new Map<string, string>();
-  for (let i = 0; i < mirrors.length; i++) {
-    const m = mirrors[i];
-    if (!m) continue;
-    for (const g of m.Genres ?? []) {
-      const k = g.trim().toLowerCase();
-      if (k && !genreMap.has(k)) genreMap.set(k, g.trim());
+  const addTerms = (
+    map: Map<string, string>,
+    items: readonly string[] | null | undefined
+  ) => {
+    for (const raw of items ?? []) {
+      const k = raw.trim().toLowerCase();
+      if (k && !map.has(k)) map.set(k, raw.trim());
     }
-    for (const t of m.Tags ?? []) {
-      const k = t.trim().toLowerCase();
-      if (k && !tagMap.has(k)) tagMap.set(k, t.trim());
-    }
+  };
+  for (const m of mirrors) {
+    addTerms(genreMap, m.Genres);
+    addTerms(tagMap, m.Tags);
   }
 
   const metadata: CachedFacetMetadata = {
@@ -310,6 +289,44 @@ export interface ReleaseFacetDimension {
   ) => boolean;
 }
 
+type ScalarFacetKey =
+  "sources" | "audio" | "musicFormats" | "musicMedia" | "bookFormats";
+type ScalarMetaKey =
+  "source" | "audio" | "musicFormat" | "musicMedia" | "bookFormat";
+type ArrayFacetKey = "hdr" | "languages" | "audioFlags" | "editions";
+type LowerSetKey = "genresLower" | "tagsLower";
+
+const scalarDim = (
+  id: ScalarFacetKey,
+  metaKey: ScalarMetaKey
+): ReleaseFacetDimension => ({
+  id,
+  isActive: (p) => Boolean(p.facets[id]?.length),
+  matches: (meta, p) =>
+    Boolean(meta[metaKey] && p.facets[id]?.includes(meta[metaKey])),
+});
+
+const arrayDim = (id: ArrayFacetKey): ReleaseFacetDimension => ({
+  id,
+  isActive: (p) => Boolean(p.facets[id]?.length),
+  matches: (meta, p) =>
+    Boolean(p.facets[id]?.some((v) => meta[id].includes(v))),
+});
+
+const lowerSetDim = (
+  id: "genres" | "tags",
+  key: LowerSetKey
+): ReleaseFacetDimension => ({
+  id,
+  isActive: (p) => p[key] !== null,
+  matches: (meta, p) => {
+    const selected = p[key];
+    if (!selected) return true;
+    for (const item of selected) if (meta[key].has(item)) return true;
+    return false;
+  },
+});
+
 export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
   {
     id: "sizePreset",
@@ -326,28 +343,18 @@ export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
     isActive: (p) => p.facets.codecs.length > 0,
     matches: (meta, p) => p.facets.codecs.some((c) => meta.codecs.has(c)),
   },
-  {
-    id: "sources",
-    isActive: (p) => Boolean(p.facets.sources && p.facets.sources.length > 0),
-    matches: (meta, p) =>
-      Boolean(meta.source && p.facets.sources?.includes(meta.source)),
-  },
-  {
-    id: "hdr",
-    isActive: (p) => Boolean(p.facets.hdr && p.facets.hdr.length > 0),
-    matches: (meta, p) =>
-      Boolean(p.facets.hdr?.some((h) => meta.hdr.includes(h))),
-  },
+  scalarDim("sources", "source"),
+  arrayDim("hdr"),
   {
     id: "seasons",
-    isActive: (p) => Boolean(p.facets.seasons && p.facets.seasons.length > 0),
+    isActive: (p) => Boolean(p.facets.seasons?.length),
     matches: (meta, p) =>
       meta.seasonNumber !== null &&
       Boolean(p.facets.seasons?.includes(meta.seasonNumber)),
   },
   {
     id: "episodes",
-    isActive: (p) => Boolean(p.facets.episodes && p.facets.episodes.length > 0),
+    isActive: (p) => Boolean(p.facets.episodes?.length),
     matches: (meta, p) =>
       meta.isSeasonPack ||
       Boolean(
@@ -360,30 +367,10 @@ export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
     matches: (meta, p) =>
       p.facets.tvMode === "pack" ? meta.isSeasonPack : meta.isEpisode,
   },
-  {
-    id: "audio",
-    isActive: (p) => Boolean(p.facets.audio?.length),
-    matches: (meta, p) =>
-      Boolean(meta.audio && p.facets.audio?.includes(meta.audio)),
-  },
-  {
-    id: "languages",
-    isActive: (p) => Boolean(p.facets.languages?.length),
-    matches: (meta, p) =>
-      Boolean(p.facets.languages?.some((v) => meta.languages.includes(v))),
-  },
-  {
-    id: "audioFlags",
-    isActive: (p) => Boolean(p.facets.audioFlags?.length),
-    matches: (meta, p) =>
-      Boolean(p.facets.audioFlags?.some((v) => meta.audioFlags.includes(v))),
-  },
-  {
-    id: "editions",
-    isActive: (p) => Boolean(p.facets.editions?.length),
-    matches: (meta, p) =>
-      Boolean(p.facets.editions?.some((v) => meta.editions.includes(v))),
-  },
+  scalarDim("audio", "audio"),
+  arrayDim("languages"),
+  arrayDim("audioFlags"),
+  arrayDim("editions"),
   {
     id: "releaseGroups",
     isActive: (p) => p.releaseGroupsLower !== null,
@@ -393,44 +380,11 @@ export const RELEASE_FACET_DIMENSIONS: readonly ReleaseFacetDimension[] = [
         p.releaseGroupsLower?.has(meta.releaseGroupLower)
       ),
   },
-  {
-    id: "musicFormats",
-    isActive: (p) => Boolean(p.facets.musicFormats?.length),
-    matches: (meta, p) =>
-      Boolean(
-        meta.musicFormat && p.facets.musicFormats?.includes(meta.musicFormat)
-      ),
-  },
-  {
-    id: "musicMedia",
-    isActive: (p) => Boolean(p.facets.musicMedia?.length),
-    matches: (meta, p) =>
-      Boolean(
-        meta.musicMedia && p.facets.musicMedia?.includes(meta.musicMedia)
-      ),
-  },
-  {
-    id: "bookFormats",
-    isActive: (p) => Boolean(p.facets.bookFormats?.length),
-    matches: (meta, p) =>
-      Boolean(
-        meta.bookFormat && p.facets.bookFormats?.includes(meta.bookFormat)
-      ),
-  },
-  {
-    id: "genres",
-    isActive: (p) => p.genresLower !== null,
-    matches: (meta, p) =>
-      !p.genresLower ||
-      Array.from(p.genresLower).some((g) => meta.genresLower.has(g)),
-  },
-  {
-    id: "tags",
-    isActive: (p) => p.tagsLower !== null,
-    matches: (meta, p) =>
-      !p.tagsLower ||
-      Array.from(p.tagsLower).some((t) => meta.tagsLower.has(t)),
-  },
+  scalarDim("musicFormats", "musicFormat"),
+  scalarDim("musicMedia", "musicMedia"),
+  scalarDim("bookFormats", "bookFormat"),
+  lowerSetDim("genres", "genresLower"),
+  lowerSetDim("tags", "tagsLower"),
   {
     id: "publishAge",
     isActive: (p) => p.facets.publishAge != null,
@@ -473,49 +427,10 @@ export function matchesStructuredFacets(
   return true;
 }
 
-export function countActiveFacetFilters(
-  facets: StructuredFacetFilters
-): number {
-  const bools = [
-    facets.hideDead,
-    facets.minSeeders !== null,
-    facets.sizePreset !== null,
-    facets.year !== null,
-    facets.freeleechOnly,
-    Boolean(facets.tvMode),
-    Boolean(facets.publishAge),
-    Boolean(facets.trackerType),
-    facets.hideInClient,
-    facets.minGB != null,
-    facets.maxGB != null,
-  ];
-  const lists = [
-    facets.qualities,
-    facets.codecs,
-    facets.sources,
-    facets.hdr,
-    facets.seasons,
-    facets.episodes,
-    facets.audio,
-    facets.languages,
-    facets.audioFlags,
-    facets.editions,
-    facets.releaseGroups,
-    facets.musicFormats,
-    facets.musicMedia,
-    facets.bookFormats,
-    facets.genres,
-    facets.tags,
-  ];
-  return (
-    bools.filter(Boolean).length +
-    lists.reduce((sum, list) => sum + (list?.length ?? 0), 0)
-  );
-}
-
-export function hasActiveFacetFilters(facets: StructuredFacetFilters): boolean {
-  return countActiveFacetFilters(facets) > 0;
-}
+export {
+  countActiveFacetFilters,
+  hasActiveFacetFilters,
+} from "./emptyFilterScoring";
 
 export function hasTvReleaseControls(opts: {
   facets: StructuredFacetFilters;

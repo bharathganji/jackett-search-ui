@@ -42,6 +42,17 @@ const SIZE_PRESETS: Array<{ key: SizePreset; label: string }> = [
   { key: "gt10", label: "10+ GB" },
 ];
 
+const facetPillClass = (active: boolean, muted = false, disableable = false) =>
+  `shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+    disableable ? "disabled:opacity-40 disabled:cursor-not-allowed " : ""
+  }${
+    active
+      ? "bg-primary text-primary-foreground border-primary shadow-xs"
+      : muted
+        ? "bg-background text-muted-foreground border-control-border hover:bg-secondary/60"
+        : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
+  }`;
+
 interface ResultsFacetToolbarProps {
   filterInput: string;
   onFilterInputChange: (value: string) => void;
@@ -67,13 +78,10 @@ interface ResultsFacetToolbarProps {
   availableEditions?: string[] | undefined;
   availableReleaseGroups?: string[] | undefined;
   contextualFacets?:
-    | {
-        musicFormats: string[];
-        musicMedia: string[];
-        bookFormats: string[];
-        genres: string[];
-        tags: string[];
-      }
+    | Record<
+        "musicFormats" | "musicMedia" | "bookFormats" | "genres" | "tags",
+        string[]
+      >
     | undefined;
   hasTrackerTypes?: boolean | undefined;
   hasFreeleech: boolean;
@@ -134,32 +142,27 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
         .join(" ");
       onFilterInputChange(next);
       restoreFocus(() => {
-        const remaining = exclusionRemoveRefs.current.filter(
-          (el): el is HTMLButtonElement => Boolean(el && el.isConnected)
+        const live = exclusionRemoveRefs.current.filter(
+          (el): el is HTMLButtonElement => Boolean(el?.isConnected)
         );
-        if (remaining.length > 0) {
-          return remaining[Math.min(index, remaining.length - 1)] ?? null;
-        }
-        return filterInputRef.current;
+        return live[Math.min(index, live.length - 1)] ?? filterInputRef.current;
       });
     },
     [filterInput, filterInputRef, onFilterInputChange, restoreFocus]
   );
 
-  const handleCycleMinSeeders = () => {
+  const handleCycleMinSeeders = () =>
     onFacetsChange((prev) => {
-      if (prev.minSeeders === null) {
+      if (prev.minSeeders === null)
         return { ...prev, minSeeders: MIN_SEEDER_PRESETS[0] };
-      }
       const idx = MIN_SEEDER_PRESETS.indexOf(
         prev.minSeeders as (typeof MIN_SEEDER_PRESETS)[number]
       );
-      if (idx === -1 || idx === MIN_SEEDER_PRESETS.length - 1) {
-        return { ...prev, minSeeders: null };
-      }
-      return { ...prev, minSeeders: MIN_SEEDER_PRESETS[idx + 1] ?? null };
+      return {
+        ...prev,
+        minSeeders: idx === -1 ? null : (MIN_SEEDER_PRESETS[idx + 1] ?? null),
+      };
     });
-  };
 
   const handleAltExclude = useCallback(
     (term: string) => {
@@ -186,6 +189,10 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
       return { ...prev, [field]: next };
     });
   };
+
+  const toggleBoolFacet = (
+    key: "hideDead" | "hideInClient" | "freeleechOnly"
+  ) => onFacetsChange((prev) => ({ ...prev, [key]: !prev[key] }));
 
   return (
     <>
@@ -303,19 +310,11 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
           <button
             type="button"
             aria-pressed={facets.hideDead}
-            onClick={() =>
-              onFacetsChange((prev) => ({
-                ...prev,
-                hideDead: !prev.hideDead,
-              }))
-            }
-            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-              facets.hideDead
-                ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                : facetCounts.hideDead === 0
-                  ? "bg-background text-muted-foreground border-control-border hover:bg-secondary/60"
-                  : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
-            }`}
+            onClick={() => toggleBoolFacet("hideDead")}
+            className={facetPillClass(
+              facets.hideDead,
+              facetCounts.hideDead === 0
+            )}
           >
             Hide dead ({facetCounts.hideDead})
           </button>
@@ -324,11 +323,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
             type="button"
             aria-pressed={facets.minSeeders !== null}
             onClick={handleCycleMinSeeders}
-            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-              facets.minSeeders !== null
-                ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
-            }`}
+            className={facetPillClass(facets.minSeeders !== null)}
           >
             {facets.minSeeders !== null
               ? `Min seeds: ${facets.minSeeders}+${facetCounts.minSeeders[facets.minSeeders] !== undefined ? ` (${facetCounts.minSeeders[facets.minSeeders]})` : ""}`
@@ -339,17 +334,8 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
             <button
               type="button"
               aria-pressed={Boolean(facets.hideInClient)}
-              onClick={() =>
-                onFacetsChange((prev) => ({
-                  ...prev,
-                  hideInClient: !prev.hideInClient,
-                }))
-              }
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                facets.hideInClient
-                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                  : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
-              }`}
+              onClick={() => toggleBoolFacet("hideInClient")}
+              className={facetPillClass(Boolean(facets.hideInClient))}
             >
               Hide in client ({facetCounts.hideInClient})
             </button>
@@ -375,11 +361,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
                     maxGB: prev.sizePreset === key ? prev.maxGB : null,
                   }))
                 }
-                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                  active
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-background text-foreground/80 border-control-border hover:bg-secondary/60"
-                }`}
+                className={facetPillClass(active, false, true)}
               >
                 {label} ({count})
               </button>
@@ -418,12 +400,7 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar(
                 type="button"
                 aria-pressed={facets.freeleechOnly}
                 disabled={facetCounts.freeleech === 0 && !facets.freeleechOnly}
-                onClick={() =>
-                  onFacetsChange((p) => ({
-                    ...p,
-                    freeleechOnly: !p.freeleechOnly,
-                  }))
-                }
+                onClick={() => toggleBoolFacet("freeleechOnly")}
                 className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                   facets.freeleechOnly
                     ? "bg-badge-success text-badge-success-foreground border-badge-success shadow-xs"

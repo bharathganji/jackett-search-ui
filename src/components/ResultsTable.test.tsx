@@ -489,7 +489,10 @@ describe("ResultsTable", () => {
       ])
     );
 
-    await user.click(screen.getByRole("button", { name: /export \.txt/i }));
+    await user.click(screen.getByRole("button", { name: /^export$/i }));
+    await user.click(
+      screen.getByRole("menuitem", { name: /magnets \(\.txt\)/i })
+    );
     expect(onExportMagnetsTxt).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: /save selected/i }));

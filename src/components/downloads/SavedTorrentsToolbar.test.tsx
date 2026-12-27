@@ -86,7 +86,10 @@ describe("SavedTorrentsToolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: /copy all magnets/i }));
     expect(onCopyAllMagnets).toHaveBeenCalledWith([item1, item2]);
 
-    fireEvent.click(screen.getByRole("button", { name: /export \.txt/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^export$/i }));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: /magnets \(\.txt\)/i })
+    );
     expect(onExportTxt).toHaveBeenCalledWith(
       [item1, item2],
       "jackett-saved-magnets.txt"

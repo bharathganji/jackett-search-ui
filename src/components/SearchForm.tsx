@@ -21,24 +21,21 @@ import {
   useLazySearchSuggestions,
   useSmartQueryTrigger,
 } from "@/hooks/useLazySearchSuggestions";
-import {
-  type RecentSearchEntry,
-  useRecentSearches,
-} from "@/hooks/useRecentSearches";
-import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
+import { useRecentSearches } from "@/hooks/useRecentSearches";
 import { toggleTorznabCategoryId } from "@/lib/searchActionHelpers";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
   hasStructuredMediaId,
 } from "@/lib/structuredSearch";
 import { MAX_TORZNAB_CATEGORIES } from "@/lib/torznabCategoryConstants";
-import type { Indexer, IndexerSelectionState } from "@/types/indexer";
-import type { StructuredSearchParams } from "@/types/search";
 
 import { CategoryFilterPopover } from "./search/CategoryFilterPopover";
 import { SearchSubmitButton } from "./search/SearchSubmitButton";
 import type { SuggestionItem } from "./search/SearchSuggestionsGrid";
-import { StructuredSearchControls } from "./search/StructuredSearchControls";
+import {
+  type SearchFormProps,
+  StructuredSearchControls,
+} from "./search/StructuredSearchControls";
 
 const ActiveCategoryChips = lazy(() =>
   import("./search/CategoryFilterPopoverBody").then((m) => ({
@@ -61,28 +58,6 @@ const SearchSuggestionsGrid = lazy(loadSearchSuggestionsGrid);
 export interface SearchFormHandle {
   focus: (options?: { programmatic?: boolean }) => void;
   setQuery: (value: string) => void;
-}
-
-interface SearchFormProps {
-  onSubmit: (query: string) => void;
-  onBrowseLatest?: (() => void) | undefined;
-  onCancel: () => void;
-  loading: boolean;
-  initialValue?: string;
-  indexers?: Indexer[] | undefined;
-  selectionState?: IndexerSelectionState | undefined;
-  onSelectionChange?: ((state: IndexerSelectionState) => void) | undefined;
-  selectedCategories?: number[];
-  onCategoriesChange?: (categories: number[]) => void;
-  structuredParams?: StructuredSearchParams | undefined;
-  onStructuredParamsChange?:
-    ((next: StructuredSearchParams) => void) | undefined;
-  savedSearches?: SavedSearchRecipe[] | undefined;
-  onApplySavedSearch?: ((recipe: SavedSearchRecipe) => void) | undefined;
-  onDeleteSavedSearch?: ((id: string) => void) | undefined;
-  onReplayRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
-  onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
-  onInputFocus?: (() => void) | undefined;
 }
 
 export const SearchForm = memo(

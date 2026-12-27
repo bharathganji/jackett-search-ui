@@ -49,6 +49,7 @@ describe("SavedSearchEditForm", () => {
       name: "Dune Part Two",
       collection: "Sci-Fi",
       tags: ["4k", "imax", "remux"],
+      autoCheck: true,
       state: currentState,
     });
   });

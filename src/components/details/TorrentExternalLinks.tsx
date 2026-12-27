@@ -117,7 +117,7 @@ export function TorrentExternalLinks({
                       onFilterGenre(g);
                       onClose?.();
                     }}
-                    className="inline-flex items-center rounded-full border border-control-border bg-secondary/70 hover:bg-primary/15 hover:border-primary/40 hover:text-primary px-2 py-0.5 text-[10px] font-semibold text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex items-center rounded-full border border-control-border bg-secondary/70 hover:bg-primary/15 hover:border-control-border-primary hover:text-primary px-2 py-0.5 text-[10px] font-semibold text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {g}
                   </button>
@@ -145,7 +145,7 @@ export function TorrentExternalLinks({
                       onFilterTag(t);
                       onClose?.();
                     }}
-                    className="inline-flex items-center rounded-full border border-control-border bg-background hover:bg-primary/15 hover:border-primary/40 hover:text-primary px-2 py-0.5 text-[10px] font-semibold text-foreground/85 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex items-center rounded-full border border-control-border bg-background hover:bg-primary/15 hover:border-control-border-primary hover:text-primary px-2 py-0.5 text-[10px] font-semibold text-foreground/85 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {t}
                   </button>

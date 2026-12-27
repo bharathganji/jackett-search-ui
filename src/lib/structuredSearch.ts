@@ -21,13 +21,12 @@ const MAX_STRUCTURED_TEXT_LENGTH = 128;
 
 function normalizeStructuredText(raw: string | undefined): string {
   if (!raw) return "";
-  return Array.from(raw, (ch) => {
-    const code = ch.charCodeAt(0);
-    return code >= 32 && code !== 127 ? ch : "";
-  })
-    .join("")
-    .trim()
-    .slice(0, MAX_STRUCTURED_TEXT_LENGTH);
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code >= 32 && code !== 127) out += raw[i];
+  }
+  return out.trim().slice(0, MAX_STRUCTURED_TEXT_LENGTH);
 }
 
 export const DEFAULT_STRUCTURED_SEARCH_PARAMS = DEFAULT_STRUCTURED_SEARCH;
@@ -35,7 +34,7 @@ export const DEFAULT_STRUCTURED_SEARCH_PARAMS = DEFAULT_STRUCTURED_SEARCH;
 export function normalizeImdbId(
   raw: string | number | null | undefined
 ): string {
-  if (raw === null || raw === undefined) return "";
+  if (raw == null) return "";
 
   let rawDigits: string;
   if (typeof raw === "number") {
@@ -45,32 +44,20 @@ export function normalizeImdbId(
     const trimmed = raw.trim();
     if (!trimmed) return "";
     const urlMatch = /imdb\.com\/title\/(tt\d{5,10})/i.exec(trimmed);
-    const candidate = urlMatch?.[1] ?? trimmed;
-    const match = /^(?:tt)?(\d+)$/i.exec(candidate);
+    const match = /^(?:tt)?(\d+)$/i.exec(urlMatch?.[1] ?? trimmed);
     if (!match?.[1]) return "";
     rawDigits = match[1];
   }
 
-  if (rawDigits.length < 5 || rawDigits.length > 10) {
-    return "";
-  }
-
+  if (rawDigits.length < 5 || rawDigits.length > 10) return "";
   const stripped = rawDigits.replace(/^0+/, "");
-  if (!stripped) {
-    return "";
-  }
-
-  const canonicalDigits =
-    stripped.length < 7 ? stripped.padStart(7, "0") : stripped;
-  if (canonicalDigits.length > 10) {
-    return "";
-  }
-
-  return `tt${canonicalDigits}`;
+  if (!stripped) return "";
+  const canonicalDigits = stripped.padStart(7, "0");
+  return canonicalDigits.length > 10 ? "" : `tt${canonicalDigits}`;
 }
 
 export function normalizePositiveIntString(
-  raw: string,
+  raw: string = "",
   min: number,
   max: number
 ): string {
@@ -93,12 +80,12 @@ export function normalizeStructuredSearchParams(
   return {
     searchType,
     imdbId: normalizeImdbId(params.imdbId),
-    tmdbId: normalizePositiveIntString(params.tmdbId ?? "", 1, 999999999),
-    tvdbId: normalizePositiveIntString(params.tvdbId ?? "", 1, 999999999),
-    season: normalizePositiveIntString(params.season ?? "", 0, 9999),
-    ep: normalizePositiveIntString(params.ep ?? "", 0, 99999),
+    tmdbId: normalizePositiveIntString(params.tmdbId, 1, 999999999),
+    tvdbId: normalizePositiveIntString(params.tvdbId, 1, 999999999),
+    season: normalizePositiveIntString(params.season, 0, 9999),
+    ep: normalizePositiveIntString(params.ep, 0, 99999),
     year: normalizePositiveIntString(
-      params.year ?? "",
+      params.year,
       SEARCH_YEAR_MIN,
       SEARCH_YEAR_MAX
     ),
@@ -124,7 +111,7 @@ export function hasStructuredMediaId(
   );
 }
 
-function hasAnyStructuredParam(
+export function hasStructuredSearchParams(
   params?: Partial<StructuredSearchParams> | null
 ): boolean {
   const norm = normalizeStructuredSearchParams(params);
@@ -136,5 +123,3 @@ function hasAnyStructuredParam(
     hasStructuredMediaId(norm)
   );
 }
-
-export const hasStructuredSearchParams = hasAnyStructuredParam;

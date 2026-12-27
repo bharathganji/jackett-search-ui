@@ -3,12 +3,36 @@ import { Suspense, lazy, memo, useRef } from "react";
 import { Film, Globe, Tv, X } from "lucide-react";
 
 import { useFocusRestoration } from "@/hooks/useFocusRestoration";
+import type { RecentSearchEntry } from "@/hooks/useRecentSearches";
+import type { SavedSearchRecipe } from "@/hooks/useSavedSearches";
 import {
   DEFAULT_STRUCTURED_SEARCH_PARAMS,
   hasStructuredSearchParams,
 } from "@/lib/structuredSearch";
 import type { Indexer, IndexerSelectionState } from "@/types/indexer";
 import type { SearchType, StructuredSearchParams } from "@/types/search";
+
+export interface SearchFormProps {
+  onSubmit: (query: string) => void;
+  onBrowseLatest?: (() => void) | undefined;
+  onCancel: () => void;
+  loading: boolean;
+  initialValue?: string;
+  indexers?: Indexer[] | undefined;
+  selectionState?: IndexerSelectionState | undefined;
+  onSelectionChange?: ((state: IndexerSelectionState) => void) | undefined;
+  selectedCategories?: number[];
+  onCategoriesChange?: (categories: number[]) => void;
+  structuredParams?: StructuredSearchParams | undefined;
+  onStructuredParamsChange?:
+    ((next: StructuredSearchParams) => void) | undefined;
+  savedSearches?: SavedSearchRecipe[] | undefined;
+  onApplySavedSearch?: ((recipe: SavedSearchRecipe) => void) | undefined;
+  onDeleteSavedSearch?: ((id: string) => void) | undefined;
+  onReplayRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
+  onSaveRecentSearch?: ((entry: RecentSearchEntry) => void) | undefined;
+  onInputFocus?: (() => void) | undefined;
+}
 
 const loadStructuredSearchInputs = () =>
   import("./StructuredSearchInputs").then((m) => ({
@@ -36,15 +60,16 @@ const MODE_OPTIONS: ReadonlyArray<{
   { id: "book", label: "Book" },
 ];
 
-const MODE_KEEP: Record<
-  SearchType,
-  ReadonlyArray<Exclude<keyof StructuredSearchParams, "searchType">>
+const MODE_KEEP: Partial<
+  Record<
+    SearchType,
+    ReadonlyArray<Exclude<keyof StructuredSearchParams, "searchType">>
+  >
 > = {
-  search: [],
-  movie: ["year", "imdbId", "tmdbId"],
-  tvsearch: ["year", "imdbId", "tmdbId", "tvdbId", "season", "ep"],
-  music: ["year", "artist", "album"],
-  book: ["year", "author", "title"],
+  movie: ["imdbId", "tmdbId"],
+  tvsearch: ["imdbId", "tmdbId", "tvdbId", "season", "ep"],
+  music: ["artist", "album"],
+  book: ["author", "title"],
 };
 
 export const StructuredSearchControls = memo(function StructuredSearchControls({
@@ -65,8 +90,9 @@ export const StructuredSearchControls = memo(function StructuredSearchControls({
     const next: StructuredSearchParams = {
       ...DEFAULT_STRUCTURED_SEARCH_PARAMS,
       searchType: nextMode,
+      year: nextMode === "search" ? "" : value.year,
     };
-    for (const k of MODE_KEEP[nextMode]) {
+    for (const k of MODE_KEEP[nextMode] ?? []) {
       next[k] = value[k] ?? "";
     }
     onChange(next);

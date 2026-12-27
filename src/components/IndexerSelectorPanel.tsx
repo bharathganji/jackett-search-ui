@@ -9,11 +9,7 @@ import { useFocusRestoration } from "@/hooks/useFocusRestoration";
 import { useIndexerBatchTest } from "@/hooks/useIndexerBatchTest";
 import type { IndexerProfile } from "@/hooks/useIndexerProfiles";
 import type { IndexerHealthOverride } from "@/hooks/useIndexers";
-import {
-  CAPABILITY_FILTER_OPTIONS,
-  type CapabilityFilterKey,
-  indexerMatchesCapability,
-} from "@/lib/indexerCapabilities";
+import type { CapabilityFilterKey } from "@/lib/indexerCapabilities";
 
 import type {
   Indexer,
@@ -26,9 +22,9 @@ import { IndexerMetadataFilterBar } from "./indexers/IndexerMetadataFilterBar";
 import { SavedProfilesManager } from "./indexers/SavedProfilesManager";
 import {
   type IndexerHealthFilter,
-  getIndexerGroups,
+  computeIndexerFilterOptions,
+  filterIndexersByBaseCriteria,
   getIndexerHealthBucket,
-  sortGroups,
 } from "./indexers/indexerUtils";
 
 export interface IndexerSelectorPanelProps {
@@ -41,11 +37,6 @@ export interface IndexerSelectorPanelProps {
   onRenameProfile?: ((id: string, name: string) => boolean) | undefined;
   onDeleteProfile?: ((id: string) => void) | undefined;
   onIndexerTested?: ((result: IndexerTestResponse) => void) | undefined;
-}
-
-function formatTrackerTypeLabel(type: string): string {
-  if (!type) return type;
-  return type.charAt(0).toUpperCase() + type.slice(1);
 }
 
 export function IndexerSelectorPanel({
@@ -84,66 +75,13 @@ export function IndexerSelectorPanel({
     cancelBatchTest,
   } = useIndexerBatchTest({ onIndexerTested });
 
-  const categoryGroups = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const indexer of indexers) {
-      for (const group of getIndexerGroups(indexer)) {
-        counts.set(group, (counts.get(group) ?? 0) + 1);
-      }
-    }
-    return sortGroups(counts.keys()).map((group) => ({
-      group,
-      count: counts.get(group) ?? 0,
-    }));
-  }, [indexers]);
-
-  const tagCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const indexer of indexers) {
-      for (const rawTag of indexer.tags ?? []) {
-        const tag = rawTag.trim();
-        if (tag) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-    }
-    return Array.from(counts, ([tag, count]) => ({ tag, count })).sort(
-      (a, b) => b.count - a.count || a.tag.localeCompare(b.tag)
-    );
-  }, [indexers]);
-
-  const typeOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const indexer of indexers) {
-      const normalized = indexer.type?.trim().toLowerCase();
-      if (normalized) counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
-    }
-    return Array.from(counts, ([value, count]) => ({
-      value,
-      label: formatTrackerTypeLabel(value),
-      count,
-    })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [indexers]);
-
-  const languageOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const indexer of indexers) {
-      const normalized = indexer.language?.trim();
-      if (normalized) counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
-    }
-    return Array.from(counts, ([value, count]) => ({ value, count })).sort(
-      (a, b) => b.count - a.count || a.value.localeCompare(b.value)
-    );
-  }, [indexers]);
-
-  const capabilityOptions = useMemo(
-    () =>
-      CAPABILITY_FILTER_OPTIONS.map((opt) => ({
-        value: opt.key,
-        label: opt.label,
-        count: indexers.filter((idx) => indexerMatchesCapability(idx, opt.key))
-          .length,
-      })).filter((opt) => opt.count > 0),
-    [indexers]
-  );
+  const {
+    categoryGroups,
+    tagCounts,
+    typeOptions,
+    languageOptions,
+    capabilityOptions,
+  } = useMemo(() => computeIndexerFilterOptions(indexers), [indexers]);
 
   const baselineHealth = useMemo(() => {
     const counts: Record<IndexerHealthFilter, number> = {
@@ -207,50 +145,26 @@ export function IndexerSelectorPanel({
     selectedCapability !== null ||
     selectedHealth !== null;
 
-  const baseFilteredIndexers = useMemo(() => {
-    const query = searchFilter.trim().toLowerCase();
-    return indexers.filter((indexer) => {
-      const displayName = (indexer.name || "").toLowerCase();
-      const matchesText =
-        !query ||
-        indexer.id.toLowerCase().includes(query) ||
-        displayName.includes(query);
-      const matchesCategory =
-        !selectedCategory ||
-        getIndexerGroups(indexer).includes(selectedCategory);
-      const matchesTag =
-        !selectedTag ||
-        Boolean(
-          indexer.tags?.some(
-            (t) => t.trim().toLowerCase() === selectedTag.toLowerCase()
-          )
-        );
-      const matchesType =
-        !selectedType ||
-        indexer.type?.trim().toLowerCase() === selectedType.toLowerCase();
-      const matchesLanguage =
-        !selectedLanguage || indexer.language?.trim() === selectedLanguage;
-      const matchesCapability =
-        !selectedCapability ||
-        indexerMatchesCapability(indexer, selectedCapability);
-      return (
-        matchesText &&
-        matchesCategory &&
-        matchesTag &&
-        matchesType &&
-        matchesLanguage &&
-        matchesCapability
-      );
-    });
-  }, [
-    indexers,
-    searchFilter,
-    selectedCapability,
-    selectedCategory,
-    selectedLanguage,
-    selectedTag,
-    selectedType,
-  ]);
+  const baseFilteredIndexers = useMemo(
+    () =>
+      filterIndexersByBaseCriteria(indexers, {
+        searchFilter,
+        selectedCategory,
+        selectedTag,
+        selectedType,
+        selectedLanguage,
+        selectedCapability,
+      }),
+    [
+      indexers,
+      searchFilter,
+      selectedCapability,
+      selectedCategory,
+      selectedLanguage,
+      selectedTag,
+      selectedType,
+    ]
+  );
 
   const filteredIndexers = useMemo(() => {
     if (!selectedHealth) return baseFilteredIndexers;

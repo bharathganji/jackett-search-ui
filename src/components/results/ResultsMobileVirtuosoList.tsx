@@ -140,7 +140,7 @@ export const ResultsMobileVirtuosoList = memo(
               type="button"
               aria-expanded={!item.collapsed}
               onClick={() => onToggleTierCollapse?.(item.tier)}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-secondary/50 border-b border-border/70 text-left"
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 bg-secondary/50 border-b border-control-border text-left"
             >
               <span className="inline-flex items-center gap-1.5 min-w-0">
                 <ChevronDown
