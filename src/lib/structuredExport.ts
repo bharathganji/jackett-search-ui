@@ -34,6 +34,9 @@ const CSV_HEADERS = [
   "Codec",
   "Source",
   "HDR",
+  "Audio",
+  "Season",
+  "Episode",
   "ReleaseGroup",
   "Freeleech",
   "InfoHash",
@@ -47,6 +50,8 @@ export function buildResultsCsv(items: readonly JackettSearchResult[]): string {
   for (const item of items) {
     const parsed = getParsedRelease(item);
     const sizeBytes = parseSizeBytes(item.Size);
+    const episodeText =
+      parsed.episodeNumbers.length > 0 ? parsed.episodeNumbers.join(",") : "";
     const row = [
       item.Title,
       item.IndexerId,
@@ -59,6 +64,9 @@ export function buildResultsCsv(items: readonly JackettSearchResult[]): string {
       parsed.videoCodec ?? "",
       parsed.source ?? "",
       parsed.hdr.join(" "),
+      parsed.audio ?? "",
+      parsed.seasonNumber ?? "",
+      episodeText,
       parsed.releaseGroup ?? "",
       item.DownloadVolumeFactor === 0 ? "true" : "false",
       item.InfoHash ?? "",
@@ -89,6 +97,12 @@ export function buildResultsJson(
       codec: parsed.videoCodec,
       source: parsed.source,
       hdr: parsed.hdr,
+      audio: parsed.audio,
+      season: parsed.seasonNumber,
+      episode:
+        parsed.episodeNumbers.length > 0
+          ? parsed.episodeNumbers.join(",")
+          : null,
       releaseGroup: parsed.releaseGroup,
       freeleech: item.DownloadVolumeFactor === 0,
       infoHash: item.InfoHash ?? null,

@@ -21,14 +21,31 @@ export const CAPABILITY_FILTER_OPTIONS: ReadonlyArray<{
   { key: "book", label: "Book" },
 ];
 
+type CapabilityMode = "search" | "movie" | "tv" | "music" | "book";
+
+const MODE_KEY_ALIASES: Record<CapabilityMode, readonly string[]> = {
+  search: ["search"],
+  movie: ["movie_search", "movie-search"],
+  tv: ["tv_search", "tv-search"],
+  music: ["music_search", "music-search"],
+  book: ["book_search", "book-search"],
+};
+
 function getNormalizedParams(
   caps: Record<string, string[]> | null | undefined,
-  modeKey: string
+  mode: CapabilityMode
 ): Set<string> {
   if (!caps || typeof caps !== "object") return new Set();
-  const raw = caps[modeKey];
-  if (!Array.isArray(raw)) return new Set();
-  return new Set(raw.map((p) => p.trim().toLowerCase()).filter(Boolean));
+  const result = new Set<string>();
+  for (const key of MODE_KEY_ALIASES[mode]) {
+    const raw = caps[key];
+    if (!Array.isArray(raw)) continue;
+    for (const param of raw) {
+      const normalized = param.trim().toLowerCase();
+      if (normalized) result.add(normalized);
+    }
+  }
+  return result;
 }
 
 export function indexerMatchesCapability(
@@ -38,10 +55,10 @@ export function indexerMatchesCapability(
   const caps = indexer.search_capabilities;
   if (!caps || typeof caps !== "object") return false;
 
-  const movieParams = getNormalizedParams(caps, "movie-search");
-  const tvParams = getNormalizedParams(caps, "tv-search");
-  const musicParams = getNormalizedParams(caps, "music-search");
-  const bookParams = getNormalizedParams(caps, "book-search");
+  const movieParams = getNormalizedParams(caps, "movie");
+  const tvParams = getNormalizedParams(caps, "tv");
+  const musicParams = getNormalizedParams(caps, "music");
+  const bookParams = getNormalizedParams(caps, "book");
 
   switch (capability) {
     case "imdb":
@@ -107,14 +124,14 @@ export function getCapableIndexersForStructuredParams(
     };
   }
 
-  const modeKey =
+  const mode: CapabilityMode =
     params.searchType === "movie"
-      ? "movie-search"
+      ? "movie"
       : params.searchType === "tvsearch"
-        ? "tv-search"
+        ? "tv"
         : params.searchType === "music"
-          ? "music-search"
-          : "book-search";
+          ? "music"
+          : "book";
 
   const requiredParams: string[] = [];
   if (params.searchType === "movie" || params.searchType === "tvsearch") {
@@ -143,10 +160,14 @@ export function getCapableIndexersForStructuredParams(
 
   for (const indexer of indexers) {
     const caps = indexer.search_capabilities;
-    if (caps && typeof caps === "object" && Object.keys(caps).length > 0) {
+    if (!caps || typeof caps !== "object") {
+      capableIds.push(indexer.id);
+      continue;
+    }
+    if (Object.keys(caps).length > 0) {
       totalWithCapabilities += 1;
     }
-    const modeParams = getNormalizedParams(caps, modeKey);
+    const modeParams = getNormalizedParams(caps, mode);
     if (modeParams.size === 0) continue;
     if (
       requiredParams.length === 0 ||

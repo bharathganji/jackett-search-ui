@@ -32,6 +32,41 @@ const musicBookIndexer: Indexer = {
   },
 };
 
+const snakeCaseMovieTvIndexer: Indexer = {
+  id: "ptp-snake",
+  name: "PTP Snake",
+  site_link: "https://ptp.example",
+  search_capabilities: {
+    search: ["q"],
+    movie_search: ["q", "imdbid", "tmdbid", "year"],
+    tv_search: ["q", "imdbid", "tvdbid", "season", "ep"],
+  },
+};
+
+const snakeCaseMusicBookIndexer: Indexer = {
+  id: "mam-snake",
+  name: "MAM Snake",
+  site_link: "https://mam.example",
+  search_capabilities: {
+    search: ["q"],
+    music_search: ["q", "artist", "album", "year"],
+    book_search: ["q", "author", "title", "year"],
+  },
+};
+
+const unknownCapsNullIndexer: Indexer = {
+  id: "unknown-null",
+  name: "Unknown Null",
+  site_link: "https://unknown-null.example",
+  search_capabilities: null,
+};
+
+const unknownCapsUndefinedIndexer: Indexer = {
+  id: "unknown-undefined",
+  name: "Unknown Undefined",
+  site_link: "https://unknown-undefined.example",
+};
+
 const plainIndexer: Indexer = {
   id: "plain",
   name: "Plain",
@@ -40,21 +75,32 @@ const plainIndexer: Indexer = {
 };
 
 describe("indexerCapabilities", () => {
-  it("matches capability filters accurately", () => {
-    expect(indexerMatchesCapability(movieTvIndexer, "imdb")).toBe(true);
-    expect(indexerMatchesCapability(movieTvIndexer, "tmdb")).toBe(true);
-    expect(indexerMatchesCapability(movieTvIndexer, "tvdb")).toBe(true);
-    expect(indexerMatchesCapability(movieTvIndexer, "tv")).toBe(true);
-    expect(indexerMatchesCapability(movieTvIndexer, "music")).toBe(false);
-    expect(indexerMatchesCapability(movieTvIndexer, "book")).toBe(false);
+  it("matches capability filters for both snake_case and kebab-case keys", () => {
+    for (const idx of [movieTvIndexer, snakeCaseMovieTvIndexer]) {
+      expect(indexerMatchesCapability(idx, "imdb")).toBe(true);
+      expect(indexerMatchesCapability(idx, "tmdb")).toBe(true);
+      expect(indexerMatchesCapability(idx, "tvdb")).toBe(true);
+      expect(indexerMatchesCapability(idx, "tv")).toBe(true);
+      expect(indexerMatchesCapability(idx, "music")).toBe(false);
+      expect(indexerMatchesCapability(idx, "book")).toBe(false);
+    }
 
-    expect(indexerMatchesCapability(musicBookIndexer, "music")).toBe(true);
-    expect(indexerMatchesCapability(musicBookIndexer, "book")).toBe(true);
-    expect(indexerMatchesCapability(musicBookIndexer, "imdb")).toBe(false);
+    for (const idx of [musicBookIndexer, snakeCaseMusicBookIndexer]) {
+      expect(indexerMatchesCapability(idx, "music")).toBe(true);
+      expect(indexerMatchesCapability(idx, "book")).toBe(true);
+      expect(indexerMatchesCapability(idx, "imdb")).toBe(false);
+    }
+
     expect(indexerMatchesCapability(plainIndexer, "imdb")).toBe(false);
+    expect(indexerMatchesCapability(unknownCapsNullIndexer, "imdb")).toBe(
+      false
+    );
+    expect(indexerMatchesCapability(unknownCapsUndefinedIndexer, "tv")).toBe(
+      false
+    );
   });
 
-  it("extracts badges and tooltip text", () => {
+  it("extracts badges and tooltip text for snake_case, kebab-case, and null capabilities", () => {
     const res = getIndexerCapabilityBadges(movieTvIndexer);
     expect(res.badges.map((b) => b.label)).toEqual([
       "IMDb",
@@ -67,14 +113,38 @@ describe("indexerCapabilities", () => {
       "tv-search: q, imdbid, tvdbid, season, ep"
     );
 
-    expect(getIndexerCapabilityBadges({ search_capabilities: null })).toEqual({
+    const snakeRes = getIndexerCapabilityBadges(snakeCaseMovieTvIndexer);
+    expect(snakeRes.badges.map((b) => b.label)).toEqual([
+      "IMDb",
+      "TMDb",
+      "TVDB",
+      "TV",
+    ]);
+    expect(snakeRes.fullTooltip).toContain(
+      "movie_search: q, imdbid, tmdbid, year"
+    );
+    expect(snakeRes.fullTooltip).toContain(
+      "tv_search: q, imdbid, tvdbid, season, ep"
+    );
+
+    expect(getIndexerCapabilityBadges(unknownCapsNullIndexer)).toEqual({
+      badges: [],
+      fullTooltip: "",
+    });
+    expect(getIndexerCapabilityBadges(unknownCapsUndefinedIndexer)).toEqual({
       badges: [],
       fullTooltip: "",
     });
   });
 
-  it("computes capable indexers for structured search params", () => {
-    const all = [movieTvIndexer, musicBookIndexer, plainIndexer];
+  it("computes capable indexers for snake_case and kebab-case payloads", () => {
+    const all = [
+      movieTvIndexer,
+      snakeCaseMovieTvIndexer,
+      musicBookIndexer,
+      snakeCaseMusicBookIndexer,
+      plainIndexer,
+    ];
 
     expect(
       getCapableIndexersForStructuredParams(all, {
@@ -82,7 +152,7 @@ describe("indexerCapabilities", () => {
         searchType: "movie",
         imdbId: "tt0133093",
       }).capableIds
-    ).toEqual(["torrentleech"]);
+    ).toEqual(["torrentleech", "ptp-snake"]);
 
     expect(
       getCapableIndexersForStructuredParams(all, {
@@ -90,7 +160,7 @@ describe("indexerCapabilities", () => {
         searchType: "music",
         artist: "Pink Floyd",
       }).capableIds
-    ).toEqual(["mam-red"]);
+    ).toEqual(["mam-red", "mam-snake"]);
 
     expect(
       getCapableIndexersForStructuredParams(all, {
@@ -99,7 +169,7 @@ describe("indexerCapabilities", () => {
         author: "Frank Herbert",
         title: "Dune",
       }).capableIds
-    ).toEqual(["mam-red"]);
+    ).toEqual(["mam-red", "mam-snake"]);
 
     expect(
       getCapableIndexersForStructuredParams([plainIndexer], {
@@ -108,6 +178,29 @@ describe("indexerCapabilities", () => {
         artist: "Pink Floyd",
       }).capableIds
     ).toEqual([]);
+  });
+
+  it("treats null and undefined search_capabilities optimistically as capable", () => {
+    const summary = getCapableIndexersForStructuredParams(
+      [
+        snakeCaseMovieTvIndexer,
+        unknownCapsNullIndexer,
+        unknownCapsUndefinedIndexer,
+        plainIndexer,
+      ],
+      {
+        ...DEFAULT_STRUCTURED_SEARCH_PARAMS,
+        searchType: "movie",
+        imdbId: "tt0133093",
+      }
+    );
+
+    expect(summary.capableIds).toEqual([
+      "ptp-snake",
+      "unknown-null",
+      "unknown-undefined",
+    ]);
+    expect(summary.totalWithCapabilities).toBe(2);
   });
 
   it("checks whether current selection matches capable indexers", () => {
