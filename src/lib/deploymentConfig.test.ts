@@ -71,13 +71,15 @@ describe("deployment configuration (CSP & Cloudflare Pages _headers)", () => {
   });
 
   describe("public/_routes.json", () => {
-    it("routes /api/* to the Cloudflare Pages Function", () => {
+    it("routes /api/*, /mcp, and /mcp/ to Cloudflare Pages Functions", () => {
       const parsed = JSON.parse(routesContent) as {
         version: number;
         include: string[];
       };
       expect(parsed.version).toBe(1);
       expect(parsed.include).toContain("/api/*");
+      expect(parsed.include).toContain("/mcp");
+      expect(parsed.include).toContain("/mcp/");
     });
   });
 });

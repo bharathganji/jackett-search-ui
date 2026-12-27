@@ -1,6 +1,6 @@
 /**
  * Cloudflare Pages Function proxying Streamable HTTP MCP traffic on `/mcp`
- * to `${JACKETT_API_URL}/mcp`.
+ * and `/mcp/` to `${JACKETT_API_URL}/mcp`.
  *
  * Intentionally unauthenticated at the edge: never reads or injects
  * `APP_AUTH_TOKEN` and never forwards caller `Cookie` or `Authorization`
@@ -16,12 +16,16 @@ export interface McpProxyContext {
   env: McpProxyEnv;
 }
 
+export const MCP_PROXY_TIMEOUT_MS = 35_000;
+
 const ALLOWED_METHODS = new Set(["GET", "POST", "DELETE", "OPTIONS"]);
 const ALLOW_HEADER_VALUE = "GET, POST, DELETE, OPTIONS";
 
 const FORWARDED_REQUEST_HEADERS = [
   "Accept",
   "Content-Type",
+  "Content-Length",
+  "CF-Connecting-IP",
   "Origin",
   "Mcp-Session-Id",
   "MCP-Protocol-Version",
@@ -75,71 +79,18 @@ function jsonError(
   });
 }
 
-export async function onRequest(context: McpProxyContext): Promise<Response> {
-  const { request, env } = context;
-
-  const upstreamBase = (env.JACKETT_API_URL ?? "").trim().replace(/\/+$/, "");
-  if (!upstreamBase) {
-    return jsonError(
-      503,
-      "MCP proxy is not configured: JACKETT_API_URL must be set on the server"
-    );
-  }
-
-  const method = request.method.toUpperCase();
-  if (!ALLOWED_METHODS.has(method)) {
-    return jsonError(405, "Method not allowed", {
-      Allow: ALLOW_HEADER_VALUE,
-    });
-  }
-
-  let upstreamUrl: URL;
-  try {
-    const incomingUrl = new URL(request.url);
-    upstreamUrl = new URL(`${upstreamBase}/mcp${incomingUrl.search}`);
-    if (upstreamUrl.protocol !== "http:" && upstreamUrl.protocol !== "https:") {
-      return jsonError(503, "MCP proxy upstream URL is invalid");
-    }
-  } catch {
-    return jsonError(503, "MCP proxy upstream URL is invalid");
-  }
-
+function buildUpstreamHeaders(request: Request): Headers {
   const upstreamHeaders = new Headers();
   for (const headerName of FORWARDED_REQUEST_HEADERS) {
     const value = request.headers.get(headerName);
-    if (value !== null && value !== "") {
+    if (value !== null && value.trim() !== "") {
       upstreamHeaders.set(headerName, value);
     }
   }
+  return upstreamHeaders;
+}
 
-  const init: RequestInit = {
-    method,
-    headers: upstreamHeaders,
-    redirect: "manual",
-    signal: request.signal,
-  };
-
-  if (method === "POST") {
-    init.body = request.body;
-  }
-
-  let upstreamResponse: Response;
-  try {
-    upstreamResponse = await fetch(upstreamUrl.toString(), init);
-  } catch (error) {
-    if (request.signal?.aborted || isAbortError(error)) {
-      return jsonError(499, "Request cancelled");
-    }
-    return jsonError(502, "MCP proxy could not reach upstream service");
-  }
-
-  if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
-    return jsonError(
-      502,
-      "Upstream MCP server returned an unexpected redirect"
-    );
-  }
-
+function buildResponseHeaders(upstreamResponse: Response): Headers {
   const responseHeaders = new Headers();
   for (const headerName of FORWARDED_RESPONSE_HEADERS) {
     const value = upstreamResponse.headers.get(headerName);
@@ -169,6 +120,102 @@ export async function onRequest(context: McpProxyContext): Promise<Response> {
     const cacheControl = upstreamResponse.headers.get("Cache-Control");
     responseHeaders.set("Cache-Control", cacheControl ?? "no-store");
   }
+
+  return responseHeaders;
+}
+
+export async function onRequest(context: McpProxyContext): Promise<Response> {
+  const { request, env } = context;
+
+  const upstreamBase = (env.JACKETT_API_URL ?? "").trim().replace(/\/+$/, "");
+  if (!upstreamBase) {
+    return jsonError(
+      503,
+      "MCP proxy is not configured: JACKETT_API_URL must be set on the server"
+    );
+  }
+
+  const method = request.method.toUpperCase();
+  if (!ALLOWED_METHODS.has(method)) {
+    return jsonError(405, "Method not allowed", {
+      Allow: ALLOW_HEADER_VALUE,
+    });
+  }
+
+  let upstreamUrl: URL;
+  try {
+    const incomingUrl = new URL(request.url);
+    upstreamUrl = new URL(`${upstreamBase}/mcp${incomingUrl.search}`);
+    if (upstreamUrl.protocol !== "http:" && upstreamUrl.protocol !== "https:") {
+      return jsonError(503, "MCP proxy upstream URL is invalid");
+    }
+  } catch {
+    return jsonError(503, "MCP proxy upstream URL is invalid");
+  }
+
+  const shouldApplyTimeout = method !== "GET";
+  const proxyController = shouldApplyTimeout ? new AbortController() : null;
+  let timedOut = false;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  const onClientAbort = () => {
+    proxyController?.abort();
+  };
+
+  if (proxyController) {
+    if (request.signal?.aborted) {
+      return jsonError(499, "Request cancelled");
+    }
+    request.signal?.addEventListener("abort", onClientAbort, { once: true });
+    timeoutId = setTimeout(() => {
+      timedOut = true;
+      proxyController.abort();
+    }, MCP_PROXY_TIMEOUT_MS);
+  }
+
+  const init: RequestInit = {
+    method,
+    headers: buildUpstreamHeaders(request),
+    redirect: "manual",
+    signal: proxyController ? proxyController.signal : request.signal,
+  };
+
+  if (method === "POST") {
+    init.body = request.body;
+  }
+
+  let upstreamResponse: Response;
+  try {
+    upstreamResponse = await fetch(upstreamUrl.toString(), init);
+  } catch (error) {
+    if (timedOut && !request.signal?.aborted) {
+      return jsonError(
+        504,
+        "Gateway timeout: Upstream MCP server took too long to respond"
+      );
+    }
+    if (request.signal?.aborted || isAbortError(error)) {
+      return jsonError(499, "Request cancelled");
+    }
+    return jsonError(502, "MCP proxy could not reach upstream service");
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+    if (proxyController) {
+      request.signal?.removeEventListener("abort", onClientAbort);
+    }
+  }
+
+  if (upstreamResponse.status >= 300 && upstreamResponse.status < 400) {
+    void upstreamResponse.body?.cancel?.();
+    return jsonError(
+      502,
+      "Upstream MCP server returned an unexpected redirect"
+    );
+  }
+
+  const responseHeaders = buildResponseHeaders(upstreamResponse);
 
   if (upstreamResponse.status === 204) {
     void upstreamResponse.body?.cancel?.();
