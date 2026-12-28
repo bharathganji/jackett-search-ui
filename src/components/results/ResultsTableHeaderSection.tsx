@@ -1,4 +1,11 @@
-import { type RefObject, Suspense, lazy, useId, useMemo } from "react";
+import {
+  type RefObject,
+  Suspense,
+  lazy,
+  useEffect,
+  useId,
+  useMemo,
+} from "react";
 
 import { CardHeader } from "@/components/ui/card";
 import type { useControlledResultsFilters } from "@/hooks/useControlledResultsFilters";
@@ -20,11 +27,12 @@ const SaveSearchForm = lazy(() =>
   }))
 );
 
-const TvEpisodeCoverageSection = lazy(() =>
+const loadTvEpisodeCoverageSection = () =>
   import("./TvEpisodeCoverageSection").then((m) => ({
     default: m.TvEpisodeCoverageSection,
-  }))
-);
+  }));
+
+const TvEpisodeCoverageSection = lazy(loadTvEpisodeCoverageSection);
 
 export interface ResultsTableHeaderSectionProps {
   headingId: string;
@@ -87,6 +95,12 @@ export function ResultsTableHeaderSection({
 }: ResultsTableHeaderSectionProps) {
   const saveSearchFormId = useId();
   const isFilteringCombined = filters.isFiltering || filtered.isFuzzyLoading;
+
+  useEffect(() => {
+    if (filtered.hasTvResults) {
+      void loadTvEpisodeCoverageSection();
+    }
+  }, [filtered.hasTvResults]);
   const hasClientData = Boolean(
     (downloads?.sentKeys && downloads.sentKeys.size > 0) ||
     (liveInfoHashes && liveInfoHashes.size > 0)

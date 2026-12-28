@@ -12,6 +12,7 @@ const DOM_DEPENDENT_TS_TESTS = [
   "src/components/downloads/useDownloadsQueueActions.test.ts",
   "src/components/downloads/useDownloadsQueueFilters.test.ts",
   "src/components/downloads/useQueueOrganizeForm.test.ts",
+  "src/components/jackettLazyChunks.test.ts",
   "src/components/lazy/useResultsPanelProps.test.ts",
 ];
 

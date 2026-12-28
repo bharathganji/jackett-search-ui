@@ -3,6 +3,7 @@ import { type RefObject, Suspense, lazy } from "react";
 import type { TableVirtuosoHandle } from "react-virtuoso";
 
 import { CardContent } from "@/components/ui/card";
+import { LoadingFallback } from "@/components/ui/loading-fallback";
 import type { useControlledResultsFilters } from "@/hooks/useControlledResultsFilters";
 import type { useResultsBadgeActions } from "@/hooks/useResultsBadgeActions";
 import type { useResultsSelection } from "@/hooks/useResultsSelection";
@@ -104,7 +105,14 @@ export function ResultsTableContentSection({
   return (
     <CardContent ref={tableContainerRef} className="p-0 sm:p-2 sm:pt-0">
       {badgeActions.isMobile && sortedResults.length > 0 && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <LoadingFallback
+              message="Loading sort controls..."
+              className="px-3 py-2 text-xs text-muted-foreground"
+            />
+          }
+        >
           <MobileSortBar
             allVisibleSelected={selection.allVisibleSelected}
             someVisibleSelected={selection.someVisibleSelected}
