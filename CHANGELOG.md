@@ -1,3 +1,9 @@
+## [1.30.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.30.0...v1.30.1) (2026-12-28)
+
+### Performance Improvements
+
+* decouple search-stream chunk, preload mobile results, and consolidate micro-chunks ([#95](https://github.com/bharathganji/jackett-search-ui/issues/95)) ([849d313](https://github.com/bharathganji/jackett-search-ui/commit/849d3137cc48dc238554f2bc4f2369bd9568a625))
+
 ## [1.30.0](https://github.com/bharathganji/jackett-search-ui/compare/v1.29.1...v1.30.0) (2026-12-27)
 
 ### Features
