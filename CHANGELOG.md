@@ -1,3 +1,9 @@
+## [1.30.2](https://github.com/bharathganji/jackett-search-ui/compare/v1.30.1...v1.30.2) (2026-12-28)
+
+### Bug Fixes
+
+* **mcp:** gate proxy body headers on POST and clarify docs ([#96](https://github.com/bharathganji/jackett-search-ui/issues/96)) ([0a96b12](https://github.com/bharathganji/jackett-search-ui/commit/0a96b124e5902793c10461166f504d9a6306151a))
+
 ## [1.30.1](https://github.com/bharathganji/jackett-search-ui/compare/v1.30.0...v1.30.1) (2026-12-28)
 
 ### Performance Improvements
