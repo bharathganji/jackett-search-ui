@@ -22,9 +22,10 @@ export {
   type DownloadTorrentTrackerStatus,
 } from "./downloadQueueApi";
 
+export { buildProxiedTorrentUrl } from "./proxiedTorrentUrl";
+
 export {
   MAX_DOWNLOAD_SEND_ITEMS,
-  buildProxiedTorrentUrl,
   fetchDownloadClients,
   fetchDownloadTorrents,
   performDownloadTorrentAction,

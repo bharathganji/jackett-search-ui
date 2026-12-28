@@ -3,8 +3,7 @@ import type { SearchCompleteSummary } from "@/types/search";
 
 import { getApiBaseUrl } from "./apiClient";
 import { formatWatchlistAge } from "./formatWatchlistAge";
-import { normalizeSearchResult } from "./resultNormalizer";
-import { getResultKey } from "./searchUtils";
+import { getResultKey, normalizeSearchResult } from "./resultNormalizer";
 import { streamSSE } from "./sseClient";
 import {
   buildSearchStreamRequest,

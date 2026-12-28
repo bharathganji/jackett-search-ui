@@ -1,4 +1,11 @@
-import { type RefObject, Suspense, lazy, memo, useCallback } from "react";
+import {
+  type RefObject,
+  Suspense,
+  lazy,
+  memo,
+  useCallback,
+  useEffect,
+} from "react";
 
 import type { FacetMatchCounts } from "@/hooks/useFilteredResults";
 import { toggleExclusionTerm } from "@/lib/badgeFilterActions";
@@ -11,11 +18,12 @@ import {
 } from "./ResultsFacetPillBar";
 import { ResultsFilterInputBar } from "./ResultsFilterInputBar";
 
-const TvReleaseFacetStrip = lazy(() =>
+const loadTvReleaseFacetStrip = () =>
   import("./TvReleaseFacetStrip").then((m) => ({
     default: m.TvReleaseFacetStrip,
-  }))
-);
+  }));
+
+const TvReleaseFacetStrip = lazy(loadTvReleaseFacetStrip);
 
 export interface ResultsFacetFilterState {
   filterInput: string;
@@ -87,6 +95,12 @@ export const ResultsFacetToolbar = memo(function ResultsFacetToolbar({
     hasTrackerTypes: opts.hasTrackerTypes ?? false,
   };
   const showReleaseStrip = hasTvReleaseControls(releaseStripProps);
+
+  useEffect(() => {
+    if (opts.showTvFacets || showReleaseStrip) {
+      void loadTvReleaseFacetStrip();
+    }
+  }, [opts.showTvFacets, showReleaseStrip]);
 
   const handleAltExclude = useCallback(
     (term: string) => {

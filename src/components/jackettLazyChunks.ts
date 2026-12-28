@@ -60,6 +60,8 @@ export const StudioAndListsController = lazy(() =>
   }))
 );
 
+const MOBILE_BREAKPOINT_PX = 640;
+
 const loadSearchPipelineController = () =>
   import("./lazy/SearchPipelineController").then((m) => ({
     default: m.SearchPipelineController,
@@ -73,6 +75,9 @@ const loadZeroResultsState = () =>
   import("./ZeroResultsState").then((m) => ({
     default: m.ZeroResultsState,
   }));
+const loadMobileSortBar = () => import("./results/MobileSortBar");
+const loadResultsMobileVirtuosoList = () =>
+  import("./results/ResultsMobileVirtuosoList");
 
 export const SearchPipelineController = lazy(loadSearchPipelineController);
 export const IndexerChips = lazy(loadIndexerChips);
@@ -80,9 +85,16 @@ export const ResultsTable = lazy(loadResultsTable);
 export const ZeroResultsState = lazy(loadZeroResultsState);
 
 export function preloadResultsChunks() {
-  return Promise.allSettled([
+  const loaders: Array<Promise<unknown>> = [
     loadSearchPipelineController(),
     loadIndexerChips(),
     loadResultsTable(),
-  ]);
+  ];
+  if (
+    typeof window !== "undefined" &&
+    window.innerWidth < MOBILE_BREAKPOINT_PX
+  ) {
+    loaders.push(loadMobileSortBar(), loadResultsMobileVirtuosoList());
+  }
+  return Promise.allSettled(loaders);
 }

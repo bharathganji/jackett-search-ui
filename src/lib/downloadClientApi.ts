@@ -412,14 +412,4 @@ export async function sendToDownloadClient(
   return (await response.json()) as DownloadSendResponse;
 }
 
-export function buildProxiedTorrentUrl(
-  downloadUrl: string,
-  filename?: string | null
-): string {
-  const params = new URLSearchParams();
-  params.set("url", downloadUrl);
-  if (filename && filename.trim()) {
-    params.set("filename", filename.trim());
-  }
-  return `${getApiBaseUrl()}/downloads/torrent?${params.toString()}`;
-}
+export { buildProxiedTorrentUrl } from "./proxiedTorrentUrl";

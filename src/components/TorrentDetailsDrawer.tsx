@@ -49,11 +49,12 @@ import { TorrentExternalLinks } from "./details/TorrentExternalLinks";
 import { TorrentStatsGrid } from "./details/TorrentStatsGrid";
 import { TrackerMirrorsList } from "./details/TrackerMirrorsList";
 
-const TorrentFilesTab = lazy(() =>
+const loadTorrentFilesTab = () =>
   import("./details/TorrentFilesTab").then((m) => ({
     default: m.TorrentFilesTab,
-  }))
-);
+  }));
+
+const TorrentFilesTab = lazy(loadTorrentFilesTab);
 
 interface TorrentDetailsDrawerProps {
   result: JackettSearchResult | null;
@@ -122,7 +123,20 @@ export function TorrentDetailsDrawer({
     setPosterFailed(false);
     setActiveTab("overview");
     setUnwantedFileIndices(new Set());
-  }, [clearAll, result]);
+    if (result) {
+      schedule(
+        "prefetchFilesTab",
+        () => {
+          void loadTorrentFilesTab();
+        },
+        0
+      );
+    }
+  }, [clearAll, result, schedule]);
+
+  const handlePrefetchFiles = useCallback(() => {
+    void loadTorrentFilesTab();
+  }, []);
 
   useEffect(() => {
     setUnwantedFileIndices(new Set());
@@ -290,7 +304,11 @@ export function TorrentDetailsDrawer({
         onValueChange={setActiveTab}
         className="flex-1 min-h-0 flex flex-col"
       >
-        <TorrentDetailsTabBar activeTab={activeTab} filesCount={filesCount} />
+        <TorrentDetailsTabBar
+          activeTab={activeTab}
+          filesCount={filesCount}
+          onPrefetchFiles={handlePrefetchFiles}
+        />
 
         {/* Body */}
         <TabsPanel

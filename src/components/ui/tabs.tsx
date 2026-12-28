@@ -156,6 +156,8 @@ export interface TabsTriggerProps {
   value: string;
   className?: string | undefined;
   disabled?: boolean | undefined;
+  onMouseEnter?: (() => void) | undefined;
+  onFocus?: (() => void) | undefined;
   children: ReactNode;
 }
 
@@ -163,6 +165,8 @@ export function TabsTrigger({
   value,
   className,
   disabled = false,
+  onMouseEnter,
+  onFocus,
   children,
 }: TabsTriggerProps) {
   const ctx = useTabsContext("TabsTrigger");
@@ -209,6 +213,8 @@ export function TabsTrigger({
       tabIndex={isSelected ? 0 : -1}
       disabled={disabled}
       onClick={() => ctx.onValueChange(value)}
+      onMouseEnter={onMouseEnter}
+      onFocus={onFocus}
       onKeyDown={handleKeyDown}
       className={cn(
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",

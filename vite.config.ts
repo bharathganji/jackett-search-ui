@@ -62,12 +62,15 @@ const SHARED_LANDING_MODULES = [
   "/src/lib/structuredSearch.ts",
   "/src/lib/qualityPresets.ts",
   "/src/lib/toast.ts",
+  "/src/lib/indexerSelectionSanitizer.ts",
+  "/src/hooks/usePersistentState.ts",
   "/src/hooks/useDismissibleLayer.ts",
   "/src/hooks/useFocusRestoration.ts",
   "/src/lib/popoverPlacement.ts",
   "/src/components/ui/button.tsx",
   "/src/components/ui/button-variants.ts",
   "/src/components/ui/error-banner.tsx",
+  "/src/components/ui/input.tsx",
   "/src/components/ui/lazy-popover-dialog.tsx",
   "/src/components/ui/loading-fallback.tsx",
   "/src/components/ui/popover-dialog.tsx",
@@ -77,6 +80,8 @@ const SHARED_LANDING_MODULES = [
 const SHARED_DEFERRED_MODULES = [
   "/src/lib/formatWatchlistAge.ts",
   "/src/lib/torznabCategories.ts",
+  "/src/components/ui/inline-field-error.tsx",
+  "/src/components/ui/live-status-region.tsx",
 ];
 
 const SEARCH_CORE_MODULES = [
@@ -87,58 +92,100 @@ const SEARCH_CORE_MODULES = [
   "/src/lib/qualityProfiles.ts",
   "/src/lib/emptyFilterScoring.ts",
   "/src/lib/facetMatching.ts",
+  "/src/lib/proxiedTorrentUrl.ts",
+  "/src/lib/downloadStatus.ts",
+  "/src/hooks/useReleaseRules.ts",
+];
+
+const RESULTS_SHARED_MODULES = [
+  "/src/lib/qualityTierGrouping.ts",
+  "/src/components/results/rowInteractionContext.ts",
+  "/src/components/results/DownloadLinkIcon.tsx",
+  "/src/components/results/HighlightedTitle.tsx",
+  "/src/components/results/BestMatchScorePill.tsx",
 ];
 
 const MODAL_CORE_MODULES = [
   "/src/components/ui/modal-dialog.tsx",
   "/src/hooks/useFocusTrap.ts",
-  "/src/lib/modalStack.ts",
 ];
 
 const POPOVER_CORE_MODULES = [
   "/src/components/ui/status-disclosure-popover.tsx",
   "/src/lib/menuNavigation.ts",
+  "/src/lib/modalStack.ts",
 ];
 
 const DOWNLOAD_ROUTING_MODULES = [
   "/src/lib/downloadRouting.ts",
   "/src/lib/downloadRoutingSanitize.ts",
   "/src/lib/diskCapacity.ts",
+  "/src/lib/storageSanitizers.ts",
+  "/src/hooks/useSavedTorrents.ts",
+  "/src/components/downloads/DiskCapacityBanner.tsx",
+  "/src/components/downloads/TorrentLimitFieldGroup.tsx",
+  "/src/components/downloads/TagChipsInput.tsx",
+  "/src/components/ui/export-menu-button.tsx",
 ];
 
 const DOWNLOAD_QUEUE_CORE_MODULES = [
   "/src/lib/downloadQueueUtils.ts",
-  "/src/lib/formatSize.ts",
   "/src/lib/torrentLimits.ts",
+  "/src/components/downloads/InlineRemoveConfirm.tsx",
+];
+
+const DOWNLOAD_QUEUE_PANEL_MODULES = [
+  "/src/lib/downloadQueueApi.ts",
+  "/src/components/downloads/DownloadQueueAddPanel.tsx",
+  "/src/components/downloads/DownloadQueueBulkBar.tsx",
+  "/src/components/downloads/QueueOrganizePopover.tsx",
+  "/src/components/downloads/QueueTorrentDiagnosticsPanel.tsx",
+  "/src/components/downloads/QueueTorrentFilesPanel.tsx",
+];
+
+const RESULTS_POPOVER_MODULES = [
+  "/src/components/EmptyFilterState.tsx",
+  "/src/components/results/CustomRangePopoverForm.tsx",
+  "/src/components/results/SaveSearchForm.tsx",
+  "/src/lib/structuredExport.ts",
+];
+
+const PRE_SEARCH_HELPER_MODULES = [
+  "/src/lib/indexerApi.ts",
+  "/src/lib/indexerCapabilities.ts",
+  "/src/lib/smartQueryParser.ts",
+  "/src/hooks/useIndexerProfiles.ts",
 ];
 
 const SEARCH_STREAM_MODULES = [
   "/src/lib/sseSearchHelpers.ts",
   "/src/lib/watchlistBatchRunner.ts",
   "/src/lib/watchlistPollingPrefs.ts",
-  "/src/lib/indexerApi.ts",
-  "/src/lib/indexerCapabilities.ts",
   "/src/lib/torrentInspectApi.ts",
-  "/src/lib/smartQueryParser.ts",
-  "/src/lib/structuredExport.ts",
+  "/src/hooks/useHiddenReleases.ts",
+  "/src/hooks/useWatchlistBatchRunner.ts",
 ];
 
 const UI_DEFERRED_MODULES = [
+  "/src/hooks/useSafeTimers.ts",
+  "/src/lib/formatSize.ts",
   "/src/lib/liveStatusBadge.ts",
   "/src/components/ui/form-field.tsx",
   "/src/components/ui/toggle-button.tsx",
   "/src/components/ui/selection-checkbox.tsx",
   "/src/components/ui/select.tsx",
   "/src/components/ui/status-indicator.tsx",
-  "/src/components/ui/inline-field-error.tsx",
   "/src/components/ui/tabs.tsx",
-  "/src/components/ui/export-menu-button.tsx",
+  "/src/components/ui/lazy-disclosure-panel.tsx",
 ];
 
 function getManualChunk(id: string): string | undefined {
   const normalized = id.replace(/\\/g, "/");
 
-  if (SHARED_LANDING_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+  if (
+    normalized.includes("vite/preload-helper") ||
+    SHARED_LANDING_MODULES.some((suffix) => normalized.endsWith(suffix))
+  ) {
     return "utils";
   }
 
@@ -148,6 +195,10 @@ function getManualChunk(id: string): string | undefined {
 
   if (SEARCH_CORE_MODULES.some((suffix) => normalized.endsWith(suffix))) {
     return "search-core";
+  }
+
+  if (RESULTS_SHARED_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "results-shared";
   }
 
   if (MODAL_CORE_MODULES.some((suffix) => normalized.endsWith(suffix))) {
@@ -166,6 +217,24 @@ function getManualChunk(id: string): string | undefined {
     DOWNLOAD_QUEUE_CORE_MODULES.some((suffix) => normalized.endsWith(suffix))
   ) {
     return "download-queue-core";
+  }
+
+  if (
+    DOWNLOAD_QUEUE_PANEL_MODULES.some((suffix) => normalized.endsWith(suffix))
+  ) {
+    return "download-queue-panels";
+  }
+
+  if (RESULTS_POPOVER_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "results-popovers";
+  }
+
+  if (normalized.endsWith("/src/lib/fuzzySearch.ts")) {
+    return "fuzzySearch";
+  }
+
+  if (PRE_SEARCH_HELPER_MODULES.some((suffix) => normalized.endsWith(suffix))) {
+    return "pre-search-helpers";
   }
 
   if (SEARCH_STREAM_MODULES.some((suffix) => normalized.endsWith(suffix))) {

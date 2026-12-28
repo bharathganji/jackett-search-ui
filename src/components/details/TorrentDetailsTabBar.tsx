@@ -5,11 +5,13 @@ import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 interface TorrentDetailsTabBarProps {
   activeTab: "overview" | "files";
   filesCount: number | null;
+  onPrefetchFiles?: (() => void) | undefined;
 }
 
 export function TorrentDetailsTabBar({
   activeTab,
   filesCount,
+  onPrefetchFiles,
 }: TorrentDetailsTabBarProps) {
   const cls = (selected: boolean) =>
     `inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
@@ -27,7 +29,12 @@ export function TorrentDetailsTabBar({
         <Info className="h-3.5 w-3.5" aria-hidden="true" />
         Overview
       </TabsTrigger>
-      <TabsTrigger value="files" className={cls(activeTab === "files")}>
+      <TabsTrigger
+        value="files"
+        className={cls(activeTab === "files")}
+        onMouseEnter={onPrefetchFiles}
+        onFocus={onPrefetchFiles}
+      >
         <FolderTree className="h-3.5 w-3.5" aria-hidden="true" />
         Files
         {typeof filesCount === "number" && filesCount > 0 && (

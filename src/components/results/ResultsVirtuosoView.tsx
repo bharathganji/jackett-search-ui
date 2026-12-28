@@ -13,6 +13,7 @@ import { ArrowUp, ChevronDown } from "lucide-react";
 import type { TableVirtuosoHandle, VirtuosoHandle } from "react-virtuoso";
 
 import { Button } from "@/components/ui/button";
+import { LoadingFallback } from "@/components/ui/loading-fallback";
 import { useDownloadBadges } from "@/contexts/DownloadsContext";
 import type { SortDirection, SortField } from "@/hooks/useUrlSearchState";
 import type { DownloadTorrentItem } from "@/lib/api";
@@ -328,7 +329,14 @@ export const ResultsVirtuosoView = memo(function ResultsVirtuosoView({
                 renderDesktopRowContent={renderDesktopRowContent}
               />
             ) : (
-              <Suspense fallback={null}>
+              <Suspense
+                fallback={
+                  <LoadingFallback
+                    message="Loading results list..."
+                    className="p-4 text-center text-xs text-muted-foreground"
+                  />
+                }
+              >
                 <ResultsMobileVirtuosoList
                   mobileVirtuosoRef={mobileVirtuosoRef}
                   sortedResults={sortedResults}

@@ -78,11 +78,32 @@ export const RESULTS_TABLE_FORBIDDEN_CHUNKS = [
   "SaveSearchForm",
   "TvReleaseFacetStrip",
   "CustomRangePopoverForm",
+  "modal-core",
+  "downloadClientApi",
 ];
 
 export const RESULTS_TABLE_FORBIDDEN_MARKERS = [
   "Season Coverage",
   "Bulk selection actions",
+];
+
+export const CATEGORY_FILTER_POPOVER_FORBIDDEN_CHUNKS = [
+  "search-vendor",
+  "fuzzySearch",
+  "search-stream",
+  "search-core",
+];
+
+export const STRUCTURED_SEARCH_INPUTS_FORBIDDEN_CHUNKS = [
+  "search-vendor",
+  "fuzzySearch",
+  "search-stream",
+  "search-core",
+];
+
+export const SEARCH_PIPELINE_CONTROLLER_FORBIDDEN_CHUNKS = [
+  "search-vendor",
+  "fuzzySearch",
 ];
 
 export const LAZY_CLOSURE_RULES = [
@@ -118,8 +139,29 @@ export const LAZY_CLOSURE_RULES = [
     chunkPrefix: "ResultsTable",
     forbiddenChunks: RESULTS_TABLE_FORBIDDEN_CHUNKS,
     forbiddenMarkers: RESULTS_TABLE_FORBIDDEN_MARKERS,
-    maxClosureGzipKiB: 75,
-    maxNonPreloadedChunks: 14,
+    maxClosureGzipKiB: 72,
+    maxNonPreloadedChunks: 9,
+  },
+  {
+    chunkPrefix: "CategoryFilterPopoverBody",
+    forbiddenChunks: CATEGORY_FILTER_POPOVER_FORBIDDEN_CHUNKS,
+    forbiddenMarkers: [],
+    maxClosureGzipKiB: 10,
+    maxNonPreloadedChunks: 6,
+  },
+  {
+    chunkPrefix: "StructuredSearchInputs",
+    forbiddenChunks: STRUCTURED_SEARCH_INPUTS_FORBIDDEN_CHUNKS,
+    forbiddenMarkers: [],
+    maxClosureGzipKiB: 10,
+    maxNonPreloadedChunks: 6,
+  },
+  {
+    chunkPrefix: "SearchPipelineController",
+    forbiddenChunks: SEARCH_PIPELINE_CONTROLLER_FORBIDDEN_CHUNKS,
+    forbiddenMarkers: [],
+    maxClosureGzipKiB: 49,
+    maxNonPreloadedChunks: 10,
   },
 ];
 
