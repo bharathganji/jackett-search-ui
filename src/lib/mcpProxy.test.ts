@@ -306,6 +306,114 @@ describe("Cloudflare Pages Function MCP proxy (functions/mcp.ts)", () => {
     expect(secondHeaders.get("Content-Length")).toBeNull();
   });
 
+  it("strips Content-Type and Content-Length on GET, DELETE, and OPTIONS while preserving non-body headers", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(null, {
+          status: 204,
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const env: McpProxyEnv = {
+      JACKETT_API_URL: "https://backend.example.com",
+    };
+
+    for (const method of ["GET", "DELETE", "OPTIONS"] as const) {
+      const res = await onRequest({
+        request: new Request("https://ui.example.com/mcp", {
+          method,
+          headers: {
+            Accept: "text/event-stream",
+            "Content-Type": "application/json",
+            "Content-Length": "42",
+            "CF-Connecting-IP": "198.51.100.7",
+            Origin: "https://ui.example.com",
+            "Mcp-Session-Id": "session-abc",
+            "MCP-Protocol-Version": "2025-03-26",
+            "Last-Event-ID": "evt-99",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type, Mcp-Session-Id",
+            Authorization: "Bearer should-not-forward",
+            Cookie: "sid=should-not-forward",
+          },
+        }),
+        env,
+      });
+
+      expect(res.status).toBe(204);
+      const lastCall = fetchMock.mock.calls[fetchMock.mock.calls.length - 1]!;
+      const sentHeaders = (lastCall[1] as RequestInit).headers as Headers;
+      expect(sentHeaders.get("Content-Type")).toBeNull();
+      expect(sentHeaders.get("Content-Length")).toBeNull();
+      expect(sentHeaders.get("Accept")).toBe("text/event-stream");
+      expect(sentHeaders.get("CF-Connecting-IP")).toBe("198.51.100.7");
+      expect(sentHeaders.get("Origin")).toBe("https://ui.example.com");
+      expect(sentHeaders.get("Mcp-Session-Id")).toBe("session-abc");
+      expect(sentHeaders.get("MCP-Protocol-Version")).toBe("2025-03-26");
+      expect(sentHeaders.get("Last-Event-ID")).toBe("evt-99");
+      expect(sentHeaders.get("Access-Control-Request-Method")).toBe("POST");
+      expect(sentHeaders.get("Access-Control-Request-Headers")).toBe(
+        "Content-Type, Mcp-Session-Id"
+      );
+      expect(sentHeaders.get("Authorization")).toBeNull();
+      expect(sentHeaders.get("Cookie")).toBeNull();
+    }
+  });
+
+  it("forwards non-empty Content-Type and Content-Length on POST and omits empty or whitespace-only values", async () => {
+    const fetchMock = createFetchMock(
+      () =>
+        new Response(JSON.stringify({ jsonrpc: "2.0", result: {} }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const env: McpProxyEnv = {
+      JACKETT_API_URL: "https://backend.example.com",
+    };
+
+    const payload = JSON.stringify({ jsonrpc: "2.0", method: "ping" });
+    const resNonEmpty = await onRequest({
+      request: new Request("https://ui.example.com/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Length": String(payload.length),
+        },
+        body: payload,
+      }),
+      env,
+    });
+    expect(resNonEmpty.status).toBe(200);
+
+    const nonEmptyHeaders = (fetchMock.mock.calls[0]![1] as RequestInit)
+      .headers as Headers;
+    expect(nonEmptyHeaders.get("Content-Type")).toBe(
+      "application/json; charset=utf-8"
+    );
+    expect(nonEmptyHeaders.get("Content-Length")).toBe(String(payload.length));
+
+    const resBlank = await onRequest({
+      request: new Request("https://ui.example.com/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "   ",
+          "Content-Length": "   ",
+        },
+      }),
+      env,
+    });
+    expect(resBlank.status).toBe(200);
+
+    const blankHeaders = (fetchMock.mock.calls[1]![1] as RequestInit)
+      .headers as Headers;
+    expect(blankHeaders.get("Content-Type")).toBeNull();
+    expect(blankHeaders.get("Content-Length")).toBeNull();
+  });
+
   it("serves trailing-slash /mcp/ requests and forwards them to ${JACKETT_API_URL}/mcp with query string preserved", async () => {
     const fetchMock = createFetchMock(
       () =>

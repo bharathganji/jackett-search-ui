@@ -23,8 +23,6 @@ const ALLOW_HEADER_VALUE = "GET, POST, DELETE, OPTIONS";
 
 const FORWARDED_REQUEST_HEADERS = [
   "Accept",
-  "Content-Type",
-  "Content-Length",
   "CF-Connecting-IP",
   "Origin",
   "Mcp-Session-Id",
@@ -33,6 +31,8 @@ const FORWARDED_REQUEST_HEADERS = [
   "Access-Control-Request-Method",
   "Access-Control-Request-Headers",
 ] as const;
+
+const POST_ONLY_REQUEST_HEADERS = ["Content-Type", "Content-Length"] as const;
 
 const FORWARDED_RESPONSE_HEADERS = [
   "Content-Type",
@@ -79,13 +79,32 @@ function jsonError(
   });
 }
 
-function buildUpstreamHeaders(request: Request): Headers {
-  const upstreamHeaders = new Headers();
-  for (const headerName of FORWARDED_REQUEST_HEADERS) {
-    const value = request.headers.get(headerName);
+function copyNonEmptyHeaders(
+  source: Headers,
+  target: Headers,
+  headerNames: readonly string[]
+): void {
+  for (const headerName of headerNames) {
+    const value = source.get(headerName);
     if (value !== null && value.trim() !== "") {
-      upstreamHeaders.set(headerName, value);
+      target.set(headerName, value);
     }
+  }
+}
+
+function buildUpstreamHeaders(request: Request, method: string): Headers {
+  const upstreamHeaders = new Headers();
+  copyNonEmptyHeaders(
+    request.headers,
+    upstreamHeaders,
+    FORWARDED_REQUEST_HEADERS
+  );
+  if (method === "POST") {
+    copyNonEmptyHeaders(
+      request.headers,
+      upstreamHeaders,
+      POST_ONLY_REQUEST_HEADERS
+    );
   }
   return upstreamHeaders;
 }
@@ -175,7 +194,7 @@ export async function onRequest(context: McpProxyContext): Promise<Response> {
 
   const init: RequestInit = {
     method,
-    headers: buildUpstreamHeaders(request),
+    headers: buildUpstreamHeaders(request, method),
     redirect: "manual",
     signal: proxyController ? proxyController.signal : request.signal,
   };
